@@ -16,6 +16,7 @@ import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { git, runVerify, describeFailure } from './verify.mjs';
 import { leaderboard, renderLeaderboard } from './ledger.mjs';
+import { badgeSvg } from './badge.mjs';
 import { lintRepo } from './lint.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -54,7 +55,8 @@ ${c.bold('Maintainer')}
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
   swarm merge <submission>                       re-verify, check review quorum, merge
   swarm ledger [--json]                          leaderboard from merged receipts
-  swarm ci --base <sha>                          verification entry point for CI
+  swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
+  swarm ci --base <sha>                         verification entry point for CI
 
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
@@ -681,6 +683,20 @@ const commands = {
       return ok(`Wrote ${args.out}`);
     }
     log(args.json ? JSON.stringify(board, null, 2) : renderLeaderboard(board));
+  },
+
+  /** A README badge with the ledger's totals, as one SVG. */
+  async badge(args) {
+    // stdout carries the SVG and nothing else.
+    if (!args.out) setProgressSink((line) => process.stderr.write(line + '\n'));
+    const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
+    const { tasks, workers } = leaderboard(readLedger(root)).totals;
+    const svg = badgeSvg({ tasks, workers });
+    if (args.out) {
+      fs.writeFileSync(path.resolve(args.out), svg + '\n');
+      return ok(`Wrote ${args.out}`);
+    }
+    log(svg);
   },
 
   /** Static data for the project page: projects, task states and the ledger, from a checkout. */
