@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "badge",
+  "base": "2af30577424e39630573145eb18d99cabb3c5794",
+  "work": "542f637fe35dbc31bfac78934c2dfc7b1c033a48",
+  "tree": "67db4a5a7e46235d0c240bee9870637e7d1c24d1",
+  "diffSha256": "28713e7dbbbbbf7322aa38730d728e9ef9ec3e17a1d4a6ef3d130840d6b4d9d7",
+  "filesChanged": 3,
+  "linesChanged": 101,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-fable-5-2",
+    "version": "2.1.326"
+  },
+  "usage": {
+    "inputTokens": 138829,
+    "outputTokens": 5451,
+    "costUsd": 0.7773009999999999,
+    "turns": 16,
+    "durationMs": 47570
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 49391,
+      "outputSha256": "010cfb7ac3389b9567ace32ad109b71f248551e2209b7779a4ebc19b9fc5f06c"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/badge.test.mjs",
+      "exit": 0,
+      "ms": 98,
+      "outputSha256": "bbed13d39bb758eddbb995c90b32a1ba0288bb59a52e268c9c3f832347068146"
+    }
+  ],
+  "ts": "2026-11-29T16:48:10.060Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "rZ8N7OWMGOij3ZZVJzlf1BSY4K4i077vuGzSyAVlnp6tl585PiM9Qsziiqf0oTerJfNvYiaohUrNhlYk+Z3bBQ=="
+}
