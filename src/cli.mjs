@@ -29,7 +29,7 @@ const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex q
 
 ${c.bold('Volunteer')}
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
-  swarm doctor                                   check tools, login, sandbox and that a finished task can be submitted
+  swarm doctor [--json]                          check tools, login, sandbox and that a finished task can be submitted
   swarm quota                                    show your current rate-limit windows
   swarm brief [--json]                           quota left, what the next run will do, and other projects you could choose
   swarm projects                                 list projects that opted in to Swarm
@@ -250,7 +250,13 @@ const commands = {
   },
 
   async doctor(args = {}) {
-    const line = (good, label, detail = '') => log(`${good ? c.green('✓') : c.red('✗')} ${label}${detail ? c.dim('  ' + detail) : ''}`);
+    // With --json, stdout carries one document at the end; anything logged on the way goes to stderr.
+    const checks = [];
+    const prevSink = args.json ? setLogSink((l) => process.stderr.write(l + '\n')) : null;
+    const line = (good, label, detail = '') => {
+      checks.push({ ok: Boolean(good), label, detail: detail || '' });
+      if (!args.json) log(`${good ? c.green('✓') : c.red('✗')} ${label}${detail ? c.dim('  ' + detail) : ''}`);
+    };
     let problems = 0;
     const check = (good, label, detail) => {
       if (!good) problems++;
@@ -317,6 +323,10 @@ const commands = {
     // Not a failure: a fresh machine or cloud VM gets its key on first use.
     const id = loadIdentity();
     line(true, id ? `identity ${id.id} (${id.handle})` : 'identity: none yet', id ? '' : 'created automatically on the first run');
+    if (prevSink) {
+      setLogSink(prevSink);
+      process.stdout.write(JSON.stringify({ ok: !problems, checks }, null, 2) + '\n');
+    }
     if (problems) process.exitCode = 1;
   },
 
