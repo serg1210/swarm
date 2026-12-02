@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "doctor-json",
+  "base": "2af30577424e39630573145eb18d99cabb3c5794",
+  "work": "f7f3c8c214af3541e136991254f432613b8d5419",
+  "tree": "93d9df1ecb78f6eb69568474c5123852e3c78161",
+  "diffSha256": "8430320d0ee82adc2dbf72ba9f969d104626760d9cafec794a7bfd1b2c3e8e3f",
+  "filesChanged": 2,
+  "linesChanged": 63,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.332"
+  },
+  "usage": {
+    "inputTokens": 438857,
+    "outputTokens": 9016,
+    "costUsd": 0.48982600000000004,
+    "turns": 24,
+    "durationMs": 81400
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 43100,
+      "outputSha256": "a84dc3028f557dc56faae0b0b0ce8084a262b443a6925a53409f868a869cd08e"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/doctor-json.test.mjs",
+      "exit": 0,
+      "ms": 493,
+      "outputSha256": "e9a2c44f9a7bbf6532ef50ce519f37578dc250bcf6c2b8a468a2b0bb77f73e7c"
+    }
+  ],
+  "ts": "2026-12-02T06:40:57.815Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "T2GKoaG++rPbt1GiYdcGDn4sCZie7LGR8+55PJXnEIhMenXSfCiWwxjZ2FVKptnXxjRLYL+p9e4Gadm5WKgzAA=="
+}
