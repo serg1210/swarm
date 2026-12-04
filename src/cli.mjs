@@ -16,6 +16,7 @@ import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { git, runVerify, describeFailure } from './verify.mjs';
 import { leaderboard, renderLeaderboard } from './ledger.mjs';
+import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { lintRepo } from './lint.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -23,7 +24,7 @@ import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
@@ -53,7 +54,7 @@ ${c.bold('Maintainer')}
                                                  and close rejected ones so their tasks open again
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
   swarm merge <submission>                       re-verify, check review quorum, merge
-  swarm ledger [--json]                          leaderboard from merged receipts
+  swarm ledger [--json|--markdown]               leaderboard from merged receipts
   swarm ci --base <sha>                          verification entry point for CI
 
 ${c.bold('Options for run / review')}
@@ -680,6 +681,7 @@ const commands = {
       writeJson(path.resolve(args.out), board);
       return ok(`Wrote ${args.out}`);
     }
+    if (args.markdown) return log(ledgerMarkdown(board).slice(0, -1));
     log(args.json ? JSON.stringify(board, null, 2) : renderLeaderboard(board));
   },
 
