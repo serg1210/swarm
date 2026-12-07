@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "ledger-since",
+  "base": "2af30577424e39630573145eb18d99cabb3c5794",
+  "work": "9831fd1b84b78fc46387c27cffeca937ad60beb2",
+  "tree": "a9a43e9343ac2ef94940d393f535e6fc4ac049c8",
+  "diffSha256": "933295e537d6de31d06fda582175c5933c146a48fd42c4d9ec94153fb582da09",
+  "filesChanged": 3,
+  "linesChanged": 65,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.332"
+  },
+  "usage": {
+    "inputTokens": 106905,
+    "outputTokens": 4502,
+    "costUsd": 0.21710920000000003,
+    "turns": 14,
+    "durationMs": 41620
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 52921,
+      "outputSha256": "eb9ecd42875ce441e60e1031d97e0aeb702df74c2090f950faaf16fc129aac56"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/ledger-since.test.mjs",
+      "exit": 0,
+      "ms": 104,
+      "outputSha256": "d30c5297d3250d136d4f0c65966e0718bd95e6020e5cfff740dcb9b68b4a26fb"
+    }
+  ],
+  "ts": "2026-12-07T15:44:12.697Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "Ztl8esmfYmU6Ll04BaRw120enCN14z01K+RPQa8VJj+FJc8tMvwhBtaXGoeRMaD4InIRCyK0h3nGm3YwrpGDDA=="
+}
