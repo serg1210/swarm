@@ -16,6 +16,7 @@ import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { git, runVerify, describeFailure } from './verify.mjs';
 import { leaderboard, renderLeaderboard } from './ledger.mjs';
+import { filterReceipts } from './ledger-filter.mjs';
 import { lintRepo } from './lint.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -54,6 +55,7 @@ ${c.bold('Maintainer')}
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
   swarm merge <submission>                       re-verify, check review quorum, merge
   swarm ledger [--json]                          leaderboard from merged receipts
+    [--since <date>] [--until <date>]            only receipts in [since, until); a date like 2026-11-10 is UTC
   swarm ci --base <sha>                          verification entry point for CI
 
 ${c.bold('Options for run / review')}
@@ -675,7 +677,7 @@ const commands = {
 
   async ledger(args) {
     const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
-    const board = leaderboard(readLedger(root));
+    const board = leaderboard(filterReceipts(readLedger(root), { since: args.since, until: args.until }));
     if (args.out) {
       writeJson(path.resolve(args.out), board);
       return ok(`Wrote ${args.out}`);
