@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "gtm",
+  "task": "newsletter-blurb",
+  "base": "2af30577424e39630573145eb18d99cabb3c5794",
+  "work": "cb167b146377e9ab8eb3dc55573e84e3b1d12e13",
+  "tree": "db29170abcf39948491a2ab48271ec88cdbd9166",
+  "diffSha256": "b117c6c1c4b0e92490e64cb7c5e81904e45574733f4d9f406213709ada4c5076",
+  "filesChanged": 1,
+  "linesChanged": 6,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.332"
+  },
+  "usage": {
+    "inputTokens": 58370,
+    "outputTokens": 3057,
+    "costUsd": 0.1639092,
+    "turns": 8,
+    "durationMs": 29849
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "harness-tests",
+      "run": "node --test gtm/test/*.test.mjs",
+      "exit": 0,
+      "ms": 115,
+      "outputSha256": "34c296af848e973003a88e81b518f86da273867088c3444c446a24920c38827b"
+    },
+    {
+      "name": "asset-checks",
+      "run": "node gtm/verify.mjs",
+      "exit": 0,
+      "ms": 47,
+      "outputSha256": "26b62d297b4c5ec2ecc77e046f7e9d29532c17f094d91e8fa3af50f33dd9c57e"
+    }
+  ],
+  "ts": "2026-12-08T06:38:43.625Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "2hAvFVrIXeg10MYBGIzfm9G/jMeTU7g/hltdp911aBhldHIA7Y0Za1hX+lY87EmgA2jwAs4cii/0+lDHmzwaDA=="
+}
