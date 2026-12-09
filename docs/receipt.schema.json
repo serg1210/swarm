@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Swarm receipt",
+  "description": "A signed statement by a worker that it ran an agent on a task at a base commit, produced an exact tree, and that the listed verify steps ran on its machine. Receipts are committed under .swarm/receipts/<project>/<task>/<signer id>.json.",
+  "type": "object",
+  "required": ["v", "kind", "project", "task", "base", "work", "tree", "diffSha256", "agent", "usage", "verify", "ts", "signer", "sig"],
+  "properties": {
+    "v": {
+      "type": "integer",
+      "const": 1,
+      "description": "The version of the receipt format."
+    },
+    "kind": {
+      "type": "string",
+      "const": "receipt",
+      "description": "The kind of signed document, which is always \"receipt\" for a receipt."
+    },
+    "project": {
+      "type": "string",
+      "description": "The id of the project the task belongs to."
+    },
+    "task": {
+      "type": "string",
+      "description": "The id of the task within the project that the work was done for."
+    },
+    "base": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "The SHA of the commit the work was based on."
+    },
+    "work": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "The SHA of the work commit holding the agent's change."
+    },
+    "tree": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "The SHA of the git tree of the work commit."
+    },
+    "diffSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The SHA-256 hash, in hex, of the diff from the base commit to the work commit."
+    },
+    "filesChanged": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of files the diff changes."
+    },
+    "linesChanged": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of lines the diff changes."
+    },
+    "agent": {
+      "type": "object",
+      "description": "The coding agent that produced the change.",
+      "properties": {
+        "runner": {
+          "type": "string",
+          "description": "The runner that drove the agent, such as \"claude\" or \"shell:claude-code-cloud\"."
+        },
+        "model": {
+          "type": "string",
+          "description": "The model the agent used, or \"unreported\" when it is not known."
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of the agent CLI that ran."
+        },
+        "selfReported": {
+          "type": "boolean",
+          "description": "Whether the agent details were reported by the agent itself rather than measured by Swarm."
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "description": "What the agent run consumed.",
+      "properties": {
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of input tokens the agent consumed."
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of output tokens the agent produced."
+        },
+        "costUsd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The API-equivalent cost of the run in US dollars."
+        },
+        "turns": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of turns the agent took."
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How long the agent ran, in milliseconds."
+        }
+      }
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The number of agent attempts it took to produce the change."
+    },
+    "sandbox": {
+      "type": "string",
+      "description": "The sandbox the verify steps ran in, such as \"seatbelt\" or \"cloud-vm\"."
+    },
+    "verify": {
+      "type": "array",
+      "description": "The verify steps the worker ran on the work commit, in order.",
+      "items": {
+        "type": "object",
+        "required": ["name", "run", "exit", "ms", "outputSha256"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the verify step."
+          },
+          "run": {
+            "type": "string",
+            "description": "The command the step ran."
+          },
+          "exit": {
+            "type": "integer",
+            "description": "The exit code of the command."
+          },
+          "ms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How long the step took, in milliseconds."
+          },
+          "outputSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The SHA-256 hash, in hex, of the step's output."
+          }
+        }
+      }
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The time the receipt was built, as an ISO 8601 timestamp in UTC."
+    },
+    "signer": {
+      "type": "object",
+      "description": "The identity that signed the receipt.",
+      "required": ["id", "handle", "publicKey"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The signer's short id, which also names the receipt file."
+        },
+        "handle": {
+          "type": "string",
+          "description": "The signer's handle on the code host."
+        },
+        "publicKey": {
+          "type": "string",
+          "description": "The signer's Ed25519 public key, base64-encoded, used to check the signature."
+        }
+      }
+    },
+    "sig": {
+      "type": "string",
+      "description": "The signer's base64-encoded signature over the rest of the receipt."
+    }
+  }
+}
