@@ -139,5 +139,6 @@ test('the deployed board waits for live data and keeps direct PR activity separa
   assert.match(page, /if \(!freshness\(samples\).live\) return render\(\)/);
   assert.match(page, /kind: 'opened'/);
   assert.match(page, /presence watch --agent codex/);
+  assert.ok(page.includes("$('live').textContent = S.live ? 'Checked ' + age"));
   assert.doesNotMatch(page, /function fixtures\(|core\/demo-stream|sample-0/);
 });

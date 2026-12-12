@@ -1167,8 +1167,7 @@ input, textarea { min-width: 0; }
     const review = S.prs ? plural(m.repoPulls.length, 'open PR') : 'PRs unconfirmed';
     const sum = (f) => m.groups.get(REPO).projects.reduce((n, p) => n + f(p), 0);
     for (const el of [$('live'), $('bar-live')]) el.classList.toggle('off', !S.live);
-    $('live').textContent = S.live ? 'Live' : S.syncedAt ? 'Partial' : 'Snapshot';
-    $('bar-live').textContent = S.live ? 'Live from GitHub' : S.syncedAt ? 'Partial data' : 'Snapshot';
+    $('bar-live').textContent = S.live ? 'GitHub' : S.syncedAt ? 'Partial data' : 'Snapshot';
     const lights = '<i aria-hidden="true" class="piece w"></i>'.repeat(Math.min(working, 5));
     const agents = !S.signals ? 'Agents unknown' : lights + (working ? working + ' active' : 'No active signals');
     put('bar-work', agents + ' · ' + review);
@@ -1568,9 +1567,12 @@ input, textarea { min-width: 0; }
     for (const t of document.querySelectorAll('time[data-at]')) {
       t.textContent = elapsed(t.dataset.at, Date.now());
     }
-    const s = Math.max(0, Math.round((Date.now() - S.syncedAt) / 1000));
-    const age = s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';
-    $('bar-sync').textContent = S.live ? 'Synced ' + age : holdUntil > Date.now() ? 'GitHub rate limit · retrying'
+    const s = Math.max(0, Math.floor((now - S.syncedAt) / 1000));
+    const age = s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.floor(s / 60) + 'm ago';
+    // A poll can still be valid for minutes while the repository has already changed.
+    // Keep the age visible in the header even on phones where the footer clock is hidden.
+    $('live').textContent = S.live ? 'Checked ' + age : S.syncedAt ? 'Partial' : 'Snapshot';
+    $('bar-sync').textContent = S.live ? 'Checked ' + age : holdUntil > Date.now() ? 'GitHub rate limit · retrying'
       : S.syncedAt ? 'Last data ' + age + ' · retrying' : 'Waiting for GitHub';
   }
 
