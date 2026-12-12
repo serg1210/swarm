@@ -25,6 +25,8 @@ function plan() {
     }
   };
   walk(path.join(root, 'src'), 'src');
+  // The CLI and GitHub Pages share this one dependency-free module.
+  files.set('site/forecast.mjs', fs.readFileSync(path.join(root, 'site', 'forecast.mjs')));
   // Not named bin/: claude.ai and Cowork refuse plugins that have a top-level bin directory.
   files.set('cli/swarm.mjs', fs.readFileSync(path.join(root, 'bin', 'swarm.mjs')));
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
