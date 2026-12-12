@@ -1,6 +1,6 @@
 // A fake agent for tests and offline demos. It runs the shell command in SWARM_MOCK_CMD
 // inside the work directory instead of calling a model, and reports zero usage.
-import { run } from '../util.mjs';
+import { run, keepTail } from '../util.mjs';
 
 export const name = 'mock';
 
@@ -16,6 +16,7 @@ export async function runAgent({ cwd, prompt }) {
     model: 'mock',
     version: '0',
     summary: res.stdout.trim().slice(0, 2000),
+    transcript: keepTail(`${res.stdout}\n${res.stderr}`),
     rateLimit: null,
     usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 1, durationMs: 0 },
   };

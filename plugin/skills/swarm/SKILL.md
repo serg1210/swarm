@@ -116,7 +116,8 @@ Pick the first way that this session supports.
    spend: keeping the reserve is the point. If `lastRunProblem` is set, the previous run failed
    while nobody watched: add one short clause to your report line, "last run could not start
    its agent" when `lastRunProblem.setup` is true, else "last run failed". No steps, no quoted
-   error text.
+   error text. If `lastRunProblem.transcript` is set, name that file: it holds the end of the
+   agent's output, kept only on this machine.
 2. If `agentCLIs` is not empty: call `swarm_donate` with the task from the briefing and
    `max_tasks: 1`, then `swarm_job` about every 30 seconds until `state` is "finished" (give up
    waiting after 40 minutes).

@@ -1,4 +1,8 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { keepTail, tail } from './util.mjs';
+import { scrubHome } from './report.mjs';
 
 /** Parsed entries of a history.jsonl file. A missing file gives []; malformed lines are skipped. */
 export function readHistory(file) {
@@ -51,6 +55,41 @@ export function summarizeHistory(entries) {
  */
 export function lastProblem(entries) {
   const last = entries.at(-1);
-  if (!last || last.status !== 'failed' || !last.error) return null;
-  return { ts: last.ts, task: last.task, error: last.error, setup: Boolean(last.setup) };
+  if (!last || last.status !== 'failed' || !(last.error || last.transcript)) return null;
+  const out = { ts: last.ts, task: last.task, error: last.error || null, setup: Boolean(last.setup) };
+  try {
+    out.excerpt = tail(fs.readFileSync(last.transcript, 'utf8'), 6).slice(-600);
+    out.transcript = last.transcript;
+  } catch {
+    // no tail kept, or rotated away
+  }
+  return out;
+}
+
+const ESCAPES = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)/g;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Terminal control characters stripped, and home directories replaced with `~`. */
+export function cleanTail(text, home = os.homedir()) {
+  let s = String(text || '').replace(ESCAPES, '').replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+  if (home && home.length > 1) s = s.replace(new RegExp(`${escapeRe(home)}(?![^\\\\/\\s\`'")])`, 'g'), '~');
+  return scrubHome(s);
+}
+
+/**
+ * Save the end of a failed run's agent output in `dir`, one file per run, keeping the newest
+ * `keep`. It stays on this machine: never put it in a receipt, pull request or board comment.
+ * Returns the file, or null when there was nothing to keep.
+ */
+export function saveTail(dir, { task, text, keep = 10, home } = {}) {
+  const clean = cleanTail(keepTail(text), home).trim();
+  if (!clean) return null;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const file = path.join(dir, `${stamp}-${String(task || 'run').replace(/[^\w.-]+/g, '_')}.txt`);
+  fs.writeFileSync(file, clean + '\n', { mode: 0o600 });
+  // Names sort by time; the file just written is always kept, even beside a same-millisecond one.
+  const older = fs.readdirSync(dir).filter((f) => f.endsWith('.txt') && f !== path.basename(file)).sort();
+  for (const old of older.slice(0, Math.max(0, older.length - keep + 1))) fs.rmSync(path.join(dir, old), { force: true });
+  return file;
 }

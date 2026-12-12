@@ -14,6 +14,9 @@ const names = (list) => (Array.isArray(list) ? list.map((x) => (typeof x === 'st
 // be private (an internal marketplace, a company server). Only how many were loaded is published.
 const count = (list) => names(list).length;
 
+/** Replaces home directory paths, which name the volunteer, with `~`. */
+export const scrubHome = (text) => String(text).replace(/(\/Users|\/home|[A-Za-z]:\\Users)[\\/][^\\/\s`'")]+/g, '~');
+
 /** The text under a "## Approach" heading, up to the next heading, or null. */
 export function approachOf(summary) {
   const lines = String(summary || '').split('\n');
@@ -23,7 +26,7 @@ export function approachOf(summary) {
   const end = rest.findIndex((l) => /^#{1,6}\s/.test(l.trim()));
   const text = (end < 0 ? rest : rest.slice(0, end)).join('\n').trim();
   // Home directories name the volunteer; the report is public and signed.
-  const clean = text.replace(/(\/Users|\/home|[A-Za-z]:\\Users)[\\/][^\\/\s`'")]+/g, '~');
+  const clean = scrubHome(text);
   return clean ? clean.slice(0, APPROACH_MAX).trim() : null;
 }
 
