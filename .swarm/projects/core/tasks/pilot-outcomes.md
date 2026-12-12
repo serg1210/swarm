@@ -11,6 +11,8 @@ verify: ["node --test .swarm/projects/core/tasks/pilot-outcomes.test.mjs"]
 Give the pilot lead an offline way to evaluate docs/ISSUE-TO-REPEAT.md. The
 ledger cannot tell us who declined a preview or requested more work. Use manually
 confirmed events. Keep the record private and print aggregate counts only.
+Use the [five-person pilot](https://github.com/serg1210/swarm/issues/104) as
+the input source. Leave live shortlisting and collecting feedback to that issue.
 
 ## Acceptance
 

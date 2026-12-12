@@ -26,7 +26,10 @@ to the CLI, help and adopting guide. This first step only reads public data.
   `{ repo, repositoryId, base, permission, more, excluded, checks, candidates }`.
   checks is the detected project.verify list. Map each eligible issue to
   `{ issue, title, url, author, status: "draft" }` with null for an unknown author.
-  Discard all other issue fields. Never carry discovery's ready status into a task.
+  Exclude issue titles starting with [swarm] (case insensitive) to avoid importing
+  coordination logs. Discard all other issue fields. Never carry discovery's ready
+  status into a task. This is separate from the pre-listing checks in
+  [#106](https://github.com/serg1210/swarm/issues/106).
 - Human output shows the repository, pinned base, policy evidence, proposed
   checks marked unrun, authors, links, exclusions and any partial scan. Explain
   how to label an unassigned issue when empty. State that setup requires owner

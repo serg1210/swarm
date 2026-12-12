@@ -12,6 +12,8 @@ verify: ["node --test .swarm/projects/core/tasks/first-on-page.test.mjs"]
 Give a new volunteer a specific contribution to consider before setup. A maintainer
 should be able to send five people five distinct links. Only the CLI can confirm
 live availability, editable paths and checks. See docs/FIRST-CONTRIBUTION.md.
+Leave the dashboard totals and freshness indicators to
+[#107](https://github.com/serg1210/swarm/issues/107).
 
 ## Acceptance
 

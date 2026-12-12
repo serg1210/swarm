@@ -40,6 +40,18 @@ npx github:serg1210/swarm first --repo serg1210/swarm --task core/first-on-page
 Check the paths and tests in the preview. Only use the separate start command
 if you want to spend quota and potentially open a public PR on that revision.
 
+## Where the open GitHub issues fit
+
+Use these tracking issues to coordinate work across tasks. Completing one task
+leaves the broader issue open for its remaining acceptance checks.
+
+| Tracking issue | Division of work |
+| --- | --- |
+| [#104 Pilot handoff](https://github.com/serg1210/swarm/issues/104) | The live shortlist and voluntary reports belong to #104. Use first-on-page for the individual link and pilot-outcomes for the offline totals. |
+| [#105 Issue import](https://github.com/serg1210/swarm/issues/105) | The importer reads one issue in an existing project and guards against overwrites. Use issue-draft for the next step once a maintainer supplies scope and an offline test. |
+| [#106 Listing readiness](https://github.com/serg1210/swarm/issues/106) | adopt-preview and adopt-kit help a new owner prepare one pilot fix. The three-task check, offline run, consent and fork trial apply before public listing. |
+| [#107 Public dashboard](https://github.com/serg1210/swarm/issues/107) | Keep first-on-page and its exact task links when adding dashboard totals and freshness. The return-after-merge task only changes a volunteer's local ledger view. |
+
 ## Order of integration
 
 The following files start with status `blocked`. A maintainer checks the linked

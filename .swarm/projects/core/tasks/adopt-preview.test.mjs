@@ -30,8 +30,10 @@ test('adoption uses read-only discovery and preserves the evidence without promo
   }
   const result = await previewAdoption(repo, { discover: async () => ({ ...snapshot, issueAuthors: {} }) });
   assert.equal(result.candidates[0].author, null);
-  const empty = await previewAdoption(repo, { discover: async () => ({ ...snapshot, project: { ...snapshot.project, tasks: [] } }) });
-  assert.deepEqual(empty.candidates, []);
+  for (const tasks of [[], [{ ...task, title: '[Swarm] core/fix: Log' }]]) {
+    const empty = await previewAdoption(repo, { discover: async () => ({ ...snapshot, project: { ...snapshot.project, tasks } }) });
+    assert.deepEqual(empty.candidates, []);
+  }
   await assert.rejects(async () => previewAdoption(repo, { discover: async () => { throw new Error('No consent'); } }), /No consent/);
 });
 

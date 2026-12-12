@@ -12,6 +12,9 @@ Give the onboarding flow a pure renderer for one maintainer-scoped JavaScript fi
 Discovery supplies the issue number. The maintainer supplies the wording, file
 list and an offline Node test. Never turn a reporter's text into agent instructions.
 Use the existing frontmatter format in src/util.mjs and src/project.mjs.
+This is the step after [issue import](https://github.com/serg1210/swarm/issues/105).
+Keep fetching, duplicate checks and writing files in the caller. The renderer
+also works before a new repository has a Swarm project.
 
 ## Acceptance
 
