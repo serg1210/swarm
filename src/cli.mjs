@@ -23,7 +23,7 @@ import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
-import { leaderboard, renderLeaderboard, receiptImpact } from './ledger.mjs';
+import { leaderboard, renderLeaderboard, receiptImpact, personalLedgerNote } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
@@ -1210,7 +1210,8 @@ const commands = {
 
   async ledger(args) {
     const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
-    const board = leaderboard(filterReceipts(readLedger(root), { since: args.since, until: args.until }));
+    const receipts = filterReceipts(readLedger(root), { since: args.since, until: args.until });
+    const board = leaderboard(receipts);
     if (args.out) {
       writeJson(path.resolve(args.out), board);
       return ok(`Wrote ${args.out}`);
@@ -1219,7 +1220,12 @@ const commands = {
       process.stdout.write(ledgerMarkdown(board));
       return;
     }
-    log(args.json ? JSON.stringify(board, null, 2) : renderLeaderboard(board));
+    if (args.json) return log(JSON.stringify(board, null, 2));
+    log(renderLeaderboard(board));
+    let identity;
+    try { identity = loadIdentity(); } catch { return; } // An unreadable local key should not break the public ledger.
+    const note = personalLedgerNote(receipts, identity?.id);
+    if (note) log('\n' + note);
   },
 
   /** A README badge with the ledger's totals, as one SVG. */
