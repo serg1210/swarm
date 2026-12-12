@@ -56,3 +56,19 @@ export function receiptHistory(project, receipts, now = new Date()) {
     .map((r) => ({ ref: `${r.project}/${r.task}`, size: sizes.get(r.task) || 'M', mergedAt: r.ts }));
   return completions(entries, now).map(({ ref, size, mergedAt }) => ({ ref, size, mergedAt }));
 }
+
+/** Match the time window fetched by Pages, without treating a branch name as proof of delivery. */
+export async function pullTimes(board) {
+  const times = new Map();
+  if (board.kind !== 'github') return times;
+  const rows = await board.api('GET', `${board.repoPath}/pulls?state=all&sort=created&direction=desc&per_page=50`).catch(() => null);
+  for (const pr of Array.isArray(rows) ? rows : []) {
+    const ref = /^swarm\/([^/]+\/[^/]+)\/[0-9a-f]+$/.exec(pr?.head?.ref)?.[1];
+    if (!ref) continue;
+    const entry = times.get(ref) || {};
+    if (pr.merged_at && (!entry.mergedAt || pr.merged_at < entry.mergedAt)) entry.mergedAt = pr.merged_at;
+    if (!pr.merged_at && !pr.closed_at && !entry.openedAt) entry.openedAt = pr.created_at;
+    times.set(ref, entry);
+  }
+  return times;
+}

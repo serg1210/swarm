@@ -27,7 +27,7 @@ import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
-import { backtest, receiptHistory } from './forecast.mjs';
+import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
 import { skillUpdate } from './update.mjs';
 import { buildStats, renderStats, statsHtml } from './stats.mjs';
@@ -273,7 +273,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       // never started, and so the reason given is this one rather than whatever fails next.
       access[spec] = await board.access();
       const claims = await board.claims(mirror.projects);
-      for (const p of projectSummaries(mirror.dir, readLedger(mirror.dir), { claims })) {
+      for (const p of projectSummaries(mirror.dir, readLedger(mirror.dir), { claims, times: await pullTimes(board) })) {
         if (p.milestone) milestones[`${spec}#${p.id}`] = p.milestone;
       }
       tasksByRepo[spec] = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }).map((r) => ({
@@ -358,16 +358,19 @@ async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), pr
  * Every project of a checkout as the page and `swarm stats` show it: tasks with their state,
  * the milestones with progress and forecast, and a one-line summary of the current milestone.
  */
-export function projectSummaries(root, receipts, { now = new Date(), claims = new Map() } = {}) {
+export function projectSummaries(root, receipts, { now = new Date(), claims = new Map(), times = new Map() } = {}) {
   return loadProjects(root).map((p) => {
     const done = completedTasks(root, p.id);
-    const history = receiptHistory(p, receipts, now);
+    const history = receiptHistory(p, receipts, now).map((entry) => {
+      const mergedAt = times.get(entry.ref)?.mergedAt;
+      return Date.parse(mergedAt) <= +now ? { ...entry, mergedAt } : entry;
+    });
     const tasks = p.tasks.map((t) => {
       const live = claims.get(t.ref) || [];
       const review = live.find((c) => c.submitted);
       const state = done.has(t.id) ? 'done' : review ? 'review' : live.length ? 'working' : 'open';
       const start = Date.parse(live[0]?.exp) - p.claimTtlMinutes * 60000;
-      const since = review?.createdAt || (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
+      const since = review ? times.get(t.ref)?.openedAt : (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
       return { ...t, state, since };
     });
     const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, now });
@@ -412,11 +415,11 @@ export async function gatherStats({ args = {} } = {}) {
     const { mirror, board } = await context(args, { needsIdentity: false, repoSpec: repo });
     const root = mirror.dir;
     // A board outage must not prevent reading the merged ledger.
-    const claims = await board.claims(mirror.projects).catch(() => undefined);
+    const [claims, times] = await Promise.all([board.claims(mirror.projects).catch(() => undefined), pullTimes(board)]);
     const mine = readLedger(root);
     receipts.push(...mine);
     const all = picks.some((x) => !x);
-    projects.push(...projectSummaries(root, mine, { claims }).filter((p) => all || picks.includes(p.id)));
+    projects.push(...projectSummaries(root, mine, { claims, times }).filter((p) => all || picks.includes(p.id)));
   }
   return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null, models: ledgerScorecard(receipts) });
 }
@@ -1016,7 +1019,7 @@ const commands = {
     const receipts = readLedger(root);
     const now = new Date();
     const reports = projects.map((p) => backtest(p, { history: receiptHistory(p, receipts, now), now }));
-    const note = 'Replay uses current milestone scope and receipt times as proxies for merges. Historical claims and reviews are unavailable. Fewer than 30 milestones is too little evidence for calibration.';
+    const note = 'Replay uses current milestone scope and receipt times as proxies for merges. Historical claims and reviews are unavailable. Treat samples below 30 milestones as preliminary.';
     if (args.json) return log(JSON.stringify({ note, reports }, null, 2));
     log(note);
     for (const r of reports) {

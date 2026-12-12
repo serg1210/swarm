@@ -178,3 +178,17 @@ test('board claims affect both the briefing and stats without leaking across pro
     assert.ok(text.includes(milestone.forecast.conservativeText));
   }
 });
+
+test('online forecasts match Pages timestamps and tolerate an unavailable board', async () => {
+  const pr = (id, created_at, merged_at) => ({ head: { ref: `swarm/core/${id}/abcd1234` }, created_at, merged_at });
+  const board = { kind: 'github', repoPath: 'repos/o/r', api: async () => [
+    pr('a', ago(1), null), pr('b', ago(5), ago(2)), pr('b', ago(8), ago(4)),
+    { ...pr('c', ago(10), null), closed_at: ago(3) }, { head: { ref: 'unrelated' } },
+  ] };
+  const times = await src.pullTimes(board);
+  assert.equal(times.get('a').openedAt, ago(1));
+  assert.equal(times.get('b').mergedAt, ago(4));
+  assert.equal(times.get('c')?.openedAt, undefined);
+  assert.equal(times.has('unrelated'), false);
+  assert.equal((await src.pullTimes({ ...board, api: async () => { throw new Error('offline'); } })).size, 0);
+});
