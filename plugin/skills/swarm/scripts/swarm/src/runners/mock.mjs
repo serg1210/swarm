@@ -10,6 +10,7 @@ export async function runAgent({ cwd, prompt }) {
   const res = await run('/bin/sh', ['-c', cmd], { cwd, env: { ...process.env, SWARM_PROMPT: prompt } });
   return {
     ok: res.code === 0,
+    started: !process.env.SWARM_MOCK_NOT_STARTED,
     error: res.code === 0 ? undefined : res.stderr.trim() || `mock command exited ${res.code}`,
     runner: name,
     model: 'mock',

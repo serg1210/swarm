@@ -132,11 +132,12 @@ export async function reviewSubmission({ repo, mirror, board, identity, runner, 
  * Count valid approvals for a submission: signed, for this exact work commit, from distinct
  * workers other than the submitter. Any valid rejection blocks.
  */
-export function tallyReviews(reviews, receipt) {
+/** `allowSelf`: count the submitter's own review too (a maintainer, when the project allows it). */
+export function tallyReviews(reviews, receipt, { allowSelf = false } = {}) {
   const bySigner = new Map();
   for (const rv of reviews) {
     if (rv.kind !== 'review' || !verifyDoc(rv).ok) continue;
-    if (rv.work !== receipt.work || rv.signer.id === receipt.signer.id) continue;
+    if (rv.work !== receipt.work || (!allowSelf && rv.signer.id === receipt.signer.id)) continue;
     const prev = bySigner.get(rv.signer.id);
     if (!prev || String(rv.ts) > String(prev.ts)) bySigner.set(rv.signer.id, rv);
   }

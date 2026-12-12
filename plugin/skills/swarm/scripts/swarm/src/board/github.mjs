@@ -343,6 +343,12 @@ export class GitHubBoard {
     return { id: pr.number, where: pr.html_url };
   }
 
+  /** Open pull requests that are not Swarm submissions, such as a release, for a maintainer to see. */
+  async otherPullRequests() {
+    const list = await this.api('GET', `${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`);
+    return list.filter((pr) => !TITLE.test(pr.title)).map((pr) => ({ number: pr.number, title: pr.title, url: pr.html_url }));
+  }
+
   async submissions() {
     return (await this.#openPrs()).map((pr) => ({ id: pr.number, taskRef: pr.taskRef, worker: pr.worker, head: pr.headRefOid, url: pr.url, branch: pr.headRefName, sameRepo: pr.sameRepo, mine: pr.worker === this.identity?.id }));
   }

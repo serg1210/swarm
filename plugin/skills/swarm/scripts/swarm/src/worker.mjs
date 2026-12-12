@@ -124,6 +124,8 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
   let rateLimit = null;
   let attempts = 0;
   let failedStep = null; // shared with later workers when this attempt is given up
+  let error = null; // why the agent stopped, kept in the history
+  let setup = false; // the agent never started: a problem on this machine
   const hints = board.hints?.(task.ref);
 
   try {
@@ -148,7 +150,11 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       summary = res.summary || summary;
       if (!res.ok) {
         fail(`Agent stopped: ${res.error}`);
-        failedStep = 'agent';
+        error = res.error;
+        // The agent never started (login, limit, CLI): not the task's fault, so no hint is passed
+        // on to later workers, and the run stops. A timeout or crash after it started is not this.
+        if (res.started === false) setup = true;
+        else failedStep = 'agent';
         break; // budget, rate limit or crash: retrying would only burn quota
       }
 
@@ -182,9 +188,9 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
 
     if (!verify?.ok) {
       if (!opts.dryRun) await board.release(claim, { failedStep });
-      record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(opts.boost ? { boost: true } : {}) });
+      record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(error ? { error } : {}), ...(setup ? { setup: true } : {}), ...(opts.boost ? { boost: true } : {}) });
       keep();
-      return { status: 'failed', usage, rateLimit, workDir };
+      return { status: 'failed', usage, rateLimit, workDir, ...(setup ? { setupError: error } : {}) };
     }
 
     ok(`Verified: ${verify.results.map((r) => r.name).join(', ')} (${diff.files.length} files, ${diff.lines} lines)`);

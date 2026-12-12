@@ -35,7 +35,9 @@ export function buildArgs({ model, budgetUsd, effort, readOnly = false, tools })
 
 /** Parse the stream-json output into a normalized result. Exported for tests. */
 export function parseStream(stdout) {
-  const out = { ok: false, model: null, version: null, summary: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
+  // `started`: the model answered at least once. A CLI that cannot start (not logged in) sends
+  // only a "<synthetic>" message of its own, so this stays false.
+  const out = { ok: false, started: false, model: null, version: null, summary: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('{')) continue;
     let ev;
@@ -47,12 +49,16 @@ export function parseStream(stdout) {
     if (ev.type === 'system' && ev.subtype === 'init') {
       out.model = ev.model;
       out.version = ev.claude_code_version;
+    } else if (ev.type === 'assistant' && ev.message?.model && ev.message.model !== '<synthetic>') {
+      out.started = true;
     } else if (ev.type === 'rate_limit_event' && ev.rate_limit_info) {
       out.rateLimit = normalizeRateLimit(ev.rate_limit_info);
     } else if (ev.type === 'result') {
       const u = ev.usage || {};
       out.ok = !ev.is_error && ev.subtype !== 'error_max_budget_usd';
-      out.error = out.ok ? undefined : ev.subtype || ev.terminal_reason || 'agent reported an error';
+      // On an error the CLI can still say subtype "success"; the message is in `result`.
+      const said = ev.is_error && typeof ev.result === 'string' ? ev.result.trim().split('\n')[0].slice(0, 300) : '';
+      out.error = out.ok ? undefined : said || ev.subtype || ev.terminal_reason || 'agent reported an error';
       out.summary = typeof ev.result === 'string' ? ev.result : '';
       out.usage = {
         inputTokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0),
@@ -78,7 +84,7 @@ export function normalizeRateLimit(info) {
 export async function runAgent({ cwd, prompt, model, budgetUsd, effort, timeoutMs, readOnly }) {
   const res = await run('claude', buildArgs({ model, budgetUsd, effort, readOnly }), { cwd, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
   const parsed = parseStream(res.stdout);
-  if (res.timedOut) return { ...parsed, ok: false, error: 'agent timed out' };
+  if (res.timedOut) return { ...parsed, ok: false, started: undefined, error: 'agent timed out' }; // a timeout is never a setup problem
   if (!parsed.ok && !parsed.error) parsed.error = (res.stderr || res.stdout).trim().split('\n').slice(-3).join(' ') || `claude exited ${res.code}`;
   return { ...parsed, runner: name };
 }
