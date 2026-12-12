@@ -29,6 +29,7 @@ import { buildStats, renderStats, statsHtml } from './stats.mjs';
 import { paceAllowance } from './pacing.mjs';
 import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
+import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
 const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace']);
@@ -50,6 +51,8 @@ ${c.bold('Volunteer')}
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
+  swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
+                                                 quota about to expire; installs nothing itself
   swarm mcp                                    run as an MCP connector (Claude Code, Cowork, Codex, Hermes)
 
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
@@ -901,6 +904,20 @@ const commands = {
       return ok(`Wrote ${path.resolve(args.html)}`);
     }
     log(args.json ? JSON.stringify(stats, null, 2) : renderStats(stats));
+  },
+
+  /** Print a timer that runs `swarm run --only-if-expiring` hourly. Only prints; installs nothing. */
+  async schedule(args) {
+    const s = scheduleSnippet({
+      platform: process.platform,
+      nodePath: process.execPath,
+      binPath: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm.mjs'),
+      hours: args.hours,
+      maxTasks: args['max-tasks'],
+      envPath: process.env.PATH,
+    });
+    process.stdout.write(s.text.endsWith('\n') ? s.text : s.text + '\n');
+    log(c.dim(`\n${s.installHint}`));
   },
 
   /** MCP connector over stdio. Loaded lazily: the server imports this module. */
