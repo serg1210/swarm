@@ -19,16 +19,10 @@
   :root {
     --paper: #fafaf7; --sage: #eef1ea; --panel: #ffffff; --rule: #dce1d6; --ink: #26302a; --muted: #5c665e;
     --moss: #2a7347; --leaf: #6aab6e; --track: #dfe5da; --sky: #dfe9f1; --blue: #2a6898; --stripe: #f5f8f2;
-    --on-moss: #ffffff; --cmd-bg: #1e2622; --cmd-ink: #dfe7e0;
+    --on-moss: #ffffff; --cmd-bg: #f1f4ee; --cmd-ink: #26302a;
     --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --paper: #141815; --sage: #1a1f1b; --panel: #1d231f; --rule: #2d362f; --ink: #e4e9e3; --muted: #98a39a;
-      --moss: #7cc48f; --leaf: #5fa86c; --track: #2d362f; --sky: #22313c; --blue: #74b2e0; --stripe: #1a201c;
-      --on-moss: #0f1411; --cmd-bg: #0e1210; --cmd-ink: #d5ddd6;
-    }
+    color-scheme: light;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -57,25 +51,37 @@
   .box > h2 { font-size: 15px; font-weight: 600; margin: 0; padding: 11px 18px; background: var(--sage); display: flex; align-items: baseline; gap: 14px; }
   .box > h2 a { font-size: 13.5px; font-weight: 400; margin-left: auto; }
 
-  table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); background: var(--sage); padding: 13px 18px; white-space: nowrap; }
-  td { padding: 15px 18px; border-top: 1px solid var(--rule); vertical-align: middle; }
-  tbody tr { cursor: pointer; }
-  tbody tr:hover { background: var(--stripe); }
-  tbody tr.sel { background: var(--sky); }
-  tbody tr.moved td { animation: moved 1.6s ease-out; }
-  .pname { background: none; border: 0; padding: 0; font-size: 17px; font-weight: 500; cursor: pointer; text-align: left; }
-  .pdesc { display: block; font-size: 13.5px; color: var(--muted); }
-  .ver { width: 26%; min-width: 150px; }
-  .ver div { display: flex; align-items: center; gap: 12px; }
-  .ver span { font-size: 13.5px; color: var(--moss); min-width: 3ch; }
-  td.mid, td.wide { white-space: nowrap; }
-  td.fig { font-size: 16px; }
-  .two b { display: block; font-size: 16px; font-weight: 600; }
-  .two span { font-size: 13px; color: var(--muted); white-space: nowrap; }
-  .two b.on { color: var(--blue); }
-  .two b.zero { font-weight: 400; color: var(--muted); }
-  .note { font-size: 13px; color: var(--muted); margin: -18px 0 28px; }
+  /* Projects: one card each; the open one shows its layers right under it. */
+  .projects { margin-bottom: 28px; display: grid; gap: 14px; }
+  .proj { background: var(--panel); border: 1px solid var(--rule); min-width: 0; }
+  .proj.on { border-color: var(--moss); }
+  .card { display: block; width: 100%; background: none; border: 0; padding: 18px 20px 16px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+  .card:hover { background: var(--stripe); }
+  .card.on { background: var(--stripe); border-bottom: 1px solid var(--rule); }
+  .card.moved { animation: moved 1.6s ease-out; }
+  .card > span { display: block; }
+  .c-name { font-size: 18px; font-weight: 600; display: flex !important; align-items: baseline; gap: 12px; }
+  .c-open { margin-left: auto; font-size: 13.5px; font-weight: 600; color: var(--moss); white-space: nowrap; }
+  .c-open::after { content: " ▾"; }
+  .card.on .c-open::after { content: " ▴"; }
+  .c-vision { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+  .c-head { font-size: 16px; margin: 0 0 2px; }
+  .c-pct { font-size: 30px; line-height: 1.15; color: var(--moss); margin-right: 8px; }
+  .c-sure { color: var(--muted); font-size: 13.5px; }
+  .c-benefit { margin: 2px 0 12px; font-size: 15px; }
+  .c-benefit span { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 6px; }
+  .card .pieces { display: flex; height: 14px; margin: 0 0 8px; }
+  .card .ms-legend { display: flex; }
+  .c-now { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .note { font-size: 13px; color: var(--muted); margin: -14px 0 28px; }
+
+  .layers { animation: open 0.2s ease-out; }
+  details.layer { border-top: 1px solid var(--rule); }
+  details.layer > summary { cursor: pointer; padding: 12px 22px; font-size: 14.5px; font-weight: 600; color: var(--moss); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  details.layer > summary:hover { background: var(--stripe); }
+  details.layer[open] > summary { background: var(--sage); }
+  .lbody { padding: 4px 0 12px; }
+  .lbody > .vlist, .lbody > .backlog { margin-left: 22px; margin-right: 22px; }
 
   /* One segment per task: merged, in review, being worked on, open. */
   .pieces { display: flex; gap: 2px; height: 10px; flex: 1; }
@@ -86,25 +92,22 @@
   .pieces i.r, .piece.r { background: repeating-linear-gradient(135deg, var(--leaf) 0 2px, var(--track) 2px 4px); }
   .pieces i.w, .piece.w { background: var(--blue); animation: beat 1.3s ease-in-out infinite; }
 
-  .dhead { display: flex; gap: 28px; padding: 22px 22px 18px; align-items: flex-start; }
-  .dhead > div:first-child { flex: 1; min-width: 0; }
-  .dhead h2 { font-size: 23px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 2px; }
-  .dhead p { margin: 0; color: var(--muted); }
-  .facts { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 0; margin: 14px 0 0; font-size: 13.5px; color: var(--muted); }
+  .phead { display: flex; gap: 28px; padding: 16px 22px; align-items: center; }
+  .phead > div:first-child { flex: 1; min-width: 0; }
+  .facts { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 0; margin: 0; font-size: 13.5px; color: var(--muted); }
   .facts b { font-size: 16px; font-weight: 600; color: var(--ink); margin-right: 4px; }
   .facts b.on { color: var(--blue); }
-  .next { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; margin: 16px 0 0; font-size: 14px; }
-  .next dt { color: var(--muted); }
-  .next dd { margin: 0; }
+  .next { margin: 10px 0 0; font-size: 14px; }
+  .next span { color: var(--muted); margin-right: 8px; }
   .primary { background: var(--moss); color: var(--on-moss); border: 0; border-radius: 5px; padding: 13px 22px; font-size: 16px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .primary:hover { filter: brightness(1.08); }
   .primary:disabled { background: var(--track); color: var(--muted); cursor: default; filter: none; }
 
-  .join { margin: 0 22px 20px; padding: 16px 18px; background: var(--sage); border-left: 3px solid var(--moss); }
+  .join { margin: 8px 22px 8px; padding: 16px 18px; background: var(--sage); border-left: 3px solid var(--moss); }
   .join p { margin: 0 0 10px; }
   .join p:last-child { margin: 0; font-size: 13.5px; color: var(--muted); }
   .join strong { font-weight: 600; }
-  .cmd { display: flex; align-items: center; gap: 10px; background: var(--cmd-bg); border-radius: 5px; padding: 10px 10px 10px 14px; margin: 0 0 10px; }
+  .cmd { display: flex; align-items: center; gap: 10px; background: var(--cmd-bg); border: 1px solid var(--rule); border-radius: 5px; padding: 10px 10px 10px 14px; margin: 0 0 10px; }
   .cmd code { flex: 1; min-width: 0; font: 13.5px/1.5 var(--mono); color: var(--cmd-ink); overflow-wrap: anywhere; }
   .cmd button { background: var(--leaf); color: #0f1411; border: 0; border-radius: 4px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
   code { font: 0.92em var(--mono); }
@@ -158,20 +161,9 @@
   details.need ul { margin: 6px 0 0; padding-left: 20px; }
 
   /* Milestones */
-  td .vname { display: block; font-size: 12.5px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
-  .ms { margin: 0 22px 18px; padding: 16px 18px; border: 1px solid var(--rule); background: var(--stripe); }
-  .ms-head { margin: 0 0 2px; font-size: 17px; }
-  .ms-head b { font-size: 22px; color: var(--moss); margin-right: 6px; }
-  .ms-when { color: var(--ink); }
-  .ms-sure { color: var(--muted); font-size: 13.5px; }
-  .ms-benefit { margin: 2px 0 12px; font-size: 15px; }
-  .ms-benefit span { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 6px; }
-  .ms .pieces { height: 14px; margin: 0 0 8px; }
   .ms-legend { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 18px; }
   .ms-legend .piece { width: 9px; height: 9px; margin-right: 5px; }
-  details.versions { margin-top: 12px; border-top: 1px solid var(--rule); padding-top: 10px; }
-  details.versions summary { cursor: pointer; color: var(--moss); font-size: 14px; font-weight: 600; }
-  .vlist { list-style: none; margin: 10px 0 0; padding: 0; }
+  .vlist { list-style: none; margin: 4px 0 0; padding: 0; }
   .vlist li { display: grid; grid-template-columns: 84px 1fr 120px; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--rule); align-items: center; font-size: 14px; }
   .vlist li:first-child { border-top: 0; }
   .vlist .vs { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
@@ -184,8 +176,7 @@
   .backlog { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 
   /* Who builds what */
-  .story { list-style: none; margin: 0 22px 18px; padding: 0; }
-  .story h3 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 6px; }
+  .story { list-style: none; margin: 4px 22px 4px; padding: 0; }
   .story li { padding: 5px 0 5px 18px; position: relative; font-size: 14.5px; }
   .story li::before { content: ""; position: absolute; left: 2px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--track); }
   .story li.working::before { background: var(--blue); animation: beat 1.3s ease-in-out infinite; }
@@ -216,22 +207,23 @@
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 
   @media (max-width: 860px) {
-    .wide { display: none; }
-    .dhead { flex-direction: column; gap: 16px; }
+    .phead { flex-direction: column; align-items: stretch; gap: 14px; }
     .primary { width: 100%; white-space: normal; }
   }
   @media (max-width: 600px) {
-    main { padding-top: 24px; }
-    th, td { padding: 12px; }
-    .mid, .top .muted, .bar .mid, .pdesc { display: none; }
-    .ver { width: 42%; }
-    .dhead { padding: 18px 16px 14px; }
-    .join { margin: 0 16px 16px; }
+    main { padding: 24px 12px 96px; }
+    .top .muted, .bar .mid { display: none; }
+    .card { padding: 14px 14px 12px; }
+    .c-pct { font-size: 26px; }
+    .phead { padding: 14px 16px; }
+    details.layer > summary { padding: 12px 16px; }
+    .lbody > .vlist, .lbody > .backlog { margin-left: 16px; margin-right: 16px; }
+    .join { margin: 8px 16px; }
     .start { padding: 14px 16px 12px; }
     .start .row { grid-template-columns: 1fr; }
     .start .row > span { padding-bottom: 4px; }
     .steps { grid-template-columns: 1fr; }
-    .ms, .story { margin-left: 16px; margin-right: 16px; }
+    .story { margin-left: 16px; margin-right: 16px; }
     .vlist li { grid-template-columns: 1fr; }
     .vlist .vp { text-align: left; }
     .fame { padding: 12px; }
@@ -285,22 +277,13 @@
     </div>
   </section>
 
-  <div class="box" style="margin-bottom:28px">
-    <table>
-      <thead><tr>
-        <th>Project</th><th>Next version</th><th class="mid">Now</th><th class="wide">Today&sup1;</th><th>This week&sup1;</th><th class="wide">Done in&sup2;</th>
-      </tr></thead>
-      <tbody id="rows"><tr><td colspan="6" class="muted">Loading projects</td></tr></tbody>
-    </table>
-  </div>
-  <p class="note">The bar is the next version: only its tasks count, weighted by size, so new work in the backlog never moves it. &sup1; Quota agents are spending here, priced at API rates and projected from the pace so far to the full day and week. Codex and cloud runs report no cost. &sup2; At the merge rate of the last 7 days.</p>
+  <div class="projects" id="rows" aria-label="Projects"><p class="muted">Loading projects</p></div>
+  <p class="note">The bar is the next version: only its tasks count, weighted by size, so new work in the backlog never moves it. Spending is quota agents use here, priced at API rates and projected from the pace so far; Codex and cloud runs report no cost. Forecasts use the merge rate of the last 7 days.</p>
 
   <section class="box" aria-labelledby="fame-h">
     <h2 id="fame-h">Hall of fame <a href="#start">Get your name here</a></h2>
     <ul class="fame" id="fame"><li class="muted">Loading</li></ul>
   </section>
-
-  <section class="box" id="detail"></section>
 
   <section class="box">
     <h2>Activity <a href="https://github.com/serg1210/swarm/pulls?q=is%3Apr">All pull requests</a></h2>
@@ -323,6 +306,7 @@
 
 <script type="module">
   import { ctaText, whoBuildsWhat } from './story.mjs';
+  import { projectCard, projectLayers, nextTask } from './cards.mjs';
 
   const REPO = 'serg1210/swarm';
   const SITE = 'https://serg1210.github.io/swarm/';
@@ -338,7 +322,8 @@
   const key8 = (id) => String(id || '').slice(0, 8);
 
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
-  const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, tab: 'tasks', all: false, joining: false, seen: {} };
+  // selected: the one open project, or null. layer: its one open section, or null.
+  const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, layer: null, all: false, joining: false, seen: {} };
 
   /** A signed Swarm comment carries its document as base64 inside an HTML comment. */
   function marker(body, kind) {
@@ -464,30 +449,12 @@
         return { ...ms, tasks: list, done, total: list.length, review: list.filter((t) => t.state === 'r').length, working: list.filter((t) => t.state === 'w').length, percent: total ? Math.floor((doneW / total) * 100) : 0, complete: list.length > 0 && done === list.length };
       });
       const current = milestones.find((ms) => !ms.complete) || null;
-      return { ...p, tasks, stats, merged, review: count('r'), working: count('w'), open: count('o'), pace: pace(p.id), eta, weekAgents: recent.size, milestones, current };
+      return { ...p, vision: p.vision || p.description, tasks, stats, merged, review: count('r'), working: count('w'), open: count('o'), pace: pace(p.id), eta, weekAgents: recent.size, milestones, current };
     });
     return { projects, events, pulls, working };
   }
 
-  const ORDER = { w: 0, r: 1, o: 2, m: 3 };
   const WEIGHT = { S: 1, M: 2, L: 3 };
-  const LABEL = { m: 'Merged', r: 'In review', w: 'Working', o: 'Open' };
-
-  function pieces(list) {
-    const sorted = [...list].sort((a, b) => 'mrwo'.indexOf(a.state) - 'mrwo'.indexOf(b.state));
-    const n = (s) => list.filter((t) => t.state === s).length;
-    const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`;
-    return `<span class="pieces" role="img" aria-label="${title}" title="${title}">${sorted.map((t) => `<i class="${t.state}"></i>`).join('')}</span>`;
-  }
-
-  const etaText = (days) => (days === null ? 'no pace yet' : days === 0 ? 'done' : days < 1 ? Math.max(1, Math.round(days * 24)) + 'h' : days < 14 ? Math.round(days) + 'd' : Math.round(days / 7) + 'w');
-  const money = (n, so) => `<b class="${n ? '' : 'zero'}">${usd(n)}</b><span>${usd(so)} so far</span>`;
-  const forecastText = (f) => (!f ? 'no pace yet' : f.likely <= 0 ? 'ready now' : `likely ${f.likelyText}`);
-  /** The open task a visitor's quota would take: from the next version first. */
-  const nextTask = (p) => {
-    const ref = p.current?.tasks.find((t) => t.state === 'o')?.ref;
-    return (ref && p.tasks.find((t) => t.ref === ref)) || p.tasks.find((t) => t.state === 'o') || null;
-  };
 
   const shown = {};
   function put(id, html) {
@@ -499,27 +466,17 @@
   function render() {
     if (!S.data) return;
     const m = model();
-    if (!m.projects.some((p) => p.id === S.selected)) S.selected = [...m.projects].sort((a, b) => b.working - a.working || b.review - a.review)[0]?.id;
+    if (!m.projects.some((p) => p.id === S.selected)) S.selected = null;
 
+    // One card per project; the open one carries its layers directly under it.
     put('rows', m.projects.map((p) => {
       const sig = `${p.merged}/${p.review}/${p.working}/${p.tasks.length}`;
       const moved = S.settled && S.seen[p.id] && S.seen[p.id] !== sig;
       S.seen[p.id] = sig;
-      const shipped = p.milestones.length && !p.current;
-      const scope = p.current ? p.current.tasks : p.tasks;
-      const pct = p.current ? p.current.percent : p.tasks.length ? Math.round((p.merged / p.tasks.length) * 100) : 0;
-      const vname = p.current ? p.current.title : shipped ? 'Every planned version shipped' : 'No version planned yet';
-      return `<tr data-id="${esc(p.id)}" class="${p.id === S.selected ? 'sel' : ''}${moved ? ' moved' : ''}">
-        <td><button class="pname" aria-pressed="${p.id === S.selected}">${esc(p.name)}</button><span class="pdesc">${esc(p.vision || p.description)}</span></td>
-        <td class="ver"><div>${pieces(scope)}<span class="num">${pct}%</span></div><span class="vname">${esc(vname)}</span></td>
-        <td class="mid num two"><b class="${p.working ? 'on' : 'zero'}">${plural(p.working, 'agent')}</b><span>${p.review} in review</span></td>
-        <td class="wide num two">${money(p.pace.dayPace, p.pace.day)}</td>
-        <td class="num two">${money(p.pace.weekPace, p.pace.week)}</td>
-        <td class="wide fig num">${etaText(p.eta)}</td>
-      </tr>`;
-    }).join(''));
+      const open = p.id === S.selected;
+      return `<article class="proj${open ? ' on' : ''}">${projectCard(p, { expanded: open, moved })}${open ? `<div class="layers" id="layers-${esc(p.id)}">${layersHtml(p, m)}</div>` : ''}</article>`;
+    }).join('') || '<p class="muted">No projects yet.</p>');
 
-    renderDetail(m.projects.find((p) => p.id === S.selected), m);
     renderFame(m);
 
     put('feed', m.events.slice(0, 14).map((e) => {
@@ -549,29 +506,6 @@
     tick();
   }
 
-  /** The next version: how ready it is, when it is likely done, what it gives, and what comes after. */
-  function milestoneBlock(p) {
-    const list = p.milestones;
-    if (!list.length) return `<div class="ms"><p class="ms-head">No version planned yet.</p><p class="ms-benefit">Every task counts toward the project as a whole. Maintainers add versions in <code>project.json</code>.</p></div>`;
-    const cur = p.current;
-    const legend = (ms) => `<div class="ms-legend num"><span><i class="piece m"></i>${ms.done} of ${plural(ms.total, 'task')} merged</span>${ms.review ? `<span><i class="piece r"></i>${ms.review} in review</span>` : ''}${ms.working ? `<span><i class="piece w"></i>${ms.working} being worked on</span>` : ''}</div>`;
-    const head = cur
-      ? `<p class="ms-head"><b class="num">${cur.percent}% ready</b><span class="ms-when">${esc(cur.title)}, ${esc(forecastText(cur.forecast))}</span>${cur.forecast && cur.forecast.conservative > cur.forecast.likely ? ` <span class="ms-sure">(85% sure: ${esc(cur.forecast.conservativeText)})</span>` : ''}</p>
-         <p class="ms-benefit"><span>At 100%</span>${esc(cur.benefit)}</p>
-         ${pieces(cur.tasks)}${legend(cur)}`
-      : `<p class="ms-head"><b>Shipped</b><span class="ms-when">every planned version, up to ${esc(list[list.length - 1].title)}</span></p>`;
-    const rows = list.map((ms) => {
-      const tag = ms.complete ? '<span class="vs done">Shipped</span>' : ms === cur ? '<span class="vs now">Next</span>' : '<span class="vs">Later</span>';
-      const when = ms.complete ? `${ms.total}/${ms.total} merged` : `${ms.percent}%, ${esc(forecastText(ms.forecast))}`;
-      return `<li>${tag}<span class="vt"><b>${esc(ms.title)}</b><span>${esc(ms.benefit)}</span></span><span class="vp num">${pieces(ms.tasks)}${when}</span></li>`;
-    }).join('');
-    const upcoming = list.filter((ms) => !ms.complete).length;
-    return `<div class="ms">${head}
-      <details class="versions"${S.versionsOpen ? ' open' : ''}><summary>All versions: ${upcoming} upcoming, ${list.length - upcoming} shipped</summary><ol class="vlist">${rows}</ol>
-      ${p.backlog ? `<p class="backlog">${plural(p.backlog, 'more task')} in the backlog, in no version yet. They do not change the percentages above.</p>` : ''}</details>
-    </div>`;
-  }
-
   /** "serg1210's agent is working on car physics together with dani's agent" */
   function storyBlock(p, m) {
     const tasks = p.tasks.map((t) => ({ ref: t.ref, title: t.title, outcome: t.outcome, feature: t.feature }));
@@ -579,65 +513,27 @@
     const pulls = m.pulls.filter((x) => x.project === p.id).map((x) => ({ ref: x.ref, who: x.who, merged: x.merged, closed: x.closed }));
     const receipts = (S.data.recent || []).filter((r) => r.task.startsWith(p.id + '/')).map((r) => ({ task: r.task, handle: r.handle, ts: r.ts }));
     const lines = whoBuildsWhat({ tasks, claims, pulls, receipts });
-    return `<ul class="story" id="story"><h3>Who builds what</h3>${
-      lines.length
-        ? lines.map((l) => `<li class="${esc(l.state)}">${esc(l.text)}</li>`).join('')
-        : '<li class="first">Nobody\'s agent is on this project this week. Yours could be the first.</li>'
-    }</ul>`;
+    return {
+      line: lines.length ? `Who builds what: ${lines[0].text}` : 'Who builds what: nobody this week. Yours could be the first',
+      html: `<ul class="story" id="story">${
+        lines.length
+          ? lines.map((l) => `<li class="${esc(l.state)}">${esc(l.text)}</li>`).join('')
+          : '<li class="first">Nobody\'s agent is on this project this week. Yours could be the first.</li>'
+      }</ul>`,
+    };
   }
 
-  function renderDetail(p, m) {
-    if (!p) return;
+  /** The open project's details: closed layers, with only the one the visitor opened left open. */
+  function layersHtml(p, m) {
     const next = nextTask(p);
-    const target = `${REPO}#${p.id}`;
-    const say = `Do one Swarm task for ${target}`;
-    const install = `claude plugin install swarm --marketplace ${REPO}`;
-    const tasks = [...p.tasks].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
-    const workers = p.stats.workers || [];
-    const body = S.tab === 'tasks'
-      ? `<ul class="list">${tasks.slice(0, S.all ? tasks.length : 8).map((t) => `<li>
-          <span class="st"><i class="piece ${t.state}"></i>${LABEL[t.state]}</span>
-          <span class="t">${esc(t.outcome || t.title)}<span class="ref">${esc(t.ref)}</span></span>
-          <span class="who">${t.pr ? `<a href="${esc(t.pr.url)}">#${t.pr.n}</a> ${esc(t.pr.who)}` : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
-        </li>`).join('')}</ul>${!S.all && tasks.length > 8 ? `<button class="more" id="more">Show all ${tasks.length} tasks</button>` : ''}`
-      : workers.length
-        ? `<ul class="list">${workers.map((w) => `<li>
-            <span class="t"><a href="https://github.com/${esc(w.handle)}">${esc(w.handle)}</a><span class="ref">${esc(w.id)}</span></span>
-            <span class="who">${esc(w.runners.join(', '))}</span>
-            <span class="who num">${plural(w.tasks, 'task')}, ${plural(w.linesChanged, 'line')}, ${usd(w.costUsd)}</span>
-          </li>`).join('')}</ul>`
-        : '<p class="empty">Nobody has a merged task here yet. The first could be yours.</p>';
-
-    put('detail', `
-      <div class="dhead">
-        <div>
-          <h2>${esc(p.name)}</h2>
-          <p>${esc(p.vision || p.description)}</p>
-          <ul class="facts num">
-            <li><b class="${p.working ? 'on' : ''}">${p.working}</b>working now, ${p.weekAgents} this week</li>
-            <li><b>${usd(p.pace.dayPace)}</b>on pace today</li>
-            <li><b>${usd(p.pace.weekPace)}</b>on pace this week</li>
-            <li><b>${p.merged}</b>of ${p.tasks.length} tasks merged</li>
-          </ul>
-          <dl class="next">
-            <dt>Open now</dt><dd>${next ? esc(String(next.outcome || next.title).replace(/`/g, '')) : 'Nothing. Every task is merged or in review.'}</dd>
-          </dl>
-        </div>
-        <button class="primary" id="work" ${next ? '' : 'disabled'}>${esc(ctaText(next ? { title: next.title, outcome: next.outcome } : null))}</button>
-      </div>
-      ${milestoneBlock(p)}
-      ${storyBlock(p, m)}
-      <div class="join" id="join">
-        <p id="join-status" ${S.joinStatus ? '' : 'hidden'}><strong>${esc(S.joinStatus || '')}</strong></p>
-        <p>From a terminal, this installs the plugin and starts a task on ${esc(p.name)}:</p>
-        <div class="cmd"><code id="cmd">${esc(`${install}; claude "${say}"`)}</code><button type="button" id="copy">Copy</button></div>
-        <p>In the desktop app or claude.ai: Customize, Plugins, Add marketplace, <code>${REPO}</code>, then say <code>${esc(say)}</code>.</p>
-      </div>
-      <div class="tabs" role="tablist">
-        <button role="tab" data-tab="tasks" aria-selected="${S.tab === 'tasks'}">Tasks</button>
-        <button role="tab" data-tab="people" aria-selected="${S.tab === 'people'}">People</button>
-      </div>
-      ${body}`);
+    return projectLayers(p, {
+      open: S.layer,
+      showAll: S.all,
+      story: storyBlock(p, m),
+      cta: ctaText(next ? { title: next.title, outcome: next.outcome } : null),
+      joinStatus: S.joinStatus,
+      repo: REPO,
+    });
   }
 
   const BADGE = { 'top-contributor': 'Top contributor', regular: 'Regular', 'heavy-lifter': 'Heavy lifter', 'active-this-week': 'Active this week', 'multi-project': 'Many projects' };
@@ -699,7 +595,8 @@
     const install = `claude plugin install swarm --marketplace ${REPO}`;
     const prompt = `Do one Swarm task for ${target}.\nIf the swarm skill is not installed, run \`${install}\` in the shell, then do the task with \`npx -y github:${REPO} run --repo ${REPO} --project ${S.selected}\`.`;
     S.joining = true;
-    $('join').hidden = false;
+    // The status and the terminal line live in the join layer, so it opens.
+    if (S.layer !== 'join') { S.layer = 'join'; render(); $('work')?.focus(); }
     if (matchMedia('(pointer: coarse)').matches) return setJoinStatus('Claude Code runs on a computer.');
     setJoinStatus('Opening Claude Code');
     let left = false;
@@ -712,13 +609,38 @@
     }, 1800);
   }
 
-  $('rows').addEventListener('click', (ev) => {
-    const row = ev.target.closest('tr[data-id]');
-    if (!row || row.dataset.id === S.selected) return;
-    S.selected = row.dataset.id;
-    if (S.joining) S.joinStatus = '';
-    render();
+  // A card opens its project and closes any other; clicking the open card closes it.
+  const focusCard = (id) => [...$('rows').querySelectorAll('.card[data-id]')].find((c) => c.dataset.id === id)?.focus();
+  $('rows').addEventListener('click', async (ev) => {
+    const card = ev.target.closest('.card[data-id]');
+    if (card) {
+      const id = card.dataset.id;
+      S.selected = id === S.selected ? null : id;
+      S.layer = null;
+      S.all = false;
+      if (S.joining) S.joinStatus = '';
+      render();
+      return focusCard(id);
+    }
+    if (ev.target.id === 'more') { S.all = true; render(); return $('rows').querySelector('details[data-layer="tasks"] summary')?.focus(); }
+    if (ev.target.id === 'work') return work();
+    if (ev.target.id === 'copy') {
+      try { await navigator.clipboard.writeText($('cmd').textContent); ev.target.textContent = 'Copied'; }
+      catch { getSelection().selectAllChildren($('cmd')); ev.target.textContent = 'Selected'; }
+      setTimeout(() => { const b = $('copy'); if (b) b.textContent = 'Copy'; }, 2000);
+    }
   });
+  // Layers open one at a time; the open one is remembered so live updates keep it open.
+  $('rows').addEventListener('toggle', (ev) => {
+    const el = ev.target;
+    if (!el.matches?.('details[data-layer]')) return;
+    if (el.open) {
+      S.layer = el.dataset.layer;
+      for (const d of $('rows').querySelectorAll('details[data-layer][open]')) if (d !== el) d.open = false;
+    } else if (S.layer === el.dataset.layer) S.layer = null;
+    // The page's own HTML cache must match what is on screen, or the next render would undo this.
+    delete shown.rows;
+  }, true);
   // Install tabs: one panel at a time, arrow keys move between tabs, the choice is remembered.
   const itabs = [...document.querySelectorAll('#start [role="tab"]')];
   function showTab(tab, focus) {
@@ -753,18 +675,6 @@
     try { await navigator.clipboard.writeText(code.textContent); button.textContent = 'Copied'; }
     catch { getSelection().selectAllChildren(code); button.textContent = 'Selected'; }
     setTimeout(() => (button.textContent = 'Copy'), 2000);
-  });
-  $('detail').addEventListener('toggle', (ev) => { if (ev.target.matches('details.versions')) S.versionsOpen = ev.target.open; }, true);
-  $('detail').addEventListener('click', async (ev) => {
-    const tab = ev.target.closest('[data-tab]');
-    if (tab) { S.tab = tab.dataset.tab; return render(); }
-    if (ev.target.id === 'more') { S.all = true; return render(); }
-    if (ev.target.id === 'work') return work();
-    if (ev.target.id === 'copy') {
-      try { await navigator.clipboard.writeText($('cmd').textContent); ev.target.textContent = 'Copied'; }
-      catch { getSelection().selectAllChildren($('cmd')); ev.target.textContent = 'Selected'; }
-      setTimeout(() => { const b = $('copy'); if (b) b.textContent = 'Copy'; }, 2000);
-    }
   });
 
   function tick() {
@@ -802,7 +712,7 @@
   }
 
   snapshot().then(() => {
-    if (!S.data) return ($('rows').innerHTML = `<tr><td colspan="6" class="muted">Could not load the project list. It is also on <a href="https://github.com/${REPO}/tree/main/.swarm/projects">GitHub</a>.</td></tr>`);
+    if (!S.data) return ($('rows').innerHTML = `<p class="muted">Could not load the project list. It is also on <a href="https://github.com/${REPO}/tree/main/.swarm/projects">GitHub</a>.</p>`);
     render();
     sync();
   });

@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "site-layers",
+  "base": "02a8b2a694ea1dfa3992ff6e2659a814feb6a4ce",
+  "work": "fb921b2a7ddd629d4d5c29b97c267a1c2d7b461e",
+  "tree": "2a6f60dc401e1d3971c8960d919443c2ee4c3c44",
+  "diffSha256": "2d0f399060b6b80d4d09f4e702f5e0b35867b1233cce65d29738221fc51a46a2",
+  "filesChanged": 2,
+  "linesChanged": 479,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 1231808,
+    "outputTokens": 31789,
+    "costUsd": 1.4732368000000002,
+    "turns": 42,
+    "durationMs": 255460
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 49973,
+      "outputSha256": "bb23790610de9da436eb59bb5b7c93e1b212eae4dade98e45de0c91bb1fcf3fb"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/site-layers.test.mjs",
+      "exit": 0,
+      "ms": 97,
+      "outputSha256": "4c48c0395dccb36f99a9ca0db6c63ebb2d2c7d226adaff625b1df2bcb4ec8a9c"
+    }
+  ],
+  "ts": "2026-12-12T04:23:59.172Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "x837SBht7ybMnaJZFtMhMQsUjIkEnuQIp07IOu5M1398VIniHymtwjwQk1rm8xCaG6LU9GcH8/8OZOaeBncjBQ=="
+}
