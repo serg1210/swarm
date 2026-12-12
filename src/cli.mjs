@@ -1010,7 +1010,7 @@ const commands = {
       if (!access.ok) return warn(`Cannot submit from here: ${access.reason}. Nothing was spent.`);
     }
     // A boost promises a dollar amount, so every run must report what it cost.
-    if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex does not yet, so use --runner claude.');
+    if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex cost is only estimated from tokens, so boosts are Claude-only: use --runner claude.');
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
     const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
     // A window at 100% stops a boost with no limit before the plan has to refuse a run.
@@ -1075,7 +1075,7 @@ const commands = {
     const summary = summarizeHistory(entries);
     if (args.json) return log(JSON.stringify(summary, null, 2));
     log(`${c.bold('Donated')}: ${summary.submitted} submitted, ${summary.failed} failed, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);
-    for (const [name, r] of Object.entries(summary.byRunner)) log(c.dim(`  ${name}: ${r.submitted} submitted, ${r.failed} failed, ${fmtUsd(r.costUsd)}`));
+    for (const [name, r] of Object.entries(summary.byRunner)) log(c.dim(`  ${name}: ${r.submitted} submitted, ${r.failed} failed, ${fmtUsd(r.costUsd)}${r.costEstimated ? ' (estimated)' : ''}`));
     if (!entries.length) return log(c.dim('Nothing yet. Try `swarm run`.'));
     log(`\n${c.bold('Most recent')}`);
     for (const e of entries.slice(-10).reverse()) log(`  ${String(e.ts || '').slice(0, 19)}  ${String(e.status || '?').padEnd(10)} ${e.task || ''} ${c.dim(e.repo || '')}`);

@@ -114,7 +114,8 @@ Three differences from the Claude runner:
   15 minutes and expired windows are ignored. A normal run can proceed with unknown
   quota. For a first contribution run `swarm first` and add `--runner codex` to the
   start command. This requires both current windows and makes one attempt.
-- Codex reports tokens, not cost, so receipts show $0.00.
+- Codex reports tokens, not cost. Swarm estimates the cost from OpenAI's list prices for
+  known models and marks it `usage.costEstimated` in the receipt; other models show $0.00.
 
 Daily run, from your own crontab (`crontab -e`):
 

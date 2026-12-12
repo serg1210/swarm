@@ -25,8 +25,45 @@ export function buildArgs({ cwd, model, readOnly = false }) {
   return args;
 }
 
+// USD per million tokens [input, cached input, output], standard tier, from
+// https://developers.openai.com/api/docs/pricing, read 2026-12-12. Short-context (<=272K input)
+// prices; long-context and cache-write prices are higher, so long runs are underestimated.
+// shortcut: prices change and models come and go; update this table when OpenAI's page does.
+export const PRICES = {
+  'gpt-6-astra': [10, 1, 50],
+  'gpt-6.2-astra': [8, 0.4, 40],
+  'gpt-6.3-astra': [8, 0.4, 40],
+  'gpt-6-sol': [2, 0.2, 10],
+  'gpt-6.1-sol': [2, 0.1, 10],
+  'gpt-6.2-sol': [2, 0.1, 10],
+  'gpt-6.1-terra': [1, 0.05, 5],
+  'gpt-6-luna': [0.1, 0.01, 0.5],
+  'gpt-5.6-sol': [5, 0.5, 30],
+  'gpt-5.6-terra': [2, 0.2, 12],
+  'gpt-5.6-luna': [0.2, 0.02, 1.2],
+  'gpt-5.5': [5, 0.5, 30],
+  'gpt-5.4': [2.5, 0.25, 15],
+  'gpt-5.4-mini': [0.75, 0.075, 4.5],
+  'gpt-5.4-nano': [0.2, 0.02, 1.25],
+  'gpt-5.3-codex': [1.75, 0.175, 14],
+  'gpt-5.2': [1.75, 0.175, 14],
+  'gpt-5.1': [1.25, 0.125, 10],
+};
+
+/**
+ * Codex reports tokens, not dollars: estimate from the table. `input` includes `cached`, as in
+ * OpenAI's usage. A model not in the table gets a null cost rather than a guess.
+ */
+export function estimateCost(model, { input = 0, cached = 0, output = 0 } = {}) {
+  const key = String(model || '').toLowerCase();
+  const price = Object.hasOwn(PRICES, key) && PRICES[key];
+  if (!price) return { costUsd: null };
+  const usd = (Math.max(0, input - cached) * price[0] + cached * price[1] + output * price[2]) / 1e6;
+  return { costUsd: Math.round(usd * 1e6) / 1e6, costEstimated: true };
+}
+
 export function parseStream(stdout) {
-  const out = { ok: false, started: false, model: null, modelSource: 'unknown', version: null, summary: '', transcript: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
+  const out = { ok: false, started: false, model: null, modelSource: 'unknown', version: null, summary: '', transcript: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: null, turns: 0, durationMs: 0 }, tokens: { input: 0, cached: 0, output: 0 } };
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('{')) continue;
     let ev;
@@ -44,8 +81,11 @@ export function parseStream(stdout) {
     if (type === 'turn.completed' && ev.usage) {
       out.ok = true;
       out.usage.turns += 1;
-      out.usage.inputTokens += (ev.usage.input_tokens || 0) + (ev.usage.cached_input_tokens || 0);
+      out.usage.inputTokens += ev.usage.input_tokens || 0; // already includes cached_input_tokens
       out.usage.outputTokens += ev.usage.output_tokens || 0;
+      out.tokens.input += ev.usage.input_tokens || 0;
+      out.tokens.cached += ev.usage.cached_input_tokens || 0;
+      out.tokens.output += ev.usage.output_tokens || 0;
     } else if (type === 'item.completed' && ev.item?.type === 'agent_message') {
       out.summary = ev.item.text || out.summary;
       out.transcript = keepTail(`${out.transcript}\n${ev.item.text || ''}`);
@@ -77,6 +117,7 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
     const fromConfig = codexModel({ configToml: readConfig() });
     [parsed.model, parsed.modelSource] = [fromConfig.model, fromConfig.source];
   }
+  Object.assign(parsed.usage, estimateCost(parsed.model, parsed.tokens));
   return { ...parsed, runner: name };
 }
 

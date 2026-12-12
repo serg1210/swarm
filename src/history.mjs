@@ -44,6 +44,7 @@ export function summarizeHistory(entries) {
     }
     total.costUsd += cost;
     r.costUsd += cost;
+    if (e.usage?.costEstimated) r.costEstimated = true;
   }
   for (const r of Object.values(byRunner)) r.costUsd = cents(r.costUsd);
   return { submitted: total.submitted, failed: total.failed, costUsd: cents(total.costUsd), byRunner };

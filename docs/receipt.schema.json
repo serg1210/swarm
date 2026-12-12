@@ -94,6 +94,10 @@
           "minimum": 0,
           "description": "The API-equivalent cost of the run in US dollars."
         },
+        "costEstimated": {
+          "type": "boolean",
+          "description": "True when costUsd was estimated from token counts and list prices (Codex) rather than reported by the agent."
+        },
         "turns": {
           "type": "integer",
           "minimum": 0,

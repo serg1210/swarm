@@ -122,7 +122,7 @@ test('codex stream parsing', () => {
   ].join('\n'));
   assert.equal(r.ok, true);
   assert.equal(r.summary, 'All done');
-  assert.equal(r.usage.inputTokens, 10);
+  assert.equal(r.usage.inputTokens, 5); // input_tokens already includes the cached ones
   assert.equal(parseCodex(JSON.stringify({ type: 'turn.failed', error: { message: 'rate limited' } })).error, 'rate limited');
   assert.equal(codexHasShell, true);
   const args = codexArgs({ cwd: '/w' });

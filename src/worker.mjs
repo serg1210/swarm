@@ -189,6 +189,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       usage.inputTokens += res.usage?.inputTokens || 0;
       usage.outputTokens += res.usage?.outputTokens || 0;
       usage.costUsd += res.usage?.costUsd || 0;
+      if (res.usage?.costEstimated) usage.costEstimated = true; // Codex: priced from tokens, not measured
       usage.turns += res.usage?.turns || 0;
       usage.durationMs += res.usage?.durationMs || Date.now() - started;
       rateLimit = res.rateLimit || rateLimit;
@@ -290,7 +291,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     }
     report('submitted', { pr: sub.id });
     record({ repo: repo.slug, task: task.ref, status: 'submitted', usage, runner: runner.name, where: sub.where, ...(opts.boost ? { boost: true } : {}) });
-    ok(`Submitted ${c.bold(task.ref)} → ${sub.where}  ${c.dim(`(${fmtUsd(usage.costUsd)} API-equivalent, ${fmtDuration(usage.durationMs)})`)}`);
+    ok(`Submitted ${c.bold(task.ref)} → ${sub.where}  ${c.dim(`(${fmtUsd(usage.costUsd)} API-equivalent${usage.costEstimated ? ' (estimated)' : ''}, ${fmtDuration(usage.durationMs)})`)}`);
     fs.rmSync(workDir, { recursive: true, force: true });
     return { status: 'submitted', usage, rateLimit, receipt, submission: sub };
   } catch (err) {
