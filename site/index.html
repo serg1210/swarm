@@ -67,7 +67,9 @@
   .c-vision { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
   .c-head { font-size: 16px; margin: 0 0 2px; }
   .c-pct { font-size: 30px; line-height: 1.15; color: var(--moss); margin-right: 8px; }
-  .c-sure { color: var(--muted); font-size: 13.5px; }
+  .c-sure, .basis, .c-overall { color: var(--muted); font-size: 13.5px; }
+  .basis { display: block; }
+  .c-overall { margin-top: 4px; }
   .c-benefit { margin: 2px 0 12px; font-size: 15px; }
   .c-benefit span { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 6px; }
   .map { display: flex !important; align-items: center; gap: 12px; margin: 4px 0 8px; }
@@ -208,8 +210,10 @@
   .vlist .vs { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
   .vlist .vs.now { color: var(--blue); }
   .vlist .vs.done { color: var(--moss); }
+  .vlist .vt { overflow-wrap: anywhere; }
   .vlist .vt b { display: block; font-weight: 600; }
-  .vlist .vt span { color: var(--muted); font-size: 13px; }
+  .vlist .vt > span { color: var(--muted); font-size: 13px; }
+  .vlist .vt .v-when { display: block; margin-top: 4px; color: var(--ink); font-size: 14px; }
   .vlist .vp { font-size: 13px; color: var(--muted); text-align: right; }
   .vlist .vp .pieces { margin-bottom: 4px; }
   .backlog { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
@@ -255,6 +259,7 @@
     .top .muted, .bar .mid { display: none; }
     .card { padding: 14px 14px 12px; }
     .c-pct { font-size: 26px; }
+    .c-when { display: block; }
     .phead { padding: 14px 16px; }
     details.layer > summary { padding: 12px 16px; }
     .lbody > .vlist, .lbody > .backlog { margin-left: 16px; margin-right: 16px; }
@@ -323,7 +328,7 @@
   </section>
 
   <div class="projects" id="rows" aria-label="Projects"><p class="muted">Loading projects… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></p></div>
-  <p class="note">Select a square to see its task and pick an open one. Underlined squares belong to the next version. Its progress counts only those tasks, weighted by size. Spending is quota agents use here, priced at API rates and projected from the pace so far. Codex and cloud runs report no cost. Forecasts use the merge rate of the last 7 days.</p>
+  <p class="note">Select a square to see its task and pick an open one. Underlined squares belong to the next version. Its progress counts only those tasks, weighted by size. Forecasts use task size, work in progress and the last 14 days of merges, giving recent merges more weight. The 85% estimate allows more time for delays. Spending is quota agents use here, priced at API rates and projected from the pace so far. Codex and cloud runs report no cost.</p>
 
   <section class="box" aria-labelledby="fame-h">
     <h2 id="fame-h">Hall of fame <a href="#start">Get your name here</a></h2>
@@ -362,7 +367,8 @@
 <script type="importmap">
 {
   "imports": {
-    "./cards.mjs": "./cards.mjs?v=92250d90a38c",
+    "./cards.mjs": "./cards.mjs?v=29140c35e27b",
+    "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./live.mjs": "./live.mjs?v=4dfd22fa308a",
     "./story.mjs": "./story.mjs?v=b342751c1039"
   }
@@ -370,7 +376,8 @@
 </script>
 <script type="module">
   import { ctaText, whoBuildsWhat } from './story.mjs';
-  import { projectCard, projectLayers, selectedTask, pieceTip } from './cards.mjs';
+  import { liveProject, projectCard, projectLayers, selectedTask, pieceTip } from './cards.mjs';
+  import { forecast } from './forecast.mjs';
   import { liveFeed, activeClaims, taskActivity } from './live.mjs';
 
   const REPO = 'serg1210/swarm';
@@ -478,49 +485,18 @@
 
     const projects = d.projects.map((p) => {
       const stats = d.byProject?.[p.id] || { agents: [], weekAgents: [], workers: [], first: null };
-      const tasks = p.tasks.filter((t) => t.state === 'open' || t.state === 'done').map((t) => {
-        const mine = pulls.filter((x) => x.ref === t.ref);
-        const merged = mine.find((x) => x.merged);
-        const open = mine.find((x) => !x.merged && !x.closed);
-        const claim = working.get(t.ref);
-        const state = t.state === 'done' || merged ? 'm' : open ? 'r' : claim ? 'w' : 'o';
-        return { ...t, state, pr: state === 'm' ? merged : open, claim: state === 'w' ? claim : null, receipt: receipts.get(t.ref) };
-      });
-      const count = (s) => tasks.filter((t) => t.state === s).length;
-      const merged = count('m');
-
-      // Days until the open work is merged, at the merge rate of the last 7 days.
+      const board = liveProject(p, { forecast, now, receipts, pulls, working });
       const since = now - 7 * DAY;
-      const merges = S.pulls
-        ? pulls.filter((x) => x.project === p.id && x.merged && Date.parse(x.merged) > since).length
-        : Object.entries(stats.hours || {}).filter(([h]) => Date.parse(h + ':00:00Z') > since).reduce((n, [, b]) => n + b.tasks, 0);
-      const span = Math.min(Math.max((now - Math.max(since, Date.parse(stats.first || 0) || since)) / DAY, 1), 7);
-      const left = tasks.length - merged;
-      const eta = !left ? 0 : merges ? left / (merges / span) : null;
-
       const recent = new Set(events.filter((e) => String(e.ref).startsWith(p.id + '/') && e.key && Date.parse(e.t) > since).map((e) => key8(e.key)));
       for (const x of pulls) if (x.project === p.id && Date.parse(x.created) > since) recent.add(key8(x.key));
       for (const id of stats.weekAgents || []) recent.add(key8(id));
-      // Milestones with live states: the scope is the milestone's own task list, nothing else.
-      const live = new Map(tasks.map((t) => [t.ref, t]));
-      const milestones = (p.milestones || []).map((ms) => {
-        const list = ms.tasks.map((t) => live.get(t.ref) || { ...t, state: t.state === 'done' ? 'm' : 'o' });
-        const w = (t) => WEIGHT[t.size] ?? 2;
-        const total = list.reduce((n, t) => n + w(t), 0);
-        const doneW = list.filter((t) => t.state === 'm').reduce((n, t) => n + w(t), 0);
-        const done = list.filter((t) => t.state === 'm').length;
-        return { ...ms, tasks: list, done, total: list.length, review: list.filter((t) => t.state === 'r').length, working: list.filter((t) => t.state === 'w').length, percent: total ? Math.floor((doneW / total) * 100) : 0, complete: list.length > 0 && done === list.length };
-      });
-      const current = milestones.find((ms) => !ms.complete) || null;
-      return { ...p, vision: p.vision || p.description, tasks, stats, merged, review: count('r'), working: count('w'), open: count('o'), pace: pace(p.id), eta, weekAgents: recent.size, milestones, current };
+      return { ...p, ...board, vision: p.vision || p.description, stats, pace: pace(p.id), weekAgents: recent.size };
     });
     const tasks = projects.flatMap((p) => p.tasks);
     for (const task of tasks) if (task.state !== 'w') working.delete(task.ref);
     const live = taskActivity(tasks, updates);
     return { projects, events, pulls, working, live };
   }
-
-  const WEIGHT = { S: 1, M: 2, L: 3 };
 
   const shown = {};
   function put(id, html) {

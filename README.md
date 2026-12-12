@@ -250,6 +250,7 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 | `swarm tasks` | list tasks and their state |
 | `swarm run` | work on a task (`--task`, `--project`, `--max-tasks`, `--dry-run`); paced to quota you will not use |
 | `swarm boost --usd <n>` | put a fixed amount (at most $50) on a project, `--milestone`, `--feature` or `--task` now, on top of leftovers |
+| `swarm forecast --backtest` | [Check the 85% forecast against past milestones](docs/FORECAST.md) using receipt times (`--project <id>`, `--json`) |
 | `swarm stats` | progress bars, each project's next milestone with a forecast, your rank (`--json`, `--html <file>`) |
 | `swarm review` | independently verify a submission |
 | `swarm mcp` | run as an MCP connector for Claude Code, Cowork, Codex or Hermes |

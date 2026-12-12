@@ -77,7 +77,7 @@ function quotaView({ rateLimit, decision, reserve, cloud, now, allowance }) {
  * waiting:    how many finished tasks from earlier runs still wait to be submitted
  * allowance:  paceAllowance() result, when pacing is on: what looks spare in each window
  */
-export function buildBriefing({ rateLimit = null, decision = null, allowance = null, reserve = 0.2, cloud = false, registry = [], chosen = [], usingDefault = false, tasksByRepo = {}, activity = {}, access = {}, waiting = 0, now = new Date() }) {
+export function buildBriefing({ rateLimit = null, decision = null, allowance = null, reserve = 0.2, cloud = false, registry = [], chosen = [], usingDefault = false, tasksByRepo = {}, activity = {}, milestones = {}, access = {}, waiting = 0, now = new Date() }) {
   const quota = quotaView({ rateLimit, decision, reserve, cloud, now, allowance });
 
   const isChosen = (repo, project) => chosen.some((c) => c === repo || c === `${repo}#${project}`);
@@ -173,6 +173,11 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
 
   const others = projects.filter((p) => !p.chosen && p.openTasks && p.canSubmit);
   const text = [...steps];
+  const milestone = focus && milestones[focus.id];
+  if (milestone) {
+    const reason = milestone.forecast?.basis?.[0];
+    text.push([`${milestone.title} · ${milestone.eta || 'no pace yet'}`, reason].filter(Boolean).join(' · '));
+  }
   if (others.length) text.push(`Also open: ${short(others[0].name, 28)} (${others[0].openTasks})${others.length > 1 ? `, +${others.length - 1}` : ''}`);
 
   const briefing = {
@@ -184,6 +189,7 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
     blocked,
     waiting,
     agents: seen,
+    ...(milestone ? { milestone } : {}),
     steps,
     next,
     suggestion,

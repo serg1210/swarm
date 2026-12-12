@@ -56,6 +56,7 @@ export function renderStats(stats) {
     else {
       lines.push(`${p.name.padEnd(width)}  ${bar(m.percent / 100)}  ${m.percent}% ${m.title}`);
       lines.push(`${' '.repeat(width)}  ${m.eta || 'no pace yet'}${m.benefit ? `. At 100%: ${m.benefit}` : ''}`);
+      if (m.forecast?.basis?.[0]) lines.push(`${' '.repeat(width)}  ${m.forecast.basis[0]}`);
     }
   }
   if (stats.me) {
@@ -75,6 +76,7 @@ ${
         m
           ? `<p><progress value="${esc(m.percent)}" max="100">${esc(m.percent)}%</progress> <span>${esc(m.percent)}% ready: ${esc(m.title)}</span></p>
 <p class="m">${esc(m.eta || 'no pace yet')}${m.benefit ? `. At 100%: ${esc(m.benefit)}` : ''}</p>
+${m.forecast?.basis?.[0] ? `<p class="m">${esc(m.forecast.basis[0])}</p>` : ''}
 <p><span>${p.done} of ${p.total} tasks merged in the whole project</span></p>`
           : `<p><progress value="${p.done}" max="${p.total}">${p.done} of ${p.total}</progress> <span>${p.done} of ${p.total} tasks merged</span></p>`
       }</section>`;
