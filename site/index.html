@@ -211,6 +211,9 @@
   .list .t { flex: 1; min-width: 0; }
   .list .ref { font: 12.5px var(--mono); color: var(--muted); margin-left: 8px; }
   .list .who { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .list .who.review-check { max-width: 32ch; white-space: normal; overflow-wrap: anywhere; }
+  .review-check a { font-weight: 600; text-decoration: underline; }
+  .review-note { display: block; margin-top: 3px; color: var(--muted); }
 
   .feed { list-style: none; margin: 0; padding: 8px 0; }
   .feed li { display: grid; grid-template-columns: 76px 92px 1fr; gap: 12px; padding: 6px 18px; font-size: 14px; align-items: baseline; }
@@ -319,6 +322,7 @@
     .fame { padding: 12px; }
     .list li { padding: 10px 16px; flex-wrap: wrap; }
     .list .ref { display: block; margin: 0; }
+    .list .who.review-check { flex-basis: 100%; max-width: none; }
     .feed li { grid-template-columns: 64px 1fr; padding: 6px 16px; }
     .feed .what { grid-column: 1 / -1; }
   }
@@ -438,8 +442,8 @@
 {
   "imports": {
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
-    "./cards.mjs": "./cards.mjs?v=29140c35e27b",
-    "./first.mjs": "./first.mjs?v=9ba5f2f8ecbf",
+    "./cards.mjs": "./cards.mjs?v=0ad9fb4ac533",
+    "./first.mjs": "./first.mjs?v=1d6827637938",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./impact.mjs": "./impact.mjs?v=ce769af3f2d2",
     "./live.mjs": "./live.mjs?v=4dfd22fa308a",
