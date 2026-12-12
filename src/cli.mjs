@@ -26,6 +26,7 @@ import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
 import { hallOfFame } from './fame.mjs';
+import { skillUpdate } from './update.mjs';
 import { buildStats, renderStats, statsHtml } from './stats.mjs';
 import { paceAllowance } from './pacing.mjs';
 import { openRepo } from './open.mjs';
@@ -263,7 +264,10 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       tasksByRepo[spec] = { error: String(err.message).split('\n')[0] };
     }
   }
-  return buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
+  const update = skillUpdate();
+  const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
+  // A newer release than the installed plugin is running: its instructions come with it.
+  return update ? { ...briefing, skillUpdate: update } : briefing;
 }
 
 /** Options for the protected merge step, from the command line. */

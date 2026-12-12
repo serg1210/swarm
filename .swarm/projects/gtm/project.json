@@ -3,7 +3,7 @@
   "description": "Go-to-market assets for Swarm, gated by machine-checkable verifiers.",
   "vision": "Every claim Swarm makes in public is true, checked and easy to read.",
   "paths": ["gtm/**"],
-  "protect": ["gtm/facts.json"],
+  "protect": ["gtm/facts.json", "plugin/**"],
   "verify": [
     { "name": "harness-tests", "run": "node --test gtm/test/*.test.mjs", "timeoutSec": 120 },
     { "name": "asset-checks", "run": "node gtm/verify.mjs", "timeoutSec": 120 }

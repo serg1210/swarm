@@ -11,7 +11,8 @@
   ],
   "protect": [
     "LICENSE",
-    "package.json"
+    "package.json",
+    "plugin/**"
   ],
   "verify": [
     {

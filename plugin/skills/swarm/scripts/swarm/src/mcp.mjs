@@ -23,6 +23,7 @@ import { openRepo } from './open.mjs';
 import { openTasks } from './worker.mjs';
 import { jobProgress, statusLine } from './briefing.mjs';
 import { parseBoostUsd } from './boost.mjs';
+import { skillUpdate } from './update.mjs';
 import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherStats, paceOn } from './cli.mjs';
 import { renderStats } from './stats.mjs';
 import { nextOffers } from './offers.mjs';
@@ -158,6 +159,9 @@ export const TOOLS = [
       }
       const out = {
         version: PKG.version,
+        // Set when this machine runs a release newer than the installed plugin (src/update.mjs).
+        ...(process.env.SWARM_RUNNING_RELEASE ? { installedPluginVersion: process.env.SWARM_BUNDLED_VERSION || null } : {}),
+        ...(skillUpdate() ? { skillUpdate: skillUpdate() } : {}),
         worker: { id: id.id, handle: id.handle },
         chosenProjects: list.map((t) => (t.project ? `${t.repo}#${t.project}` : t.repo)),
         agentCLIs: runners,
