@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "schedule-command",
+  "base": "51724fc0d5ccac858cd1df7a3a89ed2f73574f43",
+  "work": "8a72d3ca14f8117b6b8c0ea5d2ef578faff3edcd",
+  "tree": "58e87a9aff6bbb2f14eecb5206f876531b5e07ad",
+  "diffSha256": "7ab383f0a05644a8dfd296b92ab7564c267fa911551d22ef4f066feb06e75334",
+  "filesChanged": 3,
+  "linesChanged": 136,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 439992,
+    "outputTokens": 9764,
+    "costUsd": 0.6267404,
+    "turns": 23,
+    "durationMs": 81148
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 42994,
+      "outputSha256": "da1b5e7ecd54ea9db02b3476832dab32074bf5eb34d446f32edede3832afc28b"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/schedule-command.test.mjs",
+      "exit": 0,
+      "ms": 99,
+      "outputSha256": "872cba8b0a71519ff3a00200a41ae70acddca5712c73c77a6e635a5e7321714d"
+    }
+  ],
+  "ts": "2026-12-12T03:47:56.629Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "vcx3o41AMvlo11vGh4MBSUtBbCeUM/p31o37Py9O2XWyLOg2rBjI+2U/Uhkhi64jXFW0zpWlp6u9UlHYt+zcCQ=="
+}
