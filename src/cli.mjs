@@ -743,8 +743,8 @@ const commands = {
       try { reports = readJson(args.reports); } catch { throw new Error('Cannot read pilot results. Use a local JSON file.'); }
       const r = pilotScore(reports);
       return log(args.json ? JSON.stringify(r, null, 2) : [
-        r.reports + '/5 reports, ' + r.unaided + ' unaided previews, ' + r.verified + ' verified PRs confirmed by the organizer.',
-        r.timed ? 'Median time to verification across ' + r.timed + ' timed reports was ' + r.medianMinutes + ' minutes.' : 'No verification times recorded.',
+        r.reports + '/5 reports, ' + r.unaided + ' unaided preview' + (r.unaided === 1 ? '' : 's') + ', ' + r.verified + ' verified PR' + (r.verified === 1 ? '' : 's') + ' confirmed by the organizer.',
+        r.timed ? 'Median time to verification across ' + r.timed + ' timed report' + (r.timed === 1 ? '' : 's') + ' was ' + r.medianMinutes + ' minutes.' : 'No verification times recorded.',
         r.targetMet ? 'Target met. Refill the queue before expanding.' : 'Hold invitations and check where people stopped.',
       ].join('\n'));
     }
