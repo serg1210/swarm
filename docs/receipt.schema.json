@@ -63,7 +63,7 @@
         },
         "model": {
           "type": "string",
-          "description": "The model the agent used, or \"unreported\" when it is not known."
+          "description": "The model the agent used, or \"unknown\" when it is not known. Older receipts may say \"unreported\" or \"codex-default\"; report.model and report.modelSource say how it was learned."
         },
         "version": {
           "type": "string",
@@ -144,6 +144,64 @@
             "pattern": "^[0-9a-f]{64}$",
             "description": "The SHA-256 hash, in hex, of the step's output."
           }
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "description": "The contribution report: what produced the change. Signed with the rest of the receipt and shown on the pull request.",
+      "required": ["v", "model", "modelSource", "runner", "tools", "loaded", "promptSha256", "approach"],
+      "properties": {
+        "v": {
+          "type": "integer",
+          "const": 1,
+          "description": "The version of the report format."
+        },
+        "model": {
+          "type": "string",
+          "description": "The model that did the work, or \"unknown\". Never a placeholder."
+        },
+        "modelSource": {
+          "type": "string",
+          "enum": ["cli", "config", "self-reported", "unknown"],
+          "description": "How the model was learned: named in the agent CLI's own output, read from the CLI's configuration, reported by a connector agent itself, or not known."
+        },
+        "runner": {
+          "type": "string",
+          "description": "The runner that drove the agent."
+        },
+        "version": {
+          "type": ["string", "null"],
+          "description": "The version of the agent CLI, when known."
+        },
+        "effort": {
+          "type": ["string", "null"],
+          "description": "The reasoning effort Swarm asked for, when one was set."
+        },
+        "tools": {
+          "type": "object",
+          "description": "How often the agent called each tool, keyed by tool name and sorted by name.",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "loaded": {
+          "type": "object",
+          "description": "What the agent CLI had loaded when it started.",
+          "required": ["skills", "plugins", "mcpServers"],
+          "properties": {
+            "skills": { "type": "array", "items": { "type": "string" }, "description": "Names of the loaded skills." },
+            "plugins": { "type": "array", "items": { "type": "string" }, "description": "Names of the loaded plugins." },
+            "mcpServers": { "type": "array", "items": { "type": "string" }, "description": "Names of the configured MCP servers." }
+          }
+        },
+        "promptSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 hash, in hex, of the prompt Swarm gave the agent, to group results by prompt version."
+        },
+        "approach": {
+          "type": ["string", "null"],
+          "maxLength": 1500,
+          "description": "The \"## Approach\" section of the agent's summary: libraries, APIs and patterns used, why, and what was tested. Null when the summary has none."
         }
       }
     },

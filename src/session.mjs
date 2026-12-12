@@ -18,6 +18,7 @@ import { openRepo } from './open.mjs';
 import { requiredQuorum } from './quorum.mjs';
 import { buildPrompt, openTasks, sealWork, record } from './worker.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
+import { buildReport } from './report.mjs';
 
 export const MAX_FINISH_ATTEMPTS = 3;
 const MAX_READ_BYTES = 256 * 1024;
@@ -110,13 +111,15 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
       workDir,
       claim,
       attempts: 0,
-      agent: { runner: `${mode}:${String(agent || 'unknown').slice(0, 40)}`, model: String(model || 'unreported').slice(0, 80), selfReported: true },
+      agent: { runner: `${mode}:${String(agent || 'unknown').slice(0, 40)}`, model: String(model || 'unknown').slice(0, 80), selfReported: true },
       startedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + pick.project.claimTtlMinutes * 60_000).toISOString(),
     };
+    const described = describe(session, pick.project, pick.task, board.hints?.(pick.task.ref));
+    session.prompt = described.instructions; // hashed into the contribution report
     ensureDir(dir());
     save(session);
-    return { ...describe(session, pick.project, pick.task, board.hints?.(pick.task.ref)), ...sent };
+    return { ...described, ...sent };
   }
   if (blocked) return { session: null, blocked: true, ...sent, message: `${cannotSubmit(blocked)} Nothing was claimed and no quota was spent.` };
   return { session: null, ...sent, message: taskRef ? `Task ${taskRef} is not open.` : 'No open tasks in the projects you chose right now.' };
@@ -179,7 +182,9 @@ export async function finishSession(id, { identity, summary }) {
   if (!verify.ok) return fail(verify.results.at(-1).name, describeFailure(verify));
 
   const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: Date.now() - new Date(session.startedAt).getTime() };
-  const receipt = await sealWork({ workDir: session.workDir, project, task, base: mirror.base, diff, agent: session.agent, usage, verify, sandbox, attempts: session.attempts + 1, identity });
+  // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
+  const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
+  const receipt = await sealWork({ workDir: session.workDir, project, task, base: mirror.base, diff, agent: session.agent, usage, verify, sandbox, attempts: session.attempts + 1, identity, report });
   const done = { task: task.ref, verified: verify.results.map((r) => r.name), filesChanged: diff.files.length, linesChanged: diff.lines, sandbox };
   const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: String(summary || '').slice(0, 6000), approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file)) };
   let sub;

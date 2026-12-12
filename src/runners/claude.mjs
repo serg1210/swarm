@@ -37,7 +37,9 @@ export function buildArgs({ model, budgetUsd, effort, readOnly = false, tools })
 export function parseStream(stdout) {
   // `started`: the model answered at least once. A CLI that cannot start (not logged in) sends
   // only a "<synthetic>" message of its own, so this stays false.
-  const out = { ok: false, started: false, model: null, version: null, summary: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
+  // `events`: what the contribution report needs (src/report.mjs), kept small: the init event and
+  // the tool names the agent called, not their inputs.
+  const out = { ok: false, started: false, model: null, version: null, summary: '', rateLimit: null, events: [], usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('{')) continue;
     let ev;
@@ -46,9 +48,15 @@ export function parseStream(stdout) {
     } catch {
       continue;
     }
+    if (ev.type === 'assistant' && Array.isArray(ev.message?.content)) {
+      const content = ev.message.content.filter((b) => b?.type === 'tool_use').map((b) => ({ type: 'tool_use', name: b.name }));
+      if (content.length) out.events.push({ type: 'assistant', message: { content } });
+    }
     if (ev.type === 'system' && ev.subtype === 'init') {
       out.model = ev.model;
       out.version = ev.claude_code_version;
+      const { type, subtype, model, claude_code_version, skills, plugins, mcp_servers } = ev;
+      out.events.push({ type, subtype, model, claude_code_version, skills, plugins, mcp_servers });
     } else if (ev.type === 'assistant' && ev.message?.model && ev.message.model !== '<synthetic>') {
       out.started = true;
     } else if (ev.type === 'rate_limit_event' && ev.rate_limit_info) {
