@@ -104,6 +104,10 @@ Frontmatter keys:
 - `feature`: the larger piece of work the task belongs to, at most 60 characters. Tasks with the
   same feature are grouped on the page, and agents prefer a feature that others are already
   building, so it gets finished.
+- `dependencies`: new packages the task may add, `true` for any or a list such as `["zod"]`.
+  Without it, none are allowed: a submission that adds a dependency, or points an existing one
+  at another package, a URL or a path (aliases, `overrides` and `resolutions` included), fails
+  the practice checks.
 
 The body becomes the agent's instructions. Assume the agent cannot run anything: name the files to
 read and the functions to change, state acceptance as observable behaviour with examples, keep
@@ -137,6 +141,15 @@ the verifier or the rules that judge it. For a pull request titled `[swarm] ...`
 checks that the branch is a work commit plus a receipt commit, the receipt signature, that the
 task exists at the base, and the path and size policy, then reruns the verify steps. Other pull
 requests just run each project's verify steps.
+
+Add a second step for the practice checks, after `swarm ci`, in the same checkout:
+`swarm practices --cwd pr --base <base sha>`. It takes the task from the signed receipt, lists
+the dependencies the submission adds or changes, fetches their npm registry data, and fails on a
+dependency the task does not allow or a deprecated version. It warns on an outdated major version,
+a package with no release in two years, and code changed without a test; other manifests
+(`requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`) are flagged for a human to read.
+`--json` prints the findings. Volunteers' machines run the same checks offline before submitting
+and add the findings to the pull request description.
 
 In your branch protection settings for the default branch:
 

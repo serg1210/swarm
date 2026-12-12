@@ -4,6 +4,7 @@
 import { must, run, sha256, tail, matchesAny } from './util.mjs';
 import { protectedGlobs, verifySteps } from './project.mjs';
 import { runSandboxed } from './sandbox.mjs';
+import { isManifest } from './practices.mjs';
 
 export const git = (cwd, args, opts = {}) =>
   must('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.quotepath=off', ...args], { cwd, ...opts });
@@ -72,6 +73,31 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
   }
   const expected = verifySteps(project, task).length;
   return { ok: results.length === expected && results.every((r) => r.exit === 0), results };
+}
+
+/**
+ * What the practice checks read: the changed paths between two commits (or base and the index
+ * when `head` is null), and the text of each changed manifest on both sides (absent: missing).
+ */
+export async function practiceInputs(cwd, base, head = null) {
+  const range = head ? [base, head] : ['--cached', base];
+  const files = (await git(cwd, ['diff', '--name-only', '--no-renames', ...range])).split('\n').filter(Boolean);
+  const show = async (spec) => {
+    try {
+      return await git(cwd, ['show', spec], { maxBuffer: 16 * 1024 * 1024 });
+    } catch {
+      return undefined; // the file does not exist on that side
+    }
+  };
+  const before = {};
+  const after = {};
+  for (const file of files.filter(isManifest)) {
+    const old = await show(`${base}:${file}`);
+    const now = await show(head ? `${head}:${file}` : `:${file}`);
+    if (old !== undefined) before[file] = old;
+    if (now !== undefined) after[file] = now;
+  }
+  return { files, before, after };
 }
 
 export function describeFailure(verify) {

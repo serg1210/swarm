@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SWARM_HOME, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration } from './util.mjs';
 import { completedTasks, protectedGlobs, verifySteps, receiptPath } from './project.mjs';
-import { git, diffSummary, checkPolicy, runVerify, describeFailure } from './verify.mjs';
+import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceInputs } from './verify.mjs';
+import { dependencyChanges, checkPractices, practicesSection, dependencyRule } from './practices.mjs';
 import { buildReceipt } from './receipt.mjs';
 import { buildReport } from './report.mjs';
 import { makeWorkDir } from './repo.mjs';
@@ -60,7 +61,8 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
     ...steps.map((s) => `    - ${s.name}: ${s.run}`),
     '  If a step fails you get its output and one more attempt.',
     '- Keep the change small and focused on the task. Follow the style of the surrounding code.',
-    '- Add or update tests when you change behaviour. Do not add dependencies unless the task says so.',
+    '- Add or update tests when you change behaviour.',
+    `- ${dependencyRule(task)}`,
     mode === 'connector' ? '- If the task cannot be done as written, call swarm_abandon and explain why.' : mode === 'shell' ? `- If the task cannot be done as written, run the Swarm CLI with: task abandon --session ${session} --reason "<why>".` : '- If the task cannot be done as written, change nothing and explain why.',
     mode === 'connector'
       ? '- When you are done, call swarm_finish with a short summary of what you changed and why. It becomes the pull request description. If it reports a failure, fix the problem and call it again.'
@@ -145,6 +147,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
   let agentInfo = null;
   let feedback = null;
   let verify = null;
+  let practices = null;
   let diff = null;
   let summary = '';
   let prompt = '';
@@ -217,7 +220,19 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
         step(`  ${s.name}: ${c.dim(s.run)}`);
         report('checking', { check: s.name });
       } });
-      if (verify.ok) break;
+      if (verify.ok) {
+        // Practice checks run offline here (no registry data); `swarm practices` in CI adds it.
+        const inputs = await practiceInputs(workDir, mirror.base);
+        practices = checkPractices({ changes: dependencyChanges(inputs), files: inputs.files, task, registry: {}, now: new Date().toISOString() });
+        const failing = practices.findings.filter((f) => f.level === 'fail');
+        if (!failing.length) break;
+        verify = { ...verify, ok: false };
+        feedback = `The change fails the practice checks:\n${failing.map((f) => `- ${f.message}`).join('\n')}`;
+        failedStep = 'practices';
+        fail(`Practice check failed: ${failing[0].message}`);
+        report('failed', { check: failedStep });
+        continue;
+      }
       feedback = describeFailure(verify);
       failedStep = verify.results.at(-1).name;
       fail(`Verification failed at "${failedStep}"`);
@@ -242,14 +257,15 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       return { status: 'dry-run', usage, rateLimit, workDir, receipt };
     }
     const approvalsNeeded = requiredQuorum(project, diff.files.map((f) => f.file));
+    const body = [summary.trim(), practicesSection(practices?.findings)].filter(Boolean).join('\n\n');
     let sub;
     try {
-      sub = await board.submit({ workDir, branch, claim, project, task, receipt, summary, approvalsNeeded });
+      sub = await board.submit({ workDir, branch, claim, project, task, receipt, summary: body, approvalsNeeded });
     } catch (err) {
       // Verified and signed, but the project is out of reach right now. Keep it; the next run
       // submits it before starting anything new. The claim is left to lapse on its own.
       report('held');
-      hold({ repoSpec: repo.github || repo.url, taskRef: task.ref, workDir, branch, claim, receipt, summary, approvalsNeeded, runner: runner.name, usage, error: err });
+      hold({ repoSpec: repo.github || repo.url, taskRef: task.ref, workDir, branch, claim, receipt, summary: body, approvalsNeeded, runner: runner.name, usage, error: err });
       record({ repo: repo.slug, task: task.ref, status: 'held', usage, runner: runner.name, ...(opts.boost ? { boost: true } : {}) });
       warn(`Work kept: ${c.bold(task.ref)} is verified but could not be submitted now (${String(err.message).trim().split('\n')[0]}). Swarm submits it on the next run.`);
       return { status: 'held', usage, rateLimit, receipt };

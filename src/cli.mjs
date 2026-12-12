@@ -17,7 +17,8 @@ import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
-import { git, runVerify, describeFailure } from './verify.mjs';
+import { git, runVerify, describeFailure, practiceInputs } from './verify.mjs';
+import { dependencyChanges, checkPractices, resolveSpec } from './practices.mjs';
 import { leaderboard, renderLeaderboard } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
@@ -81,6 +82,8 @@ ${c.bold('Maintainer')}
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
   swarm ci --base <sha>                         verification entry point for CI
+  swarm practices --base <sha> [--head <sha>] [--json]
+                                                 dependency, registry and test checks on a submission (CI)
 
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
@@ -406,6 +409,34 @@ export async function gatherStats({ args = {} } = {}) {
 export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
   const merged = receipts.filter((r) => r.valid && r.kind === 'receipt');
   return modelScorecard({ receipts: merged, reviews, pulls: pulls ?? merged.map((r) => ({ work: r.work, merged: true, closed: true })) });
+}
+
+/**
+ * npm registry data for the packages that added or changed dependencies would install, in the
+ * shape `checkPractices` reads. A package that cannot be fetched (no network) is left out, so it
+ * is reported as registry-unchecked.
+ */
+export async function fetchRegistry(changes, { fetchFn = globalThis.fetch } = {}) {
+  const npm = {};
+  const names = new Set();
+  for (const ch of changes) {
+    if (ch.ecosystem !== 'npm' || (ch.kind !== 'added' && ch.kind !== 'changed')) continue;
+    const target = resolveSpec(ch.name, ch.to);
+    if (target.source === 'registry' && /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/i.test(target.pkg)) names.add(target.pkg);
+  }
+  for (const name of names) {
+    try {
+      const res = await fetchFn(`https://registry.npmjs.org/${name.replace('/', '%2F')}`, { signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) continue;
+      const doc = await res.json();
+      const deprecated = {};
+      for (const [v, meta] of Object.entries(doc.versions || {})) if (meta?.deprecated) deprecated[v] = String(meta.deprecated);
+      npm[name] = { latest: doc['dist-tags']?.latest || null, deprecated, published: doc.time || {} };
+    } catch {
+      /* no network or a bad answer: the package stays unchecked */
+    }
+  }
+  return { npm };
 }
 
 const commands = {
@@ -955,6 +986,28 @@ const commands = {
     } finally {
       await run('git', ['worktree', 'remove', '--force', tmp], { cwd });
     }
+  },
+
+  /** Practice checks on a submission, with npm registry data. The task comes from the signed receipt. */
+  async practices(args) {
+    const cwd = path.resolve(args.cwd || '.');
+    if (!args.base) throw new Error('Usage: swarm practices --base <sha> [--head <sha>] [--json]');
+    const head = args.head || 'HEAD';
+    const base = (await git(cwd, ['merge-base', args.base, head])).trim();
+    const check = await checkSubmission(cwd, { base, head, projects: await loadProjectsAt(cwd, base) });
+    if (!check.ok) {
+      fail(`Submission rejected:\n${check.problems.map((p) => `  - ${p}`).join('\n')}`);
+      process.exitCode = 1;
+      return;
+    }
+    const inputs = await practiceInputs(cwd, base, check.work);
+    const changes = dependencyChanges(inputs);
+    const registry = await fetchRegistry(changes);
+    const { findings } = checkPractices({ changes, files: inputs.files, task: check.task, registry, now: new Date().toISOString() });
+    if (findings.some((f) => f.level === 'fail')) process.exitCode = 1;
+    if (args.json) return log(JSON.stringify({ task: `${check.project.id}/${check.task.id}`, changes, findings }, null, 2));
+    if (!findings.length) return ok(`Practice checks passed for ${check.project.id}/${check.task.id}`);
+    for (const f of findings) (f.level === 'fail' ? fail : f.level === 'warn' ? warn : step)(`${f.code}: ${f.message}`);
   },
 
   async ledger(args) {
