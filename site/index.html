@@ -60,7 +60,7 @@
   .card.on { background: var(--stripe); border-bottom: 1px solid var(--rule); }
   .card.moved { animation: moved 1.6s ease-out; }
   .card > span { display: block; }
-  .c-name { font-size: 18px; font-weight: 600; display: flex !important; align-items: baseline; gap: 12px; }
+  .c-name { width: 100%; padding: 0; border: none; background: none; cursor: pointer; text-align: left; font-size: 18px; font-weight: 600; display: flex; align-items: baseline; gap: 12px; }
   .c-open { margin-left: auto; font-size: 13.5px; font-weight: 600; color: var(--moss); white-space: nowrap; }
   .c-open::after { content: " ▾"; }
   .card.on .c-open::after { content: " ▴"; }
@@ -71,8 +71,7 @@
   .c-benefit { margin: 2px 0 12px; font-size: 15px; }
   .c-benefit span { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 6px; }
   .map { display: flex !important; align-items: center; gap: 12px; margin: 4px 0 8px; }
-  .pieces.big { height: 22px; gap: 3px; }
-  @media (max-width: 480px) { .pieces.big { gap: 1px; } }
+  .pieces.big { gap: 6px 3px; }
   .pieces.big i { border-radius: 2px; }
   .pieces.big i.v { box-shadow: 0 4px 0 -1px var(--moss); }
   .map-pct { font-size: 20px; color: var(--moss); min-width: 3.2em; text-align: right; }
@@ -109,13 +108,31 @@
   .lbody > .vlist, .lbody > .backlog { margin-left: 22px; margin-right: 22px; }
 
   /* One segment per task: merged, in review, being worked on, open. */
-  .pieces { display: flex; gap: 2px; height: 10px; flex: 1; }
+  .pieces { display: grid; grid-template-columns: repeat(auto-fit, minmax(24px, 1fr)); grid-auto-rows: 24px; gap: 3px; flex: 1; }
   .pieces i, .piece { background: var(--track); border-radius: 1px; }
-  .pieces i { flex: 1; min-width: 1px; }
+  .pieces i { cursor: pointer; scroll-margin-block: 64px; touch-action: manipulation; }
+  .pieces i[aria-expanded="true"], .pieces i:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; animation: none; }
   .piece { display: inline-block; width: 10px; height: 10px; margin-right: 8px; flex: none; }
   .pieces i.m, .piece.m { background: var(--leaf); }
   .pieces i.r, .piece.r { background: repeating-linear-gradient(135deg, var(--leaf) 0 2px, var(--track) 2px 4px); }
   .pieces i.w, .piece.w { background: var(--blue); animation: beat 1.3s ease-in-out infinite; }
+
+  /* The transparent edge bridges the gap from the square to the preview's controls. */
+  #task-tip { position: fixed; z-index: 5; width: min(320px, 100% - 24px); padding: 8px 0; overflow-wrap: anywhere; }
+  .tip-paper { position: relative; background: var(--panel); border: 1px solid var(--rule); border-radius: 9px; padding: 15px 16px; overflow: auto; overscroll-behavior: contain; box-shadow: 0 6px 26px #26302a26, 0 1px 4px #26302a12; }
+  .tip-meta { color: var(--muted); font-size: 13px; margin: 0 28px 6px 0; }
+  .tip-meta b { font-weight: 600; color: var(--ink); }
+  #piece-title { display: block; font-size: 16px; font-weight: 600; line-height: 1.35; }
+  #task-tip p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  .tip-who { margin-top: 10px; font-size: 13.5px; }
+  .tip-who a { font-weight: 600; text-decoration: underline; padding-block: 4px; }
+  #task-tip button { border: 0; cursor: pointer; border-radius: 5px; }
+  #task-tip [data-task] { background: var(--moss); color: var(--on-moss); margin-top: 13px; padding: 9px 15px; font-weight: 600; width: 100%; }
+  #task-tip [data-task]:hover { filter: brightness(1.08); }
+  #close-tip { background: transparent; color: var(--muted); width: 32px; height: 32px; font-size: 22px; line-height: 1; position: absolute; top: 7px; right: 7px; }
+  #close-tip:hover { background: var(--sage); color: var(--ink); }
+  .reset-pick { border: none; padding: 4px 0; background: none; cursor: pointer; color: var(--moss); font-size: 14px; text-decoration: underline; }
+  .join, .next { overflow-wrap: anywhere; }
 
   .phead { display: flex; gap: 28px; padding: 16px 22px; align-items: center; }
   .phead > div:first-child { flex: 1; min-width: 0; }
@@ -194,7 +211,7 @@
   .vlist .vt b { display: block; font-weight: 600; }
   .vlist .vt span { color: var(--muted); font-size: 13px; }
   .vlist .vp { font-size: 13px; color: var(--muted); text-align: right; }
-  .vlist .vp .pieces { height: 8px; margin-bottom: 4px; }
+  .vlist .vp .pieces { margin-bottom: 4px; }
   .backlog { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 
   /* Who builds what */
@@ -306,7 +323,7 @@
   </section>
 
   <div class="projects" id="rows" aria-label="Projects"><p class="muted">Loading projects</p></div>
-  <p class="note">Each piece is one task. The underlined pieces are the next version; its percent counts only its tasks, weighted by size, so new work in the backlog never moves it. Spending is quota agents use here, priced at API rates and projected from the pace so far; Codex and cloud runs report no cost. Forecasts use the merge rate of the last 7 days.</p>
+  <p class="note">Select a square to see its task and pick an open one. Underlined squares belong to the next version. Its progress counts only those tasks, weighted by size. Spending is quota agents use here, priced at API rates and projected from the pace so far. Codex and cloud runs report no cost. Forecasts use the merge rate of the last 7 days.</p>
 
   <section class="box" aria-labelledby="fame-h">
     <h2 id="fame-h">Hall of fame <a href="#start">Get your name here</a></h2>
@@ -332,10 +349,18 @@
   <span class="num" id="bar-sync"></span>
 </div></div>
 
+<span id="piece-help" hidden>Press Enter for task details and actions. Escape closes the preview.</span>
+<div id="task-tip" hidden role="dialog" aria-labelledby="piece-title" aria-describedby="tip-body">
+  <div class="tip-paper">
+    <div id="tip-body"></div>
+    <button type="button" id="close-tip" aria-label="Close task preview">×</button>
+  </div>
+</div>
+
 <script type="module">
   import { ctaText, whoBuildsWhat } from './story.mjs';
-  import { projectCard, projectLayers, nextTask } from './cards.mjs';
-  import { liveFeed } from './live.mjs';
+  import { projectCard, projectLayers, selectedTask, pieceTip } from './cards.mjs';
+  import { liveFeed, activeClaims, taskActivity } from './live.mjs';
 
   const REPO = 'serg1210/swarm';
   const SITE = 'https://serg1210.github.io/swarm/';
@@ -352,7 +377,7 @@
 
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
   // selected: the open project; undefined until the first render opens the first one, null once closed. layer: its one open section.
-  const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: undefined, layer: 'tasks', all: false, joining: false, seen: {} };
+  const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: undefined, pickedRef: null, layer: 'tasks', all: false, joining: false, seen: {} };
 
   /** A signed Swarm comment carries its document as base64 inside an HTML comment. */
   function marker(body, kind) {
@@ -398,11 +423,11 @@
       const release = !claim && marker(body, 'release');
       if (claim && str(claim.task) && str(claim.signer?.id)) {
         const ttl = Number((/lapses after (\d+) minutes/.exec(body) || [])[1] || 90);
-        const e = { t: c.created_at, kind: 'claimed', ref: claim.task, who: c.user?.login, key: claim.signer.id, url: c.html_url, ttl: Math.min(ttl, 240) };
+        const e = { id: c.id, t: c.created_at, kind: 'claimed', ref: claim.task, who: c.user?.login, key: claim.signer.id, url: c.html_url, ttl: Math.min(ttl, 240) };
         claims.push(e);
         events.push(e);
       } else if (release && str(release.task) && str(release.signer?.id)) {
-        events.push({ t: c.created_at, kind: 'released', ref: release.task, who: c.user?.login, key: release.signer.id, step: str(release.failedStep) ? release.failedStep : '', url: c.html_url });
+        events.push({ id: c.id, t: c.created_at, kind: 'released', ref: release.task, who: c.user?.login, key: release.signer.id, step: str(release.failedStep) ? release.failedStep : '', url: c.html_url });
       } else if (body.includes('<!-- swarm:review -->')) {
         const m = /Swarm review: (\w+)\*\* by worker `([0-9a-f]+)` using `([^`]+)`(?: \/ `([^`]+)`)?/.exec(body);
         const n = Number(c.issue_url.split('/').pop());
@@ -410,7 +435,7 @@
       }
     }
     for (const p of pulls) {
-      events.push({ t: p.created, kind: 'submitted', ref: p.ref, pr: p.n, who: p.who, url: p.url, cost: p.cost, lines: p.lines });
+      events.push({ t: p.created, kind: 'submitted', ref: p.ref, key: p.key, pr: p.n, who: p.who, url: p.url, cost: p.cost, lines: p.lines });
       if (p.merged) events.push({ t: p.merged, kind: 'merged', ref: p.ref, pr: p.n, url: p.url, receipt: receipts.get(p.ref) });
       else if (p.closed) events.push({ t: p.closed, kind: 'closed', ref: p.ref, pr: p.n, url: p.url });
     }
@@ -419,15 +444,10 @@
     events.sort((a, b) => (a.t < b.t ? 1 : -1));
 
     // A claim is live until it lapses, is released, or turns into a pull request.
-    const working = new Map();
-    for (const c of claims) {
-      if (working.has(c.ref) || now - new Date(c.t) > c.ttl * 60000) continue;
-      const ended = events.some((e) => e.ref === c.ref && e.t > c.t && (e.kind === 'released' || e.kind === 'submitted') && key8(e.key || c.key) === key8(c.key));
-      if (!ended) working.set(c.ref, c);
-    }
+    const working = activeClaims(events, now);
     // What each agent is on, from its progress comment; only a claim's own signer counts.
-    const held = claims.filter((c) => now - new Date(c.t) <= c.ttl * 60000).map((c) => ({ ref: c.ref, key: c.key }));
-    const live = S.comments ? liveFeed(S.comments, { now, claims: held }) : [];
+    const held = claims.filter((c) => now - new Date(c.t) < c.ttl * 60000);
+    const updates = S.comments ? liveFeed(S.comments, { now, claims: held }) : [];
 
     // Pace. Spend is counted when an agent ran, merged or not: live from the pull requests, or
     // from the merged receipts in the snapshot when that is all there is.
@@ -453,7 +473,7 @@
         const open = mine.find((x) => !x.merged && !x.closed);
         const claim = working.get(t.ref);
         const state = t.state === 'done' || merged ? 'm' : open ? 'r' : claim ? 'w' : 'o';
-        return { ...t, state, pr: merged || open, claim, receipt: receipts.get(t.ref) };
+        return { ...t, state, pr: state === 'm' ? merged : open, claim: state === 'w' ? claim : null, receipt: receipts.get(t.ref) };
       });
       const count = (s) => tasks.filter((t) => t.state === s).length;
       const merged = count('m');
@@ -483,6 +503,9 @@
       const current = milestones.find((ms) => !ms.complete) || null;
       return { ...p, vision: p.vision || p.description, tasks, stats, merged, review: count('r'), working: count('w'), open: count('o'), pace: pace(p.id), eta, weekAgents: recent.size, milestones, current };
     });
+    const tasks = projects.flatMap((p) => p.tasks);
+    for (const task of tasks) if (task.state !== 'w') working.delete(task.ref);
+    const live = taskActivity(tasks, updates);
     return { projects, events, pulls, working, live };
   }
 
@@ -495,15 +518,123 @@
     $(id).innerHTML = html;
   }
 
+  // One preview serves the project maps and the smaller maps in the Versions layer.
+  const rows = $('rows'), tip = $('task-tip'), paper = tip.querySelector('.tip-paper');
+  const square = '.pieces i[data-ref]';
+  let tasks = new Map(), anchor = null, hideTimer, restoringFocus = false;
+  // Restoring focus after Escape or a refresh must not reopen a dismissed preview.
+  function restoreFocus(el) {
+    restoringFocus = true;
+    el?.focus({ preventScroll: true });
+    restoringFocus = false;
+  }
+  function positionTip() {
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const { clientWidth: width, clientHeight: height } = document.documentElement;
+    if (!rect.width || rect.bottom <= 0 || rect.top >= height) return closeTip();
+    const above = rect.top, below = height - rect.bottom;
+    paper.style.maxHeight = Math.max(80, Math.max(above, below) - 24) + 'px';
+    const x = rect.left + (rect.width - tip.offsetWidth) / 2;
+    const y = below >= tip.offsetHeight || below >= above ? rect.bottom : rect.top - tip.offsetHeight;
+    tip.style.left = Math.max(12, Math.min(x, width - tip.offsetWidth - 12)) + 'px';
+    tip.style.top = Math.max(0, Math.min(y, height - tip.offsetHeight)) + 'px';
+  }
+  function closeTip(restore = false) {
+    clearTimeout(hideTimer);
+    if (!anchor) return;
+    if (restore) restoreFocus(anchor);
+    anchor.setAttribute('aria-expanded', 'false');
+    anchor = null;
+    tip.hidden = true;
+  }
+  function showTip(el) {
+    clearTimeout(hideTimer);
+    const task = tasks.get(el?.dataset.ref);
+    if (!task) return closeTip();
+    const active = document.activeElement;
+    const focusAction = $('tip-body').contains(active);
+    if (anchor?.dataset.ref !== task.ref) paper.scrollTop = 0;
+    anchor?.setAttribute('aria-expanded', 'false');
+    anchor = el;
+    anchor.setAttribute('aria-expanded', 'true');
+    put('tip-body', pieceTip(task));
+    tip.hidden = false;
+    if (focusAction && !active.isConnected) restoreFocus($('tip-body').querySelector(active.localName) || $('close-tip'));
+    positionTip();
+  }
+  function leaveTip(ev) {
+    if (!anchor || ev.pointerType === 'touch' || ev.relatedTarget === anchor || tip.contains(ev.relatedTarget)) return;
+    if (ev.target === anchor || tip.contains(ev.target)) {
+      hideTimer = setTimeout(() => {
+        if (document.activeElement !== anchor && !tip.contains(document.activeElement)) closeTip();
+      }, 240);
+    }
+  }
+  rows.addEventListener('pointerover', (ev) => {
+    if (ev.pointerType !== 'touch' && ev.target.matches(square) && !tip.contains(document.activeElement)) showTip(ev.target);
+  });
+  tip.addEventListener('pointerover', () => clearTimeout(hideTimer));
+  rows.addEventListener('pointerout', leaveTip);
+  tip.addEventListener('pointerout', leaveTip);
+  document.addEventListener('focusin', (ev) => {
+    if (restoringFocus) return;
+    if (ev.target.matches(square)) {
+      ev.target.scrollIntoView({ block: 'nearest' });
+      showTip(ev.target);
+    }
+    else if (!tip.contains(ev.target)) closeTip();
+  });
+  document.addEventListener('pointerdown', (ev) => {
+    if (ev.target !== anchor && !tip.contains(ev.target)) closeTip();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && anchor) {
+      ev.preventDefault();
+      closeTip(tip.contains(ev.target));
+    } else if (ev.target.matches(square) && ['Enter', ' ', 'ArrowDown'].includes(ev.key)) {
+      ev.preventDefault();
+      showTip(ev.target);
+      if (anchor) tip.querySelector('a, button').focus();
+    } else if (ev.key === 'Tab' && anchor && tip.contains(ev.target)) {
+      // Return to the trigger before letting Tab continue in map order.
+      if (ev.shiftKey && ev.target === tip.querySelector('a, button')) {
+        ev.preventDefault();
+        anchor.focus({ preventScroll: true });
+      } else if (!ev.shiftKey && ev.target === $('close-tip')) closeTip(true);
+    }
+  });
+  $('close-tip').addEventListener('click', () => closeTip(true));
+  addEventListener('scroll', positionTip, { passive: true });
+  addEventListener('resize', positionTip);
+
+  // Live updates can reorder squares or replace the maps completely. Track the task
+  // and which map the visitor was using, never its old index in the bar.
+  function sameSquare(el) {
+    if (el.isConnected) return el;
+    const big = el.parentElement.classList.contains('big');
+    return [...rows.querySelectorAll(square)].find((s) =>
+      s.dataset.ref === el.dataset.ref && s.parentElement.classList.contains('big') === big);
+  }
+
   function render() {
     if (!S.data) return;
     const m = model();
+    const focused = document.activeElement;
+    const activePiece = focused.matches(square);
+    const activeToggle = focused.matches('.c-name[data-id]');
+    const activeLayer = focused.closest('details[data-layer]')?.dataset.layer;
+    tasks = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [t.ref, t])));
     // The first project starts open, so its task list and button are on screen; closing it is remembered.
-    if (S.selected !== null && !m.projects.some((p) => p.id === S.selected)) S.selected = m.projects[0]?.id ?? null;
+    if (S.selected !== null && !m.projects.some((p) => p.id === S.selected)) {
+      S.selected = m.projects[0]?.id ?? null;
+      S.pickedRef = null;
+      S.joinStatus = '';
+    }
 
     // One card per project; the open one carries its layers directly under it.
     put('rows', m.projects.map((p) => {
-      const live = m.live.filter((e) => e.ref.startsWith(p.id + '/'));
+      const live = m.live.filter((e) => e.ref.startsWith(p.id + '/') && m.working.has(e.ref));
       const sig = `${p.merged}/${p.review}/${p.working}/${p.tasks.length}/${live.map((e) => e.key + e.status + e.step).join(',')}`;
       const moved = S.settled && S.seen[p.id] && S.seen[p.id] !== sig;
       S.seen[p.id] = sig;
@@ -513,6 +644,16 @@
 
     renderFame(m);
     renderStream(m);
+    if (anchor) showTip(sameSquare(anchor));
+    if (!focused.isConnected) {
+      let replacement;
+      if (activePiece) replacement = sameSquare(focused);
+      else if (activeToggle) replacement = cardButton(focused.dataset.id);
+      else if (activeLayer || focused.id === 'work') {
+        replacement = $(focused.id) || rows.querySelector('details[open] summary');
+      }
+      restoreFocus(replacement);
+    }
 
     put('feed', m.events.slice(0, 14).map((e) => {
       const ref = esc(e.ref || '');
@@ -547,15 +688,16 @@
    */
   const streamSeen = new Set();
   function renderStream(m) {
-    S.working = m.live.length > 0;
+    S.working = m.projects.some((p) => p.working > 0);
     const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [t.ref, t.outcome || t.title])));
     put('stream', m.live.map((e) => {
       const id = `${e.key}|${e.ref}|${e.at}`;
       const fresh = S.settled && !streamSeen.has(id);
       streamSeen.add(id);
       const what = titles.get(e.ref) || e.ref;
+      const marker = e.phase === 'submitted' ? 'r' : e.phase === 'released' || e.phase === 'held' ? 'o' : 'w';
       const counter = e.step && e.total ? `<span class="st num">step ${e.step} of ${e.total}</span>` : '';
-      return `<li${fresh ? ' class="new"' : ''}><i class="piece w"></i><b>${esc(e.who)}</b><a href="${esc(e.url)}" title="${esc(e.ref)}">${esc(what)}</a><span>${esc(e.status)}</span>${counter}<time data-at="${esc(e.at)}" datetime="${esc(e.at)}"></time></li>`;
+      return `<li${fresh ? ' class="new"' : ''}><i class="piece ${marker}"></i><b>${esc(e.who)}</b><a href="${esc(e.url)}" title="${esc(e.ref)}">${esc(what)}</a><span>${esc(e.status)}</span>${counter}<time data-at="${esc(e.at)}" datetime="${esc(e.at)}"></time></li>`;
     }).join('') || '<li class="muted">No agent is working right now. <a href="#start">Join in one minute</a> and yours is the next line here.</li>');
   }
 
@@ -578,9 +720,10 @@
 
   /** The open project's details: closed layers, with only the one the visitor opened left open. */
   function layersHtml(p, m) {
-    const next = nextTask(p);
+    const next = selectedTask(p, S.pickedRef);
     return projectLayers(p, {
       open: S.layer,
+      pickedRef: S.pickedRef,
       showAll: S.all,
       story: storyBlock(p, m),
       cta: ctaText(next ? { title: next.title, outcome: next.outcome } : null),
@@ -644,9 +787,13 @@
   }
 
   function work() {
+    const picked = S.pickedRef;
+    if (picked && tasks.get(picked)?.state !== 'o') return;
     const target = `${REPO}#${S.selected}`;
     const install = `claude plugin install swarm --marketplace ${REPO}`;
-    const prompt = `Do one Swarm task for ${target}.\nIf the swarm skill is not installed, run \`${install}\` in the shell, then do the task with \`npx -y github:${REPO} run --repo ${REPO} --project ${S.selected}\`.`;
+    const request = picked ? `Do only Swarm task ${picked} for ${target}. If it is unavailable, stop.` : `Do one Swarm task for ${target}.`;
+    const scope = picked ? `--task ${picked} --repo ${REPO}` : `--repo ${REPO} --project ${S.selected}`;
+    const prompt = `${request}\nIf the swarm skill is not installed, run \`${install}\` in the shell, then do the task with \`npx -y github:${REPO} run ${scope}\`.`;
     S.joining = true;
     // The status and the terminal line live in the join layer, so it opens.
     if (S.layer !== 'join') { S.layer = 'join'; render(); $('work')?.focus(); }
@@ -658,22 +805,40 @@
     page.open('claude-cli://open?q=' + encodeURIComponent(prompt));
     setTimeout(() => {
       removeEventListener('blur', onBlur);
+      if (S.pickedRef !== picked || target !== `${REPO}#${S.selected}`) return;
       setJoinStatus(left ? 'Claude Code has the task ready. Press Enter there to start.' : 'Claude Code did not open from this browser.');
     }, 1800);
   }
 
+  // Picking a task prepares the join box. Only the separate project CTA launches Claude.
+  function showJoin(id, pickedRef) {
+    closeTip();
+    Object.assign(S, { selected: id, pickedRef, layer: 'join', all: false, joining: false, joinStatus: '' });
+    render();
+    const summary = rows.querySelector('details[data-layer="join"] summary');
+    summary?.focus({ preventScroll: true });
+    $('join')?.scrollIntoView({ block: 'center' });
+  }
+  tip.addEventListener('click', (ev) => {
+    const ref = ev.target.closest('[data-task]')?.dataset.task;
+    if (ref && anchor?.dataset.ref === ref && tasks.get(ref)?.state === 'o') showJoin(ref.split('/')[0], ref);
+  });
+
   // A card opens its project and closes any other; clicking the open card closes it.
-  const focusCard = (id) => [...$('rows').querySelectorAll('.card[data-id]')].find((c) => c.dataset.id === id)?.focus();
+  const cardButton = (id) => [...rows.querySelectorAll('.c-name[data-id]')].find((c) => c.dataset.id === id);
   $('rows').addEventListener('click', async (ev) => {
-    const card = ev.target.closest('.card[data-id]');
+    if (ev.target.matches(square)) return showTip(ev.target);
+    if (ev.target.id === 'reset-pick') return showJoin(S.selected, null);
+    const card = ev.target.closest('.card')?.querySelector('.c-name[data-id]');
     if (card) {
       const id = card.dataset.id;
       S.selected = id === S.selected ? null : id;
+      S.pickedRef = null;
       S.layer = 'tasks';
       S.all = false;
       if (S.joining) S.joinStatus = '';
       render();
-      return focusCard(id);
+      return cardButton(id)?.focus({ preventScroll: true });
     }
     if (ev.target.id === 'more') { S.all = true; render(); return $('rows').querySelector('details[data-layer="tasks"] summary')?.focus(); }
     if (ev.target.id === 'work') return work();
@@ -756,7 +921,7 @@
       const left = Number(r.headers.get('x-ratelimit-remaining'));
       const reset = Number(r.headers.get('x-ratelimit-reset')) * 1000;
       if (reset && left < 6) holdUntil = reset;
-      limited = (reset && left < 15) || r.status === 403 || r.status === 429;
+      limited ||= (reset && left < 15) || r.status === 403 || r.status === 429;
       if (r.status === 304 && seen) return seen.data;
       if (!r.ok) return Promise.reject(new Error(r.status));
       return r.json().then((data) => {
@@ -771,6 +936,7 @@
   }
   async function sync() {
     if (Date.now() < holdUntil) return;
+    limited = false;
     try {
       const [pulls, comments] = await Promise.all([gh('/pulls?state=all&sort=created&direction=desc&per_page=50'), gh('/issues/comments?sort=updated&direction=desc&per_page=40')]);
       if (!Array.isArray(pulls) || !Array.isArray(comments)) throw new Error('unexpected answer');
@@ -798,7 +964,12 @@
       poll();
     }, wait);
   }
-  setInterval(() => { if (!document.hidden) snapshot(); }, 300000);
+  // A fresh snapshot can close a task even while live requests are rate-limited.
+  setInterval(async () => {
+    if (document.hidden) return;
+    await snapshot();
+    render();
+  }, SYNC_MS);
   setInterval(tick, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.syncedAt > SYNC_MS) sync(); });
 </script>
