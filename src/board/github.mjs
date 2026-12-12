@@ -26,13 +26,13 @@ import { must, run } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
 import { git } from '../verify.mjs';
 import { reportMarkdown } from '../report.mjs';
+import { REVIEW_MARK, REVIEW_SECTION, reviewDocument } from './review-comment.mjs';
 import { rubricLine } from '../review.mjs';
 import { previewCommand } from '../first.mjs';
 import { validateRepo } from '../sponsor.mjs';
 
 const TITLE = /^\[swarm\] ([a-z0-9-]+)\/([a-z0-9-]+)/;
 const MARK = /<!-- swarm:(claim|release|reject|reopen|progress) ([A-Za-z0-9+/=]+) -->/;
-const REVIEW_MARK = '<!-- swarm:review -->';
 const WORKER_MARK = /<!-- swarm:worker ([0-9a-f]{16}) -->/;
 const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
@@ -416,7 +416,7 @@ export class GitHubBoard {
       '',
       review.notes,
       '',
-      '<details><summary>Signed review</summary>',
+      REVIEW_SECTION,
       '',
       '```json',
       JSON.stringify(review, null, 2),
@@ -432,14 +432,9 @@ export class GitHubBoard {
     const comments = await this.api('GET', `${this.repoPath}/issues/${sub.id}/comments?per_page=100`);
     const docs = [];
     for (const c of comments) {
-      if (!c.body?.includes(REVIEW_MARK) || (trustedOnly && !isTrusted(c))) continue;
-      const m = /```json\n([\s\S]*?)\n```/.exec(c.body);
-      try {
-        const doc = m ? JSON.parse(m[1]) : null;
-        if (doc && typeof doc === 'object') docs.push(doc); // `null` is valid JSON and would trip every reader
-      } catch {
-        /* malformed review comments are ignored */
-      }
+      if ((trustedOnly && !isTrusted(c)) || c.created_at !== c.updated_at) continue;
+      const doc = reviewDocument(c.body);
+      if (doc) docs.push(doc);
     }
     return docs;
   }

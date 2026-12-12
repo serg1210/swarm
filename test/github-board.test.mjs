@@ -37,6 +37,7 @@ function fakeGitHub() {
       const list = gh.comments.get(Number(m[1]));
       if (method === 'GET') return list;
       const comment = { id: gh.next++, body: body.body, created_at: new Date((gh.clock += 60_000)).toISOString(), author_association: association, user: { login, type: 'User' }, html_url: 'comment' };
+      comment.updated_at = comment.created_at;
       list.push(comment);
       return comment;
     }

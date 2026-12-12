@@ -158,6 +158,10 @@ to submit. `swarm review` verifies someone else's submission instead of writing 
    maintainer approve their own (`review.ownerMayApprove`); a maintainer's run starts with this pass. No person has to be in
    the loop; a maintainer can step in at any point.
 
+On this repository, [the GitHub review policy](docs/REVIEW.md) distinguishes
+owner approval from independent review. Sensitive paths need two accounts,
+including at least one reviewer other than the author.
+
 ## It keeps itself up to date
 
 Apps install a plugin once and do not refresh it. Swarm does: every run already syncs this
