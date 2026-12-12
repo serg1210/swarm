@@ -1,7 +1,8 @@
 // Static checks for .swarm/projects/*: manifests and task files.
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseFrontmatter } from './util.mjs';
+import { parseFrontmatter, matchesAny } from './util.mjs';
+import { ALWAYS_PROTECTED } from './project.mjs';
 
 const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
@@ -44,7 +45,8 @@ function lintProject(root, id, problems) {
   }
   const tasksDir = path.join(root, rel, 'tasks');
   const taskFiles = fs.existsSync(tasksDir) ? fs.readdirSync(tasksDir).filter((n) => n.endsWith('.md')).sort() : [];
-  for (const f of taskFiles) lintTask(root, `${rel}/tasks/${f}`, path.join(tasksDir, f), problems);
+  const protect = [...ALWAYS_PROTECTED, ...(Array.isArray(manifest?.protect) ? manifest.protect.filter((g) => typeof g === 'string') : [])];
+  for (const f of taskFiles) lintTask(root, `${rel}/tasks/${f}`, path.join(tasksDir, f), problems, protect);
   if (manifest && typeof manifest === 'object' && !Array.isArray(manifest)) {
     const ids = new Set(taskFiles.map((f) => {
       const { meta } = parseFrontmatter(fs.readFileSync(path.join(tasksDir, f), 'utf8'));
@@ -101,8 +103,14 @@ function lintManifest(manifest, file, problems) {
   });
 }
 
-function lintTask(root, file, abs, problems) {
+function lintTask(root, file, abs, problems, protect = []) {
   const { meta, body } = parseFrontmatter(fs.readFileSync(abs, 'utf8'));
+  // A task that must change a protected file can never be submitted: every attempt is refused.
+  for (const p of Array.isArray(meta.paths) ? meta.paths : []) {
+    // A glob is checked through two sample paths, one level and two deep: both protected means the task is blocked.
+    const probe = (deep) => String(p).replace(/\*\*/g, deep).replace(/\*/g, 'swarm-probe');
+    if (matchesAny(probe('swarm-probe'), protect) && matchesAny(probe('swarm-probe/swarm-probe'), protect)) problems.push({ file, problem: `paths lists "${p}", which the project protects, so no submission could ever change it` });
+  }
   if (!meta.title) problems.push({ file, problem: 'missing title' });
   const id = meta.id || path.basename(file, '.md');
   if (typeof id !== 'string' || !ID_RE.test(id)) problems.push({ file, problem: `id "${id}" must be lowercase letters, digits and dashes` });

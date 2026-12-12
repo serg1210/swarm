@@ -21,7 +21,7 @@ export function buildArgs({ cwd, model, readOnly = false }) {
 }
 
 export function parseStream(stdout) {
-  const out = { ok: false, model: null, version: null, summary: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
+  const out = { ok: false, started: false, model: null, version: null, summary: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('{')) continue;
     let ev;
@@ -31,6 +31,7 @@ export function parseStream(stdout) {
       continue;
     }
     const type = ev.type || ev.msg?.type;
+    if (type === 'turn.completed' || String(type).startsWith('item.')) out.started = true;
     if (type === 'turn.completed' && ev.usage) {
       out.ok = true;
       out.usage.turns += 1;
@@ -51,7 +52,7 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   const res = await run('codex', buildArgs({ cwd, model, readOnly }), { cwd, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
   const parsed = parseStream(res.stdout);
   parsed.usage.durationMs = Date.now() - started;
-  if (res.timedOut) return { ...parsed, ok: false, error: 'agent timed out', runner: name };
+  if (res.timedOut) return { ...parsed, ok: false, started: undefined, error: 'agent timed out', runner: name };
   if (res.code !== 0 && !parsed.error) {
     parsed.ok = false;
     parsed.error = res.stderr.trim().split('\n').slice(-3).join(' ') || `codex exited ${res.code}`;

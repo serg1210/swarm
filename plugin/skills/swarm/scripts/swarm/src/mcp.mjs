@@ -24,6 +24,7 @@ import { openTasks } from './worker.mjs';
 import { jobProgress, statusLine } from './briefing.mjs';
 import { parseBoostUsd } from './boost.mjs';
 import { skillUpdate } from './update.mjs';
+import { readHistory, lastProblem } from './history.mjs';
 import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherStats, paceOn } from './cli.mjs';
 import { renderStats } from './stats.mjs';
 import { nextOffers } from './offers.mjs';
@@ -173,6 +174,9 @@ export const TOOLS = [
         unfinishedSession: sessions.activeSession()?.id || null,
         runningJob: runningJob(),
       };
+      // A failure nobody watched (a scheduled run) is reported here until a run gets through.
+      const problem = lastProblem(readHistory(path.join(SWARM_HOME, 'history.jsonl')));
+      if (problem) out.lastRunProblem = problem;
       if (a.probe_quota && runners.includes('claude')) {
         const rl = await getRunner('claude').probeQuota();
         out.quota = rl;
@@ -236,7 +240,7 @@ export const TOOLS = [
   },
   {
     name: 'swarm_donate',
-    description: 'Delegate mode. Start a background run in which the official Claude Code or Codex CLI on this machine works on a task (boxed in: no shell, no network) and Swarm verifies and submits it. Keeps a reserve of the user\'s quota. Returns a job id at once; poll swarm_job. Needs an agent CLI (see swarm_status).',
+    description: 'Delegate mode. Start a background run in which the official Claude Code or Codex CLI on this machine works on a task (boxed in: no shell, no network) and Swarm verifies and submits it. If the user maintains the repository, it first reviews and merges or closes the waiting submissions. Keeps a reserve of the user\'s quota. Returns a job id at once; poll swarm_job. Needs an agent CLI (see swarm_status).',
     inputSchema: S({
       task: str('A specific task as project/task. Omit to pick an open one at random.'),
       project: str('Only tasks from this project id.'),
@@ -277,7 +281,7 @@ export const TOOLS = [
   },
   {
     name: 'swarm_maintain',
-    description: 'The maintainer\'s pass, as a background job: for every open submission in the project, re-test it, review it if it came from someone else, and merge it once it has the required independent approval. A submission that a maintainer\'s review rejected is closed, so its task is offered again. It never approves this worker\'s own submissions. Returns a job id; poll swarm_job. Needs an agent CLI and push access to the project.',
+    description: 'The maintainer\'s pass, as a background job: for every open submission in the project, re-test it, review it if it came from someone else, and merge it once it has the required independent approval. A submission that a maintainer\'s review rejected is closed, so its task is offered again. It approves this worker\'s own submissions only where the project sets review.ownerMayApprove. Returns a job id; poll swarm_job. Needs an agent CLI and push access to the project.',
     inputSchema: S({ repo: REPO, model: str('Model name passed to the agent CLI.'), dry_run: { type: 'boolean', description: 'Review nothing and merge nothing; just report.' } }),
     async run(a) {
       await identity();
