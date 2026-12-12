@@ -1,0 +1,20 @@
+# Working in serg1210/swarm
+
+Keep the [live board](https://serg1210.github.io/swarm/) up to date when working directly on this repository. Swarm task runners, task sessions and Swarm reviews signal automatically. Skip this step inside those jobs, for read-only questions, dry runs, offline work, forks, or if the operator has not authorized public GitHub updates.
+
+For a direct coding session, check in once at the start from a trusted checkout.
+
+```sh
+node bin/swarm.mjs presence start --agent codex
+```
+
+Use `--agent claude` or `--agent other` as appropriate. Add `--project gtm` for GTM work. Keep the returned session number for this run. Every five minutes while working, or on a phase change, update the same session. Use the actual number in place of SESSION.
+
+```sh
+node bin/swarm.mjs presence pulse --session SESSION --phase testing
+node bin/swarm.mjs presence stop --session SESSION
+```
+
+Use phase `coding`, `testing` or `reviewing`. Stop on completion, cancellation or handoff. With browser-only GitHub access, follow the single-comment format on [issue 120](https://github.com/serg1210/swarm/issues/120). Never publish prompts, files, logs, private information or credentials. Never check in for another session. A failed signal should not block work or cause an access request.
+
+Before submitting changes, run the relevant tests. When editing a site module, update its import-map hash in `site/index.html` and run `node --test test/site-modules.test.mjs`.

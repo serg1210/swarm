@@ -133,3 +133,36 @@ export function taskActivity(tasks, updates) {
   }
   return [...rows.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
+
+// A check-in is a public, self-reported session, never a claim. The comment ID
+// distinguishes concurrent agents behind one login. GitHub owns both clocks.
+export function checkIns(comments, now = Date.now()) {
+  const sessions = new Map();
+  const labels = { codex: 'Codex', claude: 'Claude', other: 'Agent' };
+  for (const c of comments || []) {
+    if (c?.issue_url !== 'https://api.github.com/repos/serg1210/swarm/issues/120') continue;
+    if (!Number.isSafeInteger(c.id) || c.id < 1 || !str(c.user?.login)) continue;
+    const previous = sessions.get(c.id);
+    const at = Date.parse(c.updated_at || c.created_at);
+    if (!Number.isFinite(at) || at > now || now - at >= FRESH_MS || previous?.time >= at) continue;
+    // Newer edits replace earlier versions, including a stop or a removed signal.
+    const match = /^Swarm active (core|gtm) (codex|claude|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.exec(String(c.body || '').trim());
+    const row = match && {
+      project: match[1], direct: true, key: String(c.id), who: c.user.login,
+      ref: match[1] + '/session-' + c.id, phase: match[3], status: labels[match[2]] + ' · ' + match[3],
+      at: new Date(at).toISOString(), expires: at + FRESH_MS,
+      url: 'https://github.com/serg1210/swarm/issues/120#issuecomment-' + c.id,
+    };
+    sessions.set(c.id, { time: at, row });
+  }
+  return [...sessions.values()].map(s => s.row).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+// An ordinary PR is evidence of a change, never proof that an agent is running.
+export function otherPulls(pulls, mapped) {
+  const linked = new Set(mapped.map(p => p.n));
+  return (pulls || []).filter(p => Number.isSafeInteger(p?.number) && p.number > 0 &&
+    p.state === 'open' && !p.closed_at && !p.merged_at && !linked.has(p.number)).map(p => ({
+    n: p.number, title: line(p.title), url: 'https://github.com/serg1210/swarm/pull/' + p.number,
+  }));
+}
