@@ -29,7 +29,8 @@ test('full set: three offers, then the invite', () => {
   assert.deepEqual(o[2].action, { tool: 'swarm_choose', args: { repo: 'acme/race#game' } });
   assert.equal(o[3].label, 'Invite a friend to Swarm');
   assert.equal(o[3].detail, `I've had 3 tasks merged into open source with my leftover Claude quota. Join me: ${site}`);
-  assert.deepEqual(o[3].action, { copy: o[3].detail });
+  assert.equal(o[3].copy, o[3].detail);
+  assert.deepEqual(o[3].action, { tool: 'swarm_invite', args: {} });
   for (const x of o) assert.ok(words(x.label) <= 7, x.label);
 });
 
@@ -68,4 +69,21 @@ test('the briefing carries its offers', () => {
   assert.ok(Array.isArray(b.after));
   assert.deepEqual(b.after.map((x) => x.kind), ['another', 'boost', 'invite']);
   assert.equal(b.after[0].label, 'Do one more: Do a thing');
+});
+
+test('invites keep the contact lookup optional and fit long names on a phone', async () => {
+  const { inviteFlow, inviteMessage } = await import('../src/invite.mjs');
+  assert.equal(inviteFlow({ scheduled: true, sources: ['Email'] }), null);
+  const plain = inviteFlow();
+  assert.deepEqual(plain.steps.map(s => s.id), ['who', 'candidates', 'draft', 'send']);
+  assert.equal(plain.limits.storesContacts, false);
+  assert.equal(plain.limits.sendNeedsApproval, true);
+  const context = briefing();
+  context.next.projectName = '🐝'.repeat(90);
+  const args = { name: '🐝'.repeat(99), stats: { me: { tasks: 12 } }, briefing: context, site };
+  const text = inviteMessage({ ...args, channel: 'text' });
+  assert.ok(text.body.length <= 280);
+  assert.ok(text.body.endsWith(site));
+  assert.equal(text.subject, undefined);
+  assert.throws(() => inviteMessage({ channel: 'fax' }), RangeError);
 });

@@ -13,6 +13,7 @@ work. Both modes share these tools.
 | --- | --- | --- |
 | `swarm_status` | None | Reports identity, project choices, agent CLIs, sandbox, GitHub login, submission access and unfinished work. Set `probe_quota` to check the Claude plan windows. |
 | `swarm_brief` | None | Shows spare quota, the next task, project choices and possible follow-ups. Set `probe_quota` to false to skip the Claude quota request. |
+| `swarm_invite` | None | Returns invitation steps for optional source names or a single draft with `name` and `channel`. No sending. |
 | `swarm_stats` | None | Returns structured stats and display text for contributions, progress, rank and milestone forecasts. Show `text` in a code block. |
 | `swarm_sponsor` | `repo` | [Previews a public repository](SPONSOR.md#how-to-sponsor-a-repository) given `owner/name`. Set `dry_run` to false only to save a signed local snapshot. |
 | `swarm_choose` | None | Lists selected projects. Pass `repo` to add a project or include `remove` to drop it. |
@@ -73,3 +74,22 @@ and paths escaping the repository through `..` or symlinks.
 Writes, edits and deletions must stay inside task scope, respect protected files and target
 regular files when the path exists. Writes and edits have a 1 MB limit. Edits require an
 existing file and matching text.
+
+## Invite a friend
+
+Offer an invitation only when a volunteer chooses it during an interactive run.
+Call `swarm_invite` with the names of sources the host can use, or none. Swarm
+returns a five-step guide and copyable text. A host with no sources skips the
+suggestion and permission steps. Choosing text only skips contact lookup too.
+
+Swarm never sees contacts or messages. The host asks before reading each selected
+source, suggests at most five people locally and uses the channel the volunteer
+last used with each. Keep personal details in the host. It can insert a first
+name locally or supply a greeting name for a single draft. Check the project
+and counts with the volunteer. Send or save only after the volunteer approves
+each exact message and destination. Otherwise leave the text to copy. The tool
+has no send operation. Scheduled runs must never call it.
+
+Use the current run's briefing and stats in memory. A standalone call without
+that context can use the usual stats lookup for the chosen projects. A missing
+count is omitted. Invite text and contact suggestions are never persisted.
