@@ -77,6 +77,8 @@ function loadTasks(root, project) {
         verify: (meta.verify || []).map((v, i) => (typeof v === 'string' ? { name: `task-${i + 1}`, run: v } : v)),
         outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
         feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
+        // New dependencies the task allows: true for any, else a list of package names (none by default).
+        dependencies: meta.dependencies === true ? true : Array.isArray(meta.dependencies) ? meta.dependencies.filter((d) => typeof d === 'string') : [],
         body,
         file: path.join(SWARM_DIR, 'projects', project.id, 'tasks', f),
       };

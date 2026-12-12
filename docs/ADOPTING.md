@@ -162,3 +162,37 @@ prove a change correct; you still decide what merges.
 `maxRejections` submissions for one task have been rejected, `swarm tasks` shows it as `stuck`
 and workers skip it: the task is probably unclear or its test too weak. Fix the task file, then
 run `swarm reopen <project/task>`.
+
+## Practice checks
+
+A task allows no new dependencies by default. Put `dependencies: ["zod", "@scope/name"]`
+in its frontmatter for named npm packages or `dependencies: true` for unrestricted
+additions. Aliases use the installed name. A switch to a path, git source, workspace
+or URL needs unrestricted permission. Keep dependency manifests protected unless a
+task needs them. The checks include nested overrides and resolutions.
+
+The CLI worker checks the staged changes after the project's tests. It reports
+failures to the agent for a retry and includes warnings in the submission. For
+Swarm submissions, `swarm ci` independently checks the work commit offline.
+A new disallowed dependency or a malformed npm manifest fails. Missing test changes
+produce a warning. Other supported manifests require human review.
+
+For public packages a maintainer can add this step after the two checkouts and
+before running any pull request code in `swarm-verify.yml`. It sends up to 32
+distinct changed npm package names to the public registry. Omit it if any of those
+names could be private. The condition keeps ordinary pull requests and pushes
+outside the signed submission check.
+
+```yaml
+- name: Check declared dependencies against npm
+  if: github.event_name == 'pull_request' && startsWith(github.event.pull_request.title, '[swarm] ')
+  env:
+    BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  run: node base/bin/swarm.mjs practices --cwd pr --base "$BASE_SHA"
+```
+
+Run `swarm practices --base <sha> --head <sha> --json` for a signed two-commit
+submission. The head defaults to HEAD. A deprecated exact version fails. An older
+major or a latest release over two years old earns a warning. Missing data produces
+`registry-unchecked`. Review ranges and lockfile changes manually. See the
+[design and limits](PRACTICES.md).

@@ -18,7 +18,8 @@ import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
-import { git, runVerify, describeFailure } from './verify.mjs';
+import { resolveSpec } from './practices.mjs';
+import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { leaderboard, renderLeaderboard } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
@@ -90,6 +91,7 @@ ${c.bold('Maintainer')}
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
+  swarm practices --base <sha> [--head <sha>] [--json]   check a signed submission against npm
   swarm ci --base <sha>                         verification entry point for CI
 
 ${c.bold('Options for run / review')}
@@ -441,6 +443,45 @@ export async function gatherStats({ args = {} } = {}) {
 export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
   const merged = receipts.filter((r) => r.valid && r.kind === 'receipt');
   return modelScorecard({ receipts: merged, reviews, pulls: pulls ?? merged.map((r) => ({ work: r.work, merged: true, closed: true })) });
+}
+
+// Only this opt-in command sends names to npm. Bound work, deduplicate targets and
+// decline redirects. Failed or incomplete lookups stay explicitly unchecked.
+export async function fetchRegistry(changes, { fetchFn = globalThis.fetch } = {}) {
+  const names = new Set();
+  for (const ch of changes) {
+    if (ch.ecosystem !== 'npm' || !['added', 'changed'].includes(ch.kind)) continue;
+    const { pkg } = resolveSpec(ch.name, ch.to);
+    if (pkg) names.add(pkg);
+    if (names.size === 32) break;
+  }
+  const npm = Object.create(null);
+  const signal = AbortSignal.timeout(10_000);
+  const queue = [...names];
+  async function fetchNext() {
+    while (queue.length && !signal.aborted) {
+      const name = queue.shift();
+      try {
+        const url = 'https://registry.npmjs.org/' + name.replace('/', '%2F');
+        const response = await fetchFn(url, { redirect: 'error', signal });
+        if (!response.ok) continue;
+        const doc = await response.json();
+        const latest = doc['dist-tags']?.latest;
+        if (!latest || !doc.versions?.[latest] || (doc.name && doc.name !== name)) continue;
+        const deprecated = Object.fromEntries(Object.entries(doc.versions).filter(([, v]) => v?.deprecated).map(([k, v]) => [k, String(v.deprecated)]));
+        npm[name] = { latest, deprecated, published: doc.time || {} };
+      } catch { /* offline, timeout or malformed registry reply */ }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(queue.length, 3) }, fetchNext));
+  return { npm };
+}
+
+function printPractices(task, findings, json) {
+  if (findings.some(f => f.level === 'fail')) process.exitCode = 1;
+  if (json) return log(JSON.stringify({ task, findings }, null, 2));
+  if (!findings.length) return ok('Practice checks passed for ' + task);
+  for (const f of findings) (f.level === 'fail' ? fail : f.level === 'warn' ? warn : step)(f.code + ': ' + f.message);
 }
 
 const commands = {
@@ -1030,6 +1071,23 @@ const commands = {
     if (failed) process.exitCode = 1;
   },
 
+  async practices(args) {
+    if (!args.base || args._.length || Object.keys(args).some(k => !['_', 'base', 'head', 'cwd', 'json'].includes(k))) {
+      throw new Error('Usage: swarm practices --base <sha> [--head <sha>] [--cwd <checkout>] [--json]');
+    }
+    const cwd = path.resolve(args.cwd || '.');
+    const resolve = async ref => (await git(cwd, ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'])).trim();
+    const head = await resolve(args.head ?? 'HEAD');
+    const base = (await git(cwd, ['merge-base', await resolve(args.base), head])).trim();
+    const check = await checkSubmission(cwd, { base, head, projects: await loadProjectsAt(cwd, base) });
+    if (!check.ok) {
+      const findings = check.problems.map(message => ({ level: 'fail', code: 'invalid-submission', message }));
+      return printPractices(null, findings, args.json);
+    }
+    const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task }, fetchRegistry);
+    printPractices(check.task.ref, findings, args.json);
+  },
+
   async ci(args) {
     const cwd = path.resolve(args.cwd || '.');
     if (!args.base) throw new Error('Usage: swarm ci --base <sha> [--cwd <checkout>] [--title <pr title>]');
@@ -1068,6 +1126,9 @@ const commands = {
         process.exitCode = 1;
         return;
       }
+      const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task });
+      printPractices(check.task.ref, findings, false);
+      if (findings.some(f => f.level === 'fail')) return;
       ok(`Verified from the base branch's rules: ${v.results.map((r) => r.name).join(', ')}`);
     } finally {
       await run('git', ['worktree', 'remove', '--force', tmp], { cwd });
