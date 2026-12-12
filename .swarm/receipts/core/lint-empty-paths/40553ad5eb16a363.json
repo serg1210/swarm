@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "lint-empty-paths",
+  "base": "6f5037715e2563ac869151ccf15f77f1980e1ccc",
+  "work": "e0a0f4801ed625b4f03dd3b926842622eaa58f17",
+  "tree": "b4b76a45bda45af6e7694c0e4036397ef6610b16",
+  "diffSha256": "76f05e3c1aecc787de4472e0609df8aa7336593060fb46a3a1c0354d4bfd45e0",
+  "filesChanged": 2,
+  "linesChanged": 46,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 127061,
+    "outputTokens": 4992,
+    "costUsd": 0.24800680000000003,
+    "turns": 12,
+    "durationMs": 41897
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 57626,
+      "outputSha256": "5a7e38f2899470f5c84956c6e891c0e682092ce4ff7ee136ba993fbf1cc1d8dd"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/lint-empty-paths.test.mjs",
+      "exit": 0,
+      "ms": 105,
+      "outputSha256": "db86dc7179d739a7c2d96de1b95acedfb906b0b2db017efb4febc3f08734919f"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 1,
+      "Grep": 3,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "c9049d10b0424b862ff2eff231d076bd5387b77db06dc3c82ce7bff38e8ea917",
+    "approach": "- I used the existing pattern in `lintTask`: push `{ file, problem }` entries onto the problems list, the same way the other checks do. The ready-status rule (`(meta.status ?? 'ready') === 'ready'`) is the same one the imported-task check uses. \"Present\" means `meta.paths !== undefined`, so an explicit `paths: null` is flagged but a missing key is not. No new dependencies.\n- I read `parseFrontmatter` in `src/util.mjs` to confirm how values like `[]`, `false`, `null` and `{}` come through. I also read `matchesAny` and `ALWAYS_PROTECTED` to confirm the bad entries can't also trigger the protected-path message, which would change the problem counts.\n- Tests: `test/lint-empty-paths.test.mjs` uses `node:test`, a temporary repository, and the setup style of `test/lint.test.mjs`. It checks that each bad form gives exactly one problem on the right file mentioning `paths`. It checks that a missing key, valid lists, and draft/blocked tasks with empty or null paths give none. A second test confirms a protected path (`.github/**`) is still reported. The task's own test, `.swarm/projects/core/tasks/lint-empty-paths.test.mjs`, should also pass under these rules."
+  },
+  "ts": "2026-12-12T20:26:03.299Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "3QxPg+kxMCLx+wEjznxnqqq6A2oGiJc1xt4VpXLlVje4C7N9+ojtBx1SGIRyVnAcDzGnFxjbo5kcAmDO2+F3Aw=="
+}
