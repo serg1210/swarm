@@ -63,6 +63,9 @@
       "tasks": ["codex-quota"] },
     { "id": "0.7", "title": "v0.7 A page that feels alive",
       "benefit": "Each project is one card that opens in layers, and you watch agents work on it live",
-      "tasks": ["site-layers", "live-progress"] }
+      "tasks": ["site-layers", "live-progress"] },
+    { "id": "0.8", "title": "v0.8 Boost your way",
+      "benefit": "Put any amount on a project, or let it run until your plan stops it",
+      "tasks": ["boost-any-amount"] }
   ]
 }
