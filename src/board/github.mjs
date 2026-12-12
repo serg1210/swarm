@@ -23,6 +23,7 @@
 import { must, run } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
 import { git } from '../verify.mjs';
+import { rubricLine } from '../review.mjs';
 
 const TITLE = /^\[swarm\] ([a-z0-9-]+)\/([a-z0-9-]+)/;
 const MARK = /<!-- swarm:(claim|release|reject|reopen) ([A-Za-z0-9+/=]+) -->/;
@@ -363,6 +364,7 @@ export class GitHubBoard {
     const body = [
       REVIEW_MARK,
       `${icon} **Swarm review: ${review.verdict}** by worker \`${review.signer.id}\` using \`${review.agent.runner}\` / \`${review.agent.model}\``,
+      ...(review.rubric ? ['', rubricLine(review.rubric)] : []),
       '',
       review.notes,
       '',
