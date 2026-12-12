@@ -327,7 +327,7 @@ export const TOOLS = [
       project: str('Only tasks from this project id.'),
       repo: REPO,
       agent: str('Name of the agent doing the work, for example "cowork", "hermes" or "codex". Recorded in the receipt as self-reported.'),
-      model: str('Model you are running as, if you know it. Recorded as self-reported.'),
+      model: str('The exact model you are running as, for example "claude-sonnet-5-5". Recorded in the receipt\'s contribution report as self-reported; omit it if you do not know.'),
     }),
     async run(a) {
       return sessions.beginSession({ identity: await identity(), targets: targets(a, loadConfig()), taskRef: a.task, agent: a.agent, model: a.model });

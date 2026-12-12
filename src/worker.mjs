@@ -6,6 +6,7 @@ import { SWARM_HOME, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration } f
 import { completedTasks, protectedGlobs, verifySteps, receiptPath } from './project.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure } from './verify.mjs';
 import { buildReceipt } from './receipt.mjs';
+import { buildReport } from './report.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { requiredQuorum, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
@@ -66,6 +67,7 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
       : mode === 'shell'
         ? `- When you are done, run the Swarm CLI with: task finish --session ${session} --summary "<what you changed and why>". The summary becomes the pull request description. If it reports a failure, fix the problem and run it again.`
         : '- End with a short summary of what you changed and why. It becomes the pull request description.',
+    '- End that summary with a "## Approach" section: which libraries, APIs and patterns you used, why they fit this repository, and what you tested.',
   ];
   const failures = Object.entries(hints?.failures || {});
   if (failures.length) {
@@ -105,11 +107,11 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
 }
 
 /** Commit the verified change, then commit a signed receipt for it. Returns the receipt. */
-export async function sealWork({ workDir, project, task, base, diff, agent, usage, verify, sandbox, attempts, identity }) {
+export async function sealWork({ workDir, project, task, base, diff, agent, usage, verify, sandbox, attempts, identity, report }) {
   await git(workDir, ['commit', '--quiet', '-m', `${task.title}\n\nSwarm-Task: ${task.ref}\nSwarm-Worker: ${identity.id}`]);
   const work = (await git(workDir, ['rev-parse', 'HEAD'])).trim();
   const tree = (await git(workDir, ['rev-parse', 'HEAD^{tree}'])).trim();
-  const receipt = buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity });
+  const receipt = buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity, report });
   const file = receiptPath(project.id, task.id, identity.id);
   ensureDir(path.dirname(path.join(workDir, file)));
   fs.writeFileSync(path.join(workDir, file), JSON.stringify(receipt, null, 2) + '\n');
@@ -145,6 +147,8 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
   let verify = null;
   let diff = null;
   let summary = '';
+  let prompt = '';
+  const events = []; // every attempt's, for the contribution report
   let rateLimit = null;
   let attempts = 0;
   let failedStep = null; // shared with later workers when this attempt is given up
@@ -159,9 +163,10 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       step(`Agent ${c.bold(runner.name)} working (attempt ${attempts}/${opts.attempts}, budget ${fmtUsd(opts.budgetUsd)})`);
       report('writing', { attempt: attempts });
       const started = Date.now();
+      prompt = buildPrompt({ project, task, feedback, hints, agentShell: Boolean(runner.hasShell) });
       const res = await runner.runAgent({
         cwd: workDir,
-        prompt: buildPrompt({ project, task, feedback, hints, agentShell: Boolean(runner.hasShell) }),
+        prompt,
         model: opts.model,
         effort: opts.effort,
         budgetUsd: opts.budgetUsd,
@@ -173,7 +178,9 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       usage.turns += res.usage?.turns || 0;
       usage.durationMs += res.usage?.durationMs || Date.now() - started;
       rateLimit = res.rateLimit || rateLimit;
-      agentInfo = { runner: res.runner || runner.name, model: res.model, version: res.version };
+      agentInfo = { runner: res.runner || runner.name, model: res.model || 'unknown', version: res.version };
+      if (res.modelSource) agentInfo.modelSource = res.modelSource;
+      events.push(...(res.events || []));
       summary = res.summary || summary;
       if (!res.ok) {
         fail(`Agent stopped: ${res.error}`);
@@ -227,7 +234,8 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
 
     ok(`Verified: ${verify.results.map((r) => r.name).join(', ')} (${diff.files.length} files, ${diff.lines} lines)`);
     report('verified');
-    const receipt = await sealWork({ workDir, project, task, base: mirror.base, diff, agent: agentInfo, usage, verify, sandbox: opts.sandbox, attempts: Math.min(attempts, opts.attempts), identity });
+    const contribution = buildReport({ agent: { ...agentInfo, effort: opts.effort }, events, prompt, summary });
+    const receipt = await sealWork({ workDir, project, task, base: mirror.base, diff, agent: agentInfo, usage, verify, sandbox: opts.sandbox, attempts: Math.min(attempts, opts.attempts), identity, report: contribution });
 
     if (opts.dryRun) {
       ok(`Dry run: nothing pushed. Result is in ${workDir}`);

@@ -25,6 +25,7 @@
 import { must, run } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
 import { git } from '../verify.mjs';
+import { reportMarkdown } from '../report.mjs';
 import { rubricLine } from '../review.mjs';
 
 const TITLE = /^\[swarm\] ([a-z0-9-]+)\/([a-z0-9-]+)/;
@@ -360,6 +361,8 @@ export class GitHubBoard {
       `- verified locally in \`${receipt.sandbox}\` sandbox: ${receipt.verify.map((v) => `\`${v.name}\``).join(', ')}`,
       `- ${receipt.filesChanged} file(s), ${receipt.linesChanged} line(s) changed`,
       '',
+      // "Contribution report": what produced the change, as signed in the receipt.
+      ...(receipt.report ? [...reportMarkdown(receipt.report, { attempts: receipt.attempts }), ''] : []),
       `Merging needs ${approvalsNeeded ?? project.review.quorum} approval(s) from other workers' agents (\`swarm review\` or \`swarm maintain\`).`,
       '',
       `<!-- swarm:worker ${this.identity.id} -->`,
