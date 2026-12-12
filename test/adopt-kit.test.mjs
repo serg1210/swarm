@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { adoptionKit } from '../src/adopt-kit.mjs';
+import { lintRepo } from '../src/lint.mjs';
+import { loadProjects } from '../src/project.mjs';
+import { openTasks } from '../src/worker.mjs';
+
+const bin = fileURLToPath(new URL('../bin/swarm.mjs', import.meta.url));
+const plan = {
+  repo: 'org/pkg', repositoryId: 77, base: 'a'.repeat(40), issue: 9,
+  title: 'Preserve zero', outcome: 'A count of zero remains zero',
+  goal: 'Distinguish zero from missing.', acceptance: ['Zero stays zero.'],
+  paths: ['src/count.js', 'test/count.test.mjs'], testSource: 'throw Error("never execute the proposed test")\r\n',
+  reviewer: 'review-1', reviewHours: 48,
+};
+const { repo, repositoryId, base, issue } = plan;
+const candidate = { issue, url: 'https://github.com/' + repo + '/issues/' + issue, status: 'draft', title: 'Outside text' };
+const check = { name: 'npm', run: 'npm test' };
+const preview = { repo, repositoryId, base, permission: 'ADMIN', checks: [check], candidates: [candidate] };
+
+function fixture(t) {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-kit-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const tree = 'b'.repeat(40), sha = 'c'.repeat(40);
+  const manifest = Buffer.from(JSON.stringify({ scripts: { test: 'never execute repository data' } }));
+  const target = {
+    nameWithOwner: repo, databaseId: repositoryId, visibility: 'PUBLIC', viewerPermission: 'ADMIN',
+    isArchived: false, isDisabled: false, defaultBranchRef: { name: 'main', target: { oid: base, tree: { oid: tree } } },
+    repositoryTopics: { nodes: [], pageInfo: { hasNextPage: false } },
+  };
+  const item = {
+    number: issue, url: candidate.url, state: 'OPEN', title: candidate.title, author: { login: 'reporter' },
+    labels: { nodes: [{ name: 'help wanted' }] }, assignees: { nodes: [] }, linkedPullRequests: { nodes: [] },
+  };
+  const listing = { sha: tree, truncated: false, tree: [
+    { path: 'package.json', mode: '100644', type: 'blob', size: manifest.length, sha },
+  ] };
+  // No other programs in PATH. Fail on anything except read-only discovery.
+  fs.writeFileSync(path.join(cwd, 'gh'), [
+    '#!/bin/sh',
+    '[ "$1 $2 $3" = "api --hostname github.com" ] || exit 1',
+    'case "$4 $5 $6" in',
+    '  "graphql -f query=query Target("*) printf "%s" "$TARGET" ;;',
+    '  "graphql -f query=query Candidates("*) printf "%s" "$ISSUES" ;;',
+    '  "--method GET repos/' + repo + '/git/trees/' + tree + '?recursive=1") printf "%s" "$TREE" ;;',
+    '  "--method GET repos/' + repo + '/git/blobs/' + sha + '") printf "%s" "$BLOB" ;;',
+    '  *) exit 1 ;;',
+    'esac', '',
+  ].join('\n'), { mode: 0o755 });
+  const file = path.join(cwd, 'plan.json');
+  fs.writeFileSync(file, JSON.stringify({ ...plan, preview, status: 'ready', verify: ['never execute plan data'] }));
+  function run(args, { permission = 'ADMIN', assigned = false } = {}) {
+    const metadata = { ...target, viewerPermission: permission };
+    const nodes = [assigned ? { ...item, assignees: { nodes: [{ login: 'other' }] } } : item];
+    const issues = { nodes, pageInfo: { hasNextPage: false } };
+    const env = {
+      PATH: cwd, HOME: cwd, SWARM_HOME: path.join(cwd, 'home'), SWARM_NO_AUTO_UPDATE: '1',
+      TARGET: JSON.stringify({ data: { repository: metadata } }),
+      ISSUES: JSON.stringify({ data: { repository: { ...metadata, issues } } }),
+      TREE: JSON.stringify(listing), BLOB: JSON.stringify({ sha, encoding: 'base64', content: manifest.toString('base64') }),
+    };
+    return spawnSync(process.execPath, [bin, 'adopt', repo, ...args], { cwd, env, encoding: 'utf8', timeout: 15000 });
+  }
+  return { cwd, file, run };
+}
+
+const flags = ['--plan', 'plan.json', '--json'];
+
+test('setup prints only a draft and checklist, then refuses stale eligibility and lost access', t => {
+  const { cwd, file, run } = fixture(t);
+  const before = fs.readFileSync(file);
+  const result = run(flags);
+  assert.equal(result.status, 0, result.stderr);
+  const kit = JSON.parse(result.stdout);
+  assert.deepEqual(kit, adoptionKit(preview, plan));
+  assert.doesNotMatch(result.stdout, /Outside text|reporter|repository data|plan data/);
+  assert.match(kit.nextSteps.join(' '), /offline.*reviewer.*pinned CI.*branch protections.*setup PR.*ready.*swarm lint.*swarm sync.*listing/i);
+  for (const [patch, reason] of [[{ assigned: true }, /issue unavailable/i], [{ permission: 'WRITE' }, /ADMIN/]]) {
+    const stopped = run(flags, patch);
+    assert.notEqual(stopped.status, 0);
+    assert.match(stopped.stderr, reason);
+    assert.equal(stopped.stdout, '');
+  }
+  assert.deepEqual(fs.readFileSync(file), before);
+  assert.deepEqual(fs.readdirSync(cwd).sort(), ['gh', 'plan.json']);
+
+  // The test, never the command, writes the proposal to a temporary checkout.
+  fs.mkdirSync(path.join(cwd, '.swarm/projects/core/tasks'), { recursive: true });
+  for (const [name, text] of Object.entries(kit.files)) fs.writeFileSync(path.join(cwd, name), text);
+  assert.deepEqual(lintRepo(cwd), []);
+  const projects = loadProjects(cwd);
+  const [row] = openTasks(projects, cwd, new Map());
+  assert.equal(row.state, 'draft');
+  assert.deepEqual(row.task.paths, plan.paths);
+  assert.equal(row.task.reviewHours, 48);
+  assert.deepEqual(row.project.review, { quorum: 1, ownerMayApprove: false });
+  assert.equal(row.project.sandbox.network, false);
+  assert.equal(kit.files['.swarm/projects/core/tasks/issue-9.test.mjs'], plan.testSource);
+});
+
+test('incomplete flags and unreadable plans fail without printing private data', t => {
+  const { run, file } = fixture(t);
+  for (const args of [['--plan'], ['--plan', 'plan.json'], ['--plan', '--json'], ['--plan=', '--json'],
+    [...flags, '--plan', 'plan.json'], [...flags, '--force'], ['--plan', 'missing.json', '--json']]) {
+    const result = run(args);
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, '');
+  }
+  fs.writeFileSync(file, 'private plan text');
+  const invalid = run(flags);
+  assert.notEqual(invalid.status, 0);
+  assert.doesNotMatch(invalid.stderr, /private plan text/);
+});
+
+test('only complete, matching coordinates, draft, checks and maintainer fields are usable', () => {
+  for (const bad of [{ repositoryId: '77' }, { repositoryId: 0 }, { base: 'A'.repeat(40) },
+    { base: 'a'.repeat(39) }, { repo: 'org/pkg/..' }]) {
+    assert.throws(() => adoptionKit({ ...preview, ...bad }, { ...plan, ...bad }));
+  }
+  for (const bad of [{ checks: [check, check] }, { checks: [{ ...check, network: true }] },
+    { candidates: null }, { candidates: [candidate, candidate] }, { candidates: [{ ...candidate, status: 'ready' }] }]) {
+    assert.throws(() => adoptionKit({ ...preview, ...bad }, plan));
+  }
+  for (const bad of [{ reviewer: undefined }, { reviewHours: 25 }, { reviewer: 'x\nstatus: ready' },
+    { paths: ['src/../x.js'] }, { testSource: '\ud800' }, { testSource: '\0' }, { acceptance: [] }]) {
+    assert.throws(() => adoptionKit(preview, { ...plan, ...bad }));
+  }
+});
