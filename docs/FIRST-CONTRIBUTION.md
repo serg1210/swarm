@@ -59,6 +59,9 @@ many people abandoned setup. Prioritize a maintainer import from labelled issues
 only after a second owner has tried writing three tasks. Keep any import as drafts
 until a maintainer supplies the paths and approves the checks.
 
+See [the next pilot and task list](ISSUE-TO-REPEAT.md) for the path from an
+outside maintainer's first issue to a second request.
+
 ## Quota at start
 
 The Codex parser exists in the base revision, but its runner still returns unknown.
