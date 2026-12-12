@@ -57,3 +57,5 @@ is to trigger a fresh read from GitHub.
 After a reviewer permission change or a missed event, run **swarm-review-policy**
 on `main` from the Actions tab to refresh open PRs. Editing or deleting a review
 comment also triggers a refresh. An error reading evidence blocks approval.
+
+The permission-free **swarm-review-event** workflow notifies the policy on PR changes and native review events. The policy runs from main, reads current evidence from GitHub and writes the result to the current head. Leave GitHub's default restriction on `pull_request_target` in place. If an event from a fork needs a maintainer to allow a workflow first, the required check stays pending.
