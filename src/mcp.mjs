@@ -25,7 +25,7 @@ import { jobProgress, statusLine } from './briefing.mjs';
 import { BOOST_MAX_USD, parseBoostAmount } from './boost.mjs';
 import { skillUpdate } from './update.mjs';
 import { readHistory, lastProblem } from './history.mjs';
-import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherStats, paceOn } from './cli.mjs';
+import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherStats, paceOn, checkBoostBudget } from './cli.mjs';
 import { renderStats } from './stats.mjs';
 import { nextOffers } from './offers.mjs';
 import * as sessions from './session.mjs';
@@ -123,6 +123,21 @@ function runArgs(a) {
   put('--only-if-expiring', a.only_if_expiring_hours);
   if (a.dry_run) args.push('--dry-run');
   if (process.env.SWARM_UNSAFE_NO_SANDBOX) args.push('--unsafe-no-sandbox');
+  return args;
+}
+
+/** Check spend choices before creating a worker identity or starting a background job. */
+export function donateArgs(a) {
+  if (a.boost_unlimited !== undefined && typeof a.boost_unlimited !== 'boolean') throw new RangeError('boost_unlimited must be a boolean.');
+  if (a.boost_usd === undefined && !a.boost_unlimited) return ['run', ...runArgs(a)];
+  if (a.boost_usd !== undefined && typeof a.boost_usd !== 'number') throw new RangeError('boost_usd must be a number.');
+  const amount = parseBoostAmount({ usd: a.boost_usd, unlimited: a.boost_unlimited });
+  if (a.budget_usd !== undefined) checkBoostBudget(a.budget_usd);
+  const args = ['boost', ...runArgs({ ...a, max_tasks: undefined })];
+  if (amount.unlimited) args.push('--unlimited');
+  else args.push('--usd', String(amount.totalUsd));
+  if (a.feature) args.push('--feature', String(a.feature));
+  if (a.milestone) args.push('--milestone', String(a.milestone));
   return args;
 }
 
@@ -251,24 +266,16 @@ export const TOOLS = [
       model: str('Model name passed to the agent CLI.'),
       runner: { type: 'string', enum: ['claude', 'codex'] },
       dry_run: { type: 'boolean', description: 'Do everything locally and push nothing.' },
-      boost_usd: { type: 'number', description: `Boost: spend this many dollars (at most ${BOOST_MAX_USD}) right now, on top of leftover quota, ignoring the leftover rules. Claude runner only (Codex reports no cost). Only when the user asked for it and confirmed the amount and scope. Not with boost_unlimited.` },
+      boost_usd: { type: 'number', exclusiveMinimum: 0, maximum: BOOST_MAX_USD, description: `Boost: spend this many dollars (at most ${BOOST_MAX_USD}) right now, on top of leftover quota, ignoring the leftover rules. Claude runner only (Codex reports no cost). Only when the user asked for it and confirmed the amount and scope. Not with boost_unlimited.` },
       boost_unlimited: { type: 'boolean', description: 'Boost with no dollar limit: run tasks one after another right now until the plan is rate limited or a window is used up, the scope has nothing open, or two runs in a row fail. Claude runner only. Only when the user asked for it and confirmed the scope. Not with boost_usd.' },
       feature: str('With boost_usd or boost_unlimited: only tasks of this feature.'),
       milestone: str('With boost_usd or boost_unlimited: only tasks of this milestone (its id, as swarm_stats shows it).'),
     }),
     async run(a) {
+      const args = donateArgs(a);
       await identity();
       if (!(await detectRunners()).length && !a.runner) throw new Error('No agent CLI (claude or codex) found on this machine. Use swarm_begin instead: you do the task yourself through the swarm_* file tools.');
-      if (a.boost_usd !== undefined || a.boost_unlimited === true) {
-        const amount = parseBoostAmount({ usd: a.boost_usd, unlimited: a.boost_unlimited === true });
-        const args = runArgs({ ...a, max_tasks: undefined, budget_usd: undefined });
-        if (amount.unlimited) args.push('--unlimited');
-        else args.push('--usd', String(a.boost_usd));
-        if (a.feature) args.push('--feature', String(a.feature));
-        if (a.milestone) args.push('--milestone', String(a.milestone));
-        return startJob('donate', ['boost', ...args]);
-      }
-      return startJob('donate', ['run', ...runArgs(a)]);
+      return startJob('donate', args);
     },
   },
   {
