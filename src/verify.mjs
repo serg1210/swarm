@@ -7,7 +7,8 @@ import { runSandboxed } from './sandbox.mjs';
 import { isManifest, dependencyChanges, checkPractices } from './practices.mjs';
 
 export const git = (cwd, args, opts = {}) =>
-  must('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.quotepath=off', ...args], { cwd, ...opts });
+  // No hooks, and no replace refs: a submission's own code could add one to swap what Swarm reads.
+  must('git', ['--no-replace-objects', '-c', 'core.hooksPath=/dev/null', '-c', 'core.quotepath=off', ...args], { cwd, ...opts });
 
 /** Files changed between two commits (or base and the index when `head` is null). */
 export async function diffSummary(cwd, base, head = null) {

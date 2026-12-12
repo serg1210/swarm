@@ -1119,6 +1119,10 @@ const commands = {
       return;
     }
     ok(`Structure, signature and policy OK: ${check.project.id}/${check.task.id} by worker ${check.receipt.signer.id}`);
+    // Before any of the submission's code runs: in CI it runs unsandboxed and could change what git shows.
+    const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task });
+    printPractices(check.task.ref, findings, false);
+    if (findings.some(f => f.level === 'fail')) return;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-ci-'));
     await git(cwd, ['worktree', 'add', '--quiet', '--detach', tmp, check.work]);
     try {
@@ -1128,9 +1132,6 @@ const commands = {
         process.exitCode = 1;
         return;
       }
-      const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task });
-      printPractices(check.task.ref, findings, false);
-      if (findings.some(f => f.level === 'fail')) return;
       ok(`Verified from the base branch's rules: ${v.results.map((r) => r.name).join(', ')}`);
     } finally {
       await run('git', ['worktree', 'remove', '--force', tmp], { cwd });
