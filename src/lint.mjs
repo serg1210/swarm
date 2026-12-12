@@ -119,6 +119,15 @@ function lintTask(root, file, abs, problems, protect = []) {
   if (typeof meta.feature === 'string' && meta.feature.trim().length > 60) problems.push({ file, problem: 'feature is longer than 60 characters' });
   if (!body.trim()) problems.push({ file, problem: 'empty body' });
   const verify = Array.isArray(meta.verify) ? meta.verify : [];
+  if (meta.sourceIssue !== undefined && (meta.status ?? 'ready') === 'ready') {
+    const text = s => typeof s === 'string' && s.trim();
+    if (!Array.isArray(meta.paths) || !meta.paths.length || !meta.paths.every(text)) problems.push({ file, problem: 'an imported task needs explicit editable paths' });
+    if (!text(meta.outcome)) problems.push({ file, problem: 'an imported task needs an outcome' });
+    if (!verify.length || !verify.every(v => text(typeof v === 'string' ? v : v?.run))) problems.push({ file, problem: 'an imported task needs a verify step' });
+    if (!/^## Acceptance\s*\n\s*\S/m.test(body) || body.includes('Replace this line with concrete acceptance criteria.') || body.includes('Describe the user-visible outcome in your own words.')) {
+      problems.push({ file, problem: 'replace the imported draft with a goal and acceptance criteria' });
+    }
+  }
   for (const v of verify) {
     const cmd = typeof v === 'string' ? v : v && v.run;
     if (typeof cmd !== 'string') continue;

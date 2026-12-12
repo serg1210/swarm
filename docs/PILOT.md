@@ -1,5 +1,8 @@
 # Pilot test
 
+For the current five-person CLI pilot, start with the [preview and reporting
+guide](LAUNCH.md). The scenarios below cover the broader plugin test.
+
 A first test with people other than the author. So far everything has been run from one GitHub
 account with push access to the repository, which means the path every outside volunteer takes
 has never been exercised. That is what this pilot is for.

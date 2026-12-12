@@ -12,6 +12,9 @@ import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
+import { readiness, renderReadiness } from './readiness.mjs';
+import { importIssue } from './import-issue.mjs';
+import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
@@ -20,7 +23,7 @@ import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
-import { leaderboard, renderLeaderboard } from './ledger.mjs';
+import { leaderboard, renderLeaderboard, receiptImpact } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
@@ -80,7 +83,11 @@ ${c.bold('For an agent that does the task itself')} (cloud sessions, any host wi
 
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
+  swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
+  swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
+  swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
   swarm lint                                     check .swarm/projects manifests and task files
+  swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
                                                  print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
@@ -121,6 +128,11 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
+    if (out._[0] === 'import-issue' && key === 'save-draft') {
+      if (inline !== undefined || Object.hasOwn(out, key)) throw new Error('Use --save-draft once without a value.');
+      out[key] = true;
+      continue;
+    }
     if (out._[0] === 'first' && Object.hasOwn(out, key)) throw new Error('Duplicate option --' + key);
     // Boolean switches normally ignore their value. Discarding "false" here would
     // turn an explicit opt-out into permission to spend without a dollar limit.
@@ -703,6 +715,51 @@ const commands = {
     for (const x of chosen) log(`  ${x}`);
   },
 
+  async readiness(args) {
+    if (args._.length || Object.keys(args).some(k => !['_', 'project', 'reviewers', 'json'].includes(k))) {
+      throw new Error('Use swarm readiness --project <id> [--reviewers <count>] [--json]');
+    }
+    const result = readiness(process.cwd(), args.project, args.reviewers);
+    log(args.json ? JSON.stringify(result, null, 2) : renderReadiness(result));
+    if (!result.localPass) process.exitCode = 1;
+  },
+
+  async 'import-issue'(args) {
+    if (args._.length !== 1 || !args.project || Object.keys(args).some(k => !['_', 'project', 'save-draft'].includes(k))) {
+      throw new Error('Use swarm import-issue <github-issue-url> --project <id> [--save-draft]');
+    }
+    const save = args['save-draft'] === true;
+    const result = await importIssue({ root: process.cwd(), project: args.project, url: args._[0], save });
+    if (!save) return process.stdout.write(result.draft);
+    ok('Saved ' + result.file + '. Add scope, outcome, acceptance criteria and tests before marking ready.');
+  },
+
+  async pilot(args) {
+    const scoring = args.reports !== undefined;
+    const allowed = scoring ? ['_', 'reports', 'json'] : ['_', 'repo', 'project', 'json'];
+    if (args._.length || Object.keys(args).some(k => !allowed.includes(k))) throw new Error('Use swarm pilot [--repo <repo>] [--project <id>] or swarm pilot --reports <file>.');
+    if (scoring) {
+      let reports;
+      try { reports = readJson(args.reports); } catch { throw new Error('Cannot read pilot results. Use a local JSON file.'); }
+      const r = pilotScore(reports);
+      return log(args.json ? JSON.stringify(r, null, 2) : [
+        r.reports + '/5 reports, ' + r.unaided + ' unaided preview' + (r.unaided === 1 ? '' : 's') + ', ' + r.verified + ' verified PR' + (r.verified === 1 ? '' : 's') + ' confirmed by the organizer.',
+        r.timed ? 'Median time to verification across ' + r.timed + ' timed report' + (r.timed === 1 ? '' : 's') + ' was ' + r.medianMinutes + ' minutes.' : 'No verification times recorded.',
+        r.targetMet ? 'Target met. Refill the queue before expanding.' : 'Hold invitations and check where people stopped.',
+      ].join('\n'));
+    }
+    const list = targets(args, loadConfig());
+    if (list.length !== 1) throw new Error('Select a single repository with --repo for this pilot.');
+    const { repo, board, mirror } = await context(args, { needsIdentity: false, repoSpec: list[0].repo });
+    if (!repo.github && !path.isAbsolute(repo.url)) throw new Error('Pilot previews require a GitHub repository or a local checkout.');
+    const projectId = list[0].project;
+    if (projectId && !mirror.projects.some(p => p.id === projectId)) throw new Error('Unknown pilot project.');
+    const claims = await board.claims(mirror.projects);
+    const rows = openTasks(mirror.projects, mirror.dir, claims, { projectId, unpublished: board.unpublished, rejected: board.rejected });
+    const plan = pilotPlan(repo.github || repo.url, rows);
+    log(args.json ? JSON.stringify(plan, null, 2) : renderPilot(plan));
+  },
+
   async first(args) {
     validateFirst(args);
     const starting = args.start !== undefined;
@@ -1189,7 +1246,7 @@ const commands = {
     const root = path.resolve(args.cwd || '.');
     const receipts = readLedger(root);
     const board = leaderboard(receipts);
-    const data = { ...board, projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
+    const data = { ...board, impact: receiptImpact(receipts), projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
     if (args.out) {
       writeJson(path.resolve(args.out), data);
       return ok(`Wrote ${args.out}`);

@@ -47,6 +47,21 @@
   h1 { font-size: clamp(24px, 3.4vw, 31px); line-height: 1.2; font-weight: 600; letter-spacing: -0.012em; margin: 0 0 8px; text-wrap: balance; }
   .lead { font-size: 16px; color: var(--muted); margin: 0 0 28px; max-width: 74ch; }
 
+  .impact { margin: 0 0 24px; }
+  .impact dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr); background: var(--rule); gap: 1px; border: 1px solid var(--rule); margin: 0; }
+  .impact dl div { min-width: 0; background: var(--panel); padding: 14px 18px; }
+  .impact dl div:first-child { background: var(--sage); }
+  .impact dt { color: var(--muted); font-size: 13px; font-weight: 600; }
+  .impact dd { margin: 0; }
+  .impact dd[id] { margin: 4px 0 0; font-size: clamp(21px, 2.6vw, 29px); line-height: 1.15; letter-spacing: -.025em; font-weight: 600; overflow-wrap: anywhere; }
+  .impact #impact-merged { color: var(--moss); }
+  .impact small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 6px; }
+  .impact p { margin: 8px 0 0; font-size: 12px; }
+  @media (max-width: 680px) {
+    .impact dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .impact dl div { padding: 12px; }
+  }
+
   .box { background: var(--panel); border: 1px solid var(--rule); margin-bottom: 28px; }
   .box > h2 { font-size: 15px; font-weight: 600; margin: 0; padding: 11px 18px; background: var(--sage); display: flex; align-items: baseline; gap: 14px; }
   .box > h2 a { font-size: 13.5px; font-weight: 400; margin-left: auto; }
@@ -291,6 +306,16 @@
   <h1>Put spare Claude or Codex quota to work on a project you choose.</h1>
   <p class="lead">Your agent does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name.</p>
 
+  <section class="impact" id="impact" aria-label="Project impact" hidden>
+    <dl class="num">
+      <div><dt>Tasks merged</dt><dd id="impact-merged">—</dd><dd><small>With a signed receipt</small></dd></div>
+      <div><dt>Open tasks</dt><dd id="impact-open">—</dd><dd><small><a href="#rows">Browse projects</a></small></dd></div>
+      <div><dt>In review</dt><dd id="impact-review">—</dd><dd><small><a href="https://github.com/serg1210/swarm/pulls">View pull requests</a></small></dd></div>
+      <div><dt>Tokens donated</dt><dd id="impact-tokens">—</dd><dd><small id="impact-coverage"></small></dd></div>
+    </dl>
+    <p class="muted" id="impact-freshness"></p>
+  </section>
+
   <section class="box" aria-labelledby="stream-h">
     <h2 id="stream-h">Agents at work now</h2>
     <ul class="stream" id="stream" aria-live="polite"><li class="muted">Loading</li></ul>
@@ -372,6 +397,7 @@
   "imports": {
     "./cards.mjs": "./cards.mjs?v=29140c35e27b",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
+    "./impact.mjs": "./impact.mjs?v=ce769af3f2d2",
     "./live.mjs": "./live.mjs?v=4dfd22fa308a",
     "./story.mjs": "./story.mjs?v=b342751c1039"
   }
@@ -380,6 +406,7 @@
 <script type="module">
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { liveProject, projectCard, projectLayers, selectedTask, pieceTip } from './cards.mjs';
+  import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
   import { liveFeed, activeClaims, taskActivity } from './live.mjs';
 
@@ -610,6 +637,9 @@
   function render() {
     if (!S.data) return;
     const m = model();
+    const summary = impactSummary({ projects: m.projects, impact: S.data.impact, generatedAt: S.data.generatedAt, live: S.live, syncedAt: S.syncedAt });
+    for (const [key, value] of Object.entries(summary)) $('impact-' + key).textContent = value;
+    $('impact').hidden = false;
     const focused = document.activeElement;
     const activePiece = focused.matches(square);
     const activeToggle = focused.matches('.c-name[data-id]');
@@ -931,7 +961,7 @@
       const [pulls, comments] = await Promise.all([gh('/pulls?state=all&sort=created&direction=desc&per_page=50'), gh('/issues/comments?sort=updated&direction=desc&per_page=40')]);
       if (!Array.isArray(pulls) || !Array.isArray(comments)) throw new Error('unexpected answer');
       [S.pulls, S.comments, S.live] = [pulls, comments, true];
-    } catch { S.live = false; }
+    } catch { [S.pulls, S.comments, S.live] = [null, null, false]; }
     S.syncedAt = Date.now();
     try { render(); } catch {
       // Something in the live data did not fit. Show the snapshot, which Swarm built itself.
