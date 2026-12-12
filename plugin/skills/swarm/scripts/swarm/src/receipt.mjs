@@ -12,8 +12,12 @@ import path from 'node:path';
 import { signDoc, verifyDoc } from './identity.mjs';
 import { receiptPath, findTask } from './project.mjs';
 import { git, diffSummary, checkPolicy, isAncestor } from './verify.mjs';
+import { publicModel } from './report.mjs';
 
 export const RECEIPT_VERSION = 1;
+
+// A cloud model id (an AWS ARN) carries the account number; a public receipt keeps only the model's name.
+const publicAgent = (agent) => (agent?.model ? { ...agent, model: publicModel(String(agent.model)) } : agent);
 
 export function buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity, report }) {
   return signDoc(
@@ -28,7 +32,7 @@ export function buildReceipt({ project, task, base, work, tree, diff, agent, usa
       diffSha256: diff.sha256,
       filesChanged: diff.files.length,
       linesChanged: diff.lines,
-      agent,
+      agent: publicAgent(agent),
       usage,
       attempts,
       sandbox,
@@ -51,7 +55,7 @@ export function buildReview({ receipt, verdict, notes, verify, agent, usage, san
       submitter: receipt.signer.id,
       verdict, // "approve" | "reject"
       notes,
-      agent,
+      agent: publicAgent(agent),
       usage,
       sandbox,
       verify: verify.results.map(({ name, run, exit, ms, outputSha256 }) => ({ name, run, exit, ms, outputSha256 })),

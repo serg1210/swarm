@@ -2,9 +2,10 @@
 // structure and signature, policy, the verify steps in its own sandbox, and finally an agent
 // reads the change against the task. Reviews are signed like receipts.
 import fs from 'node:fs';
+import { reviewPresence } from './presence.mjs';
 import { step, ok, fail, c } from './util.mjs';
 import { signDoc, verifyDoc } from './identity.mjs';
-import { git, runVerify, describeFailure } from './verify.mjs';
+import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { buildReview, checkSubmission } from './receipt.mjs';
 import { makeWorkDir, loadProjectsAt } from './repo.mjs';
 
@@ -47,7 +48,8 @@ export function reviewPrompt({ task, diffText }) {
 }
 
 const RUBRIC = { correctness: 'correctness', conventions: 'conventions', currentpractice: 'currentPractice', tests: 'tests', dependencies: 'dependencies' };
-const SCORE_LINE = /^\s*(?:[-*]\s+)?\**\s*(correctness|conventions|current[-_ ]?practice|tests|dependencies)\s*\**\s*(?::|-|–|=)\s*\**\s*(\d+)(?:\s*\/\s*5)?\b/i;
+// A score line ends at its score ("Tests: 3/5", "conventions: 4 (fits)"); "Tests: 3 new cases" is a note.
+const SCORE_LINE = /^\s*(?:[-*]\s+)?\**\s*(correctness|conventions|current[-_ ]?practice|tests|dependencies)\s*\**\s*(?::|-|–|=)\s*\**\s*(\d+)(?:\s*\/\s*5)?\s*\**\s*(?:\([^)]*\))?\s*\.?\s*$/i;
 const MERGE_LINE = /^\s*(?:[-*]\s+)?\**\s*merge[-_ ]as[-_ ]is\s*\**\s*(?::|-|–|=)\s*\**\s*(yes|no)\b/i;
 
 /**
@@ -73,6 +75,12 @@ export function parseRubric(text) {
   return found ? { scores, mergeAsIs } : null;
 }
 
+/** The reviewer's notes without the verdict and score lines: the comment shows those once, from the signed fields. */
+export function reviewNotes(summary) {
+  const drop = (l) => /^\s*VERDICT:/i.test(l) || /^\s*#+\s*scores\s*$/i.test(l) || SCORE_LINE.test(l) || MERGE_LINE.test(l);
+  return String(summary ?? '').split('\n').filter((l) => !drop(l)).join('\n').trim().slice(0, 4000);
+}
+
 /** The rubric in one line, for a review comment. */
 export function rubricLine(rubric) {
   if (!rubric) return '';
@@ -94,6 +102,10 @@ export async function reverify({ repo, mirror, head, sandbox, projects, runCheck
   projects ??= await loadProjectsAt(mirror.dir, base);
   const check = await checkSubmission(mirror.dir, { base, head, projects });
   if (!check.ok) return { ...check, base, verify: { ok: false, results: [] }, workDir: null };
+  // Bind the decision to the verified task even when a recent review lets us skip the sandbox.
+  const { findings } = await practiceReport(mirror.dir, { base, work: check.work, task: check.task });
+  const problems = findings.filter(f => f.level === 'fail').map(f => f.message);
+  if (problems.length) return { ...check, ok: false, problems, base, verify: { ok: false, results: [] }, workDir: null };
   // The caller reproduced the checks a moment ago (a review that just ran); do not run them twice.
   if (!runChecks) return { ...check, base, verify: { ok: true, results: [] }, workDir: null };
   const workDir = await makeWorkDir(repo, mirror, { name: `review-${check.project.id}-${check.task.id}`, commit: check.work });
@@ -119,7 +131,16 @@ export async function alreadyReviewed({ board, mirror, identity }, sub) {
   return (await board.reviews(sub)).some((r) => r.kind === 'review' && r.signer?.id === identity.id && r.work === work && verifyDoc(r).ok);
 }
 
-export async function reviewSubmission({ repo, mirror, board, identity, runner, sub, opts }) {
+export async function reviewSubmission(ctx) {
+  const presence = reviewPresence(ctx);
+  try {
+    return await performReview(ctx);
+  } finally {
+    presence?.stop(); // best effort, even on a failed check or early return
+  }
+}
+
+async function performReview({ repo, mirror, board, identity, runner, sub, opts }) {
   step(`Reviewing ${c.bold(sub.taskRef)} from worker ${sub.worker} (${sub.id})`);
   const head = await board.fetchSubmission(sub);
   const r = await reverify({ repo, mirror, head, sandbox: opts.sandbox });
@@ -159,7 +180,7 @@ export async function reviewSubmission({ repo, mirror, board, identity, runner, 
       fail(`Reviewer agent gave no verdict${res.error ? `: ${res.error}` : ''}. Nothing posted.`);
       return { status: 'no-verdict', usage };
     }
-    notes = res.summary.replace(/^\s*VERDICT:.*$/gim, '').trim().slice(0, 4000);
+    notes = reviewNotes(res.summary);
     rubric = parseRubric(res.summary);
   }
   if (r.workDir) fs.rmSync(r.workDir, { recursive: true, force: true });

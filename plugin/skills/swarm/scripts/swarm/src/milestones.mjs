@@ -4,14 +4,9 @@
 // what reaching it gives users. The set is the scope: new tasks go to the backlog or a later
 // milestone, so "75%" keeps meaning 75% of what this release promised. project.json is protected
 // from contributions, so changing a milestone's scope is a maintainer's reviewed commit.
-//
-// The forecast follows common practice for throughput-based delivery forecasts: sample this
-// project's real merge pace (tasks merged per hour over recent days, idle hours included), run
-// many simulated futures, and report a likely (50%) and a conservative (85%) time rather than one
-// date that looks more certain than it is.
 
-/** Weight of a task by its size, so one large task counts more than one small one. */
-export const SIZE_WEIGHT = { S: 1, M: 2, L: 3 };
+import { forecast, SIZE_WEIGHT } from './forecast.mjs';
+export { inWords, SIZE_WEIGHT } from './forecast.mjs';
 const weight = (task) => SIZE_WEIGHT[task?.size] ?? 2;
 
 /**
@@ -33,7 +28,7 @@ export function milestoneProgress(project, state) {
       title: m.title || m.id,
       benefit: m.benefit || '',
       target: m.target || null,
-      tasks: tasks.map((t) => ({ ref: t.ref, title: t.title, outcome: t.outcome ?? null, size: t.size, state: t.state })),
+      tasks: tasks.map((t) => ({ ref: t.ref, title: t.title, outcome: t.outcome ?? null, size: t.size, state: t.state, ...(t.since && { since: t.since }) })),
       total: tasks.length,
       done,
       inReview: tasks.filter((t) => t.state === 'review').length,
@@ -94,34 +89,19 @@ export function forecastHours(remaining, samples, { trials = 1000, maxHours = 24
   return { likely: at(0.5), conservative: at(0.85) };
 }
 
-/** "in about 8 hours", "in about 3 days", for one forecast figure in hours. */
-export function inWords(hours) {
-  if (hours == null) return null;
-  if (hours <= 0) return 'now';
-  if (hours < 1.5) return 'within the hour';
-  if (hours < 36) return `in about ${Math.round(hours)} hours`;
-  const days = Math.round(hours / 24);
-  return days < 21 ? `in about ${days} days` : `in about ${Math.round(days / 7)} weeks`;
-}
-
 /**
  * The project's roadmap: every milestone with its progress and a forecast, the current one (the
  * first not complete), and how many tasks sit outside any milestone. Forecasts add up: a later
  * milestone waits for the open work of the ones before it.
  */
-export function roadmap(project, { state, mergedAt = [], now = new Date() }) {
+export function roadmap(project, { state, history, mergedAt = [], now = new Date() }) {
   const milestones = milestoneProgress(project, state);
-  // Sample the time the project has actually been worked on: since its first merge, at least a
-  // day and at most two weeks, so a young project's pace is not diluted by days before it existed.
-  const first = Math.min(...mergedAt.map((t) => Date.parse(t)).filter(Number.isFinite));
-  const active = Number.isFinite(first) ? Math.ceil((new Date(now).getTime() - first) / 3_600_000) : 0;
-  const samples = throughputSamples(mergedAt, { now, hours: Math.min(14 * 24, Math.max(24, active)) });
-  let ahead = 0;
+  const records = history ?? mergedAt.map((mergedAt, i) => ({ ref: String(i), size: 'M', mergedAt }));
+  const ahead = [];
   for (const m of milestones) {
-    const left = m.total - m.done;
-    ahead += left;
-    const f = m.complete ? { likely: 0, conservative: 0 } : forecastHours(ahead, samples);
-    m.forecast = f && { ...f, likelyText: inWords(f.likely), conservativeText: inWords(f.conservative) };
+    ahead.push(...m.tasks.filter((t) => t.state !== 'done'));
+    const f = forecast({ tasks: m.complete ? [] : ahead, history: records, now });
+    m.forecast = f.likely == null ? null : f;
   }
   const scoped = new Set(milestones.flatMap((m) => m.tasks.map((t) => t.ref)));
   const backlog = (project.tasks || []).filter((t) => !scoped.has(t.ref) && state(t) !== 'done').length;

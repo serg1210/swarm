@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny } from './util.mjs';
 import { findTask, protectedGlobs, verifySteps } from './project.mjs';
-import { git, diffSummary, checkPolicy, runVerify, describeFailure } from './verify.mjs';
+import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
+import { withPractices } from './practices.mjs';
 import { pickSandbox } from './sandbox.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
@@ -181,12 +182,16 @@ export async function finishSession(id, { identity, summary }) {
   const verify = await runVerify(project, task, { workDir: session.workDir, sandbox });
   if (!verify.ok) return fail(verify.results.at(-1).name, describeFailure(verify));
 
+  const { findings } = await practiceReport(session.workDir, { base: mirror.base, task });
+  const failures = findings.filter(f => f.level === 'fail');
+  if (failures.length) return fail('practices', failures.map(f => f.message).join('\n'));
+
   const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: Date.now() - new Date(session.startedAt).getTime() };
   // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
   const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
   const receipt = await sealWork({ workDir: session.workDir, project, task, base: mirror.base, diff, agent: session.agent, usage, verify, sandbox, attempts: session.attempts + 1, identity, report });
   const done = { task: task.ref, verified: verify.results.map((r) => r.name), filesChanged: diff.files.length, linesChanged: diff.lines, sandbox };
-  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: String(summary || '').slice(0, 6000), approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file)) };
+  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: withPractices(summary, findings), approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file)) };
   let sub;
   try {
     sub = await board.submit({ ...submission, project, task });

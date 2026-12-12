@@ -35,5 +35,5 @@ export function nextOffers({ briefing, stats = null, site = SITE, boostChoices =
   const detail = mine > 0
     ? `I've had ${mine} task${mine === 1 ? '' : 's'} merged into open source with my leftover Claude quota. Join me: ${site}`
     : `I'm putting my leftover Claude quota to work on open source with Swarm. Join me: ${site}`;
-  return [...offers.slice(0, 3), { kind: 'invite', label: 'Invite a friend to Swarm', detail, action: { copy: detail } }];
+  return [...offers.slice(0, 3), { kind: 'invite', label: 'Invite a friend to Swarm', detail, copy: detail, action: { tool: 'swarm_invite', args: {} } }];
 }

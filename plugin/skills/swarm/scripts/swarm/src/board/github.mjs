@@ -27,6 +27,8 @@ import { signDoc, verifyDoc } from '../identity.mjs';
 import { git } from '../verify.mjs';
 import { reportMarkdown } from '../report.mjs';
 import { rubricLine } from '../review.mjs';
+import { previewCommand } from '../first.mjs';
+import { validateRepo } from '../sponsor.mjs';
 
 const TITLE = /^\[swarm\] ([a-z0-9-]+)\/([a-z0-9-]+)/;
 const MARK = /<!-- swarm:(claim|release|reject|reopen|progress) ([A-Za-z0-9+/=]+) -->/;
@@ -64,7 +66,7 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
   let live = [];
   const failures = {};
   let rejected = new Set(); // work commits, so one submission is never counted twice
-  const steps = new Set([...knownSteps, 'policy', 'agent']);
+  const steps = new Set([...knownSteps, 'policy', 'practices', 'agent']);
   for (const c of comments) {
     const doc = parseMarker(c.body, taskRef);
     if (!doc) continue;
@@ -72,7 +74,7 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
     if (doc.kind === 'claim') {
       const exp = new Date(c.createdAt).getTime() + ttlMinutes * 60_000;
       live = live.filter((x) => x.worker !== worker);
-      if (exp > now) live.push({ worker, commentId: c.id, exp: new Date(exp).toISOString() });
+      if (exp > now) live.push({ worker, commentId: c.id, exp: new Date(exp).toISOString(), at: c.createdAt, login: c.login });
     } else if (doc.kind === 'release') {
       live = live.filter((x) => x.worker !== worker);
       // The step name is fed to other workers' agents, so it must be one we already know.
@@ -230,11 +232,19 @@ export class GitHubBoard {
   /** The comments on a task issue, oldest first, each marked with whether a maintainer wrote it. */
   async #log(number) {
     const comments = await this.api('GET', `${this.repoPath}/issues/${number}/comments?per_page=100`);
-    return comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, trusted: isTrusted(c) }));
+    return comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, trusted: isTrusted(c), login: c.user?.login }));
   }
 
   async #openPrs() {
-    const list = await this.api('GET', `${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`);
+    return this.#swarmPrs(await this.api('GET', `${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`));
+  }
+
+  /** Recently closed Swarm submissions, newest first, with whether each was merged. */
+  async #closedPrs() {
+    return this.#swarmPrs(await this.api('GET', `${this.repoPath}/pulls?state=closed&per_page=100&sort=updated&direction=desc`));
+  }
+
+  #swarmPrs(list) {
     return list
       .map((pr) => {
         const m = TITLE.exec(pr.title);
@@ -247,13 +257,21 @@ export class GitHubBoard {
           sameRepo: pr.head.repo?.full_name === this.repo,
           taskRef: `${m[1]}/${m[2]}`,
           worker: WORKER_MARK.exec(pr.body || '')?.[1] || `gh:${pr.user?.login}`,
+          createdAt: pr.created_at,
+          login: pr.user?.login,
+          merged: Boolean(pr.merged_at),
         };
       })
       .filter(Boolean);
   }
 
-  #resolve(project, task, issue) {
-    return resolveClaims(issue.comments, { taskRef: task.ref, ttlMinutes: project.claimTtlMinutes, knownSteps: [...project.verify, ...task.verify].map((s) => s.name) });
+  #resolve(project, task, issue, closed = []) {
+    const r = resolveClaims(issue.comments, { taskRef: task.ref, ttlMinutes: project.claimTtlMinutes, knownSteps: [...project.verify, ...task.verify].map((s) => s.name) });
+    // A claim stays up after its worker submits. When that submission is closed without merging, the
+    // claim it stood for ends with it. Only a pull request from the GitHub account that posted the
+    // claim counts: the worker id in a pull request's body is whatever its author wrote.
+    const ended = (c) => closed.some((pr) => pr.taskRef === task.ref && !pr.merged && pr.worker === c.worker && pr.login && pr.login === c.login && Date.parse(c.at) <= Date.parse(pr.createdAt));
+    return { ...r, live: r.live.filter((c) => !ended(c)) };
   }
 
   /** Map of task ref -> live claims and open submissions. Also records which tasks have no issue yet. */
@@ -263,6 +281,8 @@ export class GitHubBoard {
     this.failures = new Map();
     this.rejected = new Map();
     const live = new Map();
+    // shortcut: only the 100 most recently updated closed pull requests; an older one's claim simply runs out.
+    const closed = await this.#closedPrs().catch(() => []);
     for (const project of projects) {
       for (const task of project.tasks) {
         const issue = this.issues.get(task.ref);
@@ -270,7 +290,7 @@ export class GitHubBoard {
           this.unpublished.add(task.ref);
           continue;
         }
-        const r = this.#resolve(project, task, issue);
+        const r = this.#resolve(project, task, issue, closed);
         this.failures.set(task.ref, r.failures);
         if (r.rejections) this.rejected.set(task.ref, r.rejections);
         if (r.live.length) live.set(task.ref, r.live.map((c) => ({ ...c, mine: c.worker === this.identity?.id })));
@@ -306,7 +326,8 @@ export class GitHubBoard {
     await this.#comment(issue, 'claim', { task: task.ref }, `Claimed by Swarm worker \`${this.identity.id}\` (${this.identity.handle}). The claim lapses after ${project.claimTtlMinutes} minutes.`);
     // Earliest live claim wins. Re-read the log and see where ours landed.
     const fresh = (await this.#taskIssues()).get(task.ref);
-    const order = fresh ? this.#resolve(project, task, fresh).live.map((c) => c.worker) : [];
+    const closed = await this.#closedPrs().catch(() => []);
+    const order = fresh ? this.#resolve(project, task, fresh, closed).live.map((c) => c.worker) : [];
     const submitted = (await this.#openPrs()).filter((pr) => pr.taskRef === task.ref && pr.worker !== this.identity.id).length;
     const position = order.indexOf(this.identity.id);
     if (position === -1 || position + submitted >= project.replication) {
@@ -480,18 +501,22 @@ export class GitHubBoard {
         const issue = issues.get(task.ref);
         const finished = done.get(project.id)?.has(task.id);
         if (!issue && !finished && task.status === 'ready') {
+          if (task.ref !== project.id + '/' + task.id) throw new Error('Invalid task reference for the log.');
+          const preview = previewCommand(validateRepo(this.repo), task.ref);
           const body = [
             `**${task.title}**  ·  project \`${project.id}\`  ·  size ${task.size}`,
             '',
             `This issue is the log for a Swarm task. The task itself is the file [\`${task.file}\`](../blob/${this.mirror.branch}/${task.file}); agents work from that file, never from this issue or its comments.`,
             '',
-            'To work on it with your own Claude Code or Codex plan:',
+            'Preview this task and its checks without spending quota or making a claim.',
             '',
             '```',
-            `npx github:${this.repo} run --task ${task.ref}`,
+            preview,
             '```',
             '',
-            'Claims and releases appear below as signed comments. A pull request is opened only after verification passes on the worker\'s machine.',
+            'To start, run the separate command printed by the preview. Starting uses your Claude or Codex quota and may open a public pull request under your GitHub account after verification.',
+            '',
+            'Claims and releases appear below as signed comments.',
           ].join('\n');
           const created = await this.api('POST', `${this.repoPath}/issues`, { title: `[swarm] ${task.ref}: ${task.title}`, body });
           result.opened.push({ ref: task.ref, url: created.html_url });
