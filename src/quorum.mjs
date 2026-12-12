@@ -8,6 +8,10 @@
 //
 // The same block says how many submissions for one task may be rejected in review before the
 // task stops being offered to workers: "review": { "maxRejections": 3 }.
+//
+// "review": { "ownerMayApprove": true } lets a maintainer's own review count for their own
+// submissions, for projects with too few workers to review each other. It counts as one
+// approval, so a tier that needs two still needs a second worker.
 import { matchesAny } from './util.mjs';
 
 const MAX_REJECTIONS = 3;
@@ -17,6 +21,9 @@ export function maxRejections(project) {
   const n = Number(project?.review?.maxRejections);
   return Number.isFinite(n) && n >= 1 ? n : MAX_REJECTIONS;
 }
+
+/** Whether a maintainer's review of their own submission counts. Off unless the project says so. */
+export const ownerMayApprove = (project) => project?.review?.ownerMayApprove === true;
 
 export function requiredQuorum(project, files = []) {
   const base = Number(project?.review?.quorum) || 1;

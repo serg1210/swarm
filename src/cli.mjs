@@ -15,10 +15,12 @@ import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostUsd } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
+import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { git, runVerify, describeFailure } from './verify.mjs';
 import { leaderboard, renderLeaderboard } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
+import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
 import { lintRepo } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
@@ -26,10 +28,12 @@ import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
 import { hallOfFame } from './fame.mjs';
+import { skillUpdate } from './update.mjs';
 import { buildStats, renderStats, statsHtml } from './stats.mjs';
 import { paceAllowance } from './pacing.mjs';
 import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
+import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
 const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace']);
@@ -44,13 +48,15 @@ ${c.bold('Volunteer')}
   swarm projects                                 list projects that opted in to Swarm
   swarm choose <repo>[#project]                  pick a project to donate to (--remove to drop it)
   swarm tasks [--repo <repo>]                    list tasks and their state
-  swarm run [--task <project/task>] [options]    review one waiting submission, then work on a task and submit it
+  swarm run [--task <project/task>] [options]    review waiting work (all of it if you maintain the repo), then do a task
   swarm boost --usd <n> [--task|--milestone|--feature|--project]
                                                  put a fixed amount on a project, feature or task now,
                                                  on top of leftovers (at most $50)
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
+  swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
+                                                 quota about to expire; installs nothing itself
   swarm mcp                                    run as an MCP connector (Claude Code, Cowork, Codex, Hermes)
 
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
@@ -69,6 +75,7 @@ ${c.bold('Maintainer')}
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
   swarm merge <submission>                       re-verify, check review quorum, merge
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
+               [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
   swarm ci --base <sha>                         verification entry point for CI
 
@@ -265,7 +272,10 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       tasksByRepo[spec] = { error: String(err.message).split('\n')[0] };
     }
   }
-  return buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
+  const update = skillUpdate();
+  const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
+  // A newer release than the installed plugin is running: its instructions come with it.
+  return update ? { ...briefing, skillUpdate: update } : briefing;
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -273,6 +283,41 @@ async function mergeOptions(ctx, sub, args) {
   const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
   const opts = await runOptions(args, ctx.config, project);
   return { sandbox: opts.sandbox, force: Boolean(args.force), dryRun: Boolean(args['dry-run']) };
+}
+
+/** One maintainer's pass over the open submissions. Returns the counts and what it spent. */
+async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), projectId } = {}) {
+  const subs = (await ctx.board.submissions()).filter((s) => !projectId || s.taskRef.split('/')[0] === projectId).slice(0, max);
+  const done = { reviewed: 0, merged: 0, waiting: 0, closed: 0, refused: 0, costUsd: 0 };
+  if (!subs.length) {
+    ok('No open submissions.');
+    return done;
+  }
+  for (const sub of subs) {
+    let justVerified = false;
+    try {
+      const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
+      if ((!sub.mine || ownerMayApprove(project)) && !(await alreadyReviewed(ctx, sub))) {
+        const res = await reviewSubmission({ ...ctx, runner, sub, opts: await runOptions(args, ctx.config, project) });
+        done.costUsd += res.usage?.costUsd || 0;
+        if (res.status === 'reviewed') done.reviewed++;
+        justVerified = res.verdict === 'approve';
+      }
+      const res = await mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
+      if (res.merged) done.merged++;
+      else if (res.rejected && !args['dry-run'] && (await withdrawIfRejected(ctx, sub, res)).withdrawn) done.closed++;
+      else {
+        warn(`${sub.taskRef} (${sub.id}): ${res.reason.split('\n')[0]}`);
+        if (res.waiting) done.waiting++;
+        else done.refused++;
+      }
+    } catch (err) {
+      done.refused++;
+      fail(`${sub.taskRef} (${sub.id}): ${err.message.split('\n')[0]}`);
+    }
+  }
+  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.refused} not mergeable.`);
+  return done;
 }
 
 /**
@@ -559,15 +604,27 @@ const commands = {
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
-      // Every merge waits for another worker's review, and only runs like this one produce them,
-      // so a run first reviews one waiting submission.
-      for (const sub of await here.board.submissions()) {
-        const project = here.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
-        if (sub.mine || !project || (target.project && project.id !== target.project) || (await alreadyReviewed(here, sub))) continue;
-        const res = await reviewSubmission({ ...here, runner, sub, opts: await runOptions(args, here.config, project) }).catch((err) => (warn(`Review of ${sub.taskRef} failed: ${err.message.split('\n')[0]}`), { status: 'error' }));
-        total.costUsd += res.usage?.costUsd || 0;
-        if (res.status === 'reviewed' || res.status === 'dry-run') total.reviewed++;
-        if (res.status !== 'invalid') break; // an invalid one cost nothing; anything else spent quota
+      // A maintainer's run first clears what is waiting: every open submission is reviewed and
+      // merged or closed, and pull requests that are not submissions (a release) are named.
+      if (!args['dry-run'] && (await here.board.canPush?.())) {
+        step(`You maintain ${here.repo.github || here.repo.url}: clearing waiting submissions first`);
+        // `--force` on a run skips the quota check; it must never force a merge.
+        const done = await maintainPass(here, runner, { ...args, force: false }, { projectId: target.project });
+        total.costUsd += done.costUsd;
+        total.reviewed += done.reviewed;
+        const others = await here.board.otherPullRequests?.().catch(() => []);
+        for (const pr of others || []) warn(`Waiting for you, not a Swarm submission: #${pr.number} ${pr.title} ${pr.url}`);
+      } else {
+        // Every merge waits for another worker's review, and only runs like this one produce them,
+        // so a run first reviews one waiting submission.
+        for (const sub of await here.board.submissions()) {
+          const project = here.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
+          if (sub.mine || !project || (target.project && project.id !== target.project) || (await alreadyReviewed(here, sub))) continue;
+          const res = await reviewSubmission({ ...here, runner, sub, opts: await runOptions(args, here.config, project) }).catch((err) => (warn(`Review of ${sub.taskRef} failed: ${err.message.split('\n')[0]}`), { status: 'error' }));
+          total.costUsd += res.usage?.costUsd || 0;
+          if (res.status === 'reviewed' || res.status === 'dry-run') total.reviewed++;
+          if (res.status !== 'invalid') break; // an invalid one cost nothing; anything else spent quota
+        }
       }
       while (total.submitted + total.failed + total.held < maxTasks) {
         const claims = await here.board.claims(here.mirror.projects);
@@ -733,39 +790,15 @@ const commands = {
 
   /**
    * The maintainer's pass, for an agent to run on a schedule: for every open submission,
-   * re-test it, review it if it is someone else's and not yet reviewed by this worker, and merge
-   * it once the project's rules are met. Nothing here lets a worker approve its own submission.
-   * A submission that a maintainer's review rejected is closed, so its task is offered again.
+   * re-test it, review it if it is someone else's (or the maintainer's own, where the project
+   * sets review.ownerMayApprove) and not yet reviewed by this worker, and merge it once the
+   * project's rules are met. A submission that a maintainer's review rejected is closed, so its
+   * task is offered again.
    */
   async maintain(args) {
     const ctx = await context(args);
     const runner = await pickRunner(args, ctx.config);
-    const subs = (await ctx.board.submissions()).slice(0, Number(args.max ?? 5));
-    if (!subs.length) return ok('No open submissions.');
-    const done = { reviewed: 0, merged: 0, waiting: 0, closed: 0, refused: 0 };
-    for (const sub of subs) {
-      let justVerified = false;
-      try {
-        if (!sub.mine && !(await alreadyReviewed(ctx, sub))) {
-          const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
-          const res = await reviewSubmission({ ...ctx, runner, sub, opts: await runOptions(args, ctx.config, project) });
-          if (res.status === 'reviewed') done.reviewed++;
-          justVerified = res.verdict === 'approve';
-        }
-        const res = await mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
-        if (res.merged) done.merged++;
-        else if (res.rejected && !args['dry-run'] && (await withdrawIfRejected(ctx, sub, res)).withdrawn) done.closed++;
-        else {
-          warn(`${sub.taskRef} (${sub.id}): ${res.reason.split('\n')[0]}`);
-          if (res.waiting) done.waiting++;
-          else done.refused++;
-        }
-      } catch (err) {
-        done.refused++;
-        fail(`${sub.taskRef} (${sub.id}): ${err.message.split('\n')[0]}`);
-      }
-    }
-    log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.refused} not mergeable.`);
+    await maintainPass(ctx, runner, args);
   },
 
   /** Maintainers: offer a task again after rejected submissions parked it. */
@@ -856,7 +889,7 @@ const commands = {
 
   async ledger(args) {
     const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
-    const board = leaderboard(readLedger(root));
+    const board = leaderboard(filterReceipts(readLedger(root), { since: args.since, until: args.until }));
     if (args.out) {
       writeJson(path.resolve(args.out), board);
       return ok(`Wrote ${args.out}`);
@@ -911,6 +944,20 @@ const commands = {
     const paths = args.paths === undefined ? [] : String(args.paths).split(',').map((p) => p.trim()).filter(Boolean);
     const verify = args.verify === undefined ? [] : [String(args.verify)];
     log(taskTemplate({ title: args.title, size: args.size, paths, verify }).trimEnd());
+  },
+
+  /** Print a timer that runs `swarm run --only-if-expiring` hourly. Only prints; installs nothing. */
+  async schedule(args) {
+    const s = scheduleSnippet({
+      platform: process.platform,
+      nodePath: process.execPath,
+      binPath: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm.mjs'),
+      hours: args.hours,
+      maxTasks: args['max-tasks'],
+      envPath: process.env.PATH,
+    });
+    process.stdout.write(s.text.endsWith('\n') ? s.text : s.text + '\n');
+    log(c.dim(`\n${s.installHint}`));
   },
 
   /** MCP connector over stdio. Loaded lazily: the server imports this module. */

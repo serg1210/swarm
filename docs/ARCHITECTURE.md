@@ -62,12 +62,17 @@ close them, and the ledger is the set of merged receipts.
 ## Who merges
 
 No person has to. Every `swarm run` first reviews one submission from another worker that is
-waiting for approval, so the volunteers who submit also supply the reviews merging needs.
+waiting for approval, so the volunteers who submit also supply the reviews merging needs. When the
+person running it has push access, the run starts with the whole maintainer's pass instead, so
+nothing waits on them, and it names open pull requests that are not submissions, such as a release.
 `swarm maintain` is the maintainer's pass, meant for an agent on a schedule:
 for each open submission it re-checks structure, signature and policy, reproduces the verify
 steps in the sandbox, reviews it with the agent CLI if it came from another worker, and merges it
 when the project's quorum of independent approvals is met and nobody rejected it. A worker's
-review of its own submission never counts, so one agent writes and a different one approves.
+review of its own submission does not count by default, so one agent writes and a different one
+approves. A project with too few workers for that can set `"review": { "ownerMayApprove": true }`: then a
+maintainer's own review, made by a separate read-only agent run, counts once for their own
+submissions. Tiers that need two approvals still need a second worker.
 `swarm merge` is the same merge step for a single submission.
 
 A rejected submission can never be merged, and while it is open it holds its task. So the same

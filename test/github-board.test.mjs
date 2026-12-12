@@ -115,3 +115,26 @@ test('github: a task is parked at review.maxRejections and a maintainer reopens 
   await m.reopen(task);
   assert.equal(await state(m), 'open');
 });
+
+test('github: a maintainer rejecting their own submission closes it only where the project allows it', async () => {
+  const maintainer = identity('m');
+  const hub = fakeGitHub();
+  const m = hub.as(maintainer, 'OWNER', true);
+  const receipt = hub.submit(maintainer, 'm1');
+  const [sub] = await m.submissions();
+  await m.postReview(sub, review(receipt, 'reject', maintainer));
+  const ctx = { board: m, identity: maintainer };
+  assert.deepEqual(await withdrawIfRejected(ctx, sub, { receipt, project }), { withdrawn: false });
+  const solo = { ...project, review: { ...project.review, ownerMayApprove: true } };
+  // Someone else merging does not count the submitter's review of their own work.
+  assert.deepEqual(await withdrawIfRejected({ board: m, identity: identity('other') }, sub, { receipt, project: solo }), { withdrawn: false });
+  assert.equal((await withdrawIfRejected(ctx, sub, { receipt, project: solo })).withdrawn, true);
+  assert.equal(hub.gh.pulls[0].state, 'closed');
+});
+
+test('github: pull requests that are not submissions are listed for the maintainer', async () => {
+  const hub = fakeGitHub();
+  hub.gh.pulls.push({ number: 99, html_url: 'release', state: 'open', title: 'Release plugin 9.9.9', body: '', head: { sha: 'r', ref: 'release', repo: { full_name: 'o/r' } }, user: { login: 'o' } });
+  hub.submit(identity('w'), 'w1');
+  assert.deepEqual(await hub.as(identity('m'), 'OWNER', true).otherPullRequests(), [{ number: 99, title: 'Release plugin 9.9.9', url: 'release' }]);
+});

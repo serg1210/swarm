@@ -154,6 +154,9 @@ test('review tally: distinct signers, not the submitter, exact work commit, late
   assert.equal(tallyReviews([{ ...rv(a, 'approve'), verdict: 'approve', notes: 'tampered' }], receipt).approvals, 0);
   const t = tallyReviews([rv(a, 'approve'), rv(b, 'reject'), rv(a, 'reject', { ts: '2026-02-01' })], receipt);
   assert.deepEqual([t.approvals, t.rejections], [0, 2]);
+  // A maintainer's own review counts only when asked to, and still only once.
+  assert.equal(tallyReviews([rv(submitter, 'approve'), rv(submitter, 'approve')], receipt, { allowSelf: true }).approvals, 1);
+  assert.equal(tallyReviews([rv(submitter, 'reject')], receipt, { allowSelf: true }).rejections, 1);
 });
 
 test('leaderboard counts only valid receipts', () => {

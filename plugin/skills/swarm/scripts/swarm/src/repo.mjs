@@ -6,6 +6,12 @@ import path from 'node:path';
 import { SWARM_HOME, ensureDir, must, run } from './util.mjs';
 import { git } from './verify.mjs';
 import { loadProjects } from './project.mjs';
+import { stageRelease } from './update.mjs';
+
+const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const PKG_VERSION = PKG.version;
+/** The repository Swarm's own releases come from. */
+const UPDATE_REPO = String(PKG.swarm?.updateRepo || PKG.swarm?.defaultRepo || '').toLowerCase();
 
 const GITHUB_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -45,6 +51,14 @@ export async function syncMirror(repo) {
   await git(dir, ['checkout', '--quiet', '--detach', `origin/${branch}`]);
   await git(dir, ['clean', '-fdq']);
   const base = (await git(dir, ['rev-parse', 'HEAD'])).trim();
+  // Swarm's own repository carries its releases: stage a newer one for the launcher (src/update.mjs).
+  if (repo.github && repo.github.toLowerCase() === UPDATE_REPO) {
+    try {
+      stageRelease(dir, { current: PKG_VERSION, commit: base, home: SWARM_HOME });
+    } catch {
+      // Staging is best effort; the run goes on with the version it has.
+    }
+  }
   return { dir, branch, base, projects: loadProjects(dir) };
 }
 
