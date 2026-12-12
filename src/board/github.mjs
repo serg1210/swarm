@@ -378,7 +378,7 @@ export class GitHubBoard {
       '### Receipt',
       '',
       `- worker \`${receipt.signer.id}\` (${receipt.signer.handle})`,
-      `- agent \`${receipt.agent.runner}\` / \`${receipt.agent.model}\`, ${receipt.attempts} attempt(s), API-equivalent cost $${receipt.usage.costUsd.toFixed(2)}`,
+      `- agent \`${receipt.agent.runner}\` / \`${receipt.agent.model}\`, ${receipt.attempts} attempt(s), ${costText(receipt.usage)}`,
       `- verified locally in \`${receipt.sandbox}\` sandbox: ${receipt.verify.map((v) => `\`${v.name}\``).join(', ')}`,
       `- ${receipt.filesChanged} file(s), ${receipt.linesChanged} line(s) changed`,
       '',
@@ -524,4 +524,13 @@ export class GitHubBoard {
     }
     return result;
   }
+}
+
+/**
+ * The PR body's cost. An estimate reads "~$" so the site's `API-equivalent cost $N` parser
+ * leaves it out of the measured pace.
+ */
+export function costText(usage) {
+  const usd = (Number(usage?.costUsd) || 0).toFixed(2);
+  return usage?.costEstimated ? `API-equivalent cost ~$${usd} (estimated)` : `API-equivalent cost $${usd}`;
 }

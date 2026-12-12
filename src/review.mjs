@@ -174,7 +174,7 @@ async function performReview({ repo, mirror, board, identity, runner, sub, opts 
       readOnly: true,
     });
     agent = { runner: res.runner || runner.name, model: res.model, version: res.version };
-    usage = res.usage || zero;
+    usage = res.usage ? { ...res.usage, costUsd: res.usage.costUsd || 0 } : zero; // unknown Codex cost signs as 0
     verdict = res.ok ? parseVerdict(res.summary) : null;
     if (!verdict) {
       fail(`Reviewer agent gave no verdict${res.error ? `: ${res.error}` : ''}. Nothing posted.`);
