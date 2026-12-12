@@ -322,7 +322,7 @@
     </div>
   </section>
 
-  <div class="projects" id="rows" aria-label="Projects"><p class="muted">Loading projects</p></div>
+  <div class="projects" id="rows" aria-label="Projects"><p class="muted">Loading projects… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></p></div>
   <p class="note">Select a square to see its task and pick an open one. Underlined squares belong to the next version. Its progress counts only those tasks, weighted by size. Spending is quota agents use here, priced at API rates and projected from the pace so far. Codex and cloud runs report no cost. Forecasts use the merge rate of the last 7 days.</p>
 
   <section class="box" aria-labelledby="fame-h">
@@ -357,6 +357,17 @@
   </div>
 </div>
 
+<!-- Pages caches the HTML and each module independently. The version is the first
+     12 hex characters of the file's SHA-256. The site test prints any needed updates. -->
+<script type="importmap">
+{
+  "imports": {
+    "./cards.mjs": "./cards.mjs?v=92250d90a38c",
+    "./live.mjs": "./live.mjs?v=c646b9f388dc",
+    "./story.mjs": "./story.mjs?v=b342751c1039"
+  }
+}
+</script>
 <script type="module">
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { projectCard, projectLayers, selectedTask, pieceTip } from './cards.mjs';
