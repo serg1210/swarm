@@ -180,7 +180,7 @@
         },
         "tools": {
           "type": "object",
-          "description": "How often the agent called each tool, keyed by tool name and sorted by name.",
+          "description": "How often the agent called each tool, keyed by tool name and sorted by name. All MCP tools are counted together under \"mcp\", since their names carry the server's name.",
           "additionalProperties": { "type": "integer", "minimum": 0 }
         },
         "loaded": {
@@ -188,9 +188,9 @@
           "description": "What the agent CLI had loaded when it started.",
           "required": ["skills", "plugins", "mcpServers"],
           "properties": {
-            "skills": { "type": "array", "items": { "type": "string" }, "description": "Names of the loaded skills." },
-            "plugins": { "type": "array", "items": { "type": "string" }, "description": "Names of the loaded plugins." },
-            "mcpServers": { "type": "array", "items": { "type": "string" }, "description": "Names of the configured MCP servers." }
+            "skills": { "type": "integer", "minimum": 0, "description": "How many skills were loaded. Only counts are published: a volunteer's extras can be private." },
+            "plugins": { "type": "integer", "minimum": 0, "description": "How many plugins were loaded." },
+            "mcpServers": { "type": "integer", "minimum": 0, "description": "How many MCP servers were configured." }
           }
         },
         "promptSha256": {

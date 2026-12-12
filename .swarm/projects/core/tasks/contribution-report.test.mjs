@@ -23,9 +23,8 @@ test('a Claude run: model from the CLI, tools counted, loaded skills listed', ()
   assert.equal(r.version, '2.1.330');
   assert.deepEqual(r.tools, { Edit: 1, Read: 3 });
   assert.deepEqual(Object.keys(r.tools), ['Edit', 'Read']);
-  assert.deepEqual(r.loaded.skills, ['frontend-design', 'xlsx']);
-  assert.deepEqual(r.loaded.plugins, ['swarm']);
-  assert.deepEqual(r.loaded.mcpServers, ['github']);
+  // Counts only: a volunteer's extras can be private, and the report is public and signed.
+  assert.deepEqual(r.loaded, { skills: 2, plugins: 1, mcpServers: 1 });
   assert.equal(r.promptSha256, crypto.createHash('sha256').update('the prompt').digest('hex'));
   assert.equal(r.approach, 'Used node:test and the existing parseFrontmatter helper.');
 });
@@ -35,7 +34,7 @@ test('no model is never a placeholder', () => {
   assert.equal(r.model, 'unknown');
   assert.equal(r.modelSource, 'unknown');
   assert.equal(r.approach, null);
-  assert.deepEqual(r.loaded, { skills: [], plugins: [], mcpServers: [] });
+  assert.deepEqual(r.loaded, { skills: 0, plugins: 0, mcpServers: 0 });
   const s = buildReport({ agent: { runner: 'connector:cowork', model: 'claude-sonnet-5-5', selfReported: true }, events: [], prompt: 'p', summary: '' });
   assert.equal(s.model, 'claude-sonnet-5-5');
   assert.equal(s.modelSource, 'self-reported');
