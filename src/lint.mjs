@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter } from './util.mjs';
 
-const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox']);
+const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -31,10 +31,10 @@ function lintProject(root, id, problems) {
   const rel = `.swarm/projects/${id}`;
   const manifestFile = `${rel}/project.json`;
   const manifestPath = path.join(root, manifestFile);
+  let manifest;
   if (!fs.existsSync(manifestPath)) {
     problems.push({ file: manifestFile, problem: 'missing project.json' });
   } else {
-    let manifest;
     try {
       manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     } catch (e) {
@@ -43,10 +43,42 @@ function lintProject(root, id, problems) {
     if (manifest !== undefined) lintManifest(manifest, manifestFile, problems);
   }
   const tasksDir = path.join(root, rel, 'tasks');
-  if (!fs.existsSync(tasksDir)) return;
-  for (const f of fs.readdirSync(tasksDir).filter((n) => n.endsWith('.md')).sort()) {
-    lintTask(root, `${rel}/tasks/${f}`, path.join(tasksDir, f), problems);
+  const taskFiles = fs.existsSync(tasksDir) ? fs.readdirSync(tasksDir).filter((n) => n.endsWith('.md')).sort() : [];
+  for (const f of taskFiles) lintTask(root, `${rel}/tasks/${f}`, path.join(tasksDir, f), problems);
+  if (manifest && typeof manifest === 'object' && !Array.isArray(manifest)) {
+    const ids = new Set(taskFiles.map((f) => {
+      const { meta } = parseFrontmatter(fs.readFileSync(path.join(tasksDir, f), 'utf8'));
+      return meta.id || path.basename(f, '.md');
+    }));
+    lintMilestones(manifest.milestones, ids, manifestFile, problems);
   }
+}
+
+/** A milestone is a fixed set of existing tasks with one line on what it gives users. */
+function lintMilestones(milestones, taskIds, file, problems) {
+  if (milestones === undefined) return;
+  if (!Array.isArray(milestones)) return problems.push({ file, problem: 'milestones must be a list' });
+  const seen = new Set();
+  const owner = new Map();
+  milestones.forEach((m, i) => {
+    const at = `milestones[${i}]`;
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return problems.push({ file, problem: `${at} must be an object` });
+    const name = typeof m.id === 'string' && m.id.trim() ? m.id : null;
+    if (!name) problems.push({ file, problem: `${at} needs an "id"` });
+    else if (seen.has(name)) problems.push({ file, problem: `milestone "${name}" is listed twice` });
+    else seen.add(name);
+    const label = name ? `milestone "${name}"` : at;
+    if (m.title !== undefined && typeof m.title !== 'string') problems.push({ file, problem: `${label}: title must be a string` });
+    if (typeof m.benefit !== 'string' || !m.benefit.trim()) problems.push({ file, problem: `${label} needs a "benefit": one line on what reaching it gives users` });
+    else if (m.benefit.trim().length > 120) problems.push({ file, problem: `${label}: benefit is longer than 120 characters` });
+    if (m.target !== undefined && (typeof m.target !== 'string' || Number.isNaN(Date.parse(m.target)))) problems.push({ file, problem: `${label}: target must be a date such as 2026-12-31` });
+    if (!Array.isArray(m.tasks) || !m.tasks.length) return problems.push({ file, problem: `${label} needs "tasks": the task ids it is made of` });
+    for (const id of m.tasks) {
+      if (!taskIds.has(id)) problems.push({ file, problem: `${label} lists task "${id}", which does not exist` });
+      else if (owner.has(id)) problems.push({ file, problem: `task "${id}" is in both milestone "${owner.get(id)}" and ${label}` });
+      else owner.set(id, name || at);
+    }
+  });
 }
 
 function lintManifest(manifest, file, problems) {
@@ -57,6 +89,7 @@ function lintManifest(manifest, file, problems) {
   for (const key of Object.keys(manifest)) {
     if (!KNOWN_KEYS.has(key)) problems.push({ file, problem: `unknown key "${key}"` });
   }
+  if (manifest.vision !== undefined && typeof manifest.vision !== 'string') problems.push({ file, problem: 'vision must be a string' });
   if (!Array.isArray(manifest.verify) || manifest.verify.length === 0) {
     problems.push({ file, problem: 'no verify steps' });
     return;
@@ -74,6 +107,8 @@ function lintTask(root, file, abs, problems) {
   const id = meta.id || path.basename(file, '.md');
   if (typeof id !== 'string' || !ID_RE.test(id)) problems.push({ file, problem: `id "${id}" must be lowercase letters, digits and dashes` });
   if (meta.status !== undefined && !STATUSES.has(meta.status)) problems.push({ file, problem: `status "${meta.status}" must be ready, blocked or draft` });
+  if (typeof meta.outcome === 'string' && meta.outcome.trim().length > 120) problems.push({ file, problem: 'outcome is longer than 120 characters' });
+  if (typeof meta.feature === 'string' && meta.feature.trim().length > 60) problems.push({ file, problem: 'feature is longer than 60 characters' });
   if (!body.trim()) problems.push({ file, problem: 'empty body' });
   const verify = Array.isArray(meta.verify) ? meta.verify : [];
   for (const v of verify) {

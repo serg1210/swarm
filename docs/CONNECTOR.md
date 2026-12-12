@@ -16,15 +16,20 @@ These tools belong to neither mode. None has a required argument except `swarm_j
 - `swarm_status` reports the worker identity, chosen projects, agent CLIs found, sandbox, GitHub
   login, any unfinished session or running job, and `canSubmit`. Call it first. If `canSubmit.ok`
   is false, start no task.
-- `swarm_brief` returns what to show the user before quota is spent: the quota left, the one task
-  the next run would do, and the other projects they could choose. It reads the Claude plan
+- `swarm_brief` returns what to show the user before quota is spent: the quota left (paced: only
+  what looks spare before each window resets), the one task the next run would do, the other
+  projects they could choose, and `after`, the next steps to offer once the run is over. It reads the Claude plan
   windows with one small request unless `probe_quota` is false.
 - `swarm_choose` shows, adds or removes the projects the user's quota goes to. With no `repo` it
   only lists them.
 - `swarm_tasks` lists tasks and their state (open, claimed, done, unpublished) in the chosen
   projects or in one repository.
+- `swarm_stats` returns `stats` and `text`: merged tasks and donated quota overall and this
+  week, a progress bar per project, each project's current milestone (percent ready, likely and
+  conservative forecast, what it delivers) and the user's rank. Show `text` in a code block.
 - `swarm_job` returns the state, exit code and last 40 log lines of a background job. For a
-  donate run it also reports progress. Required: `job`.
+  donate run it also reports progress, and once finished, `after`: up to four next steps to offer
+  (one more task, a boost, another project, this week's milestone, an invite). Required: `job`.
 
 ## Delegate mode
 
@@ -35,7 +40,10 @@ None has a required argument.
 
 - `swarm_donate` starts a run in which the agent CLI works on a task, boxed in with no shell and
   no network, and Swarm verifies and submits the result. Without `task` it picks an open task at
-  random; it stops after one task unless `max_tasks` (up to 5) says otherwise.
+  random; it stops after one task unless `max_tasks` (up to 5) says otherwise. With `boost_usd`
+  (at most 50) it is a boost instead: it spends that many dollars now, on top of leftovers and
+  ignoring the leftover rules, on `project`, `milestone`, `feature` or `task`. Start a boost only
+  when the user asked for it and confirmed the amount and the scope.
 - `swarm_review` starts an independent review of someone else's submission: verification is
   reproduced in the sandbox, then the agent CLI reads the change.
 - `swarm_maintain` runs the maintainer's pass: every open submission in the project is re-tested,

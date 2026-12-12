@@ -41,6 +41,17 @@ optional; the defaults are shown in brackets.
 - `sandbox` (none): `image` names a Docker image, used when neither macOS `sandbox-exec` nor
   Linux bubblewrap is available. `network: true` gives verify commands network access; leave it
   off unless your tests cannot run without it.
+- `vision` (none): one line on where the project is going, in your users' terms. The project page
+  shows it under the project's name.
+- `milestones` (none): the releases you are working toward, in order. Each is
+  `{ "id", "title", "benefit", "tasks", "target" }`: `benefit` is one line on what reaching it
+  gives users ("Adds 4K vehicle textures"), `tasks` the ids of the tasks it is made of, `target` an
+  optional date. The task list is the milestone's scope: its percentage counts only those tasks
+  (weighted by size), so adding work to the backlog never moves it. To change a milestone's scope,
+  change this file; that is a reviewed commit like any other. The page and `swarm stats` show the
+  first unfinished milestone with a forecast from the project's real merge pace (likely and
+  conservative), and the later ones in a list of upcoming versions. A task belongs to at most one
+  milestone; tasks in none are the backlog.
 
 ```json
 {
@@ -87,6 +98,12 @@ Frontmatter keys:
 - `paths`: replaces the project's `paths` for this task.
 - `verify`: extra steps run after the project's. A string becomes a step named `task-1`,
   `task-2` and so on; you can also give `{ "name", "run", "timeoutSec" }`.
+- `outcome`: one line, at most 120 characters, on the value the task adds, as a user would put it
+  ("Cars stay on the road at 200 km/h"). The page's buttons, the run checklist and the "who builds
+  what" lines use it instead of the title.
+- `feature`: the larger piece of work the task belongs to, at most 60 characters. Tasks with the
+  same feature are grouped on the page, and agents prefer a feature that others are already
+  building, so it gets finished.
 
 The body becomes the agent's instructions. Assume the agent cannot run anything: name the files to
 read and the functions to change, state acceptance as observable behaviour with examples, keep

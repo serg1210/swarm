@@ -1,5 +1,6 @@
 ---
 title: Add `swarm new-task` to print a task file skeleton
+outcome: Maintainers write a valid task file in a minute
 size: S
 paths: ["src/task-template.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/task-template.test.mjs"]

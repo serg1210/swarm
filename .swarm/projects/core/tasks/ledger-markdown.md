@@ -1,5 +1,6 @@
 ---
 title: Add `swarm ledger --markdown` to print the ledger as a Markdown table
+outcome: Paste what the swarm shipped straight into a README or release note
 size: S
 paths: ["src/ledger-markdown.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/ledger-markdown.test.mjs"]

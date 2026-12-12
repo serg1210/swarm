@@ -1,6 +1,7 @@
 {
   "name": "Swarm core",
   "description": "The swarm CLI itself: worker loop, boards, runners, ledger.",
+  "vision": "Leftover quota anywhere becomes verified open-source work, with no effort from the volunteer.",
   "paths": [
     "src/**",
     "bin/**",
@@ -48,5 +49,16 @@
     ]
   },
   "replication": 1,
-  "claimTtlMinutes": 90
+  "claimTtlMinutes": 90,
+  "milestones": [
+    { "id": "0.3", "title": "v0.3 Volunteer basics",
+      "benefit": "Volunteers check their setup, see their history and show a badge",
+      "tasks": ["doctor-json", "history-command", "badge", "glob-braces", "lint-command", "receipt-schema", "docs-adopting", "docs-connector", "docs-security", "docs-troubleshooting"] },
+    { "id": "0.5", "title": "v0.5 Ledger and timers",
+      "benefit": "See what the swarm shipped in any date range, and give right before quota expires",
+      "tasks": ["ledger-since", "ledger-markdown", "schedule-command", "task-template"] },
+    { "id": "0.6", "title": "v0.6 Codex quota",
+      "benefit": "Codex volunteers keep a reserve, just like Claude volunteers",
+      "tasks": ["codex-quota"] }
+  ]
 }

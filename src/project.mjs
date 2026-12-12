@@ -44,6 +44,7 @@ export function loadProject(root, id) {
     ...DEFAULTS,
     ...manifest,
     id,
+    vision: manifest.vision ?? null,
     limits: { ...DEFAULTS.limits, ...manifest.limits },
     review: { ...DEFAULTS.review, ...manifest.review },
   };
@@ -74,6 +75,8 @@ function loadTasks(root, project) {
         size: meta.size || 'M',
         paths: meta.paths || project.paths,
         verify: (meta.verify || []).map((v, i) => (typeof v === 'string' ? { name: `task-${i + 1}`, run: v } : v)),
+        outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
+        feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
         body,
         file: path.join(SWARM_DIR, 'projects', project.id, 'tasks', f),
       };

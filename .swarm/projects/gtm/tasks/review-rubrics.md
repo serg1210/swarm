@@ -1,5 +1,6 @@
 ---
 title: Write per-channel review rubrics for copy
+outcome: Every piece of copy is judged against a clear rubric for its channel
 size: M
 paths: ["gtm/rubrics/**"]
 verify: ["node --test .swarm/projects/gtm/tasks/review-rubrics.test.mjs"]
