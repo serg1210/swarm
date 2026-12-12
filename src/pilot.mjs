@@ -20,7 +20,7 @@ export function starterTasks(rows) {
 }
 
 export function pilotPlan(repo, rows) {
-  const preferred = t => t.starterHours ? 2 : t.feature === 'First contribution' ? 1 : 0;
+  const preferred = t => t.feature === 'First contribution' ? 1 : 0;
   const tasks = starterTasks(rows).sort((a, b) => preferred(b) - preferred(a)).slice(0, PILOT_SIZE).map(task => ({
     task: task.ref, title: task.title, preview: previewCommand(repo, task.ref),
   }));

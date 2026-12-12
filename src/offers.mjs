@@ -26,6 +26,19 @@ export function nextOffers({ briefing, stats = null, site = SITE, boostChoices =
     ];
     offers.push({ kind: 'boost', label: `Boost ${shortTitle(next.projectName, 3)}`, choices });
   }
+  // A read-only way to help when the selected queue has emptied. No donation action here.
+  if (!next && briefing?.quota?.go && !briefing.blocked) {
+    const idle = briefing.projects?.find(p => p.chosen && p.openTasks === 0 && p.canSubmit !== false &&
+      typeof p.url === 'string' && /^https:\/\/github\.com\/[a-z0-9_-]+\/[a-z0-9_-][a-z0-9_.-]*$/i.test(p.url) &&
+      p.url === 'https://github.com/' + p.id?.split('#')[0]);
+    if (idle) {
+      offers.push({ kind: 'review', label: 'Review a proposed change', action: { open: idle.url + '/pulls' } });
+      const request = 'Inspect ' + idle.url + ' and check existing issues, tasks and pull requests for duplicates. ' +
+        'Find one useful bug fix, missing test or behavior-preserving refactor. Explain the impact, evidence, scope and verification. ' +
+        'Draft it here without changing files or posting anything.';
+      offers.push({ kind: 'discover', label: 'Find a fix or refactor', action: { copy: request } });
+    }
+  }
   const other = (briefing?.projects || []).find((p) => !p.chosen && p.openTasks > 0 && p.canSubmit !== false);
   if (other) offers.push({ kind: 'explore', label: `Try ${shortTitle(other.name, 3)}: ${other.openTasks} open`, action: { tool: 'swarm_choose', args: { repo: other.id } } });
   const week = stats?.week?.tasks || 0;

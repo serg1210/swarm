@@ -3,7 +3,6 @@ title: Invite people who only have a phone
 outcome: A friend can tell from the invitation that no install is needed to test Swarm
 feature: First contribution
 size: S
-starterHours: 24
 paths: ["src/invite.mjs", "test/phone-invite.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/phone-invite.test.mjs"]
 ---

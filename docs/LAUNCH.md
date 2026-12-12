@@ -1,25 +1,12 @@
 # Running a first-contribution pilot
 
-## Keep small jobs available
+## Keep work moving
 
-Add `starterHours: 24` to a size S task. Choose 1–48 whole hours. The window starts
-when GitHub opens the first trusted task issue. On updated clients, automatic runs,
-boosts without a named task, briefing recommendations and untargeted sessions skip
-this task until the window expires. Other work continues. No job has to unlock it.
-A missing or unusable timestamp, or a plain Git board, leaves normal selection intact.
-
-Use `swarm pilot` to pick distinct tasks or `swarm first` to preview one. Explicit
-task choices still work for everyone. This is a scheduling preference. It cannot
-prove someone is new, override claims or control old clients. Update scheduled
-workers and packaged plugins before relying on the window. Avoid assigning these
-tasks explicitly to a timer. Run `swarm pilot` again before inviting the next group.
-
-For the pilot, keep five distinct previews per group of five. Refill the queue when
-fewer than two remain and have a reviewer ready to respond within a day. Pause new
-coding invitations if review is backed up. At each check-in record confirmed new
-participants, verified changes, time to review and repeat contributions separately.
-Count a referral only when another person confirms they joined through a participant.
-A copied message, a test on a phone and a merged change are different outcomes.
+Every ready task is immediately eligible for automatic selection. Pilot links are
+suggestions. Recheck availability when someone starts. If the queue empties, offer
+to review an open change or find one small fix, missing test or refactor. Check for
+duplicates first and include evidence and a test. A draft can become a task through
+the normal maintainer process. An unattended run never invents work.
 
 ## Design
 

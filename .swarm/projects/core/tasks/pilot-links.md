@@ -3,7 +3,6 @@ title: Give each volunteer a link to their own task
 outcome: Five friends can each open a different task without typing a command
 feature: First contribution
 size: S
-starterHours: 24
 paths: ["src/pilot.mjs", "test/pilot-links.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/pilot-links.test.mjs"]
 ---

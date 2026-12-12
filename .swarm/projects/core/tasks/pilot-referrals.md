@@ -3,7 +3,6 @@ title: Count volunteers brought in by other volunteers
 outcome: Organizers can see how many invited friends reached a verified change
 feature: First contribution
 size: S
-starterHours: 24
 paths: ["src/pilot-outcomes.mjs", "test/pilot-referrals.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/pilot-referrals.test.mjs"]
 ---

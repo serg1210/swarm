@@ -161,6 +161,10 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
         ? [crowd, quota.line, 'Nothing open, nothing spent']
         : [crowd, quota.line, boost, `Claim task: ${shortTitle(next.title)}`, 'Agent writes the change', 'Checks run in sandbox', 'Pull request opens'];
 
+  // A suggestion is for the person at the keyboard. It never becomes a runnable task.
+  const idle = quota.go && !blocked && !next && mine.some(p => p.canSubmit && p.openTasks === 0);
+  if (idle && !suggestion) steps.push('Review a change or suggest a refactor');
+
   const choice = (p) => ({
     id: p.id,
     label: short(p.name, 28),

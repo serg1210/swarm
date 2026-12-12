@@ -3,7 +3,6 @@ title: Give a stuck newcomer a browser alternative
 outcome: Someone blocked by setup can still help from their phone
 feature: First contribution
 size: S
-starterHours: 24
 paths: ["docs/TROUBLESHOOTING.md"]
 verify: ["node --test .swarm/projects/core/tasks/setup-fallback.test.mjs"]
 ---

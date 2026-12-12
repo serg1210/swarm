@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter, matchesAny } from './util.mjs';
-import { ALWAYS_PROTECTED, reviewTarget, starterWindow } from './project.mjs';
+import { ALWAYS_PROTECTED, reviewTarget } from './project.mjs';
 
 const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
@@ -120,7 +120,6 @@ function lintTask(root, file, abs, problems, protect = []) {
   }
   if (!meta.title) problems.push({ file, problem: 'missing title' });
   reviewTarget(meta, problem => problems.push({ file, problem }));
-  starterWindow(meta, problem => problems.push({ file, problem }));
   const id = meta.id || path.basename(file, '.md');
   if (typeof id !== 'string' || !ID_RE.test(id)) problems.push({ file, problem: `id "${id}" must be lowercase letters, digits and dashes` });
   if (meta.status !== undefined && !STATUSES.has(meta.status)) problems.push({ file, problem: `status "${meta.status}" must be ready, blocked or draft` });

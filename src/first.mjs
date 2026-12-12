@@ -1,7 +1,7 @@
 // Preview one task without selecting a runner or claiming anything.
 import { reviewTarget, verifySteps } from './project.mjs';
 
-const rank = task => task.size === 'S' ? (task.starterHours ? 0 : 1) : task.size === 'M' ? 2 : 3;
+const rank = (size) => size === 'S' ? 0 : size === 'M' ? 1 : 2;
 const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
 const shaPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const safeText = (value) => String(value).replace(/\p{C}/gu, ' ');
@@ -27,15 +27,27 @@ export function previewCommand(repo, task) {
 export function firstPreview(rows, random = Math.random) {
   const open = rows.filter(r => r.state === 'open' && r.task.paths?.length && verifySteps(r.project, r.task).length);
   // Spread simultaneous visitors across the smallest available tasks.
-  const best = open.reduce((n, r) => Math.min(n, rank(r.task)), Infinity);
-  const pool = open.filter(r => rank(r.task) === best);
+  const best = open.reduce((n, r) => Math.min(n, rank(r.task.size)), Infinity);
+  const pool = open.filter(r => rank(r.task.size) === best);
   const row = pool[Math.floor(random() * pool.length)];
   if (!row) {
-    const reason = rows.some(r => r.state === 'claimed') ? 'Work is already claimed or in review. Check back after the next review.'
+    const reason = rows.some(r => r.state === 'claimed') ? 'Work is already claimed or in review.'
       : rows.some(r => r.state === 'unpublished') ? 'Waiting for a maintainer to run swarm sync.'
       : rows.some(r => r.state === 'stuck') ? 'A maintainer needs to revisit a rejected task.'
       : 'No matching task with editable paths and checks. Use swarm tasks to see the queue.';
-    return { task: null, reason };
+    // Point to a real submission when possible, without claiming work or granting review rights.
+    let link;
+    for (const row of rows) {
+      if (row.state !== 'claimed' || typeof row.github !== 'string' ||
+          !/^[a-z0-9_-]+\/[a-z0-9_-][a-z0-9_.-]*$/i.test(row.github)) continue;
+      const pr = row.claims?.find(c => c.submitted && !c.mine && Number.isSafeInteger(c.number) && c.number > 0);
+      if (pr) {
+        link = 'https://github.com/' + row.github + '/pull/' + pr.number;
+        break;
+      }
+    }
+    const review = link ? 'Review ' + link : 'Review a proposed change';
+    return { task: null, reason: reason + '\n' + review + ' or find a bug, missing test or small refactor. What would you like to try?' };
   }
   const { repo, base, project, task, github } = row;
   if (!refPattern.test(task.ref) || !shaPattern.test(base) || /^-|\p{C}/u.test(repo)) throw new Error('Invalid task, repository or revision.');
