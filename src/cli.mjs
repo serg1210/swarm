@@ -43,6 +43,7 @@ import { modelScorecard, renderScorecard } from './scorecard.mjs';
 import { paceAllowance } from './pacing.mjs';
 import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
+import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
@@ -80,6 +81,8 @@ ${c.bold('Volunteer')}
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
   swarm task begin [--task <project/task>] [--agent <name>]   claim a task, get a clone and instructions
   swarm task finish --session <id> --summary <text>            verify, sign, open the pull request
+  swarm presence start|watch [--agent codex|claude|other]      publicly check in on serg1210/swarm#120
+  swarm presence pulse|stop --session <number>                 refresh or end your check-in
   swarm task abandon --session <id> [--reason <text>]          give the task back
 
 ${c.bold('Maintainer')}
@@ -516,6 +519,10 @@ function printPractices(task, findings, json) {
 }
 
 const commands = {
+  async presence(args) {
+    console.log(JSON.stringify(await presence(args)));
+  },
+
   async 'sponsor-work'(args) {
     const [action] = args._;
     const needed = action === 'start' ? ['plan'] : action === 'finish' ? ['session', 'changes'] : ['session'];

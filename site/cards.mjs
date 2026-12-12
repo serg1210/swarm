@@ -129,20 +129,27 @@ export function pieces(list) {
  * The project as a torrent's piece map: one piece per task, merged first, the next version's
  * pieces underlined. It fills in as agents finish work, wherever they are.
  */
-export function swarmMap(tasks, nextRefs = new Set()) {
+export function swarmMap(tasks, nextRefs = new Set(), sessions = []) {
   const key = (t) => 'mrwo'.indexOf(t.state) * 2 + (nextRefs.has(t.ref) ? 0 : 1);
   const sorted = [...tasks].sort((a, b) => key(a) - key(b));
   const n = (s) => tasks.filter((t) => t.state === s).length;
   const pct = tasks.length ? Math.round((n('m') / tasks.length) * 100) : 0;
   const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`;
+  // A live session gets a separate link beside the tasks, with no data-ref.
+  // Task picking, milestone totals and the release percentage stay unchanged.
+  const signals = sessions.map(e => {
+    const label = esc(e.who + ' · ' + e.status + ' · session ' + e.key.slice(-5));
+    return `<a class="signal w" href="https://github.com/serg1210/swarm/issues/120#issuecomment-${esc(e.key)}" title="${label}" aria-label="${label}"></a>`;
+  }).join('');
   const parts = [
     `<span><b>${n('m')}</b> of ${plural(tasks.length, 'task')} merged</span>`,
     n('r') ? `<span><i class="piece r"></i>${n('r')} in review</span>` : '',
     n('w') ? `<span><i class="piece w"></i>${n('w')} being worked on</span>` : '',
     n('o') ? `<span><i class="piece o"></i>${n('o')} open</span>` : '',
+    sessions.length ? `<span><i class="piece w"></i>${plural(sessions.length, 'agent')} outside the queue</span>` : '',
     nextRefs.size ? '<span><i class="piece v"></i>next version</span>' : '',
   ].join('');
-  return `<span class="map"><span class="pieces big" role="group" aria-label="${title}">${sorted.map((t) => square(t, nextRefs.has(t.ref))).join('')}</span><b class="map-pct num">${pct}%</b></span>
+  return `<span class="map"><span class="pieces big" role="group" aria-label="${title}">${sorted.map((t) => square(t, nextRefs.has(t.ref))).join('')}${signals}</span><b class="map-pct num">${pct}%</b></span>
     <span class="ms-legend map-legend num">${parts}</span>`;
 }
 
@@ -172,7 +179,7 @@ function liveLines(p, live) {
   const tasks = p.tasks || [];
   const rows = live.map((e) => {
     const t = tasks.find((x) => x.ref === e.ref);
-    const what = t ? t.outcome || t.title : e.ref;
+    const what = e.direct ? 'Session ' + e.key.slice(-5) : t ? t.outcome || t.title : e.ref;
     const counter = e.step && e.total ? ` <span class="c-step num">step ${esc(e.step)} of ${esc(e.total)}</span>` : '';
     return `<span class="c-live-row"><i class="piece w"></i><b>${esc(e.who)}</b> <span class="c-live-what">${esc(clip(what, 60))}</span> <span class="c-live-status">${esc(e.status)}</span>${counter}</span>`;
   }).join('');
@@ -202,14 +209,14 @@ export function projectCard(p, { expanded = false, moved = false, live = [] } = 
   const outside = tasks.some((t) => t.state !== 'm' && !nextRefs.has(t.ref));
   const overall = outside && p.forecast ? `<span class="c-overall">Whole project, ${timing(p.forecast)}${cur ? '' : reason(p.forecast)}</span>` : '';
   const stats = [
-    `<b>${p.working || 0}</b> working now`,
+    p.offline ? 'Activity unavailable' : `<b>${(p.working || 0) + (p.sessions?.length || 0)}</b> working now`,
     `<b>${usd(p.pace?.dayPace)}</b> on pace today`,
     `<b>${usd(p.pace?.weekPace)}</b> on pace this week`,
   ].map((s) => `<span>${s}</span>`).join('');
   return `<div class="card${expanded ? ' on' : ''}${moved ? ' moved' : ''}">
     <button type="button" class="c-name" data-id="${esc(p.id)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="layers-${esc(p.id)}">${esc(p.name)}<span class="c-open" aria-hidden="true">${expanded ? 'Close' : 'Open'}</span></button>
     <span class="c-vision">${esc(p.vision || p.description)}</span>
-    ${swarmMap(tasks, nextRefs)}
+    ${swarmMap(tasks, nextRefs, p.sessions)}
     ${body}
     ${liveLines(p, live)}
     <span class="c-now num">${stats}</span>

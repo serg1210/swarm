@@ -20,20 +20,28 @@ import { progressStatus, shouldPublish } from './progress.mjs';
 export function progressReporter(board, claim, { runner, checks = [] } = {}) {
   const total = checks.length + 4;
   let last = null;
-  return (kind, fields = {}) => {
+  const report = (kind, fields = {}) => {
     if (typeof board?.progress !== 'function' || !claim?.issue) return;
     try {
       const status = progressStatus({ kind, runner, ...fields });
       const at = { claimed: 1, writing: 2, checking: 3 + Math.max(0, checks.indexOf(fields.check)), verified: total - 1, held: total - 1, submitted: total }[kind];
       const next = { kind, status, step: at ?? last?.step ?? 1, total };
       const now = Date.now();
-      if (!shouldPublish(last, next, now)) return;
-      last = { ...next, at: now };
+      if (!fields.heartbeat && !shouldPublish(last, next, now)) return;
+      last = { ...next, at: now, fields };
       Promise.resolve(board.progress(claim, { phase: kind, status, step: next.step, total })).catch(() => {});
     } catch {
       /* progress is a courtesy to the site; it never fails the task */
     }
   };
+  // Refresh the same signed comment during a long model call or check.
+  // This never renews a claim or reopens a completed submission.
+  report.heartbeat = () => {
+    if (last && ['writing', 'checking'].includes(last.kind) && Date.now() - last.at >= 5 * 60_000) {
+      report(last.kind, { ...last.fields, heartbeat: true });
+    }
+  };
+  return report;
 }
 
 export function buildPrompt({ project, task, feedback, hints, mode = 'cli', workDir, session, agentShell = false }) {
@@ -160,6 +168,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
   const hints = board.hints?.(task.ref);
   const report = opts.dryRun ? () => {} : progressReporter(board, claim, { runner: runner.name, checks: verifySteps(project, task).map((s) => s.name) });
   report('claimed');
+  const timer = report.heartbeat && setInterval(report.heartbeat, 60_000).unref();
 
   try {
     for (attempts = 1; attempts <= opts.attempts; attempts++) {
@@ -279,5 +288,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     if (!opts.dryRun) await board.release(claim).catch(() => {});
     keep();
     throw err;
+  } finally {
+    clearInterval(timer);
   }
 }
