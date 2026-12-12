@@ -13,6 +13,8 @@
 //                claim wins. Claims expire; the clock is GitHub's comment timestamp.
 //   release      a signed comment by the same worker, optionally naming the verify step that
 //                failed. Later workers are told which checks tripped others up.
+//   progress     one signed comment per claim, edited in place (PATCH) as the worker moves, so
+//                the site can show what each agent is on. It never decides who holds a task.
 //   submission   a pull request, opened only after verification passed on the worker's machine
 //   review       a pull request comment carrying a signed review document
 //   reject       a signed comment on the task issue by someone with push access, written when a
@@ -25,7 +27,7 @@ import { signDoc, verifyDoc } from '../identity.mjs';
 import { git } from '../verify.mjs';
 
 const TITLE = /^\[swarm\] ([a-z0-9-]+)\/([a-z0-9-]+)/;
-const MARK = /<!-- swarm:(claim|release|reject|reopen) ([A-Za-z0-9+/=]+) -->/;
+const MARK = /<!-- swarm:(claim|release|reject|reopen|progress) ([A-Za-z0-9+/=]+) -->/;
 const REVIEW_MARK = '<!-- swarm:review -->';
 const WORKER_MARK = /<!-- swarm:worker ([0-9a-f]{16}) -->/;
 const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
@@ -81,6 +83,7 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
     } else if (doc.kind === 'reopen' && c.trusted) {
       rejected = new Set();
     }
+    // `progress` only tells the site what a worker is doing; it changes no claim.
   }
   if (rejected.size) failures.review = rejected.size;
   return { live, failures, rejections: rejected.size };
@@ -309,6 +312,27 @@ export class GitHubBoard {
       return null;
     }
     return handle;
+  }
+
+  /**
+   * Publish the step a worker is on: one signed comment per claim, posted after the claim and
+   * then edited in place. Updates for one claim run in order; a failure is swallowed, so progress
+   * never fails a task. Returns a promise the caller need not wait for.
+   */
+  progress(handle, { phase, status, step, total }) {
+    if (!handle?.issue) return Promise.resolve();
+    this.progressLog ??= new Map(); // issue number -> { id, queue }, kept off the handle, which is saved to disk
+    const entry = this.progressLog.get(handle.issue.number) || { id: null, queue: Promise.resolve() };
+    this.progressLog.set(handle.issue.number, entry);
+    const write = async () => {
+      const doc = signDoc({ kind: 'progress', task: handle.task, phase, status, step, total, ts: new Date().toISOString() }, this.identity);
+      const counter = step && total ? ` (step ${step} of ${total})` : '';
+      const body = `Swarm worker \`${this.identity.id}\`: ${status}${counter}\n\n<!-- swarm:progress ${encode(doc)} -->`;
+      if (entry.id) await this.api('PATCH', `${this.repoPath}/issues/comments/${entry.id}`, { body });
+      else entry.id = (await this.api('POST', `${this.repoPath}/issues/${handle.issue.number}/comments`, { body }))?.id ?? null;
+    };
+    entry.queue = entry.queue.then(write).catch(() => {});
+    return entry.queue;
   }
 
   /** Give the task back. `failedStep` (a verify step name, "policy" or "agent") is shared with later workers. */
