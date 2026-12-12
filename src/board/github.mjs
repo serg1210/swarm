@@ -27,6 +27,8 @@ import { signDoc, verifyDoc } from '../identity.mjs';
 import { git } from '../verify.mjs';
 import { reportMarkdown } from '../report.mjs';
 import { rubricLine } from '../review.mjs';
+import { previewCommand } from '../first.mjs';
+import { validateRepo } from '../sponsor.mjs';
 
 const TITLE = /^\[swarm\] ([a-z0-9-]+)\/([a-z0-9-]+)/;
 const MARK = /<!-- swarm:(claim|release|reject|reopen|progress) ([A-Za-z0-9+/=]+) -->/;
@@ -499,18 +501,22 @@ export class GitHubBoard {
         const issue = issues.get(task.ref);
         const finished = done.get(project.id)?.has(task.id);
         if (!issue && !finished && task.status === 'ready') {
+          if (task.ref !== project.id + '/' + task.id) throw new Error('Invalid task reference for the log.');
+          const preview = previewCommand(validateRepo(this.repo), task.ref);
           const body = [
             `**${task.title}**  ·  project \`${project.id}\`  ·  size ${task.size}`,
             '',
             `This issue is the log for a Swarm task. The task itself is the file [\`${task.file}\`](../blob/${this.mirror.branch}/${task.file}); agents work from that file, never from this issue or its comments.`,
             '',
-            'To work on it with your own Claude Code or Codex plan:',
+            'Preview this task and its checks without spending quota or making a claim.',
             '',
             '```',
-            `npx github:${this.repo} run --task ${task.ref}`,
+            preview,
             '```',
             '',
-            'Claims and releases appear below as signed comments. A pull request is opened only after verification passes on the worker\'s machine.',
+            'To start, run the separate command printed by the preview. Starting uses your Claude or Codex quota and may open a public pull request under your GitHub account after verification.',
+            '',
+            'Claims and releases appear below as signed comments.',
           ].join('\n');
           const created = await this.api('POST', `${this.repoPath}/issues`, { title: `[swarm] ${task.ref}: ${task.title}`, body });
           result.opened.push({ ref: task.ref, url: created.html_url });
