@@ -432,7 +432,9 @@ export async function gatherStats({ args = {} } = {}) {
  */
 export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
   const merged = receipts.filter((r) => r.valid && r.kind === 'receipt');
-  return modelScorecard({ receipts: merged, reviews, pulls: pulls ?? merged.map((r) => ({ work: r.work, merged: true, closed: true })) });
+  const rows = modelScorecard({ receipts: merged, reviews, pulls: pulls ?? merged.map((r) => ({ work: r.work, merged: true, closed: true })) });
+  // Without the board's pull requests, rejected submissions are unknown: no submitted count, no rate.
+  return pulls ? rows : rows.map((r) => ({ ...r, submitted: null, rejected: null, mergeRate: null }));
 }
 
 const commands = {

@@ -1,5 +1,6 @@
 // The contribution ledger is the set of signed receipts merged into the repository.
 import { c, fmtUsd } from './util.mjs';
+import { publicModel } from './report.mjs';
 
 export function leaderboard(receipts) {
   const valid = receipts.filter((r) => r.valid && r.kind === 'receipt');
@@ -69,7 +70,7 @@ export function leaderboard(receipts) {
     recent: valid
       .slice(-20)
       .reverse()
-      .map((r) => ({ task: `${r.project}/${r.task}`, worker: r.signer.id, handle: r.signer.handle, runner: r.agent?.runner, model: r.agent?.model, costUsd: r.usage?.costUsd || 0, tokens: tokens(r), linesChanged: r.linesChanged || 0, ts: r.ts })),
+      .map((r) => ({ task: `${r.project}/${r.task}`, worker: r.signer.id, handle: r.signer.handle, runner: r.agent?.runner, model: r.agent?.model && publicModel(String(r.agent.model)), costUsd: r.usage?.costUsd || 0, tokens: tokens(r), linesChanged: r.linesChanged || 0, ts: r.ts })),
   };
 }
 

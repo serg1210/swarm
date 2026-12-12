@@ -74,3 +74,21 @@ test('nothing private reaches the public report: MCP tool names, cloud ARNs, hom
   for (const s of ['acme-internal', 'secret', '123456789012', 'jane', 'bob']) assert.ok(!out.includes(s), s);
 });
 
+
+test('a receipt and a review publish a cloud model id without the account number', async () => {
+  const { buildReceipt, buildReview } = await import('../src/receipt.mjs');
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const identity = {
+    id: 'w', handle: 'w',
+    publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+    privateKey: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
+  };
+  const agent = { runner: 'claude', model: 'arn:aws:bedrock:us-east-1:123456789012:inference-profile/claude-opus-5-5' };
+  const receipt = buildReceipt({ project: { id: 'core' }, task: { id: 'x' }, base: 'b', work: 'w', tree: 't', diff: { sha256: 'd', files: [], lines: 0 }, agent, usage: {}, verify: { results: [] }, sandbox: 'none', attempts: 1, identity });
+  const review = buildReview({ receipt, verdict: 'approve', notes: '', verify: { results: [] }, agent, usage: {}, sandbox: 'none', identity });
+  for (const doc of [receipt, review]) {
+    assert.equal(doc.agent.model, 'claude-opus-5-5');
+    assert.ok(!JSON.stringify(doc).includes('123456789012'));
+  }
+});
