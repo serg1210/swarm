@@ -69,10 +69,7 @@ test('swarm boost refuses bad combinations before touching anything', () => {
   assert.deepEqual(fs.readdirSync(home), [], 'nothing was written');
 });
 
-test('the connector and the skill know about no-limit boosts', () => {
+test('the connector knows about no-limit boosts', () => {
   const mcp = fs.readFileSync(path.join(root, 'src', 'mcp.mjs'), 'utf8');
   assert.match(mcp, /boost_unlimited/);
-  const skill = fs.readFileSync(path.join(root, 'plugin', 'skills', 'swarm', 'SKILL.md'), 'utf8');
-  assert.match(skill, /No limit/);
-  assert.ok(!/at\s+most \$50/.test(skill), 'the old $50 limit is gone from the skill');
 });

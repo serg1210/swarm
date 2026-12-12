@@ -44,6 +44,14 @@ jobs:
         with:
           node-version: 22
 
+      # Tasks and manifests as the pull request leaves them, checked by the base's linter before any
+      # of the pull request's code runs: a change that makes a task impossible (say, protecting a
+      # file a task must change) fails here.
+      - name: Lint tasks and manifests
+        if: github.event_name == 'pull_request'
+        working-directory: pr
+        run: node ../base/bin/swarm.mjs lint
+
       - name: Verify pull request
         if: github.event_name == 'pull_request'
         env:
