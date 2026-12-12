@@ -97,6 +97,7 @@ ${c.bold('Maintainer')}
   swarm lint                                     check .swarm/projects manifests and task files
   swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
+                 [--outcome <text>] [--feature <text>]
                                                  print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
   swarm maintain                                 for an agent on a schedule: re-test, review and merge open submissions,
@@ -1322,7 +1323,7 @@ const commands = {
   async 'new-task'(args) {
     const paths = args.paths === undefined ? [] : String(args.paths).split(',').map((p) => p.trim()).filter(Boolean);
     const verify = args.verify === undefined ? [] : [String(args.verify)];
-    log(taskTemplate({ title: args.title, size: args.size, paths, verify }).trimEnd());
+    log(taskTemplate({ title: args.title, size: args.size, paths, verify, outcome: args.outcome, feature: args.feature }).trimEnd());
   },
 
   /** Print a timer that runs `swarm run --only-if-expiring` hourly. Only prints; installs nothing. */
