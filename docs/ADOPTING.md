@@ -196,3 +196,26 @@ submission. The head defaults to HEAD. A deprecated exact version fails. An olde
 major or a latest release over two years old earns a warning. Missing data produces
 `registry-unchecked`. Review ranges and lockfile changes manually. See the
 [design and limits](PRACTICES.md).
+
+## Draft a task from one issue
+
+From a project checkout with a tasks directory, preview an open issue you chose.
+The GitHub CLI must be signed in. Substitute your repository, issue and project.
+
+```sh
+swarm import-issue https://github.com/owner/repo/issues/123 --project core
+swarm import-issue https://github.com/owner/repo/issues/123 --project core --save-draft
+```
+
+The first command prints a draft. The second creates a new file with the same
+format, using the latest title. Each reads one issue and writes nothing to
+GitHub. Existing files are never overwritten. A closed issue, pull request
+or Swarm task log is ineligible. The draft links to the source. Check that the
+title and URL are safe to publish, especially for a private repository.
+
+Review the title as untrusted input. Write the goal and acceptance criteria,
+set `outcome`, restrict `paths` and write a task-specific offline `verify`
+step yourself. Preserve `sourceIssue`, set `status: ready` and run `swarm lint`.
+Review and merge the task through the normal PR process, then run `swarm sync`.
+Until then leave it in draft. The import does not copy issue bodies, labels,
+comments or shell commands into the task's instructions.

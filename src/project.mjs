@@ -72,6 +72,7 @@ function loadTasks(root, project) {
         project: project.id,
         title: meta.title || id,
         status: meta.status || 'ready',
+        ...(typeof meta.sourceIssue === 'string' ? { sourceIssue: meta.sourceIssue } : {}),
         size: meta.size || 'M',
         paths: meta.paths || project.paths,
         verify: (meta.verify || []).map((v, i) => (typeof v === 'string' ? { name: `task-${i + 1}`, run: v } : v)),

@@ -12,6 +12,7 @@ import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
+import { importIssue } from './import-issue.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
@@ -84,6 +85,7 @@ ${c.bold('Maintainer')}
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
   swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
   swarm lint                                     check .swarm/projects manifests and task files
+  swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
                                                  print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
@@ -124,6 +126,11 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
+    if (out._[0] === 'import-issue' && key === 'save-draft') {
+      if (inline !== undefined || Object.hasOwn(out, key)) throw new Error('Use --save-draft once without a value.');
+      out[key] = true;
+      continue;
+    }
     if (out._[0] === 'first' && Object.hasOwn(out, key)) throw new Error('Duplicate option --' + key);
     // Boolean switches normally ignore their value. Discarding "false" here would
     // turn an explicit opt-out into permission to spend without a dollar limit.
@@ -704,6 +711,16 @@ const commands = {
     if (!chosen.size) return log(`No projects chosen yet. Your quota goes to ${c.bold(PKG.swarm.defaultRepo)} by default.\nAdd one with: swarm choose <owner/name>[#project]`);
     log(c.bold('Your quota goes to:'));
     for (const x of chosen) log(`  ${x}`);
+  },
+
+  async 'import-issue'(args) {
+    if (args._.length !== 1 || !args.project || Object.keys(args).some(k => !['_', 'project', 'save-draft'].includes(k))) {
+      throw new Error('Use swarm import-issue <github-issue-url> --project <id> [--save-draft]');
+    }
+    const save = args['save-draft'] === true;
+    const result = await importIssue({ root: process.cwd(), project: args.project, url: args._[0], save });
+    if (!save) return process.stdout.write(result.draft);
+    ok('Saved ' + result.file + '. Add scope, outcome, acceptance criteria and tests before marking ready.');
   },
 
   async pilot(args) {
