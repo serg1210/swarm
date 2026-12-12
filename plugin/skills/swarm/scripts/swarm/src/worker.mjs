@@ -154,6 +154,15 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
 
       await git(workDir, ['add', '-A']);
       diff = await diffSummary(workDir, mirror.base);
+      if (diff.files.length === 0) {
+        // The prompt tells the agent to change nothing when the task cannot be done as written.
+        // Asking again would spend the same quota for the same answer, so give the task back.
+        fail('Agent changed nothing');
+        if (summary) warn(`Agent: ${summary.trim().split('\n').slice(0, 12).join('\n  ')}`);
+        verify = null;
+        failedStep = 'agent';
+        break;
+      }
       const problems = checkPolicy(diff, project, task);
       if (problems.length) {
         feedback = `The change breaks the contribution policy:\n${problems.map((p) => `- ${p}`).join('\n')}`;

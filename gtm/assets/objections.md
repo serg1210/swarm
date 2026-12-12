@@ -15,7 +15,9 @@ Unwanted pull requests from agents are a real cost, and a tool like this could m
 
 ## Is my machine safe if I volunteer?
 
-No setup that executes someone else's code is free of risk, and Swarm does run a project's verify commands on your computer. Those commands run in an OS sandbox with no network, a scrubbed environment and no view of your home directory. With the Claude runner the agent itself has no shell, no web access and no MCP servers; it can only read and edit files in a fresh clone. Nobody can send your agent a task: only maintainers of a project you chose can, by merging a task file. The macOS, Linux (bubblewrap) and Docker sandboxes are each run through the same isolation checks on every push to main. On Ubuntu 24.04 and newer, bubblewrap needs a system setting changed first; the alternative there is the Docker sandbox.
+No setup that executes someone else's code is free of risk, and Swarm does run a project's verify commands on your computer. Those commands run in an OS sandbox with no network, a scrubbed environment and no view of your home directory. With the Claude runner the agent itself has no shell, no web access and no MCP servers; it can only read and edit files in a fresh clone.
+
+Nobody can send your agent a task: only maintainers of a project you chose can, by merging a task file. The macOS, Linux (bubblewrap) and Docker sandboxes are each run through the same isolation checks on every push to main. On Ubuntu 24.04 and newer, bubblewrap needs a system setting changed first; the alternative there is the Docker sandbox.
 
 ## If the checks pass, is the change right?
 
