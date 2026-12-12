@@ -13,6 +13,10 @@ up to an hour. The worker already knows every step it is on ("Agent claude writi
 sees it. Publish those steps and show them on the site as a live stream, so a visitor feels the
 swarm working and wants to join.
 
+The closed project cards hide work too: a card's bar shows only the tasks of its current
+version, so an agent working on a later version leaves the bar grey and changes only the small
+"1 agent working now" line. Whatever an agent works on, its project's card should visibly move.
+
 There is no Swarm server, so the stream goes through GitHub: one signed progress comment per
 claim on the task issue, edited in place as the worker moves, next to the claim it belongs to.
 
@@ -52,5 +56,12 @@ claim on the task issue, edited in place as the worker moves, next to the claim 
   edits show up. While any agent is working it polls once a minute with `If-None-Match` and the
   last `ETag` (an unchanged answer costs no rate limit), and falls back to the current five-minute
   pace when nobody works or GitHub limits it.
+- The closed project card shows the work too. `projectCard(project, { live })` in `site/cards.mjs`
+  takes the `liveFeed` entries for that project and, when there are any, adds one line per working
+  agent inside the card, whatever version the task belongs to: a pulsing blue piece
+  (`<i class="piece w">`), who, what the task makes better (its outcome, else its title), the
+  status and the step counter. The lines are in an element with class `c-live`. With no entries,
+  the card has no `c-live` element. Values are HTML-escaped. `site/index.html` passes each
+  project's entries, so a card changes within a minute of an agent's step.
 - When nothing is happening the stream says so in one line and points to "Join in one minute".
 - Add unit tests under `test/` for the board change.
