@@ -322,6 +322,24 @@ function joinLayer(p, open, repo, joinStatus, pickedRef, next) {
 }
 
 /**
+ * When nothing is open, a review to read or the guide for adding work, so helpers are not left at
+ * a disabled button. If the open task list already links that pull request, point at its row.
+ */
+function idleStep(p, open, showAll) {
+  const tasks = p.tasks || [];
+  const listed = open === 'tasks' ? [...tasks].sort((a, b) => ORDER[a.state] - ORDER[b.state]).slice(0, showAll ? tasks.length : SHORT) : [];
+  for (const t of tasks) {
+    if (t.state !== 'r' || !t.pr) continue;
+    try {
+      if (new URL(t.pr.url).protocol !== 'https:') continue;
+    } catch { continue; /* Skip snapshots without a usable URL. */ }
+    const href = listed.includes(t) ? `#task-pr-${t.pr.n}` : t.pr.url;
+    return `<a class="next-step" href="${esc(href)}">Read pull request #${esc(t.pr.n)}</a>`;
+  }
+  return '<a class="next-step" href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Add a task</a>';
+}
+
+/**
  * The details of one project, under its card: the next open task and the "Work on" button, then
  * one closed layer each for versions, who builds what, tasks, people and how to join.
  * story: { line, html } from the page, which has the live claims and pull requests.
@@ -335,6 +353,7 @@ export function projectLayers(p, { open = null, showAll = false, story = null, c
       <p class="next"><span>${pickedRef ? 'Selected' : 'Open now'}</span> ${next ? esc(String(next.outcome || next.title).replace(/`/g, '')) : empty}</p>
     </div>
     <button type="button" class="primary" id="work" ${next ? '' : 'disabled'}>${esc(label)}</button>
+    ${!next && !pickedRef ? idleStep(p, open, showAll) : ''}
   </div>`;
   return head + [
     versionsLayer(p, open),
