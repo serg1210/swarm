@@ -2,6 +2,7 @@
 // structure and signature, policy, the verify steps in its own sandbox, and finally an agent
 // reads the change against the task. Reviews are signed like receipts.
 import fs from 'node:fs';
+import { reviewPresence } from './presence.mjs';
 import { step, ok, fail, c } from './util.mjs';
 import { signDoc, verifyDoc } from './identity.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
@@ -130,7 +131,16 @@ export async function alreadyReviewed({ board, mirror, identity }, sub) {
   return (await board.reviews(sub)).some((r) => r.kind === 'review' && r.signer?.id === identity.id && r.work === work && verifyDoc(r).ok);
 }
 
-export async function reviewSubmission({ repo, mirror, board, identity, runner, sub, opts }) {
+export async function reviewSubmission(ctx) {
+  const presence = reviewPresence(ctx);
+  try {
+    return await performReview(ctx);
+  } finally {
+    presence?.stop(); // best effort, even on a failed check or early return
+  }
+}
+
+async function performReview({ repo, mirror, board, identity, runner, sub, opts }) {
   step(`Reviewing ${c.bold(sub.taskRef)} from worker ${sub.worker} (${sub.id})`);
   const head = await board.fetchSubmission(sub);
   const r = await reverify({ repo, mirror, head, sandbox: opts.sandbox });
