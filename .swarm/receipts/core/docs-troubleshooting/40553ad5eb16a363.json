@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "docs-troubleshooting",
+  "base": "2af30577424e39630573145eb18d99cabb3c5794",
+  "work": "69b822f1b73af58eca243ef118db4d2ec058a2f3",
+  "tree": "17378fae07d0fe3e2da76ad29a5f6643a49db48e",
+  "diffSha256": "15a3d27c136fab96ed10fba0be5609672e52f3020027889794cd6454d560a6aa",
+  "filesChanged": 1,
+  "linesChanged": 78,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-fable-5-2",
+    "version": "2.1.332"
+  },
+  "usage": {
+    "inputTokens": 177980,
+    "outputTokens": 4836,
+    "costUsd": 0.7516354,
+    "turns": 14,
+    "durationMs": 44702
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 43648,
+      "outputSha256": "c14e56c94e45ab616fab060a608cf24da447bdcd8b0889af33e524bebe6f9c82"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/docs-troubleshooting.test.mjs",
+      "exit": 0,
+      "ms": 96,
+      "outputSha256": "55d72d28dd3cbc23abbd266d5621b4a35d13ec13393b122f4a8d0f677fb9cd90"
+    }
+  ],
+  "ts": "2026-12-01T06:40:08.417Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "TsVElWMCUbj3h0NTDYZ7oIxBmUoJbF5GThihXQvZMIpcAEU4nAoQYbkN62y1W0+4ga1hmK2qtXxU1leIfXaAAw=="
+}
