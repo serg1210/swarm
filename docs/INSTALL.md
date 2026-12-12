@@ -14,6 +14,28 @@ that project's maintainers wrote. This page covers each place it can run.
 Wherever it runs, Swarm does the claim, the path-policy check, the project's verify steps, the
 signed receipt and the pull request, under your own GitHub identity.
 
+## Start one task from the project board
+
+On a computer with Node 20+, Git, GitHub CLI and Claude Code or Codex, sign in to
+GitHub CLI and your chosen agent. Select **Contribute**, choose your runner and
+copy the connection command from the project page into Terminal. On a phone use
+**Copy desktop link** to carry the selection to your computer.
+
+The command previews the exact task and prints a private link. Open that link on
+the same computer within ten minutes. Keep Terminal open and allow local network
+access if asked. The connection listens only on loopback and expires after one use.
+Never share the private link. To cancel before starting, press Ctrl+C in Terminal.
+
+Review the paths, checks and public actions. **Agree and start this task** spends
+quota and can publish under your GitHub login. The CLI checks the revision, task,
+sandbox and quota again. A changed or unavailable task stops the attempt.
+Respond to any permission requests in Terminal. The board waits for GitHub to
+confirm a claim or PR. If the status is unconfirmed, check Terminal and GitHub
+before retrying. If the browser blocks local access, use **Copy AI preview request**
+or run the separate start command from the preview after checking it.
+
+See [launch evidence and untested environments](LAUNCH-EVAL.md).
+
 ## Claude Code on your computer
 
 ```

@@ -13,6 +13,14 @@ const get=id=>{assert.ok(dom.has(id), 'no element '+id);return dom.get(id)};
 get('help-actions').querySelectorAll=()=>[get('device-check'),get('share-help')];
 Object.assign(globalThis,{addEventListener(){},window:{...fake()},location:{search:''},setInterval(){},document:{...fake(),createElement:fake,getElementById:get,activeElement:fake(),documentElement:{clientWidth:360}},matchMedia:()=>({matches:false})});
 for (const id of ['row-core','project-core','tab-Overview','tab-Tasks','tab-Versions','tab-Builders','tab-Contribute','next-slide','slide','previous','play','idea','reason','idea-draft']) dom.set(id,fake());
+dom.set('work', fake());
+dom.set('join-status', fake());
+get('first-task').parentNode = { prepend(){} };
+get('add-form').before = () => {};
+location.search = '?task=core/ready&runner=codex';
+location.hash = '#pair=53001.' + 'b'.repeat(64);
+globalThis.history = { replaceState(){ location.hash=''; } };
+let launches=0;
 const pane=fake();
 get('dock').querySelector=()=>pane;
 
@@ -20,7 +28,7 @@ document.hidden=false;
 Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null,setItem(){}}});
 Object.defineProperty(globalThis,'navigator',{value:{locks:{request:(k,fn)=>fn()}}});
 const data={generatedAt:new Date().toISOString(), recent:[], byProject:{}, fame:[],
- projects:[{id:'core',name:'Test',tasks:[{ref:'core/pace-metric',title:'Pace',state:'open',size:'S'}]}]};
+ projects:[{id:'core',name:'Test',tasks:[{ref:'core/pace-metric',title:'Pace',state:'open',size:'S'},{ref:'core/ready',title:'Try',state:'open',size:'S'}]}]};
 const now=new Date(Date.now()-3000).toISOString();
 const user={login:'example'};
 const comment={id:98765,issue_url:'https://api.github.com/repos/serg1210/swarm/issues/120',body:'Swarm active core codex testing',created_at:now,updated_at:now,user};
@@ -33,6 +41,11 @@ const release={...claim,id:81,created_at:iso(2000),updated_at:iso(2000),body:mar
 const pr={number:144,head:{ref:'feat/test'},state:'open',title:'test PR',created_at:now,updated_at:now,user};
 let read304=0, phase='live';
 globalThis.fetch=async (url,opts)=>{
+  if (url === 'http://127.0.0.1:53001/start') {
+    assert.deepEqual(JSON.parse(opts.body), {repo:'serg1210/swarm',ref:'core/ready',runner:'codex'});
+    launches++;
+    return {status:202,json:async()=>({login:'example'})};
+  }
   if(url==='data.json')return {ok:true,json:async()=>structuredClone(data)};
   const comments=url.includes('/issues/comments');
   if(phase==='304') {
@@ -46,7 +59,7 @@ globalThis.fetch=async (url,opts)=>{
 const smoke=`
  await new Promise(r=>setImmediate(r));
  if (!S.live || !$('project-rows').innerHTML.includes('Codex · testing') || !$('bar-work').innerHTML.includes('2 active') || !$('repo-pulls').innerHTML.includes('#144')) throw Error('failed to render project signals');
- globalThis.boardTest={S,model,render,source,accept,samples};
+ globalThis.boardTest={S,model,render,source,accept,samples,work};
  globalThis.refreshTest=async()=>{
    for (const kind of feeds) { samples[kind].at-=400000; nextTry[REPO+':'+kind]=0; }
    await refresh();
@@ -56,6 +69,18 @@ try {
   await import('data:text/javascript;base64,'+Buffer.from(modules+smoke).toString('base64'));
   assert.match(get('project-rows').innerHTML,/Claimed, agent claude starting/);
   assert.match(get('stream').innerHTML,/step 1 of 5/);
+  assert.equal(launches,0);
+  assert.equal(location.hash,'');
+  assert.match(get('dock').innerHTML,/Agree and start/);
+  const timer = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...args) => ms === 15100 ? undefined : timer(fn,ms,...args);
+  await Promise.all([boardTest.work(),boardTest.work()]);
+  await new Promise(resolve=>setImmediate(resolve));
+  globalThis.setTimeout = timer;
+  assert.equal(launches,1);
+  assert.match(get('join-status').innerHTML,/Waiting for GitHub/);
+  assert.doesNotMatch(get('dock').innerHTML,/Agree and start/);
+  console.log('Paired page waited for consent, sent the selected Codex task once, and waited for GitHub.');
   phase='edit';
   await refreshTest();
   assert.match(get('project-rows').innerHTML,/Running check: unit-tests/);
