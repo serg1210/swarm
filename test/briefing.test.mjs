@@ -22,7 +22,7 @@ test('says how much quota is left, what Swarm may use, and what it will do next'
   assert.equal(b.quota.weekly.resetsIn, '3d 0h');
   assert.equal(b.quota.headline, '40% left this week. Swarm uses 20%.');
   // The smallest open task of the chosen project, never a claimed one.
-  assert.deepEqual(b.next, { project: 'acme/tools#core', projectName: 'Acme core', task: 'core/small', title: 'Do small', size: 'S', sizeWord: 'small' });
+  assert.deepEqual(b.next, { project: 'acme/tools#core', projectName: 'Acme core', task: 'core/small', title: 'Do small', size: 'S', sizeWord: 'small', outcome: null, feature: null });
   assert.equal(b.plan, 'Acme core: Do small');
   // The run as a checklist: where the quota stands, which project, which task, then what happens.
   assert.deepEqual(b.steps, [

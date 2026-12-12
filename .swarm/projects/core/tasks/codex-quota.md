@@ -1,5 +1,6 @@
 ---
 title: Read Codex rate-limit windows from local session rollouts
+outcome: Codex volunteers keep a reserve, because Swarm can read their quota too
 size: M
 paths: ["src/quota-codex.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/codex-quota.test.mjs"]

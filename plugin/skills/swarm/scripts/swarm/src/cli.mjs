@@ -11,20 +11,27 @@ import { getRunner, detectRunners } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
+import { pickTask } from './pick.mjs';
+import { nextRunBudget, boostTargets, parseBoostUsd } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { git, runVerify, describeFailure } from './verify.mjs';
 import { leaderboard, renderLeaderboard } from './ledger.mjs';
+import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { badgeSvg } from './badge.mjs';
 import { lintRepo } from './lint.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
+import { roadmap, milestoneLine } from './milestones.mjs';
+import { hallOfFame } from './fame.mjs';
+import { buildStats, renderStats, statsHtml } from './stats.mjs';
+import { paceAllowance } from './pacing.mjs';
 import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
@@ -37,8 +44,12 @@ ${c.bold('Volunteer')}
   swarm choose <repo>[#project]                  pick a project to donate to (--remove to drop it)
   swarm tasks [--repo <repo>]                    list tasks and their state
   swarm run [--task <project/task>] [options]    review one waiting submission, then work on a task and submit it
+  swarm boost --usd <n> [--task|--milestone|--feature|--project]
+                                                 put a fixed amount on a project, feature or task now,
+                                                 on top of leftovers (at most $50)
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
+  swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
   swarm mcp                                    run as an MCP connector (Claude Code, Cowork, Codex, Hermes)
 
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
@@ -54,7 +65,7 @@ ${c.bold('Maintainer')}
                                                  and close rejected ones so their tasks open again
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
   swarm merge <submission>                       re-verify, check review quorum, merge
-  swarm ledger [--json]                          leaderboard from merged receipts
+  swarm ledger [--json|--markdown]               leaderboard from merged receipts
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
   swarm ci --base <sha>                         verification entry point for CI
 
@@ -68,6 +79,7 @@ ${c.bold('Options for run / review')}
   --attempts <n>                     agent attempts per task, with verifier feedback (default 2)
   --timeout-minutes <n>              wall-clock cap per agent run (default 30)
   --reserve <0..1>                   share of your weekly quota never touched (default 0.2)
+  --no-pace                          use only the flat reserve, not the projection of your own use
   --only-if-expiring <hours>         run only if your weekly window resets within this many hours
   --sandbox <auto|seatbelt|bwrap|docker>
   --dry-run                          do everything locally, push nothing
@@ -161,8 +173,28 @@ function describeWindow(label, w) {
   return `${label}: ${used}${reset}`;
 }
 
-/** Decide whether donating now would eat into quota the volunteer needs. */
-export function quotaDecision(rateLimit, { reserve = 0.2, onlyIfExpiringHours } = {}) {
+/**
+ * Decide whether donating now would eat into quota the volunteer needs. With `pace`, also project
+ * the volunteer's own use until each window resets and give only what looks spare (src/pacing.mjs).
+ */
+export function quotaDecision(rateLimit, { reserve = 0.2, onlyIfExpiringHours, pace = false, now = new Date() } = {}) {
+  const base = flatDecision(rateLimit, { reserve, onlyIfExpiringHours, now });
+  if (!pace) return base;
+  const allowance = paceAllowance(rateLimit, { now, reserve });
+  if (base.go && allowance.known && allowance.fraction < MIN_PACED_SHARE) {
+    const label = allowance.limiting === 'weekly' ? 'weekly' : '5-hour';
+    return { go: false, paced: true, reason: `only ${Math.round(allowance.fraction * 100)}% of your ${label} quota looks spare before it resets`, allowance };
+  }
+  return { ...base, allowance };
+}
+
+/** Below this share of a window, a run is not worth starting. */
+const MIN_PACED_SHARE = 0.02;
+
+/** Pacing is on unless the config says `"pace": false` or the command line says --no-pace. */
+export const paceOn = (args = {}, config = {}) => config.pace !== false && !args['no-pace'];
+
+function flatDecision(rateLimit, { reserve, onlyIfExpiringHours, now }) {
   if (!rateLimit) return { go: true, reason: 'quota windows unknown for this runner' };
   if (rateLimit.status === 'rejected') return { go: false, reason: 'you are currently rate limited' };
   const cap = 1 - reserve;
@@ -171,7 +203,7 @@ export function quotaDecision(rateLimit, { reserve = 0.2, onlyIfExpiringHours } 
   if (fiveHour?.utilization != null && fiveHour.utilization >= cap) return { go: false, reason: `5-hour window is ${Math.round(fiveHour.utilization * 100)}% used; your reserve starts at ${Math.round(cap * 100)}%` };
   if (onlyIfExpiringHours != null) {
     if (!weekly?.resetsAt) return { go: false, reason: 'weekly reset time unknown, and --only-if-expiring was set' };
-    const hours = (new Date(weekly.resetsAt) - Date.now()) / 3_600_000;
+    const hours = (new Date(weekly.resetsAt) - new Date(now)) / 3_600_000;
     if (hours > onlyIfExpiringHours) return { go: false, reason: `weekly window resets in ${Math.round(hours)}h, more than ${onlyIfExpiringHours}h away` };
   }
   return { go: true, reason: 'within your limits' };
@@ -191,7 +223,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   if (probeQuota && !cloud && (await detectRunners()).includes('claude')) {
     rateLimit = await getRunner('claude').probeQuota().catch(() => null);
   }
-  const decision = rateLimit ? quotaDecision(rateLimit, { reserve }) : null;
+  const decision = rateLimit ? quotaDecision(rateLimit, { reserve, pace: paceOn(args, config) }) : null;
   const { projects: registry } = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
   const list = targets(args, config);
   const chosen = list.map((t) => (t.project ? `${t.repo}#${t.project}` : t.repo));
@@ -214,6 +246,8 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
         title: r.task.title,
         size: r.task.size,
         state: r.state,
+        outcome: r.task.outcome ?? null,
+        feature: r.task.feature ?? null,
       }));
       // Agents on each project now: submitted and waiting for review, or holding a live claim.
       const submitted = await board.submissions();
@@ -228,7 +262,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       tasksByRepo[spec] = { error: String(err.message).split('\n')[0] };
     }
   }
-  return buildBriefing({ rateLimit, decision, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
+  return buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -236,6 +270,57 @@ async function mergeOptions(ctx, sub, args) {
   const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
   const opts = await runOptions(args, ctx.config, project);
   return { sandbox: opts.sandbox, force: Boolean(args.force), dryRun: Boolean(args['dry-run']) };
+}
+
+/**
+ * Every project of a checkout as the page and `swarm stats` show it: tasks with their state,
+ * the milestones with progress and forecast, and a one-line summary of the current milestone.
+ */
+export function projectSummaries(root, receipts, { now = new Date() } = {}) {
+  const valid = receipts.filter((r) => r.valid && r.kind === 'receipt');
+  return loadProjects(root).map((p) => {
+    const done = completedTasks(root, p.id);
+    const state = (t) => (done.has(t.id) ? 'done' : 'open');
+    const plan = roadmap(p, { state, mergedAt: valid.filter((r) => r.project === p.id).map((r) => r.ts), now });
+    const current = plan.milestones.find((m) => m.id === plan.current) || null;
+    return {
+      id: p.id,
+      name: p.name || p.id,
+      description: p.description || '',
+      vision: p.vision ?? null,
+      tasks: p.tasks.map((t) => ({ ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null, state: done.has(t.id) ? 'done' : t.status === 'ready' ? 'open' : t.status })),
+      milestones: plan.milestones,
+      currentMilestone: plan.current,
+      backlog: plan.backlog,
+      milestone: current && { id: current.id, title: current.title, benefit: current.benefit, percent: current.percent, eta: current.forecast ? `likely ${current.forecast.likelyText}` : null, line: milestoneLine(current) },
+    };
+  });
+}
+
+/**
+ * Stats for `swarm stats` and the connector: from a checkout (`args.cwd`) or the chosen
+ * repository's mirror. Reading only: a machine without an identity is simply not on the board.
+ */
+export async function gatherStats({ args = {} } = {}) {
+  const identity = loadIdentity();
+  if (args.cwd) {
+    const root = path.resolve(args.cwd);
+    const receipts = readLedger(root);
+    return buildStats({ board: leaderboard(receipts), projects: projectSummaries(root, receipts), me: identity?.id || null });
+  }
+  // Every repository the user chose, and in each only the projects they chose.
+  const receipts = [];
+  const projects = [];
+  const byRepo = new Map();
+  for (const t of targets(args, loadConfig())) byRepo.set(t.repo, [...(byRepo.get(t.repo) || []), t.project]);
+  for (const [repo, picks] of byRepo) {
+    const root = (await context(args, { needsIdentity: false, repoSpec: repo })).mirror.dir;
+    const mine = readLedger(root);
+    receipts.push(...mine);
+    const all = picks.some((x) => !x);
+    projects.push(...projectSummaries(root, mine).filter((p) => all || picks.includes(p.id)));
+  }
+  return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null });
 }
 
 const commands = {
@@ -337,10 +422,10 @@ const commands = {
     step(`Asking ${runner.name} for your rate-limit windows (one tiny request)`);
     const rl = await runner.probeQuota();
     if (!rl) return warn(`${runner.name} does not report quota windows here.`);
-    if (args.json) return log(JSON.stringify({ ...rl, decision: quotaDecision(rl, { reserve: Number(args.reserve ?? 0.2) }) }, null, 2));
+    if (args.json) return log(JSON.stringify({ ...rl, decision: quotaDecision(rl, { reserve: Number(args.reserve ?? 0.2), pace: paceOn(args, loadConfig()) }) }, null, 2));
     log(describeWindow('5-hour window', rl.fiveHour));
     log(describeWindow('weekly window', rl.weekly));
-    const d = quotaDecision(rl, { reserve: Number(args.reserve ?? 0.2) });
+    const d = quotaDecision(rl, { reserve: Number(args.reserve ?? 0.2), pace: paceOn(args, loadConfig()) });
     log(d.go ? c.green('→ Room to donate.') : c.yellow(`→ Not donating now: ${d.reason}.`));
   },
 
@@ -443,7 +528,7 @@ const commands = {
     const runner = await pickRunner(args, ctx.config);
     const reserve = Number(args.reserve ?? ctx.config.reserve ?? 0.2);
     const onlyIfExpiringHours = args['only-if-expiring'] != null ? Number(args['only-if-expiring']) : undefined;
-    const guard = (rl) => quotaDecision(rl, { reserve, onlyIfExpiringHours });
+    const guard = (rl) => quotaDecision(rl, { reserve, onlyIfExpiringHours, pace: paceOn(args, ctx.config) });
 
     if (!args.force && runner.name !== 'mock') {
       step('Checking your quota');
@@ -483,12 +568,14 @@ const commands = {
       }
       while (total.submitted + total.failed + total.held < maxTasks) {
         const claims = await here.board.claims(here.mirror.projects);
-        const candidates = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, taskRef: args.task, unpublished: here.board.unpublished, rejected: here.board.rejected }).filter((r) => r.state === 'open');
+        const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
+        const candidates = rows.filter((r) => r.state === 'open' && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
           warn(args.task ? `Task ${args.task} is not open in ${target.repo}.` : `No open tasks in ${target.repo} right now.`);
           break;
         }
-        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        // Finish what others have started: the feature already moving first, then the smallest task.
+        const pick = pickTask(candidates, { siblings: rows });
         const opts = await runOptions(args, here.config, pick.project);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
         total.costUsd += res.usage?.costUsd || 0;
@@ -510,6 +597,85 @@ const commands = {
       }
     }
     log(`\n${c.bold('Session')}: ${total.reviewed ? `${total.reviewed} reviewed, ` : ''}${total.submitted} submitted, ${total.held ? `${total.held} kept for the next run, ` : ''}${total.failed} failed, ${fmtUsd(total.costUsd)} API-equivalent quota used.`);
+  },
+
+  /**
+   * A fixed amount, spent now, on what the volunteer wants sooner. Leftover and pacing rules do
+   * not apply: the volunteer asked to spend. The provider's own limit still stops it.
+   */
+  async boost(args) {
+    // Checked before anything else is read, so a typo costs nothing.
+    const totalUsd = parseBoostUsd(args.usd);
+    // One repository per boost: the one named, else the first chosen project.
+    const target = targets(args, loadConfig())[0];
+    const here = await context(args, { repoSpec: target.repo });
+    const runner = await pickRunner(args, here.config);
+    const where = here.repo.github || here.repo.url;
+    // A milestone is named by its id; its tasks are the boost's scope.
+    let milestone = null;
+    let milestoneTitle = '';
+    if (args.milestone) {
+      const listOf = (p) => (Array.isArray(p.milestones) ? p.milestones.filter((m) => m && Array.isArray(m.tasks)) : []);
+      const owner = here.mirror.projects.find((p) => (!target.project || p.id === target.project) && listOf(p).some((m) => m.id === String(args.milestone)));
+      if (!owner) throw new Error(`No milestone "${args.milestone}" in ${where}. \`swarm stats\` lists them.`);
+      const m = listOf(owner).find((x) => x.id === String(args.milestone));
+      milestone = new Set(m.tasks.map((id) => `${owner.id}/${id}`));
+      milestoneTitle = m.title || m.id;
+    }
+    const scope = args.task ? `task ${args.task}` : milestone ? `${milestoneTitle} in ${where}` : args.feature ? `"${args.feature}" in ${where}` : target.project ? `${where}#${target.project}` : where;
+    log(`Boost: up to ${fmtUsd(totalUsd)} on ${scope}. This spends your plan quota now, beyond leftovers.`);
+
+    if (!args['dry-run']) {
+      const access = await here.board.access({ prepare: true });
+      if (!access.ok) return warn(`Cannot submit from here: ${access.reason}. Nothing was spent.`);
+    }
+    // A boost promises a dollar amount, so every run must report what it cost.
+    if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex does not yet, so use --runner claude.');
+    const perRunCap = Number(args['budget-usd'] ?? here.config.budgetUsd ?? 3);
+    if (!Number.isFinite(perRunCap) || perRunCap < 0.25) throw new Error(`--budget-usd must be at least $0.25 for a boost (got "${args['budget-usd'] ?? here.config.budgetUsd}").`);
+    const base = await runOptions(args, here.config, here.mirror.projects[0]);
+    const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
+    while (total.runs < 20) {
+      // Each attempt may spend up to the run's budget, so the budget is shared by the attempts:
+      // the whole run can never spend more than what is left of the boost.
+      const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * base.attempts });
+      if (left === null) break;
+      const budget = Math.floor((left / base.attempts) * 100) / 100;
+      if (budget < 0.25) break;
+      if (runner.name !== 'mock') {
+        const rl = await runner.probeQuota().catch(() => null);
+        if (rl?.status === 'rejected') {
+          warn('Stopping: your plan is rate limited right now. The rest of the boost is not spent.');
+          break;
+        }
+      }
+      const claims = await here.board.claims(here.mirror.projects);
+      const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
+      const candidates = boostTargets(rows.filter((r) => r.state === 'open'), { task: args.task, feature: args.feature, milestone });
+      if (!candidates.length) {
+        warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);
+        break;
+      }
+      const pick = pickTask(candidates, { siblings: rows });
+      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: budget, boost: true };
+      const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
+      total.runs++;
+      total.spent += res.usage?.costUsd || 0;
+      if (res.status === 'submitted' || res.status === 'dry-run' || res.status === 'held') {
+        total.submitted += res.status === 'held' ? 0 : 1;
+        total.failedInARow = 0;
+      } else total.failedInARow++;
+      if (res.rateLimit?.status === 'rejected') {
+        warn('Stopping: your plan is rate limited right now. The rest of the boost is not spent.');
+        break;
+      }
+      if (total.failedInARow >= 2) {
+        warn('Stopping: two runs in a row did not get through. The rest of the boost is not spent.');
+        break;
+      }
+      if (args.task) break;
+    }
+    log(`\nBoost: ${fmtUsd(total.spent)} of ${fmtUsd(totalUsd)} used, ${total.submitted} submitted.`);
   },
 
   async history(args) {
@@ -692,6 +858,10 @@ const commands = {
       writeJson(path.resolve(args.out), board);
       return ok(`Wrote ${args.out}`);
     }
+    if (args.markdown) {
+      process.stdout.write(ledgerMarkdown(board));
+      return;
+    }
     log(args.json ? JSON.stringify(board, null, 2) : renderLeaderboard(board));
   },
 
@@ -709,24 +879,28 @@ const commands = {
     log(svg);
   },
 
-  /** Static data for the project page: projects, task states and the ledger, from a checkout. */
+  /** Static data for the project page: projects, task states, milestones and the ledger, from a checkout. */
   async 'site-data'(args) {
     const root = path.resolve(args.cwd || '.');
-    const projects = loadProjects(root).map((p) => {
-      const done = completedTasks(root, p.id);
-      return {
-        id: p.id,
-        name: p.name || p.id,
-        description: p.description || '',
-        tasks: p.tasks.map((t) => ({ ref: t.ref, title: t.title, size: t.size, state: done.has(t.id) ? 'done' : t.status === 'ready' ? 'open' : t.status })),
-      };
-    });
-    const data = { ...leaderboard(readLedger(root)), projects };
+    const receipts = readLedger(root);
+    const board = leaderboard(receipts);
+    const data = { ...board, projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
     if (args.out) {
       writeJson(path.resolve(args.out), data);
       return ok(`Wrote ${args.out}`);
     }
     log(JSON.stringify(data, null, 2));
+  },
+
+  /** Progress bars for the projects you chose, where you stand, and what the swarm did this week. */
+  async stats(args) {
+    if (!args.cwd) setProgressSink((line) => process.stderr.write(line + '\n'));
+    const stats = await gatherStats({ args });
+    if (args.html) {
+      fs.writeFileSync(path.resolve(args.html), statsHtml(stats));
+      return ok(`Wrote ${path.resolve(args.html)}`);
+    }
+    log(args.json ? JSON.stringify(stats, null, 2) : renderStats(stats));
   },
 
   /** MCP connector over stdio. Loaded lazily: the server imports this module. */

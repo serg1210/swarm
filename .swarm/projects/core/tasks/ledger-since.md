@@ -1,5 +1,6 @@
 ---
 title: Let `swarm ledger` cover a date range with --since and --until
+outcome: See what the swarm shipped in any week or month
 size: S
 paths: ["src/ledger-filter.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/ledger-since.test.mjs"]

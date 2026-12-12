@@ -1,5 +1,6 @@
 ---
 title: Add `swarm schedule` to print a ready-made timer for expiring quota
+outcome: Give quota right before it expires, with a timer set up in one paste
 size: S
 paths: ["src/schedule.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/schedule-command.test.mjs"]

@@ -1,6 +1,7 @@
 {
   "name": "GTM harness",
   "description": "Go-to-market assets for Swarm, gated by machine-checkable verifiers.",
+  "vision": "Every claim Swarm makes in public is true, checked and easy to read.",
   "paths": ["gtm/**"],
   "protect": ["gtm/facts.json"],
   "verify": [
@@ -11,5 +12,13 @@
   "limits": { "maxFilesChanged": 12, "maxDiffLines": 800 },
   "review": { "quorum": 1 },
   "replication": 1,
-  "claimTtlMinutes": 60
+  "claimTtlMinutes": 60,
+  "milestones": [
+    { "id": "launch-kit", "title": "Launch kit",
+      "benefit": "Everything needed to announce Swarm: pitch, email, objections, glossary, comparison",
+      "tasks": ["objections", "glossary", "maintainer-pitch", "maintainer-email", "newsletter-blurb", "compare-relay-proxies", "check-readability"] },
+    { "id": "review-kit", "title": "Review kit",
+      "benefit": "Every piece of copy is checked against a rubric for its channel",
+      "tasks": ["review-rubrics"] }
+  ]
 }

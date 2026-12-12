@@ -143,6 +143,73 @@
   .bar .live { font-size: 13px; font-weight: 400; }
   .bar span:last-child { margin-left: auto; }
 
+  /* Install */
+  .start .primary-cmd { margin: 0 0 14px; padding: 12px 12px 12px 16px; }
+  .start .primary-cmd code { font-size: 14.5px; }
+  .steps { margin: 0 0 16px; padding: 0; list-style: none; counter-reset: s; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .steps li { counter-increment: s; background: var(--stripe); border: 1px solid var(--rule); padding: 10px 12px 10px 42px; position: relative; font-size: 14px; }
+  .steps li::before { content: counter(s); position: absolute; left: 12px; top: 9px; width: 20px; height: 20px; border-radius: 50%; background: var(--moss); color: var(--on-moss); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+  .other { margin: 0 0 6px; font-size: 13.5px; color: var(--muted); }
+  .itabs { padding: 0; background: none; border-top: 0; border-bottom: 1px solid var(--rule); margin-bottom: 10px; flex-wrap: wrap; }
+  .ipanel { min-height: 44px; }
+  .ipanel p { margin: 4px 0 8px; color: var(--ink); }
+  details.need { margin-top: 6px; font-size: 13.5px; color: var(--muted); }
+  details.need summary { cursor: pointer; color: var(--moss); }
+  details.need ul { margin: 6px 0 0; padding-left: 20px; }
+
+  /* Milestones */
+  td .vname { display: block; font-size: 12.5px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+  .ms { margin: 0 22px 18px; padding: 16px 18px; border: 1px solid var(--rule); background: var(--stripe); }
+  .ms-head { margin: 0 0 2px; font-size: 17px; }
+  .ms-head b { font-size: 22px; color: var(--moss); margin-right: 6px; }
+  .ms-when { color: var(--ink); }
+  .ms-sure { color: var(--muted); font-size: 13.5px; }
+  .ms-benefit { margin: 2px 0 12px; font-size: 15px; }
+  .ms-benefit span { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 6px; }
+  .ms .pieces { height: 14px; margin: 0 0 8px; }
+  .ms-legend { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .ms-legend .piece { width: 9px; height: 9px; margin-right: 5px; }
+  details.versions { margin-top: 12px; border-top: 1px solid var(--rule); padding-top: 10px; }
+  details.versions summary { cursor: pointer; color: var(--moss); font-size: 14px; font-weight: 600; }
+  .vlist { list-style: none; margin: 10px 0 0; padding: 0; }
+  .vlist li { display: grid; grid-template-columns: 84px 1fr 120px; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--rule); align-items: center; font-size: 14px; }
+  .vlist li:first-child { border-top: 0; }
+  .vlist .vs { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+  .vlist .vs.now { color: var(--blue); }
+  .vlist .vs.done { color: var(--moss); }
+  .vlist .vt b { display: block; font-weight: 600; }
+  .vlist .vt span { color: var(--muted); font-size: 13px; }
+  .vlist .vp { font-size: 13px; color: var(--muted); text-align: right; }
+  .vlist .vp .pieces { height: 8px; margin-bottom: 4px; }
+  .backlog { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+
+  /* Who builds what */
+  .story { list-style: none; margin: 0 22px 18px; padding: 0; }
+  .story h3 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 6px; }
+  .story li { padding: 5px 0 5px 18px; position: relative; font-size: 14.5px; }
+  .story li::before { content: ""; position: absolute; left: 2px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--track); }
+  .story li.working::before { background: var(--blue); animation: beat 1.3s ease-in-out infinite; }
+  .story li.finishing::before { background: repeating-linear-gradient(135deg, var(--leaf) 0 2px, var(--track) 2px 4px); }
+  .story li.shipped::before { background: var(--leaf); }
+  .story .first { color: var(--muted); }
+
+  /* Hall of fame */
+  .fame { list-style: none; margin: 0; padding: 16px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .fcard { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--rule); background: var(--paper); position: relative; min-width: 0; }
+  .fcard.big { border-color: var(--leaf); background: var(--stripe); }
+  .fcard.big img, .fcard.big .noav { width: 56px; height: 56px; }
+  .fcard img, .fcard .noav { width: 40px; height: 40px; border-radius: 50%; flex: none; background: var(--track); display: grid; place-items: center; color: var(--muted); font-weight: 600; }
+  .fcard > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .fcard .who { font-weight: 600; font-size: 15.5px; overflow-wrap: anywhere; }
+  .fcard .rank { position: absolute; top: 8px; right: 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .fcard.big .rank { color: var(--moss); font-size: 14px; }
+  .fcard .num { font-size: 13px; color: var(--muted); }
+  .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .badges i { font-style: normal; font-size: 11.5px; padding: 1px 7px; border-radius: 9px; background: var(--sky); color: var(--blue); }
+  .fcard .share { font-size: 13px; margin-top: 4px; }
+  .fcard.you { border-style: dashed; }
+  .fcard.you .who { color: var(--moss); }
+
   @keyframes beat { 50% { opacity: 0.35; } }
   @keyframes moved { from { background: color-mix(in srgb, var(--leaf) 30%, transparent); } }
   @keyframes open { from { opacity: 0; transform: translateY(-4px); } }
@@ -151,7 +218,7 @@
   @media (max-width: 860px) {
     .wide { display: none; }
     .dhead { flex-direction: column; gap: 16px; }
-    .primary { width: 100%; }
+    .primary { width: 100%; white-space: normal; }
   }
   @media (max-width: 600px) {
     main { padding-top: 24px; }
@@ -163,6 +230,11 @@
     .start { padding: 14px 16px 12px; }
     .start .row { grid-template-columns: 1fr; }
     .start .row > span { padding-bottom: 4px; }
+    .steps { grid-template-columns: 1fr; }
+    .ms, .story { margin-left: 16px; margin-right: 16px; }
+    .vlist li { grid-template-columns: 1fr; }
+    .vlist .vp { text-align: left; }
+    .fame { padding: 12px; }
     .list li { padding: 10px 16px; flex-wrap: wrap; }
     .list .ref { display: block; margin: 0; }
     .feed li { grid-template-columns: 64px 1fr; padding: 6px 16px; }
@@ -183,24 +255,50 @@
   <p class="lead">Your own Claude does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name.</p>
 
   <section class="box" id="start" aria-labelledby="start-h">
-    <h2 id="start-h">Install the plugin</h2>
+    <h2 id="start-h">Join in one minute</h2>
     <div class="start">
-      <div class="row"><span>In Claude Code</span><div class="cmd"><code id="c-slash">/plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-slash">Copy</button></div></div>
-      <div class="row"><span>From a terminal</span><div class="cmd"><code id="c-term">claude plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-term">Copy</button></div></div>
-      <div class="row"><span>Other apps</span><p class="apps"><a href="vscode://anthropic.claude-code/install-plugin?plugin=swarm&amp;marketplace=serg1210/swarm">Install in VS Code</a> &nbsp; <a href="https://claude.ai/customize/plugins">Claude desktop or claude.ai</a>: Add marketplace, <code>serg1210/swarm</code></p></div>
-      <p>Then say <code>set up Swarm</code> and choose a project from the list below, or press a project's button. You need Claude Code on your own plan, git, Node 20+ and the <a href="https://cli.github.com">gh</a> CLI logged in (<code>gh auth login</code>).</p>
+      <div class="cmd primary-cmd" data-install="primary"><code id="c-main">claude plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-main">Copy</button></div>
+      <ol class="steps">
+        <li><b>Install</b> with the command above, in a terminal.</li>
+        <li><b>Say</b> <code>set up Swarm</code> in Claude and pick a project.</li>
+        <li><b>Done.</b> It runs on leftover quota by itself and opens pull requests under your name.</li>
+      </ol>
+      <p class="other">Somewhere else?</p>
+      <div class="tabs itabs" role="tablist" aria-label="Ways to install">
+        <button type="button" role="tab" id="t-term" aria-controls="p-term" aria-selected="true">Terminal</button>
+        <button type="button" role="tab" id="t-code" aria-controls="p-code" aria-selected="false" tabindex="-1">Claude Code</button>
+        <button type="button" role="tab" id="t-desk" aria-controls="p-desk" aria-selected="false" tabindex="-1">Desktop app</button>
+        <button type="button" role="tab" id="t-vsc" aria-controls="p-vsc" aria-selected="false" tabindex="-1">VS Code</button>
+      </div>
+      <div class="ipanel" role="tabpanel" id="p-term" aria-labelledby="t-term"><div class="cmd"><code id="c-term">claude plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-term">Copy</button></div></div>
+      <div class="ipanel" role="tabpanel" id="p-code" aria-labelledby="t-code" hidden><div class="cmd"><code id="c-slash">/plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-slash">Copy</button></div></div>
+      <div class="ipanel" role="tabpanel" id="p-desk" aria-labelledby="t-desk" hidden><p>Open <a href="https://claude.ai/customize/plugins">Customize, Plugins</a>, choose Add marketplace and enter <code>serg1210/swarm</code>. Then say <code>set up Swarm</code>.</p></div>
+      <div class="ipanel" role="tabpanel" id="p-vsc" aria-labelledby="t-vsc" hidden><p><a href="vscode://anthropic.claude-code/install-plugin?plugin=swarm&amp;marketplace=serg1210/swarm">Install in VS Code</a>, then say <code>set up Swarm</code> in the Claude panel.</p></div>
+      <details class="need"><summary>What you need</summary>
+        <ul>
+          <li>Claude Code on your own plan, or Codex</li>
+          <li>git</li>
+          <li>Node 20 or newer</li>
+          <li>the <a href="https://cli.github.com">gh</a> CLI, logged in with <code>gh auth login</code></li>
+        </ul>
+      </details>
     </div>
   </section>
 
   <div class="box" style="margin-bottom:28px">
     <table>
       <thead><tr>
-        <th>Project</th><th>Merged</th><th class="mid">Now</th><th class="wide">Today&sup1;</th><th>This week&sup1;</th><th class="wide">Done in&sup2;</th>
+        <th>Project</th><th>Next version</th><th class="mid">Now</th><th class="wide">Today&sup1;</th><th>This week&sup1;</th><th class="wide">Done in&sup2;</th>
       </tr></thead>
       <tbody id="rows"><tr><td colspan="6" class="muted">Loading projects</td></tr></tbody>
     </table>
   </div>
-  <p class="note">&sup1; Quota agents are spending here, priced at API rates and projected from the pace so far to the full day and week. Codex and cloud runs report no cost. &sup2; At the merge rate of the last 7 days.</p>
+  <p class="note">The bar is the next version: only its tasks count, weighted by size, so new work in the backlog never moves it. &sup1; Quota agents are spending here, priced at API rates and projected from the pace so far to the full day and week. Codex and cloud runs report no cost. &sup2; At the merge rate of the last 7 days.</p>
+
+  <section class="box" aria-labelledby="fame-h">
+    <h2 id="fame-h">Hall of fame <a href="#start">Get your name here</a></h2>
+    <ul class="fame" id="fame"><li class="muted">Loading</li></ul>
+  </section>
 
   <section class="box" id="detail"></section>
 
@@ -223,8 +321,11 @@
   <span class="num" id="bar-sync"></span>
 </div></div>
 
-<script>
+<script type="module">
+  import { ctaText, whoBuildsWhat } from './story.mjs';
+
   const REPO = 'serg1210/swarm';
+  const SITE = 'https://serg1210.github.io/swarm/';
   const API = 'https://api.github.com/repos/' + REPO;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -352,23 +453,41 @@
       const recent = new Set(events.filter((e) => String(e.ref).startsWith(p.id + '/') && e.key && Date.parse(e.t) > since).map((e) => key8(e.key)));
       for (const x of pulls) if (x.project === p.id && Date.parse(x.created) > since) recent.add(key8(x.key));
       for (const id of stats.weekAgents || []) recent.add(key8(id));
-      return { ...p, tasks, stats, merged, review: count('r'), working: count('w'), open: count('o'), pace: pace(p.id), eta, weekAgents: recent.size };
+      // Milestones with live states: the scope is the milestone's own task list, nothing else.
+      const live = new Map(tasks.map((t) => [t.ref, t]));
+      const milestones = (p.milestones || []).map((ms) => {
+        const list = ms.tasks.map((t) => live.get(t.ref) || { ...t, state: t.state === 'done' ? 'm' : 'o' });
+        const w = (t) => WEIGHT[t.size] ?? 2;
+        const total = list.reduce((n, t) => n + w(t), 0);
+        const doneW = list.filter((t) => t.state === 'm').reduce((n, t) => n + w(t), 0);
+        const done = list.filter((t) => t.state === 'm').length;
+        return { ...ms, tasks: list, done, total: list.length, review: list.filter((t) => t.state === 'r').length, working: list.filter((t) => t.state === 'w').length, percent: total ? Math.floor((doneW / total) * 100) : 0, complete: list.length > 0 && done === list.length };
+      });
+      const current = milestones.find((ms) => !ms.complete) || null;
+      return { ...p, tasks, stats, merged, review: count('r'), working: count('w'), open: count('o'), pace: pace(p.id), eta, weekAgents: recent.size, milestones, current };
     });
-    return { projects, events };
+    return { projects, events, pulls, working };
   }
 
   const ORDER = { w: 0, r: 1, o: 2, m: 3 };
+  const WEIGHT = { S: 1, M: 2, L: 3 };
   const LABEL = { m: 'Merged', r: 'In review', w: 'Working', o: 'Open' };
 
-  function pieces(p) {
-    const sorted = [...p.tasks].sort((a, b) => 'mrwo'.indexOf(a.state) - 'mrwo'.indexOf(b.state));
-    const title = `${p.merged} merged, ${p.review} in review, ${p.working} being worked on, ${p.open} open`;
+  function pieces(list) {
+    const sorted = [...list].sort((a, b) => 'mrwo'.indexOf(a.state) - 'mrwo'.indexOf(b.state));
+    const n = (s) => list.filter((t) => t.state === s).length;
+    const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`;
     return `<span class="pieces" role="img" aria-label="${title}" title="${title}">${sorted.map((t) => `<i class="${t.state}"></i>`).join('')}</span>`;
   }
 
   const etaText = (days) => (days === null ? 'no pace yet' : days === 0 ? 'done' : days < 1 ? Math.max(1, Math.round(days * 24)) + 'h' : days < 14 ? Math.round(days) + 'd' : Math.round(days / 7) + 'w');
   const money = (n, so) => `<b class="${n ? '' : 'zero'}">${usd(n)}</b><span>${usd(so)} so far</span>`;
-  const cta = (p) => (p.working ? `Join ${plural(p.working, 'agent')}` : p.weekAgents || p.pace.week ? 'Accelerate' : 'Start this');
+  const forecastText = (f) => (!f ? 'no pace yet' : f.likely <= 0 ? 'ready now' : `likely ${f.likelyText}`);
+  /** The open task a visitor's quota would take: from the next version first. */
+  const nextTask = (p) => {
+    const ref = p.current?.tasks.find((t) => t.state === 'o')?.ref;
+    return (ref && p.tasks.find((t) => t.ref === ref)) || p.tasks.find((t) => t.state === 'o') || null;
+  };
 
   const shown = {};
   function put(id, html) {
@@ -386,10 +505,13 @@
       const sig = `${p.merged}/${p.review}/${p.working}/${p.tasks.length}`;
       const moved = S.settled && S.seen[p.id] && S.seen[p.id] !== sig;
       S.seen[p.id] = sig;
-      const pct = p.tasks.length ? Math.round((p.merged / p.tasks.length) * 100) : 0;
+      const shipped = p.milestones.length && !p.current;
+      const scope = p.current ? p.current.tasks : p.tasks;
+      const pct = p.current ? p.current.percent : p.tasks.length ? Math.round((p.merged / p.tasks.length) * 100) : 0;
+      const vname = p.current ? p.current.title : shipped ? 'Every planned version shipped' : 'No version planned yet';
       return `<tr data-id="${esc(p.id)}" class="${p.id === S.selected ? 'sel' : ''}${moved ? ' moved' : ''}">
-        <td><button class="pname" aria-pressed="${p.id === S.selected}">${esc(p.name)}</button><span class="pdesc">${esc(p.description)}</span></td>
-        <td class="ver"><div>${pieces(p)}<span class="num">${pct}%</span></div></td>
+        <td><button class="pname" aria-pressed="${p.id === S.selected}">${esc(p.name)}</button><span class="pdesc">${esc(p.vision || p.description)}</span></td>
+        <td class="ver"><div>${pieces(scope)}<span class="num">${pct}%</span></div><span class="vname">${esc(vname)}</span></td>
         <td class="mid num two"><b class="${p.working ? 'on' : 'zero'}">${plural(p.working, 'agent')}</b><span>${p.review} in review</span></td>
         <td class="wide num two">${money(p.pace.dayPace, p.pace.day)}</td>
         <td class="num two">${money(p.pace.weekPace, p.pace.week)}</td>
@@ -397,7 +519,8 @@
       </tr>`;
     }).join(''));
 
-    renderDetail(m.projects.find((p) => p.id === S.selected));
+    renderDetail(m.projects.find((p) => p.id === S.selected), m);
+    renderFame(m);
 
     put('feed', m.events.slice(0, 14).map((e) => {
       const ref = esc(e.ref || '');
@@ -426,9 +549,46 @@
     tick();
   }
 
-  function renderDetail(p) {
+  /** The next version: how ready it is, when it is likely done, what it gives, and what comes after. */
+  function milestoneBlock(p) {
+    const list = p.milestones;
+    if (!list.length) return `<div class="ms"><p class="ms-head">No version planned yet.</p><p class="ms-benefit">Every task counts toward the project as a whole. Maintainers add versions in <code>project.json</code>.</p></div>`;
+    const cur = p.current;
+    const legend = (ms) => `<div class="ms-legend num"><span><i class="piece m"></i>${ms.done} of ${plural(ms.total, 'task')} merged</span>${ms.review ? `<span><i class="piece r"></i>${ms.review} in review</span>` : ''}${ms.working ? `<span><i class="piece w"></i>${ms.working} being worked on</span>` : ''}</div>`;
+    const head = cur
+      ? `<p class="ms-head"><b class="num">${cur.percent}% ready</b><span class="ms-when">${esc(cur.title)}, ${esc(forecastText(cur.forecast))}</span>${cur.forecast && cur.forecast.conservative > cur.forecast.likely ? ` <span class="ms-sure">(85% sure: ${esc(cur.forecast.conservativeText)})</span>` : ''}</p>
+         <p class="ms-benefit"><span>At 100%</span>${esc(cur.benefit)}</p>
+         ${pieces(cur.tasks)}${legend(cur)}`
+      : `<p class="ms-head"><b>Shipped</b><span class="ms-when">every planned version, up to ${esc(list[list.length - 1].title)}</span></p>`;
+    const rows = list.map((ms) => {
+      const tag = ms.complete ? '<span class="vs done">Shipped</span>' : ms === cur ? '<span class="vs now">Next</span>' : '<span class="vs">Later</span>';
+      const when = ms.complete ? `${ms.total}/${ms.total} merged` : `${ms.percent}%, ${esc(forecastText(ms.forecast))}`;
+      return `<li>${tag}<span class="vt"><b>${esc(ms.title)}</b><span>${esc(ms.benefit)}</span></span><span class="vp num">${pieces(ms.tasks)}${when}</span></li>`;
+    }).join('');
+    const upcoming = list.filter((ms) => !ms.complete).length;
+    return `<div class="ms">${head}
+      <details class="versions"${S.versionsOpen ? ' open' : ''}><summary>All versions: ${upcoming} upcoming, ${list.length - upcoming} shipped</summary><ol class="vlist">${rows}</ol>
+      ${p.backlog ? `<p class="backlog">${plural(p.backlog, 'more task')} in the backlog, in no version yet. They do not change the percentages above.</p>` : ''}</details>
+    </div>`;
+  }
+
+  /** "serg1210's agent is working on car physics together with dani's agent" */
+  function storyBlock(p, m) {
+    const tasks = p.tasks.map((t) => ({ ref: t.ref, title: t.title, outcome: t.outcome, feature: t.feature }));
+    const claims = [...m.working.values()].filter((c) => c.ref.startsWith(p.id + '/')).map((c) => ({ ref: c.ref, who: c.who }));
+    const pulls = m.pulls.filter((x) => x.project === p.id).map((x) => ({ ref: x.ref, who: x.who, merged: x.merged, closed: x.closed }));
+    const receipts = (S.data.recent || []).filter((r) => r.task.startsWith(p.id + '/')).map((r) => ({ task: r.task, handle: r.handle, ts: r.ts }));
+    const lines = whoBuildsWhat({ tasks, claims, pulls, receipts });
+    return `<ul class="story" id="story"><h3>Who builds what</h3>${
+      lines.length
+        ? lines.map((l) => `<li class="${esc(l.state)}">${esc(l.text)}</li>`).join('')
+        : '<li class="first">Nobody\'s agent is on this project this week. Yours could be the first.</li>'
+    }</ul>`;
+  }
+
+  function renderDetail(p, m) {
     if (!p) return;
-    const next = p.tasks.find((t) => t.state === 'o');
+    const next = nextTask(p);
     const target = `${REPO}#${p.id}`;
     const say = `Do one Swarm task for ${target}`;
     const install = `claude plugin install swarm --marketplace ${REPO}`;
@@ -437,7 +597,7 @@
     const body = S.tab === 'tasks'
       ? `<ul class="list">${tasks.slice(0, S.all ? tasks.length : 8).map((t) => `<li>
           <span class="st"><i class="piece ${t.state}"></i>${LABEL[t.state]}</span>
-          <span class="t">${esc(t.title)}<span class="ref">${esc(t.ref)}</span></span>
+          <span class="t">${esc(t.outcome || t.title)}<span class="ref">${esc(t.ref)}</span></span>
           <span class="who">${t.pr ? `<a href="${esc(t.pr.url)}">#${t.pr.n}</a> ${esc(t.pr.who)}` : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
         </li>`).join('')}</ul>${!S.all && tasks.length > 8 ? `<button class="more" id="more">Show all ${tasks.length} tasks</button>` : ''}`
       : workers.length
@@ -452,31 +612,65 @@
       <div class="dhead">
         <div>
           <h2>${esc(p.name)}</h2>
-          <p>${esc(p.description)}</p>
+          <p>${esc(p.vision || p.description)}</p>
           <ul class="facts num">
             <li><b class="${p.working ? 'on' : ''}">${p.working}</b>working now, ${p.weekAgents} this week</li>
             <li><b>${usd(p.pace.dayPace)}</b>on pace today</li>
             <li><b>${usd(p.pace.weekPace)}</b>on pace this week</li>
             <li><b>${p.merged}</b>of ${p.tasks.length} tasks merged</li>
-            <li><b>${etaText(p.eta)}</b>${p.eta ? 'to finish at this pace' : ''}</li>
           </ul>
           <dl class="next">
-            <dt>Open now</dt><dd>${next ? esc(next.title) : 'Nothing. Every task is merged or in review.'}</dd>
+            <dt>Open now</dt><dd>${next ? esc(String(next.outcome || next.title).replace(/`/g, '')) : 'Nothing. Every task is merged or in review.'}</dd>
           </dl>
         </div>
-        <button class="primary" id="work" ${next ? '' : 'disabled'}>${next ? cta(p) + ' &rarr;' : 'Nothing open'}</button>
+        <button class="primary" id="work" ${next ? '' : 'disabled'}>${esc(ctaText(next ? { title: next.title, outcome: next.outcome } : null))}</button>
       </div>
+      ${milestoneBlock(p)}
+      ${storyBlock(p, m)}
       <div class="join" id="join">
         <p id="join-status" ${S.joinStatus ? '' : 'hidden'}><strong>${esc(S.joinStatus || '')}</strong></p>
         <p>From a terminal, this installs the plugin and starts a task on ${esc(p.name)}:</p>
         <div class="cmd"><code id="cmd">${esc(`${install}; claude "${say}"`)}</code><button type="button" id="copy">Copy</button></div>
-        <p>Needs Claude Code on your own plan, git, Node 20+ and the <a href="https://cli.github.com">gh</a> CLI logged in. In the desktop app or claude.ai: Customize, Plugins, Add marketplace, <code>${REPO}</code>, then say <code>${esc(say)}</code>.</p>
+        <p>In the desktop app or claude.ai: Customize, Plugins, Add marketplace, <code>${REPO}</code>, then say <code>${esc(say)}</code>.</p>
       </div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="tasks" aria-selected="${S.tab === 'tasks'}">Tasks</button>
         <button role="tab" data-tab="people" aria-selected="${S.tab === 'people'}">People</button>
       </div>
       ${body}`);
+  }
+
+  const BADGE = { 'top-contributor': 'Top contributor', regular: 'Regular', 'heavy-lifter': 'Heavy lifter', 'active-this-week': 'Active this week', 'multi-project': 'Many projects' };
+  const shareUrl = (x) => 'https://x.com/intent/tweet?text=' + encodeURIComponent(`${x.handle} has ${plural(x.tasks, 'task')} merged into open source on Swarm, built with leftover Claude quota. ${SITE}`);
+
+  /**
+   * The people whose quota built the most, and an empty seat for the next one. A receipt's handle
+   * is chosen by its worker, so a face and a profile link are shown only when GitHub confirms it:
+   * a Swarm pull request from one of the person's workers was opened by that same login.
+   */
+  function renderFame(m) {
+    const people = S.data.fame || [];
+    const logins = new Map();
+    for (const x of m.pulls) logins.set(key8(x.key), [...(logins.get(key8(x.key)) || []), String(x.who).toLowerCase()]);
+    const confirmed = (x) => Boolean(x.profile) && x.ids.some((id) => (logins.get(key8(id)) || []).includes(String(x.handle).toLowerCase()));
+    const card = (x) => {
+      const ok = confirmed(x);
+      return `<li class="fcard${x.rank <= 3 ? ' big' : ''}">
+        ${ok && x.avatar ? `<img src="${esc(x.avatar)}" alt="" width="56" height="56" loading="lazy">` : `<span class="noav">${esc(String(x.handle).slice(0, 1).toUpperCase())}</span>`}
+        <div>
+          ${ok ? `<a class="who" href="${esc(x.profile)}">${esc(x.handle)}</a>` : `<span class="who" title="Not confirmed by GitHub yet">${esc(x.handle)}</span>`}
+          <span class="num">${plural(x.tasks, 'task')} · ${plural(x.linesChanged, 'line')} · ${usd(x.costUsd)} given</span>
+          ${x.badges.length ? `<span class="badges">${x.badges.map((b) => `<i>${esc(BADGE[b] || b)}</i>`).join('')}</span>` : ''}
+          <a class="share" href="${esc(shareUrl(x))}" target="_blank" rel="noopener">Share</a>
+        </div>
+        <span class="rank">#${x.rank}</span>
+      </li>`;
+    };
+    put('fame', people.map(card).join('') + `<li class="fcard you">
+        <span class="noav">?</span>
+        <div><span class="who">Your name here</span><span class="num">One merged task puts you on this board.</span><a class="share" href="#start">Join in one minute</a></div>
+        <span class="rank">#${people.length + 1}</span>
+      </li>`);
   }
 
   // The one action. A web page cannot see whether the plugin is installed, so the link hands
@@ -525,6 +719,33 @@
     if (S.joining) S.joinStatus = '';
     render();
   });
+  // Install tabs: one panel at a time, arrow keys move between tabs, the choice is remembered.
+  const itabs = [...document.querySelectorAll('#start [role="tab"]')];
+  function showTab(tab, focus) {
+    for (const t of itabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      $(t.getAttribute('aria-controls')).hidden = !on;
+    }
+    if (focus) tab.focus();
+    try { localStorage.setItem('swarm-install-tab', tab.id); } catch {}
+  }
+  for (const t of itabs) {
+    t.addEventListener('click', () => showTab(t));
+    t.addEventListener('keydown', (ev) => {
+      const i = itabs.indexOf(t);
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: itabs.length - 1 }[ev.key];
+      if (to === undefined) return;
+      ev.preventDefault();
+      showTab(itabs[(to + itabs.length) % itabs.length], true);
+    });
+  }
+  try {
+    const saved = localStorage.getItem('swarm-install-tab');
+    if (saved && $(saved)) showTab($(saved));
+  } catch {}
+
   $('start').addEventListener('click', async (ev) => {
     const button = ev.target.closest('button[data-copy]');
     if (!button) return;
@@ -533,6 +754,7 @@
     catch { getSelection().selectAllChildren(code); button.textContent = 'Selected'; }
     setTimeout(() => (button.textContent = 'Copy'), 2000);
   });
+  $('detail').addEventListener('toggle', (ev) => { if (ev.target.matches('details.versions')) S.versionsOpen = ev.target.open; }, true);
   $('detail').addEventListener('click', async (ev) => {
     const tab = ev.target.closest('[data-tab]');
     if (tab) { S.tab = tab.dataset.tab; return render(); }

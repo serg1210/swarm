@@ -1,6 +1,6 @@
 ---
 name: swarm
-description: Spend leftover Claude quota on an open-source project the user chose. Use when the user asks to set up Swarm, choose a project to donate quota to, donate leftover quota, do a Swarm task, review or merge Swarm submissions, maintain a Swarm project, or when a scheduled Swarm run starts.
+description: Spend leftover Claude quota on an open-source project the user chose. Use when the user asks to set up Swarm, choose a project to donate quota to, donate leftover quota, do a Swarm task, review or merge Swarm submissions, maintain a Swarm project, see Swarm stats, progress or milestones, put a fixed amount on a project or feature now (boost), or when a scheduled Swarm run starts.
 ---
 
 Swarm is three steps: the user installs this plugin, chooses a project, and their leftover quota
@@ -20,10 +20,10 @@ background. That makes these rules absolute, on every run, attended or not:
   GitHub access. Work that cannot be submitted is quota thrown away.
 - **Never spend quota on work that cannot be submitted.** The briefing and `swarm_status` say
   whether it can (`blocked`, `canSubmit`). When it cannot, no task is started.
-- **Never ask a question on a run the user did not just start**, and never end a report with an
-  offer or a "reply yes".
+- **Never ask a question on a run the user did not just start.** A scheduled run ends with one
+  `Next:` line at most (see Report), never with a question or a "reply yes".
 - **Report only the run.** Not the user's plan usage, not their other scheduled tasks, not cost,
-  not reset times, not advice. One line, as described under Report.
+  not reset times, not advice. The lines described under Report, nothing else.
 
 A run that stops for any of these reasons is a normal outcome, not a problem to solve. Swarm
 tries again on its next scheduled run, and submits by itself anything it had to keep.
@@ -132,6 +132,24 @@ Pick the first way that this session supports.
 This session cannot run Swarm (a chat without tools, for example). Say so in one line and point
 the user to `references/setup.md` for where it does run.
 
+## Stats and milestones
+
+When the user asks how Swarm, their project or their contribution is doing: call `swarm_stats`
+(or run `SWARM stats`) and show `text` in a code block. It has a progress bar per project, the
+current milestone of each (percent ready, likely time, what it delivers), this week's work and the
+user's rank. Where this app can show a page, also offer the HTML version: `SWARM stats --html
+<file>` writes a self-contained page.
+
+## Boost: a fixed amount, now
+
+When the user asks to put an amount on a project, a milestone, a feature or a task right now ("put
+$5 on Swarm core", "boost v0.5"), that is a boost. It spends their plan quota now, on top of what
+leftover runs give, and ignores the leftover rules because they asked. Confirm the amount (at
+most $50) and the scope with the user first, then call `swarm_donate` with `boost_usd` and
+`project`, `milestone`, `feature` or `task`, or run `SWARM boost --usd <n>` with `--project`,
+`--milestone`, `--feature` or `--task`. Poll `swarm_job` as for any run. Never start a boost on a
+scheduled run or on your own initiative.
+
 ## Review someone else's submission instead
 
 When the user asks to review a Swarm submission: with the connector, call `swarm_review` (add
@@ -154,10 +172,25 @@ do not run it yourself.
 
 ## Report
 
-The finished checklist is the report. Add exactly one line under it: the pull request link, or
-why nothing was submitted. No bullets, no cost, no file counts, no summary of the change, unless
-the user asks. While the run is going, say nothing between polls: the checklist and its status
-line do the talking.
+The finished checklist is the report. Add one line under it: the pull request link, or why
+nothing was submitted. No bullets, no cost, no file counts, no summary of the change, unless the
+user asks. While the run is going, say nothing between polls: the checklist and its status line do
+the talking.
+
+Then show where the work goes. Call `swarm_stats` (or run `SWARM stats --json`) and, for the
+project the run worked on, add its current milestone in one line from `milestone`:
+`<title>: <line>`, for example "v0.5 Ledger and timers: 25% ready, likely in about 6 days. See what
+the swarm shipped in any date range". Skip it when the project has no milestone.
+
+A run never ends at a dead end. `swarm_job` (when finished) and the briefing carry `after`: up to
+four next steps, the last always an invite to share.
+- **A run the user started:** ask one question with this app's choice tool, "What next?", with the
+  `label` of each offer as an option. Do what the picked offer's `action` says: call its `tool`
+  with its `args`, open its `open` link, or show its `copy` text in a code block, ready to paste.
+  A `boost` offer spends money now: confirm the amount and the project in the question's option
+  text (it is in the label) and start it only when picked.
+- **A scheduled or unattended run:** never ask. Add one last line, `Next: ` and the first offer's
+  `label`.
 
 When the finish step answers `held: true`, or a job's status is "Kept, goes out next run", the
 work is verified and signed but GitHub could not be reached. The line is: "Done and kept. Swarm

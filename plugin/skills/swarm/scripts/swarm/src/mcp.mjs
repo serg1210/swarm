@@ -22,7 +22,10 @@ import { detectRunners, getRunner } from './runners/index.mjs';
 import { openRepo } from './open.mjs';
 import { openTasks } from './worker.mjs';
 import { jobProgress, statusLine } from './briefing.mjs';
-import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing } from './cli.mjs';
+import { parseBoostUsd } from './boost.mjs';
+import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherStats, paceOn } from './cli.mjs';
+import { renderStats } from './stats.mjs';
+import { nextOffers } from './offers.mjs';
 import * as sessions from './session.mjs';
 import { held } from './outbox.mjs';
 
@@ -70,6 +73,13 @@ function jobStatus(id) {
     if (running) writeJson(shownFile, { now: progress.now, showedElapsed: line.showedElapsed });
   }
   return { ...status, log: tail(log, 40) };
+}
+
+/** Offers for the end of a run: from a fresh briefing (one small quota probe) and the current stats. */
+async function afterRun() {
+  const briefing = await gatherBriefing({ args: {}, probeQuota: true, identity: await identity() });
+  const stats = await gatherStats().catch(() => null);
+  return nextOffers({ briefing, stats });
 }
 
 function runningJob() {
@@ -162,7 +172,7 @@ export const TOOLS = [
       if (a.probe_quota && runners.includes('claude')) {
         const rl = await getRunner('claude').probeQuota();
         out.quota = rl;
-        out.quotaDecision = quotaDecision(rl, { reserve: Number(loadConfig().reserve ?? 0.2) });
+        out.quotaDecision = quotaDecision(rl, { reserve: Number(loadConfig().reserve ?? 0.2), pace: paceOn({}, loadConfig()) });
       }
       return out;
     },
@@ -174,6 +184,16 @@ export const TOOLS = [
     readOnly: true,
     async run(a) {
       return gatherBriefing({ args: { repo: a.repo, project: a.project }, probeQuota: a.probe_quota !== false, identity: await identity() });
+    },
+  },
+  {
+    name: 'swarm_stats',
+    description: 'How Swarm and the user\'s projects are doing: merged tasks and donated quota overall and this week, a progress bar per project, the current milestone of each (percent ready, likely time, what it delivers), and the user\'s rank. Returns `stats` (data) and `text` (ready to show in a code block).',
+    inputSchema: S({ repo: REPO }),
+    readOnly: true,
+    async run(a) {
+      const stats = await gatherStats({ args: { repo: a.repo } });
+      return { stats, text: renderStats(stats) };
     },
   },
   {
@@ -223,10 +243,21 @@ export const TOOLS = [
       model: str('Model name passed to the agent CLI.'),
       runner: { type: 'string', enum: ['claude', 'codex'] },
       dry_run: { type: 'boolean', description: 'Do everything locally and push nothing.' },
+      boost_usd: { type: 'number', description: 'Boost: spend this many dollars (at most 50) right now, on top of leftover quota, ignoring the leftover rules. Claude runner only (Codex reports no cost). Only when the user asked for it and confirmed the amount and scope.' },
+      feature: str('With boost_usd: only tasks of this feature.'),
+      milestone: str('With boost_usd: only tasks of this milestone (its id, as swarm_stats shows it).'),
     }),
     async run(a) {
       await identity();
       if (!(await detectRunners()).length && !a.runner) throw new Error('No agent CLI (claude or codex) found on this machine. Use swarm_begin instead: you do the task yourself through the swarm_* file tools.');
+      if (a.boost_usd !== undefined) {
+        parseBoostUsd(a.boost_usd);
+        const args = runArgs({ ...a, max_tasks: undefined, budget_usd: undefined });
+        args.push('--usd', String(a.boost_usd));
+        if (a.feature) args.push('--feature', String(a.feature));
+        if (a.milestone) args.push('--milestone', String(a.milestone));
+        return startJob('donate', ['boost', ...args]);
+      }
       return startJob('donate', ['run', ...runArgs(a)]);
     },
   },
@@ -256,7 +287,19 @@ export const TOOLS = [
     inputSchema: S({ job: str('Job id.') }, ['job']),
     readOnly: true,
     async run(a) {
-      return jobStatus(a.job);
+      const status = jobStatus(a.job);
+      // A finished run is the moment to offer what comes next.
+      if (status.kind === 'donate' && status.state === 'finished') {
+        // Worked out once when the run is over, then kept with the job.
+        const file = path.join(jobsDir(), `${a.job}.after.json`);
+        let after = readJson(file, null);
+        if (!after) {
+          after = await afterRun().catch(() => null);
+          if (after) writeJson(file, after);
+        }
+        if (after) status.after = after;
+      }
+      return status;
     },
   },
   {

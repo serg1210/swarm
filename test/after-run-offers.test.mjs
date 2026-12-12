@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { nextOffers } from '../src/offers.mjs';
+import { buildBriefing } from '../src/briefing.mjs';
+
+const site = 'https://serg1210.github.io/swarm/';
+const briefing = (over = {}) => ({
+  quota: { go: true },
+  next: { project: 'serg1210/swarm#gtm', projectName: 'Swarm GTM harness', task: 'gtm/review-rubrics', title: 'Write per-channel review rubrics for copy', outcome: null },
+  projects: [
+    { id: 'serg1210/swarm#gtm', name: 'Swarm GTM harness', chosen: true, openTasks: 2 },
+    { id: 'serg1210/other#x', name: 'Closed project', chosen: false, openTasks: 3, canSubmit: false },
+    { id: 'acme/race#game', name: 'Racing game for everyone', chosen: false, openTasks: 4 },
+  ],
+  ...over,
+});
+const words = (s) => s.split(/\s+/).length;
+
+test('full set: three offers, then the invite', () => {
+  const o = nextOffers({ briefing: briefing(), stats: { week: { tasks: 5 }, me: { tasks: 3 } }, site });
+  assert.deepEqual(o.map((x) => x.kind), ['another', 'boost', 'explore', 'invite']);
+  assert.equal(o[0].label, 'Do one more: Write per-channel review…');
+  assert.deepEqual(o[0].action, { tool: 'swarm_donate', args: { task: 'gtm/review-rubrics', max_tasks: 1 } });
+  assert.equal(o[1].label, 'Put $5 on Swarm GTM harness');
+  assert.deepEqual(o[1].action, { tool: 'swarm_donate', args: { boost_usd: 5, repo: 'serg1210/swarm', project: 'gtm' } });
+  assert.equal(o[2].label, 'Try Racing game for…: 4 open');
+  assert.deepEqual(o[2].action, { tool: 'swarm_choose', args: { repo: 'acme/race#game' } });
+  assert.equal(o[3].label, 'Invite a friend to Swarm');
+  assert.equal(o[3].detail, `I've had 3 tasks merged into open source with my leftover Claude quota. Join me: ${site}`);
+  assert.deepEqual(o[3].action, { copy: o[3].detail });
+  for (const x of o) assert.ok(words(x.label) <= 7, x.label);
+});
+
+test('outcome wins over title, and the milestone fills a free slot', () => {
+  const b = briefing({ projects: [] });
+  b.next.outcome = 'Copy reviewers agree on what good looks like';
+  const o = nextOffers({ briefing: b, stats: { week: { tasks: 1 }, me: { tasks: 1 } }, site, boostUsd: 10 });
+  assert.deepEqual(o.map((x) => x.kind), ['another', 'boost', 'milestone', 'invite']);
+  assert.equal(o[0].label, 'Do one more: Copy reviewers agree…');
+  assert.equal(o[1].label, 'Put $10 on Swarm GTM harness');
+  assert.equal(o[2].label, 'Swarm merged 1 task this week');
+  assert.deepEqual(o[2].action, { open: site });
+  assert.equal(o[3].detail, `I've had 1 task merged into open source with my leftover Claude quota. Join me: ${site}`);
+});
+
+test('no quota, nothing open: still somewhere to go', () => {
+  const o = nextOffers({ briefing: briefing({ quota: { go: false }, next: null }), site });
+  assert.deepEqual(o.map((x) => x.kind), ['explore', 'invite']);
+  assert.equal(o[1].detail, `I'm putting my leftover Claude quota to work on open source with Swarm. Join me: ${site}`);
+  const bare = nextOffers({ briefing: { quota: { go: false }, next: null, projects: [] } });
+  assert.deepEqual(bare.map((x) => x.kind), ['invite']);
+  assert.match(bare[0].detail, /https:\/\/serg1210\.github\.io\/swarm\//);
+  const noQuota = nextOffers({ briefing: briefing({ quota: { go: false } }), site });
+  assert.deepEqual(noQuota.map((x) => x.kind), ['boost', 'explore', 'invite'], 'a boost does not need leftover quota');
+});
+
+test('the briefing carries its offers', () => {
+  const b = buildBriefing({
+    decision: { go: true },
+    registry: [],
+    chosen: ['acme/tools#core'],
+    tasksByRepo: { 'acme/tools': [{ project: 'core', projectName: 'Acme core', ref: 'core/a', title: 'Do a thing', size: 'S', state: 'open' }] },
+    now: new Date('2026-11-17T20:00:00Z'),
+  });
+  assert.ok(Array.isArray(b.after));
+  assert.deepEqual(b.after.map((x) => x.kind), ['another', 'boost', 'invite']);
+  assert.equal(b.after[0].label, 'Do one more: Do a thing');
+});

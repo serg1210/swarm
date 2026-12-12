@@ -182,7 +182,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
 
     if (!verify?.ok) {
       if (!opts.dryRun) await board.release(claim, { failedStep });
-      record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name });
+      record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(opts.boost ? { boost: true } : {}) });
       keep();
       return { status: 'failed', usage, rateLimit, workDir };
     }
@@ -202,11 +202,11 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       // Verified and signed, but the project is out of reach right now. Keep it; the next run
       // submits it before starting anything new. The claim is left to lapse on its own.
       hold({ repoSpec: repo.github || repo.url, taskRef: task.ref, workDir, branch, claim, receipt, summary, approvalsNeeded, runner: runner.name, usage, error: err });
-      record({ repo: repo.slug, task: task.ref, status: 'held', usage, runner: runner.name });
+      record({ repo: repo.slug, task: task.ref, status: 'held', usage, runner: runner.name, ...(opts.boost ? { boost: true } : {}) });
       warn(`Work kept: ${c.bold(task.ref)} is verified but could not be submitted now (${String(err.message).trim().split('\n')[0]}). Swarm submits it on the next run.`);
       return { status: 'held', usage, rateLimit, receipt };
     }
-    record({ repo: repo.slug, task: task.ref, status: 'submitted', usage, runner: runner.name, where: sub.where });
+    record({ repo: repo.slug, task: task.ref, status: 'submitted', usage, runner: runner.name, where: sub.where, ...(opts.boost ? { boost: true } : {}) });
     ok(`Submitted ${c.bold(task.ref)} → ${sub.where}  ${c.dim(`(${fmtUsd(usage.costUsd)} API-equivalent, ${fmtDuration(usage.durationMs)})`)}`);
     fs.rmSync(workDir, { recursive: true, force: true });
     return { status: 'submitted', usage, rateLimit, receipt, submission: sub };
