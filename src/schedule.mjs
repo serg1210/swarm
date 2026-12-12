@@ -18,6 +18,16 @@ function positive(value, fallback, name) {
   return n;
 }
 
+/** A task count: only a missing value defaults; anything else must be a positive safe integer. */
+function taskCount(value, fallback, name) {
+  if (value === undefined) return fallback;
+  const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+  if (value === '' || !Number.isSafeInteger(n) || n <= 0) {
+    throw new Error(`--${name} must be a positive whole number (got "${value}").`);
+  }
+  return n;
+}
+
 /**
  * @returns {{ kind: 'launchd' | 'cron', text: string, installHint: string }}
  * `envPath`, when given, becomes the timer's PATH so it finds git, gh and the agent CLI:
@@ -26,7 +36,7 @@ function positive(value, fallback, name) {
 export function scheduleSnippet({ platform, nodePath, binPath, hours, maxTasks, envPath } = {}) {
   if (!nodePath || !binPath) throw new Error('scheduleSnippet needs nodePath and binPath');
   const h = positive(hours, 12, 'hours');
-  const m = positive(maxTasks, 1, 'max-tasks');
+  const m = taskCount(maxTasks, 1, 'max-tasks');
   const args = [nodePath, binPath, 'run', '--only-if-expiring', String(h), '--max-tasks', String(m)];
 
   if (platform === 'darwin') {
