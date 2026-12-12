@@ -11,7 +11,7 @@ verify: ["node --test .swarm/projects/core/tasks/first-on-issue.test.mjs"]
 
 Someone arriving at a newly published issue sees a direct run command. It also
 assumes the target repository ships the Swarm CLI. Give them the same preview as
-the [first contribution guide](../../../../docs/FIRST-CONTRIBUTION.md), including
+the [first contribution guide](../../../../../docs/FIRST-CONTRIBUTION.md), including
 on a project adopting Swarm for the first time.
 
 ## Acceptance

@@ -3,7 +3,7 @@ title: Prepare one reviewable setup proposal for an approved issue
 outcome: Inspect the exact files and review steps for one onboarding PR without changing the target repository
 feature: Add my repository
 size: M
-status: blocked
+status: ready
 paths: ["src/adopt-kit.mjs", "src/cli.mjs", "docs/ADOPTING.md", "test/adopt-kit.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/adopt-kit.test.mjs"]
 ---
