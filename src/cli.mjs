@@ -30,13 +30,14 @@ import { roadmap, milestoneLine } from './milestones.mjs';
 import { hallOfFame } from './fame.mjs';
 import { skillUpdate } from './update.mjs';
 import { buildStats, renderStats, statsHtml } from './stats.mjs';
+import { modelScorecard, renderScorecard } from './scorecard.mjs';
 import { paceAllowance } from './pacing.mjs';
 import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
@@ -56,6 +57,7 @@ ${c.bold('Volunteer')}
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
+  swarm stats --models                           scorecard per author model: merge rate, cost per merge, review scores
   swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
                                                  quota about to expire; installs nothing itself
   swarm mcp                                    run as an MCP connector (Claude Code, Cowork, Codex, Hermes)
@@ -380,7 +382,7 @@ export async function gatherStats({ args = {} } = {}) {
   if (args.cwd) {
     const root = path.resolve(args.cwd);
     const receipts = readLedger(root);
-    return buildStats({ board: leaderboard(receipts), projects: projectSummaries(root, receipts), me: identity?.id || null });
+    return buildStats({ board: leaderboard(receipts), projects: projectSummaries(root, receipts), me: identity?.id || null, models: ledgerScorecard(receipts) });
   }
   // Every repository the user chose, and in each only the projects they chose.
   const receipts = [];
@@ -394,7 +396,16 @@ export async function gatherStats({ args = {} } = {}) {
     const all = picks.some((x) => !x);
     projects.push(...projectSummaries(root, mine).filter((p) => all || picks.includes(p.id)));
   }
-  return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null });
+  return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null, models: ledgerScorecard(receipts) });
+}
+
+/**
+ * The model scorecard from a ledger. The ledger holds merged receipts only, so each one is a
+ * merged pull request; reviews and closed pull requests live on the board, not in the checkout.
+ */
+export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
+  const merged = receipts.filter((r) => r.valid && r.kind === 'receipt');
+  return modelScorecard({ receipts: merged, reviews, pulls: pulls ?? merged.map((r) => ({ work: r.work, merged: true, closed: true })) });
 }
 
 const commands = {
@@ -995,6 +1006,7 @@ const commands = {
       fs.writeFileSync(path.resolve(args.html), statsHtml(stats));
       return ok(`Wrote ${path.resolve(args.html)}`);
     }
+    if (args.models) return log(args.json ? JSON.stringify(stats.models, null, 2) : renderScorecard(stats.models));
     log(args.json ? JSON.stringify(stats, null, 2) : renderStats(stats));
   },
 
