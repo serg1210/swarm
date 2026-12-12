@@ -26,6 +26,7 @@ import { lintRepo } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
+import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
@@ -50,6 +51,8 @@ ${c.bold('Volunteer')}
   swarm brief [--json]                           quota left, what the next run will do, and other projects you could choose
   swarm projects                                 list projects that opted in to Swarm
   swarm choose <repo>[#project]                  pick a project to donate to (--remove to drop it)
+  swarm sponsor-work start --plan <json-file>    approve scoped local work and check the pinned base
+  swarm sponsor-work read|finish|abandon|patch --session <id>   finish requires --changes <json-file>
   swarm sponsor <owner/name> [--dry-run] [--json]  preview issues or save a signed local snapshot
   swarm tasks [--repo <repo>]                    list tasks and their state
   swarm run [--task <project/task>] [options]    review waiting work (all of it if you maintain the repo), then do a task
@@ -436,6 +439,23 @@ export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
 }
 
 const commands = {
+  async 'sponsor-work'(args) {
+    const [action] = args._;
+    const needed = action === 'start' ? ['plan'] : action === 'finish' ? ['session', 'changes'] : ['session'];
+    if (args._.length !== 1 || !['start', 'read', 'finish', 'abandon', 'patch'].includes(action) ||
+        needed.some((k) => typeof args[k] !== 'string' || !args[k]) ||
+        Object.keys(args).some((k) => !['_', 'json', ...needed].includes(k))) {
+      throw new Error('Use sponsor-work start --plan <file> or read|finish|abandon|patch --session <id>. Finish requires --changes <file>.');
+    }
+    if (action === 'patch') {
+      const doc = readSponsorCandidate(args.session);
+      return process.stdout.write(args.json ? JSON.stringify(doc, null, 2) + '\n' : doc.patch);
+    }
+    const result = action === 'start' ? await startSponsorWork(readJson(args.plan))
+      : await sponsorWork({ action, session: args.session, changes: args.changes ? readJson(args.changes) : undefined });
+    log(JSON.stringify(result, null, 2));
+  },
+
   async sponsor(args) {
     if (args._.length !== 1 || Object.keys(args).some((key) => !['_', 'json', 'dry-run'].includes(key))) {
       throw new Error('Usage: swarm sponsor owner/name [--dry-run] [--json]');
