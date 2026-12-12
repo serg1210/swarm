@@ -1,5 +1,10 @@
 # When will the next version ship?
 
+A maintainer deciding where to spend the next hour needs to see whether work is
+actually moving. The first release should respond to a burst within one refresh,
+explain the change, and continue to work from a checkout without a network connection.
+These estimates are for planning. They never control task selection, spending or merges.
+
 ## Today
 
 In `src/milestones.mjs`, `roadmap` feeds `throughputSamples` the receipt times from
@@ -38,6 +43,41 @@ boosts can report elapsed hours and the change in measured usage locally. Treat 
 as context for maintainers. Spend is easy to game, some runners report zero, and
 retries can burn quota without making progress. A budget pledge alone must never
 shorten an estimate. A boost moves the first model through real claims, reviews and merges.
+
+## Architecture decision
+
+Keep the estimator in a small, dependency-free ES module. GitHub Pages, the CLI
+and the connector can run it locally with the same data. A central prediction
+service would give every reader exactly the same clock, at the cost of a new
+availability dependency and a place to collect project activity. Computing only
+at page build time is cheaper, but a claim or review can change hours before a
+deployment. Both alternatives lose a property Swarm already has.
+
+```mermaid
+flowchart TD
+    A[Verified receipts] --> B[Project snapshot]
+    B --> C[CLI and briefing]
+    B --> D[Project page]
+    E[Board activity] --> C
+    E --> D
+    C --> F[Shared forecast]
+    D --> F
+    F --> G[Times and reasons]
+```
+
+The caller owns I/O and normalizes per-project data. The public contract is
+`forecast({ tasks, history, now, seed })`. Each remaining task has a reference,
+size, state and optional start time. Each completion has a reference, size,
+completion time and optional claim time. Use UTC instants and one clock value
+per render. Return hours, display text for both quantiles and one to three
+short reasons in `basis`. Keep legacy `mergedAt` inputs usable by treating each
+bare timestamp as one medium completion. Keep the existing snapshot fields
+so older clients can read a new build.
+
+If board data is unavailable, continue from the ledger. Present that result
+as a snapshot. Equal inputs must produce identical results. A live browser may
+know more than an offline checkout. No state crosses project boundaries and
+the browser receives neither raw prompts nor worker credentials.
 
 ## Model
 
@@ -111,6 +151,9 @@ Keep the weighted completion percentage independent of the timing model.
    `src/briefing.mjs`, `site/index.html` and `site/cards.mjs`. Exercise fixed-time
    examples and historical cutoffs in `test/forecast.test.mjs`. Include the shared
    file in the npm package and the plugin build before distribution.
+   Ship the estimator and both readers together, with content-versioned imports
+   for Pages. Test a packed CLI and a fresh plugin build in temporary directories.
+   Roll back by reverting that change. No receipt migration is required.
 2. Record confirmed merge, claim and review times in `src/board/github.mjs` and
    export a bounded historical series from `src/cli.mjs`. Distinguish actual merge
    times from receipt proxies in replay output.
