@@ -601,6 +601,7 @@ const commands = {
 
     const maxTasks = Number(args['max-tasks'] ?? 1);
     const total = { submitted: 0, failed: 0, held: 0, reviewed: 0, costUsd: 0 };
+    const tried = new Set(); // a task is tried once per run: a second try would fail the same way
     // Spread work over the chosen projects: start somewhere random, then go round.
     const list = targets(args, ctx.config);
     const start = Math.floor(Math.random() * list.length);
@@ -643,14 +644,15 @@ const commands = {
         first = false;
         const claims = await here.board.claims(here.mirror.projects);
         const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-        const candidates = rows.filter((r) => r.state === 'open' && (!args.task || r.task.ref === args.task || r.task.id === args.task));
+        const candidates = rows.filter((r) => r.state === 'open' && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
-          warn(args.task ? `Task ${args.task} is not open in ${target.repo}.` : `No open tasks in ${target.repo} right now.`);
+          warn(args.task ? (total.submitted + total.failed + total.held ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
           break;
         }
         // Finish what others have started: the feature already moving first, then the smallest task.
         const pick = pickTask(candidates, { siblings: rows });
         const opts = await runOptions(args, here.config, pick.project);
+        tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
         total.costUsd += res.usage?.costUsd || 0;
         if (res.status === 'submitted' || res.status === 'dry-run') total.submitted++;
@@ -714,6 +716,7 @@ const commands = {
     if (!Number.isFinite(perRunCap) || perRunCap < 0.25) throw new Error(`--budget-usd must be at least $0.25 for a boost (got "${args['budget-usd'] ?? here.config.budgetUsd}").`);
     const base = await runOptions(args, here.config, here.mirror.projects[0]);
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
+    const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
     while (total.runs < 20) {
       // Tasks merged during the boost count too: sync again before every run but the first.
       if (total.runs) Object.assign(here.mirror, await syncMirror(here.repo).catch(() => ({}))); // a failed sync keeps the last view
@@ -732,13 +735,14 @@ const commands = {
       }
       const claims = await here.board.claims(here.mirror.projects);
       const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-      const candidates = boostTargets(rows.filter((r) => r.state === 'open'), { task: args.task, feature: args.feature, milestone });
+      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
       if (!candidates.length) {
         warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);
         break;
       }
       const pick = pickTask(candidates, { siblings: rows });
       const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: budget, boost: true };
+      tried.add(pick.task.ref);
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
       total.runs++;
       total.spent += res.usage?.costUsd || 0;

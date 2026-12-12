@@ -2,7 +2,7 @@
 title: Let a boost be any amount the volunteer picks, or no limit at all
 outcome: Volunteers put exactly what they want on a project, from $1 to everything their plan allows
 size: M
-paths: ["src/boost.mjs", "src/cli.mjs", "src/mcp.mjs", "src/offers.mjs", "test/**", "plugin/skills/swarm/SKILL.md", "docs/**"]
+paths: ["src/boost.mjs", "src/cli.mjs", "src/mcp.mjs", "src/offers.mjs", "test/**", "docs/**"]
 verify: ["node --test .swarm/projects/core/tasks/boost-any-amount.test.mjs"]
 ---
 ## Goal
@@ -35,9 +35,8 @@ the plan itself stops it.
 - `nextOffers` no longer bakes in $5. Its boost offer is labelled `Boost <project>` and carries
   `choices`: at least $5, $20 and $50, and `No limit`, each with its own `swarm_donate` action
   (`boost_usd: <n>` or `boost_unlimited: true`, plus `repo` and `project`).
-- `plugin/skills/swarm/SKILL.md`: when the volunteer picks a boost offer, ask a second question
-  with the choices as options (they can still type their own amount), and confirm a "No limit"
-  boost in the option text itself ("No limit: runs until your plan stops it"). Update the Boost
-  section to the new limits.
+- Do not change anything under `plugin/`: the skill is part of a release, and a maintainer updates
+  its Boost section (the second question with the amounts, and a "No limit" option that says
+  "runs until your plan stops it") when the release is cut.
 - Update the existing tests in `test/boost.test.mjs` and `test/after-run-offers.test.mjs` to the
   new rules.

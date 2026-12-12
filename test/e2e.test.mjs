@@ -52,6 +52,9 @@ test.before(() => {
   // A one-person project: its maintainer's own review counts.
   write(path.join(seed, '.swarm/projects/solo/project.json'), JSON.stringify({ name: 'Solo', paths: ['src/**'], protect: ['check.mjs'], verify: [{ name: 'check', run: 'node check.mjs' }], review: { quorum: 1, ownerMayApprove: true } }));
   write(path.join(seed, '.swarm/projects/solo/tasks/add-solo.md'), '---\ntitle: Add a solo module\nsize: S\n---\nCreate src/solo.mjs.\n');
+  // Two tasks no agent here gets through, for the try-each-task-once test.
+  write(path.join(seed, '.swarm/projects/retry/project.json'), JSON.stringify({ name: 'Retry', paths: ['src/**'], verify: [{ name: 'check', run: 'node check.mjs' }] }));
+  for (const t of ['one', 'two']) write(path.join(seed, `.swarm/projects/retry/tasks/${t}.md`), `---\ntitle: Task ${t}\nsize: S\n---\nCreate src/${t}.mjs.\n`);
   write(path.join(seed, 'check.mjs'), "import fs from 'node:fs';\nfor (const f of fs.readdirSync('src')) { const m = await import('./src/' + f); if (typeof Object.values(m)[0] !== 'function') process.exit(1); }\n");
   write(path.join(seed, 'src/index.mjs'), 'export const main = () => 1;\n');
   sh('git', ['init', '-q', '-b', 'main'], seed);
@@ -299,4 +302,12 @@ test('the briefing carries the agenda: waiting submissions first, then every unf
   assert.ok(b.agenda.tasks.length > 0, JSON.stringify(b.agenda));
   assert.ok(b.agenda.tasks.every((t) => t.state !== 'done' && t.ref && t.title));
   assert.ok(b.agenda.waiting.some((w) => w.ref === 'demo/add-wave'), JSON.stringify(b.agenda.waiting));
+});
+
+test('a run tries each task once: after a failure it moves on to another task', () => {
+  const r = swarm('carol', ['run', '--repo', remote, '--project', 'retry', '--runner', 'mock', '--max-tasks', '3', ...SANDBOX], { SWARM_MOCK_CMD: 'true' });
+  const claimed = [...r.out.matchAll(/Claiming (\S+):/g)].map((m) => m[1]);
+  // Two tasks, three allowed: tried once each, then the run stops instead of repeating one.
+  assert.deepEqual([...new Set(claimed)].sort(), ['retry/one', 'retry/two'], r.out);
+  assert.equal(claimed.length, 2, r.out);
 });
