@@ -1,0 +1,44 @@
+---
+title: Check every submission against good practice: dependencies, tests and size
+outcome: Unvetted, outdated or deprecated packages and untested changes are caught before a human looks
+size: M
+paths: ["src/practices.mjs", "src/verify.mjs", "src/worker.mjs", "src/project.mjs", "src/cli.mjs", ".github/workflows/swarm-verify.yml", "docs/**", "test/**"]
+verify: ["node --test .swarm/projects/core/tasks/practice-checks.test.mjs"]
+---
+## Goal
+
+Whether a contribution uses current, well-chosen tools can be partly checked by machine. The agent
+works with no network, so it cannot look up what is latest; Swarm can, on the GitHub runner that
+verifies every pull request. The prompt already says "do not add dependencies unless the task says
+so", but nothing enforces it.
+
+Add practice checks that run on every submission, and report their findings with it.
+
+## Acceptance
+
+- A task may allow new dependencies with the frontmatter key `dependencies`: `true` for any, or a
+  list of package names. Without it, none are allowed.
+- New module `src/practices.mjs` with no side effects, exporting:
+  - `dependencyChanges({ before, after })`, where each side maps file paths to file text. It reads
+    `package.json` files (`dependencies`, `devDependencies`, `peerDependencies`,
+    `optionalDependencies`) and returns `[{ ecosystem: "npm", file, name, kind, from, to }]` with
+    `kind` one of `added`, `changed`, `removed`, sorted by file then name. Other manifests
+    (`requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`) are reported with
+    `ecosystem` set and `kind: "touched"` so a human looks.
+  - `checkPractices({ changes, files, task, registry, now })` returning `{ findings }`, each
+    `{ level, code, message }` with `level` one of `fail`, `warn`, `info`:
+    - `fail` `unexpected-dependency`: a dependency added that the task does not allow.
+    - `fail` `deprecated-dependency`: the registry marks the added or changed version deprecated.
+    - `warn` `outdated-dependency`: the added or changed version is a lower major than the
+      registry's latest.
+    - `warn` `stale-dependency`: its latest version was published more than two years before `now`.
+    - `warn` `untested-change`: files outside test folders changed, but no test file
+      (`test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`) did.
+    - `info` `registry-unchecked`: a change whose ecosystem or package the registry data lacks.
+    `registry` is plain data, `{ npm: { <name>: { latest, deprecated: { <version>: message },
+    published: { <version>: ISO date } } } }`, so the function makes no network calls.
+- Swarm runs the checks after verification; a `fail` finding fails the submission like a failed
+  verify step, with the message shown to the agent for its next attempt. The `swarm-verify`
+  workflow fetches the npm registry data for changed packages and runs the same checks, and the
+  findings are added to the pull request as a short section.
+- The worker prompt tells the agent the dependency rule for this task.

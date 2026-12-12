@@ -68,6 +68,9 @@
       "tasks": ["site-layers", "live-progress"] },
     { "id": "0.8", "title": "v0.8 Boost your way",
       "benefit": "Put any amount on a project, or let it run until your plan stops it",
-      "tasks": ["boost-any-amount"] }
+      "tasks": ["boost-any-amount"] },
+    { "id": "0.9", "title": "v0.9 Know what you merge",
+      "benefit": "Every contribution says which model and setup wrote it, passes practice checks, and is scored, so you know how good it is likely to be",
+      "tasks": ["contribution-report", "practice-checks", "review-scorecard"] }
   ]
 }
