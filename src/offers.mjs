@@ -4,11 +4,15 @@ import { shortTitle } from './briefing.mjs';
 
 export const SITE = 'https://serg1210.github.io/swarm/';
 
+/** The amounts a boost offer lets the volunteer pick from, besides no limit at all. */
+export const BOOST_CHOICES_USD = [5, 20, 50];
+
 /**
  * Up to four offers `{ kind, label, action, detail? }`: one more task, a boost for the project,
- * another project, this week's milestone, and always last an invite to share.
+ * another project, this week's milestone, and always last an invite to share. The boost offer has
+ * no single action: it carries `choices` `{ label, action }`, one per amount and one with no limit.
  */
-export function nextOffers({ briefing, stats = null, site = SITE, boostUsd = 5 }) {
+export function nextOffers({ briefing, stats = null, site = SITE, boostChoices = BOOST_CHOICES_USD }) {
   const offers = [];
   const next = briefing?.next;
   if (briefing?.quota?.go && next) {
@@ -16,7 +20,11 @@ export function nextOffers({ briefing, stats = null, site = SITE, boostUsd = 5 }
   }
   if (next) {
     const [repo, project] = String(next.project).split('#');
-    offers.push({ kind: 'boost', label: `Put $${boostUsd} on ${shortTitle(next.projectName, 3)}`, action: { tool: 'swarm_donate', args: { boost_usd: boostUsd, repo, project } } });
+    const choices = [
+      ...boostChoices.map((usd) => ({ label: `$${usd}`, action: { tool: 'swarm_donate', args: { boost_usd: usd, repo, project } } })),
+      { label: 'No limit', detail: 'runs until your plan stops it', action: { tool: 'swarm_donate', args: { boost_unlimited: true, repo, project } } },
+    ];
+    offers.push({ kind: 'boost', label: `Boost ${shortTitle(next.projectName, 3)}`, choices });
   }
   const other = (briefing?.projects || []).find((p) => !p.chosen && p.openTasks > 0 && p.canSubmit !== false);
   if (other) offers.push({ kind: 'explore', label: `Try ${shortTitle(other.name, 3)}: ${other.openTasks} open`, action: { tool: 'swarm_choose', args: { repo: other.id } } });
