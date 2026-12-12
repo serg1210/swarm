@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "review-in-brief",
+  "base": "582d991b5c509fb1eb21cab59c7257b3ddb5c4ee",
+  "work": "328ce778e0d2e9a89724ed3f6939f7c9772d4c32",
+  "tree": "13d7ff37bbda1c1c1dc0371ca69ca3e608cfee7b",
+  "diffSha256": "791c942479a121a90c2a556230197b12512f9f4eaff6545682bc929e75f811d7",
+  "filesChanged": 2,
+  "linesChanged": 47,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 86822,
+    "outputTokens": 3211,
+    "costUsd": 0.1932558,
+    "turns": 9,
+    "durationMs": 27413
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 79313,
+      "outputSha256": "ae707909b3de6148033e9df5939bdbf44dac571a89f1ec7b2278c9f8b34b2bcb"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/review-in-brief.test.mjs",
+      "exit": 0,
+      "ms": 115,
+      "outputSha256": "dd65ba35701cdc4dcfb0242c159fad613549963d7a885055f7f2d8f633f57fd6"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 1,
+      "Glob": 1,
+      "Grep": 1,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "a9f2b2bb605f4efba1f76219be965e3f59cfeb17ff6adb5c0301a4c02f6ea598",
+    "approach": "- **Code:** plain JavaScript with no new dependencies. The check reuses values `buildBriefing` already works out: `quota.go`, `blocked`, `next`, `mine`, and each project's `openTasks` and `canSubmit`. It follows the file's existing style for plurals and short lines.\n- **Data:** the counts come from the `activity` input, which the first checklist line already uses. The new line sums across all reachable chosen projects rather than only the focused one.\n- **Tests:** `test/review-in-brief.test.mjs` (Node's built-in test runner, `node:test`) covers:\n  - the singular and plural wording, summed only across chosen projects;\n  - zero, negative, fractional and text counts being ignored;\n  - `steps`, `next` and `willRun` staying unchanged;\n  - no line when the quota stops the run, submitting is refused, the project is unreachable, a task is open, or only an unchosen project has pending work."
+  },
+  "ts": "2026-12-12T20:48:51.076Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "xcwW4lFZZ4cQ4jqCFJ/KYAPFg2rAh1qCsRwgHaKrEqJA0wiKio/0nLzaO+5Yvvl3AsLjfHt427KyGc13fblFBg=="
+}
