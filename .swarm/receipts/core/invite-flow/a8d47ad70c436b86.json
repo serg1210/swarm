@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "invite-flow",
+  "base": "13fa5681cd38bba9bd4f3c4d2298ec7ba7331744",
+  "work": "a39c5ea26c8a41a89d6f673e3c2b86461215ca38",
+  "tree": "7cd664471bef35a2f7d4677de343a2e02354af6e",
+  "diffSha256": "a5f205f1fcc931c912bf7a1876e05565df51e099785ab16b99a1c6eb7ac7f8d6",
+  "filesChanged": 6,
+  "linesChanged": 143,
+  "agent": {
+    "runner": "shell:codex",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 294181
+  },
+  "attempts": 2,
+  "sandbox": "none",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 65761,
+      "outputSha256": "ea6d7525e5bd91d75f422662592b8940a62835e0323c11d7309f587041fb5826"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/invite-flow.test.mjs",
+      "exit": 0,
+      "ms": 94,
+      "outputSha256": "391836959e163ea00ca8b93e7ab21dda3cd27a86a9db62bc618f51a2f51fc5ec"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "6b21b0e2abbdae9693374c100e80b90cff04d5635ea2a58afb14bfdec0d6f834",
+    "approach": null
+  },
+  "ts": "2026-12-12T19:17:57.862Z",
+  "signer": {
+    "id": "a8d47ad70c436b86",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAXAFvlgH9uiJ1fusrmXuPlbipR6SamIIT+hLoekttRmQ="
+  },
+  "sig": "p6aC9gypUyqKIBzsTIuYK2xWUDzf0iHNESPVCmxuoGo5e609P0O9NozKjWDqraFsayCye9ZV9fjH0EaA1B/WBA=="
+}
