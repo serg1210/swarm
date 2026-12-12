@@ -47,7 +47,7 @@
   h1 { font-size: clamp(24px, 3.4vw, 31px); line-height: 1.2; font-weight: 600; letter-spacing: -0.012em; margin: 0 0 8px; text-wrap: balance; }
   .lead { font-size: 16px; color: var(--muted); margin: 0 0 28px; max-width: 74ch; }
 
-  #first-task { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--moss); padding: 18px 20px; margin: 0 0 24px; overflow-wrap: anywhere; }
+  #first-task { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--moss); padding: 18px 20px; overflow-wrap: anywhere; }
   .first-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; font-size: 13.5px; color: var(--moss); }
   .first-meta span { font-weight: 600; }
   #first-task h2 { margin: 6px 0; font-size: clamp(18px, 2.5vw, 22px); font-weight: 600; line-height: 1.25; text-wrap: balance; }
@@ -57,6 +57,21 @@
   #first-task .cmd button:hover { filter: brightness(1.08); }
   #first-task .first-note { font-size: 13px; }
   #first-task a { text-decoration: underline; text-underline-offset: 3px; }
+
+  #adopt { margin-bottom: 24px; border: 1px solid var(--rule); border-top: 0; background: var(--panel); font-size: 14px; }
+  #adopt summary { padding: 12px 20px; background: var(--stripe); color: var(--moss); cursor: pointer; font-weight: 600; }
+  #adopt summary:hover { text-decoration: underline; }
+  .adopt-body { padding: 16px 20px; }
+  #adopt label { display: block; font-weight: 600; margin-bottom: 6px; }
+  #adopt input { width: 100%; padding: 10px; font: 16px var(--sans); border: 1px solid var(--muted); border-radius: 5px; }
+  #adopt-error { color: #9d351e; font-size: 13px; }
+  #adopt-error:not(:empty) { margin-top: 6px; }
+  #adopt .cmd { margin-top: 10px; }
+  #adopt .cmd button { min-width: 86px; min-height: 40px; color: var(--on-moss); background: var(--moss); }
+  #adopt .cmd button:disabled { background: var(--track); color: var(--muted); cursor: default; }
+  #c-adopt:empty::before { content: "Your preview command will appear here"; font: 14px var(--sans); color: var(--muted); }
+  #adopt p { margin: 0; color: var(--muted); }
+  #adopt a { text-decoration: underline; }
 
   .impact { margin: 0 0 24px; }
   .impact dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr); background: var(--rule); gap: 1px; border: 1px solid var(--rule); margin: 0; }
@@ -203,6 +218,9 @@
   .list .t { flex: 1; min-width: 0; }
   .list .ref { font: 12.5px var(--mono); color: var(--muted); margin-left: 8px; }
   .list .who { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .list .who.review-check { max-width: 32ch; white-space: normal; overflow-wrap: anywhere; }
+  .review-check a { font-weight: 600; text-decoration: underline; }
+  .review-note { display: block; margin-top: 3px; color: var(--muted); }
 
   .feed { list-style: none; margin: 0; padding: 8px 0; }
   .feed li { display: grid; grid-template-columns: 76px 92px 1fr; gap: 12px; padding: 6px 18px; font-size: 14px; align-items: baseline; }
@@ -289,9 +307,10 @@
   }
   @media (max-width: 600px) {
     main { padding: 24px 12px 96px; }
-    #first-task { padding: 14px; }
-    #first-task .cmd { flex-direction: column; align-items: stretch; padding: 10px; }
-    #first-task .cmd button { min-height: 44px; }
+    #first-task, .adopt-body { padding: 14px; }
+    #adopt summary { padding-inline: 14px; }
+    #first-task .cmd, #adopt .cmd { flex-direction: column; align-items: stretch; padding: 10px; }
+    #first-task .cmd button, #adopt .cmd button { min-height: 44px; }
     .top .muted, .bar .mid, #bar-live { display: none; }
     .bar div { gap: 10px; padding: 8px 12px; font-size: 12px; }
     .card { padding: 14px 14px 12px; }
@@ -311,6 +330,7 @@
     .fame { padding: 12px; }
     .list li { padding: 10px 16px; flex-wrap: wrap; }
     .list .ref { display: block; margin: 0; }
+    .list .who.review-check { flex-basis: 100%; max-width: none; }
     .feed li { grid-template-columns: 64px 1fr; padding: 6px 16px; }
     .feed .what { grid-column: 1 / -1; }
   }
@@ -331,6 +351,17 @@
   <section id="first-task" aria-label="Preview a first contribution" aria-live="polite">
     <p>Loading a task… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></p>
   </section>
+  <details id="adopt">
+    <summary>Add my repository</summary>
+    <div class="adopt-body">
+      <label for="adopt-repo">Public GitHub URL or owner/name</label>
+      <input id="adopt-repo" type="text" placeholder="https://github.com/owner/name" aria-describedby="adopt-error"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div role="status" id="adopt-error"></div>
+      <div class="cmd"><code id="c-adopt"></code><button type="button" id="copy-adopt" data-copy="c-adopt" disabled>Copy</button></div>
+      <p>Run this preview in your terminal with the GitHub CLI signed in. It reads public data and suggests issues and checks. You decide which tasks to publish. <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Read the adoption guide</a>.</p>
+    </div>
+  </details>
 
   <section class="impact" id="impact" aria-label="Project impact" hidden>
     <dl class="num">
@@ -422,8 +453,9 @@
 <script type="importmap">
 {
   "imports": {
-    "./first.mjs": "./first.mjs?v=9ba5f2f8ecbf",
-    "./cards.mjs": "./cards.mjs?v=a711e3784234",
+    "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
+    "./cards.mjs": "./cards.mjs?v=4f903349896c",
+    "./first.mjs": "./first.mjs?v=1d6827637938",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./impact.mjs": "./impact.mjs?v=ce769af3f2d2",
     "./live.mjs": "./live.mjs?v=ea89dae1d433",
@@ -432,6 +464,7 @@
 }
 </script>
 <script type="module">
+  import { adoptCommand } from './adopt.mjs';
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { liveProject, projectCard, projectLayers, selectedTask, pieceTip } from './cards.mjs';
   import { firstCard } from './first.mjs';
@@ -958,15 +991,36 @@
     if (saved && $(saved)) showTab($(saved));
   } catch {}
 
+  const repoInput = $('adopt-repo');
+  repoInput.addEventListener('input', () => {
+    const command = adoptCommand(repoInput.value);
+    const invalid = !command && repoInput.value.trim() !== '';
+    repoInput.setAttribute('aria-invalid', String(invalid));
+    $('adopt-error').textContent = invalid ? 'Enter owner/name or https://github.com/owner/name without extra paths or options.' : '';
+    $('c-adopt').textContent = command || '';
+    $('copy-adopt').disabled = !command;
+    $('copy-adopt').textContent = 'Copy';
+  });
+
+  const copyResets = new WeakMap();
   document.addEventListener('click', async (ev) => {
     if (ev.target.closest('a[href="#requirements"]')) $('requirements').open = true;
     const button = ev.target.closest('button[data-copy]');
-    if (!button) return;
+    if (!button || button.disabled) return;
     const code = $(button.dataset.copy);
+    const text = code.textContent;
     button.dataset.label ??= button.textContent;
-    try { await navigator.clipboard.writeText(code.textContent); button.textContent = 'Copied'; }
-    catch { getSelection().selectAllChildren(code); button.textContent = 'Selected'; }
-    setTimeout(() => (button.textContent = button.dataset.label), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      if (text !== code.textContent) return;
+      button.textContent = 'Copied';
+    } catch {
+      if (text !== code.textContent) return;
+      getSelection().selectAllChildren(code);
+      button.textContent = 'Selected';
+    }
+    clearTimeout(copyResets.get(button));
+    copyResets.set(button, setTimeout(() => (button.textContent = button.dataset.label), 2000));
   });
 
   function tick(expire = true) {

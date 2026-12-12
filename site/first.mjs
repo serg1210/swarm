@@ -1,4 +1,6 @@
 // A page recommendation only. The CLI checks the live queue before offering a start.
+import { responseTarget } from './cards.mjs';
+
 const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -28,12 +30,14 @@ export function firstCard(projects, search = '', draw = 0) {
   }
 
   const { project, task } = pick;
+  const target = responseTarget(task);
   const size = task.size === 'S' ? 'Small' : task.size === 'M' ? 'Medium' : task.size === 'L' ? 'Large' : 'Unestimated';
   return `<div class="first-meta">
       <span>${esc(project.name || project.id)} · ${size} task</span>
       <a href="?task=${task.ref}">Link to this task</a>
     </div>
     <h2>${esc(task.outcome || task.title)}</h2>
+    ${target ? `<p>${esc(target)}</p>` : ''}
     <p>Preview in your terminal to check availability and scope without claiming the task or spending quota.</p>
     <div class="cmd"><code id="c-first">npx github:serg1210/swarm first --repo serg1210/swarm --task ${task.ref}</code>
       <button type="button" data-copy="c-first">Copy preview</button></div>

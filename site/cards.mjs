@@ -27,24 +27,52 @@ const square = (t, next = false) => {
   return `<i class="${state}${next ? ' v' : ''}" data-ref="${esc(t.ref)}" role="button" tabindex="0" aria-label="${esc(t.title)}, ${LABEL[state]}" aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"></i>`;
 };
 
-function pullLink(pr) {
-  const number = '#' + esc(pr.n);
+// Match the CLI's reviewTarget on public snapshots. Never infer an agreement from the PR author.
+function hasTarget(task) {
+  const { reviewer, reviewHours } = task;
+  return Object.hasOwn(task, 'reviewer') && Object.hasOwn(task, 'reviewHours') &&
+    typeof reviewer === 'string' && reviewer.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(reviewer) &&
+    (reviewHours === 24 || reviewHours === 48);
+}
+
+export function responseTarget(task) {
+  return hasTarget(task) ? `@${task.reviewer} aims to respond within ${task.reviewHours} hours of PR creation.` : '';
+}
+
+// GitHub supplies UTC timestamps. Reject dates that Date.parse would silently roll forward.
+function checkWindow(task, created, now) {
+  if (!hasTarget(task) || typeof created !== 'string' ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(created)) return false;
+  const opened = Date.parse(created);
+  return Number.isFinite(opened) && new Date(opened).toISOString().startsWith(created.slice(0, 19)) &&
+    now - opened >= task.reviewHours * 3_600_000;
+}
+
+function pullDetails(task, { inList = false } = {}) {
+  const { pr } = task;
+  const check = task.state === 'r' && task.checkPR && hasTarget(task);
+  // The list restores keyboard focus by id after a refresh. The map has its own focus handling.
+  const id = inList ? ` id="task-pr-${esc(pr.n)}"` : '';
+  let link = `${check ? 'Check PR ' : ''}#${esc(pr.n)}`;
   try {
-    if (new URL(pr.url).protocol === 'https:') return `<a href="${esc(pr.url)}">${number}</a>`;
+    if (new URL(pr.url).protocol === 'https:') link = `<a${id} href="${esc(pr.url)}">${link}</a>`;
   } catch { /* Keep the number even when the snapshot has no usable URL. */ }
-  return number;
+  const note = check ? `<span class="review-note">@${esc(task.reviewer)} · ${task.reviewHours}h response target</span>` : '';
+  return `${link}${inList ? ' ' : ' by '}${esc(pr.who)}${note}`;
 }
 
 /** Content for the single task preview shared by both maps. */
 export function pieceTip(task) {
   const state = stateOf(task);
   const size = task.size === 'S' ? 'small' : task.size === 'L' ? 'large' : 'medium';
-  const who = task.pr ? `${pullLink(task.pr)} by ${esc(task.pr.who)}`
+  const target = task.state === 'o' && responseTarget(task);
+  const who = task.pr ? pullDetails(task)
     : task.claim ? `Claimed by ${esc(task.claim.who)}`
     : task.receipt?.handle ? `By ${esc(task.receipt.handle)}` : '';
   return `<div class="tip-meta"><i aria-hidden="true" class="piece ${state}"></i><b>${LABEL[state]}</b> · ${size}</div>
     <strong id="piece-title">${esc(task.title)}</strong>
     ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
+    ${target ? `<p>${esc(target)}</p>` : ''}
     ${who ? `<div class="tip-who">${who}</div>` : ''}
     ${task.state === 'o' ? `<button type="button" data-task="${esc(task.ref)}">Work on this</button>` : ''}`;
 }
@@ -81,7 +109,9 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
     // second completion. Only a pull matching a known project task contributes to the rate.
     if (merged || receipt) history.set(t.ref, { ...receipt, ref: t.ref, size: t.size ?? receipt?.size, mergedAt: merged?.merged ?? receipt.mergedAt });
     const state = t.state === 'done' || merged || receipt ? 'm' : open ? 'r' : claim ? 'w' : 'o';
-    return { ...t, state, pr: state === 'm' ? merged : open, claim: state === 'w' ? claim : null, receipt: receipts.get(t.ref) };
+    // Age is a reason to check this PR, never evidence that a reviewer has not replied.
+    const checkPR = state === 'r' && checkWindow(t, open.created, now);
+    return { ...t, state, checkPR, pr: state === 'm' ? merged : open, claim: state === 'w' ? claim : null, receipt: receipts.get(t.ref) };
   });
   const count = (s) => tasks.filter((t) => t.state === s).length;
   const completed = [...history.values()];
@@ -249,7 +279,7 @@ function tasksLayer(p, open, showAll) {
   const items = tasks.slice(0, showAll ? tasks.length : SHORT).map((t) => `<li>
       <span class="st"><i class="piece ${t.state}"></i>${LABEL[t.state]}</span>
       <span class="t">${esc(t.outcome || t.title)}<span class="ref">${esc(t.ref)}</span></span>
-      <span class="who">${t.pr ? `${pullLink(t.pr)} ${esc(t.pr.who)}` : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
+      <span class="who${t.checkPR ? ' review-check' : ''}">${t.pr ? pullDetails(t, { inList: true }) : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
     </li>`).join('');
   const more = !showAll && tasks.length > SHORT ? `<button type="button" class="more" id="more">Show all ${tasks.length} tasks</button>` : '';
   return layer('tasks', open, `Tasks: ${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`,

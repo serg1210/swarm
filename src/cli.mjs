@@ -34,6 +34,7 @@ import { buildBriefing } from './briefing.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 import { previewAdoption, renderAdoption } from './adopt.mjs';
+import { adoptionKit } from './adopt-kit.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
@@ -89,6 +90,7 @@ ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
   swarm adopt <owner/name|https://github.com/owner/name> [--json]
                                                  preview issues and checks before setting up a public project
+  swarm adopt <repo> --plan FILE --json          print proposed setup files and a PR checklist
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
   swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
@@ -135,7 +137,7 @@ export function parseArgs(argv) {
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
     if (out._[0] === 'adopt' && (key in out || (key === 'json' && inline !== undefined))) {
-      throw new Error('Use swarm adopt with one repository and at most one --json flag without a value.');
+      throw new Error('Specify each adopt option once and use --json without a value.');
     }
     if (out._[0] === 'import-issue' && key === 'save-draft') {
       if (inline !== undefined || Object.hasOwn(out, key)) throw new Error('Use --save-draft once without a value.');
@@ -740,10 +742,20 @@ const commands = {
   },
 
   async adopt(args) {
-    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json'].includes(k))) {
-      throw new Error('Use swarm adopt <owner/name|https://github.com/owner/name> [--json]');
+    const setup = args.plan !== undefined;
+    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan'].includes(k)) ||
+        (setup && (!args.json || !args.plan || args.plan.startsWith('--')))) {
+      throw new Error('Use swarm adopt <repo> [--json] or swarm adopt <repo> --plan FILE --json');
+    }
+    let plan;
+    if (setup) {
+      try {
+        if (!fs.statSync(args.plan).isFile()) throw new Error('Expected a regular file.');
+        plan = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(args.plan)));
+      } catch { throw new Error('Cannot read the setup plan. Supply a local UTF-8 JSON file.'); }
     }
     const preview = await previewAdoption(args._[0]);
+    if (setup) return log(JSON.stringify(adoptionKit(preview, plan), null, 2));
     log(args.json ? JSON.stringify(preview, null, 2) : renderAdoption(preview));
   },
 

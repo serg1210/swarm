@@ -25,6 +25,52 @@ specify the editable files, reproduce an offline test and agree on a reviewer.
 Each candidate is a draft. Listing the project is a separate decision. If the
 project already uses Swarm, inspect it with `swarm tasks --repo owner/name`.
 
+### Prepare a setup proposal
+
+For a JavaScript project with `npm test` as its only detected check, a GitHub
+administrator can prepare one issue for review. Start with
+`swarm adopt owner/name --json`. Copy the exact `repo`, numeric `repositoryId`
+and full `base` from that preview and select an issue in `candidates`. Save
+your plan outside the repository as `plan.json`. Replace these example values.
+
+```json
+{
+  "repo": "owner/name",
+  "repositoryId": 42,
+  "base": "0123456789abcdef0123456789abcdef01234567",
+  "issue": 7,
+  "title": "Handle missing keys in itemsFor",
+  "outcome": "Missing keys return an empty list",
+  "goal": "Make itemsFor return [] when its key is missing. Keep existing values intact.",
+  "acceptance": ["Missing keys return [].", "Existing keys return their original items."],
+  "paths": ["src/items.mjs"],
+  "testSource": "import assert from 'node:assert/strict'\nimport { itemsFor } from '../../../../src/items.mjs'\nassert.deepEqual(itemsFor({}, 'x'), [])\nassert.deepEqual(itemsFor({x: [1]}, 'x'), [1])\n",
+  "reviewer": "Sam-dev",
+  "reviewHours": 24
+}
+```
+
+Supply your own task text and offline Node acceptance test. Use one to ten
+literal `.js`, `.mjs` or `.cjs` paths under `src/` or `test/`. Get the
+[reviewer's consent](#offer-a-response-target) for a 24 or 48 hour target.
+
+```sh
+swarm adopt owner/name --plan plan.json --json
+```
+
+The command repeats discovery and checks administrator access, repository
+identity, base commit, issue eligibility and the proposed check. It prints
+three files and an ordered checklist. It never writes files, runs tests or
+opens a PR. If the base or issue changed, inspect a fresh preview first.
+
+Review the proposed paths, test source and npm scripts. Check the target branch
+and file collisions before manually adding these files on a setup branch.
+Reproduce the checks offline, confirm the reviewer, [add pinned verification
+and check branch protections](#set-up-ci). Review one setup PR with the task
+in draft. After approval, change its status to `ready`, run `swarm lint` and
+review the final diff. Run `swarm sync --repo owner/name` only after merge.
+Public listing remains a separate step.
+
 ## Before you start
 
 What a volunteer's agent can do:
