@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "live-progress",
+  "base": "0c1c67d79c8e37bf5f4a010f7ec35de202311d4f",
+  "work": "008bf92ce4bb11dea754e26bbcc2112ae1cb0c35",
+  "tree": "082e4da7ef12c0e971649730d632a2fc7e61d65b",
+  "diffSha256": "f8701b8806193537f27cc36425ea292fbdcc08c57d7132e6530b179d8adf66a9",
+  "filesChanged": 7,
+  "linesChanged": 393,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 1479965,
+    "outputTokens": 24857,
+    "costUsd": 1.4610813999999996,
+    "turns": 45,
+    "durationMs": 205544
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 57116,
+      "outputSha256": "ce7374d7502ecef498027020ee94f8d2a11356bef7ad257a383635dbcd765c48"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/live-progress.test.mjs",
+      "exit": 0,
+      "ms": 100,
+      "outputSha256": "a7f252acaa37fc4adfc87fefb199a47343459a0f25bdafb48836ea0e43659da3"
+    }
+  ],
+  "ts": "2026-12-12T07:05:18.832Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "8mVDaVz/DBIBAEBFWxWQPCHSiph9ruQ0/LiMfTEqBi+A25mXNcCuHKWGodYl/Ue/kEK+X4GECoxNWgM7PsJZAw=="
+}
