@@ -343,6 +343,13 @@ async function mergeOptions(ctx, sub, args) {
   return { sandbox: opts.sandbox, force: Boolean(args.force), dryRun: Boolean(args['dry-run']) };
 }
 
+/** Only the manual merge command offers a follow-up, after the board confirms success. */
+export function mergeSuggestion(taskRef, args = {}) {
+  if (args.json || args['dry-run'] || !/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(taskRef)) return null;
+  const [project] = taskRef.split('/');
+  return `Want another fix for ${project}? Choose a different issue and a reviewer. See swarm new-task --help.`;
+}
+
 /** One maintainer's pass over the open submissions. Returns the counts and what it spent. */
 async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), projectId } = {}) {
   const subs = (await ctx.board.submissions()).filter((s) => !projectId || s.taskRef.split('/')[0] === projectId).slice(0, max);
@@ -1077,6 +1084,8 @@ const commands = {
     if (!sub) throw new Error(`No open submission "${id}".`);
     const res = await mergeIfReady(ctx, sub, await mergeOptions(ctx, sub, args));
     if (!res.merged) throw new Error(res.reason);
+    const suggestion = mergeSuggestion(sub.taskRef, args);
+    if (suggestion) log(suggestion);
   },
 
   /**
