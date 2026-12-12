@@ -8,7 +8,7 @@ that project's maintainers wrote. This page covers each place it can run.
 | Claude Code on your computer | The official CLI, started by Swarm with no shell and no network | Yes, keeps a 20% reserve | Yes |
 | Claude Code cloud session or cloud scheduled task | The session's own agent, in its VM | No; scheduled before the weekly reset | Yes, with push access; not yet from a fork |
 | Cowork on your computer | The official CLI if installed, else Cowork's agent through the connector | Only with the CLI installed | No |
-| Codex | The Codex CLI, started by Swarm in Codex's own sandbox | No | Yes |
+| Codex | The Codex CLI, started by Swarm in Codex's own sandbox | Recent local estimates | Yes |
 | Hermes | Hermes itself, through the connector | No | Yes |
 
 Wherever it runs, Swarm does the claim, the path-policy check, the project's verify steps, the
@@ -108,7 +108,12 @@ Three differences from the Claude runner:
 
 - Codex reads and edits through a shell inside its own sandbox (no network, writes confined to
   the task's clone). The Claude runner gets file tools and no shell at all.
-- Swarm cannot read Codex quota windows yet, so it keeps no reserve. Time the run yourself.
+- Check `swarm quota --runner codex`. Swarm reads up to the last MiB of the newest
+  rollout under `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Only timestamps
+  and usage windows inform the estimate. Session text stays local. Samples older than
+  15 minutes and expired windows are ignored. A normal run can proceed with unknown
+  quota. For a first contribution run `swarm first` and add `--runner codex` to the
+  start command. This requires both current windows and makes one attempt.
 - Codex reports tokens, not cost, so receipts show $0.00.
 
 Daily run, from your own crontab (`crontab -e`):
