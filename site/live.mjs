@@ -3,7 +3,8 @@
 // load the same file.
 //
 // Anyone can post a comment, so an update counts only when its signer holds a live claim on
-// that task. The page cannot check signatures; the claim's key is the check it can make.
+// that task and, when the claim says who posted it, comes from that same GitHub account. The page
+// cannot check signatures; the claim's key and its author are the checks it can make.
 
 const FRESH_MS = 15 * 60000;
 const FINAL_MS = 60 * 60000;
@@ -42,14 +43,21 @@ const order = (a, b) => Date.parse(a.t) - Date.parse(b.t) || (a.id ?? Number.MAX
  * comments: GitHub issue comments. claims: the recent claims, [{ ref, key, who?, t?, id? }].
  */
 export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
-  const held = new Map([...(claims || [])].sort(order).map((c) => [`${c.ref}\n${c.key}`, c]));
+  // Every claim on a task and key, oldest first: a copied claim from another account must not
+  // hide the real one, so each comment is matched to the newest claim its own author made.
+  const held = new Map();
+  for (const c of [...(claims || [])].sort(order)) {
+    const id = `${c.ref}\n${c.key}`;
+    if (!held.has(id)) held.set(id, []);
+    held.get(id).push(c);
+  }
   const latest = new Map();
   for (const c of comments || []) {
     const doc = progressDoc(c?.body);
     if (!doc) continue;
     const id = `${doc.task}\n${doc.signer.id}`;
-    const claim = held.get(id);
-    if (!claim || (claim.who && claim.who !== c.user?.login)) continue;
+    const claim = [...(held.get(id) || [])].reverse().find((cl) => !cl.who || cl.who === c.user?.login);
+    if (!claim) continue;
     // A late edit to a past run's comment must never become the new run's status.
     if (claim.t && order({ t: c.created_at || c.updated_at, id: c.id }, claim) < 0) continue;
     const at = Date.parse(c.updated_at || c.created_at);

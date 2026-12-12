@@ -21,7 +21,8 @@ export function modelScorecard({ receipts = [], reviews = [], pulls = [] }) {
   }
   const byModel = new Map();
   for (const r of receipts) {
-    const model = r.report?.model || r.agent?.model || 'unknown';
+    // A receipt is signed by its worker, not checked by us: drop control and format characters from a model name.
+    const model = String(r.report?.model || r.agent?.model || 'unknown').replace(/\p{C}/gu, '').slice(0, 80) || 'unknown';
     if (!byModel.has(model)) byModel.set(model, []);
     byModel.get(model).push(r);
   }

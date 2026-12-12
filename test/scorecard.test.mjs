@@ -45,3 +45,9 @@ test('ledger scorecard counts valid merged receipts', () => {
   assert.equal(rows[0].mergeRate, 1);
   assert.equal(rows[0].costPerMerged, 1.5);
 });
+
+test('a model name from a receipt cannot carry terminal control codes', async () => {
+  const { modelScorecard } = await import('../src/scorecard.mjs');
+  const rows = modelScorecard({ receipts: [{ task: 'core/x', agent: { model: 'evil\u001b[2Jmodel' } }] });
+  assert.ok(rows.every((r) => !/[\u0000-\u001f\u007f]/.test(r.model)), JSON.stringify(rows));
+});

@@ -93,3 +93,22 @@ test('progress: the worker throttles updates and survives a broken board', () =>
   assert.doesNotThrow(() => progressReporter({}, handle)('claimed'), 'a board without progress');
   assert.doesNotThrow(() => progressReporter(fake, { dry: true })('claimed'), 'a dry run has no issue');
 });
+
+test('a progress comment counts only from the account that holds the claim', async () => {
+  const { liveFeed } = await import('../site/live.mjs');
+  const doc = { kind: 'progress', task: 'core/x', signer: { id: 'abcdef0123456789' }, status: 'Writing the change', phase: 'writing' };
+  const body = `<!-- swarm:progress ${Buffer.from(JSON.stringify(doc)).toString('base64')} -->`;
+  const at = new Date().toISOString();
+  const claims = [{ ref: 'core/x', key: 'abcdef0123456789', who: 'alice' }];
+  assert.equal(liveFeed([{ body, updated_at: at, user: { login: 'mallory' } }], { claims }).length, 0, 'a copied key from another account is ignored');
+  assert.equal(liveFeed([{ body, updated_at: at, user: { login: 'alice' } }], { claims }).length, 1);
+});
+
+test('a copied claim from another account cannot hide the real worker', async () => {
+  const { liveFeed } = await import('../site/live.mjs');
+  const doc = { kind: 'progress', task: 'core/x', signer: { id: 'abcdef0123456789' }, status: 'Writing the change', phase: 'writing' };
+  const body = `<!-- swarm:progress ${Buffer.from(JSON.stringify(doc)).toString('base64')} -->`;
+  const at = new Date().toISOString();
+  const claims = [{ ref: 'core/x', key: 'abcdef0123456789', who: 'alice' }, { ref: 'core/x', key: 'abcdef0123456789', who: 'mallory' }];
+  assert.equal(liveFeed([{ body, updated_at: at, user: { login: 'alice' } }], { claims }).length, 1);
+});

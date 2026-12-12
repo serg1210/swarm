@@ -45,3 +45,17 @@ Add practice checks that run on every submission, and report their findings with
   as `registry-unchecked`). It exits non-zero on any `fail` finding. A maintainer adds it to the
   `swarm-verify` workflow, which runs on GitHub with network; agents cannot change workflows.
 - The worker prompt tells the agent the dependency rule for this task.
+
+## Security requirements (from the review of the first attempt)
+
+- `swarm practices` takes the project and task from the signed receipt (`checkSubmission(...)`),
+  as `swarm ci` does, never from a `Swarm-Task:` line in a commit message: a worker writes their
+  own commit messages and could name a laxer task.
+- A dependency whose spec changes to an alias (`npm:other@1`), a git or http URL, or a `file:` or
+  `link:` path is reported as `added` (so the task's allow rule applies to it, as to a new
+  dependency), and the registry lookup uses the package that would actually be installed.
+  Entries in `overrides` (at any depth) and `resolutions` are dependency changes too.
+- Every git call in the practice checks uses `git` from `src/verify.mjs`, the wrapper that turns
+  hooks off.
+- Report a failed practice check with `report('failed', …)` like the other checks in
+  `src/worker.mjs`.

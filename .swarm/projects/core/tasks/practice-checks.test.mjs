@@ -67,3 +67,28 @@ test('the checks are wired in', () => {
   const worker = fs.readFileSync(new URL('src/worker.mjs', root), 'utf8');
   assert.match(worker, /practices\.mjs/);
 });
+
+test('swapping what an existing dependency points to counts as adding one', () => {
+  for (const to of ['npm:evil@1.0.0', 'git+https://example.com/x.git', 'file:../x', 'link:../x', 'https://example.com/x.tgz']) {
+    const changes = dependencyChanges({ before: { 'package.json': pkg({ a: '^1.0.0' }) }, after: { 'package.json': pkg({ a: to }) } });
+    assert.ok(changes.some((c) => c.kind === 'added'), `${to}: ${JSON.stringify(changes)}`);
+    const r = checkPractices({ changes, files: ['src/a.mjs', 'test/a.test.mjs'], task: {}, registry, now: NOW });
+    assert.ok(codes(r, 'fail').includes('unexpected-dependency'), to);
+  }
+});
+
+test('overrides and resolutions are dependency changes', () => {
+  const before = { 'package.json': JSON.stringify({ name: 'p', dependencies: {} }) };
+  for (const extra of [{ overrides: { x: '1.0.0' } }, { overrides: { y: { x: '1.0.0' } } }, { resolutions: { x: '1.0.0' } }]) {
+    const after = { 'package.json': JSON.stringify({ name: 'p', dependencies: {}, ...extra }) };
+    assert.ok(dependencyChanges({ before, after }).length > 0, JSON.stringify(extra));
+  }
+});
+
+test('the task comes from the signed receipt, and a failed check is reported', () => {
+  const cli = fs.readFileSync(new URL('src/cli.mjs', root), 'utf8');
+  assert.ok(!/Swarm-Task/.test(cli), 'the practices command must not read the task from a commit message');
+  const worker = fs.readFileSync(new URL('src/worker.mjs', root), 'utf8');
+  assert.match(worker, /report\('failed'/);
+});
+
