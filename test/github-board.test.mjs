@@ -29,18 +29,18 @@ function fakeGitHub() {
     gh.comments.set(n.number, []);
     return n;
   };
-  const api = (association, canPush) => async (method, endpoint, body) => {
+  const api = (association, canPush, login = association) => async (method, endpoint, body) => {
     let m;
     if (endpoint === 'repos/o/r') return { permissions: { push: canPush } };
     if (method === 'GET' && endpoint.startsWith('repos/o/r/issues?')) return gh.issues.filter((i) => i.state === 'open').map((i) => ({ ...i, comments: gh.comments.get(i.number).length }));
     if ((m = /^repos\/o\/r\/issues\/(\d+)\/comments/.exec(endpoint))) {
       const list = gh.comments.get(Number(m[1]));
       if (method === 'GET') return list;
-      const comment = { id: gh.next++, body: body.body, created_at: new Date((gh.clock += 60_000)).toISOString(), author_association: association, user: { login: association, type: 'User' }, html_url: 'comment' };
+      const comment = { id: gh.next++, body: body.body, created_at: new Date((gh.clock += 60_000)).toISOString(), author_association: association, user: { login, type: 'User' }, html_url: 'comment' };
       list.push(comment);
       return comment;
     }
-    if (method === 'GET' && endpoint.startsWith('repos/o/r/pulls?')) return gh.pulls.filter((p) => p.state === 'open');
+    if (method === 'GET' && endpoint.startsWith('repos/o/r/pulls?')) return gh.pulls.filter((p) => p.state === (/state=closed/.test(endpoint) ? 'closed' : 'open'));
     if (method === 'PATCH' && (m = /^repos\/o\/r\/pulls\/(\d+)$/.exec(endpoint))) {
       const pr = gh.pulls.find((p) => p.number === Number(m[1]));
       pr.state = body.state;
@@ -52,15 +52,15 @@ function fakeGitHub() {
   add('[swarm] core/x: T', 'OWNER');
   return {
     gh,
-    as(id, association, canPush) {
+    as(id, association, canPush, login) {
       const board = new GitHubBoard({ repo: 'o/r', mirror: { projects: [project], branch: 'main', dir: '/nonexistent' }, identity: id });
-      board.api = api(association, canPush);
+      board.api = api(association, canPush, login);
       return board;
     },
     /** What a worker's submission looks like: a pull request from a fork, with a signed receipt. */
-    submit(worker, work) {
+    submit(worker, work, login = 'w') {
       const n = add('[swarm] core/x: T', 'NONE', { pull_request: {} });
-      gh.pulls.push({ number: n.number, html_url: 'pr', state: 'open', title: n.title, body: `<!-- swarm:worker ${worker.id} -->`, head: { sha: `${work}-receipt`, ref: 'swarm/core/x/w', repo: { full_name: 'fork/r' } }, user: { login: 'w' } });
+      gh.pulls.push({ number: n.number, html_url: 'pr', state: 'open', title: n.title, body: `<!-- swarm:worker ${worker.id} -->`, head: { sha: `${work}-receipt`, ref: 'swarm/core/x/w', repo: { full_name: 'fork/r' } }, user: { login }, created_at: new Date((gh.clock += 60_000)).toISOString() });
       return signDoc({ v: 1, kind: 'receipt', project: 'core', task: 'x', work }, worker);
     },
   };
@@ -97,6 +97,40 @@ test('github: only a rejection from an account with push access closes a submiss
 
   // Withdrawing the same work again is not a second rejection.
   assert.equal((await m.withdraw(sub, { worker: worker.id, work: 'w1' })).rejections, 1);
+});
+
+test('github: a submission closed by hand frees its task for others; a stranger cannot fake that', async () => {
+  const [maintainer, worker, other] = ['m', 'w', 'o'].map(identity);
+  const hub = fakeGitHub();
+  const m = hub.as(maintainer, 'OWNER', true);
+  const w = hub.as(worker, 'NONE', false, 'w');
+  assert.ok(await w.claim({ project, task }));
+
+  // A stranger opens a pull request carrying the worker's id and closes it: the claim stands.
+  hub.submit(worker, 'fake', 's');
+  hub.gh.pulls[0].state = 'closed';
+  assert.equal(await state(m), 'claimed');
+  assert.equal(await hub.as(other, 'NONE', false, 'o').claim({ project, task }), null);
+
+  // The worker's own submission, closed without merging, ends the claim it stood for.
+  hub.submit(worker, 'w1');
+  assert.equal(await state(m), 'claimed');
+  hub.gh.pulls[1].state = 'closed';
+  assert.equal(await state(m), 'open');
+
+  // A merged pull request is not a rejection; its claim is left alone.
+  hub.gh.pulls[1].merged_at = new Date().toISOString();
+  assert.equal(await state(m), 'claimed');
+  delete hub.gh.pulls[1].merged_at;
+
+  // The worker may take the task again: a claim newer than the closed pull request holds.
+  const again = await w.claim({ project, task });
+  assert.ok(again);
+  await w.release(again);
+
+  // Another worker can now take the task, and a claim made after the close holds.
+  assert.ok(await hub.as(other, 'NONE', false, 'o').claim({ project, task }));
+  assert.equal(await state(m), 'claimed');
 });
 
 test('github: a task is parked at review.maxRejections and a maintainer reopens it', async () => {
