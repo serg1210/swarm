@@ -43,7 +43,12 @@ export async function fetchBase(dir, { repo, base }) {
 
 function text(data) {
   if (data.includes(0) || data.length > MAX_TEXT) throw new Error('Expected text of at most 64 KiB.');
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
+  const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
+  // Patches are printed to terminals, so escape sequences must not reach them.
+  if (/[^\P{Cc}\t\n\r]/u.test(content)) {
+    throw new Error('Text may not contain control characters other than tab, newline and carriage return.');
+  }
+  return content;
 }
 
 function entries(dir, tree) {
@@ -144,7 +149,8 @@ export async function checkTree(dir, tree, checks, image, verify = runVerify) {
       const result = await verify(project, { verify: [] }, { workDir, sandbox: 'docker' });
       const check = result.results[0];
       if (!result.ok || result.results.length !== 1 || check?.exit !== 0 || check.name !== step.name || check.run !== step.run) {
-        throw new Error('Sandbox check failed: ' + step.run + '. Check the image, dependencies and code.');
+        const error = new Error('Sandbox check failed: ' + step.run + '. Check the image, dependencies and code.');
+        throw Object.assign(error, { checkFailed: true });
       }
       results.push({ name: step.name, run: step.run, exit: check.exit, outputSha256: check.outputSha256 });
     } finally {
