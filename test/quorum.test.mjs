@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requiredQuorum } from '../src/quorum.mjs';
+import { requiredQuorum, ownerMayApprove } from '../src/quorum.mjs';
 
 const project = (review) => ({ id: 'p', review });
 
@@ -20,4 +20,10 @@ test('the highest matching tier wins, and tiers never lower the base', () => {
 test('malformed tiers are ignored', () => {
   const p = project({ quorum: 1, tiers: [{ paths: ['src/**'] }, { quorum: 5 }, { paths: ['src/**'], quorum: 'many' }, null] });
   assert.equal(requiredQuorum(p, ['src/a.mjs']), 1);
+});
+
+test('an owner may approve their own work only when the project says exactly true', () => {
+  assert.equal(ownerMayApprove(project({ ownerMayApprove: true })), true);
+  for (const v of [undefined, false, 'true', 1]) assert.equal(ownerMayApprove(project({ ownerMayApprove: v })), false);
+  assert.equal(ownerMayApprove(undefined), false);
 });

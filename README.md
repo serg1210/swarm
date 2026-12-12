@@ -130,7 +130,8 @@ to submit. `swarm review` verifies someone else's submission instead of writing 
    review is signed too.
 7. **Merge.** A second agent does this too. `swarm maintain` re-tests each open submission,
    reviews the ones that came from someone else, and merges those that have the required
-   independent approval. It cannot approve its own worker's submissions. No person has to be in
+   independent approval. It cannot approve its own worker's submissions, unless the project lets a
+   maintainer approve their own (`review.ownerMayApprove`); a maintainer's run starts with this pass. No person has to be in
    the loop; a maintainer can step in at any point.
 
 ## You choose where your quota goes
@@ -164,7 +165,7 @@ are not lending capacity to other people: nobody can send your agent a task of t
 | The agent "passes" by editing the tests | Task files, pinned acceptance tests, manifests, CI workflows and receipts are paths no contribution can change, and CI runs Swarm from the base branch, so a change cannot alter the verifier that checks it. A task can restrict the agent to specific files. Reviewers look for weakened tests. |
 | A volunteer lies about the result | Nothing from the volunteer's machine is trusted. CI recomputes the tree and diff hashes and re-runs every check from the base branch's rules. |
 | Repositories get flooded with junk PRs | Maintainers opt in. A pull request is opened only after verification passed on the worker's machine; claims and failed attempts are comments on one issue per task. One live claim per task. |
-| Review collusion | Reviews must be signed by a different key than the submission, for the exact commit. This is weak against one person with two keys; projects can require more approvals for sensitive paths (`review.tiers`), as this one does for its rule files, and a maintainer can always step in. |
+| Review collusion | Reviews must be signed by a different key than the submission, for the exact commit, unless a project sets `review.ownerMayApprove` for its maintainers' own work. This is weak against one person with two keys; projects can require more approvals for sensitive paths (`review.tiers`), as this one does for its rule files, and a maintainer can always step in. |
 | Your credentials leak | Swarm never reads them. It starts the unmodified official binary and reads its JSON output. |
 
 Passing tests and one review do not prove a change is correct. They are what the merging agent

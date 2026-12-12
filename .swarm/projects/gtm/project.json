@@ -10,7 +10,7 @@
   ],
   "sandbox": { "image": "node:22-bookworm" },
   "limits": { "maxFilesChanged": 12, "maxDiffLines": 800 },
-  "review": { "quorum": 1 },
+  "review": { "quorum": 1, "ownerMayApprove": true },
   "replication": 1,
   "claimTtlMinutes": 60,
   "milestones": [
