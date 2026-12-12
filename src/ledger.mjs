@@ -86,6 +86,27 @@ export function renderLeaderboard(board) {
   return lines.join('\n');
 }
 
+const validId = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(value);
+
+/** Choose by signing time across all filtered receipts, including those outside board.recent. */
+export function personalLedgerNote(receipts, workerId) {
+  if (!workerId) return null;
+  let latest = -Infinity, ref;
+  for (const r of receipts) {
+    if (r.valid !== true || r.kind !== 'receipt' || r.signer?.id !== workerId) continue;
+    if (!validId(r.project) || !validId(r.task) || typeof r.ts !== 'string') continue;
+    const time = Date.parse(r.ts);
+    if (!Number.isFinite(time) || time <= latest) continue;
+    // Date.parse silently rolls some impossible days into the following month.
+    const day = r.ts.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}T/.test(r.ts) || new Date(day).toISOString().slice(0, 10) !== day) continue;
+    latest = time;
+    ref = `${r.project}/${r.task}`;
+  }
+  if (!ref) return null;
+  return `Your contribution to ${ref} was merged.\nPreview work from your selected projects with swarm first, or see timer instructions with swarm schedule.`;
+}
+
 /** Count a task once even if two receipts exist. Some hosts use zeroes for missing usage. */
 export function receiptImpact(receipts) {
   const tasks = new Set();

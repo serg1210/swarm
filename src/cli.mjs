@@ -23,7 +23,7 @@ import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
-import { leaderboard, renderLeaderboard, receiptImpact } from './ledger.mjs';
+import { leaderboard, renderLeaderboard, receiptImpact, personalLedgerNote } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
@@ -33,6 +33,7 @@ import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
+import { previewAdoption, renderAdoption } from './adopt.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
@@ -83,6 +84,8 @@ ${c.bold('For an agent that does the task itself')} (cloud sessions, any host wi
 
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
+  swarm adopt <owner/name|https://github.com/owner/name> [--json]
+                                                 preview issues and checks before setting up a public project
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
   swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
@@ -128,6 +131,9 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
+    if (out._[0] === 'adopt' && (key in out || (key === 'json' && inline !== undefined))) {
+      throw new Error('Use swarm adopt with one repository and at most one --json flag without a value.');
+    }
     if (out._[0] === 'import-issue' && key === 'save-draft') {
       if (inline !== undefined || Object.hasOwn(out, key)) throw new Error('Use --save-draft once without a value.');
       out[key] = true;
@@ -343,6 +349,13 @@ async function mergeOptions(ctx, sub, args) {
   return { sandbox: opts.sandbox, force: Boolean(args.force), dryRun: Boolean(args['dry-run']) };
 }
 
+/** Only the manual merge command offers a follow-up, after the board confirms success. */
+export function mergeSuggestion(taskRef, args = {}) {
+  if (args.json || args['dry-run'] || !/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(taskRef)) return null;
+  const [project] = taskRef.split('/');
+  return `Want another fix for ${project}? Choose a different issue and a reviewer. See swarm new-task --help.`;
+}
+
 /** One maintainer's pass over the open submissions. Returns the counts and what it spent. */
 async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), projectId } = {}) {
   const subs = (await ctx.board.submissions()).filter((s) => !projectId || s.taskRef.split('/')[0] === projectId).slice(0, max);
@@ -405,7 +418,11 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       description: p.description || '',
       vision: p.vision ?? null,
       history,
-      tasks: tasks.map((t) => ({ ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null, state: t.state === 'open' && t.status !== 'ready' ? t.status : t.state })),
+      tasks: tasks.map((t) => ({
+        ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null,
+        ...(t.reviewer ? { reviewer: t.reviewer, reviewHours: t.reviewHours } : {}),
+        state: t.state === 'open' && t.status !== 'ready' ? t.status : t.state,
+      })),
       milestones: plan.milestones,
       currentMilestone: plan.current,
       backlog: plan.backlog,
@@ -713,6 +730,14 @@ const commands = {
     if (!chosen.size) return log(`No projects chosen yet. Your quota goes to ${c.bold(PKG.swarm.defaultRepo)} by default.\nAdd one with: swarm choose <owner/name>[#project]`);
     log(c.bold('Your quota goes to:'));
     for (const x of chosen) log(`  ${x}`);
+  },
+
+  async adopt(args) {
+    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json'].includes(k))) {
+      throw new Error('Use swarm adopt <owner/name|https://github.com/owner/name> [--json]');
+    }
+    const preview = await previewAdoption(args._[0]);
+    log(args.json ? JSON.stringify(preview, null, 2) : renderAdoption(preview));
   },
 
   async readiness(args) {
@@ -1073,6 +1098,8 @@ const commands = {
     if (!sub) throw new Error(`No open submission "${id}".`);
     const res = await mergeIfReady(ctx, sub, await mergeOptions(ctx, sub, args));
     if (!res.merged) throw new Error(res.reason);
+    const suggestion = mergeSuggestion(sub.taskRef, args);
+    if (suggestion) log(suggestion);
   },
 
   /**
@@ -1197,7 +1224,8 @@ const commands = {
 
   async ledger(args) {
     const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
-    const board = leaderboard(filterReceipts(readLedger(root), { since: args.since, until: args.until }));
+    const receipts = filterReceipts(readLedger(root), { since: args.since, until: args.until });
+    const board = leaderboard(receipts);
     if (args.out) {
       writeJson(path.resolve(args.out), board);
       return ok(`Wrote ${args.out}`);
@@ -1206,7 +1234,12 @@ const commands = {
       process.stdout.write(ledgerMarkdown(board));
       return;
     }
-    log(args.json ? JSON.stringify(board, null, 2) : renderLeaderboard(board));
+    if (args.json) return log(JSON.stringify(board, null, 2));
+    log(renderLeaderboard(board));
+    let identity;
+    try { identity = loadIdentity(); } catch { return; } // An unreadable local key should not break the public ledger.
+    const note = personalLedgerNote(receipts, identity?.id);
+    if (note) log('\n' + note);
   },
 
   /** A README badge with the ledger's totals, as one SVG. */

@@ -1,5 +1,5 @@
 // Preview one task without selecting a runner or claiming anything.
-import { verifySteps } from './project.mjs';
+import { reviewTarget, verifySteps } from './project.mjs';
 
 const rank = (size) => size === 'S' ? 0 : size === 'M' ? 1 : 2;
 const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
@@ -41,6 +41,7 @@ export function firstPreview(rows, random = Math.random) {
   if (!refPattern.test(task.ref) || !shaPattern.test(base) || /^-|\p{C}/u.test(repo)) throw new Error('Invalid task, repository or revision.');
   return {
     repo, base, task: task.ref, title: task.title, outcome: task.outcome, size: task.size,
+    ...reviewTarget(task),
     paths: task.paths, checks: verifySteps(project, task).map(s => s.name),
     network: Boolean(project.sandbox?.network),
     publication: github ? 'May create a fork, post a claim and progress, and open a pull request under your GitHub account.'
@@ -52,9 +53,11 @@ export function firstPreview(rows, random = Math.random) {
 export function renderFirst(p) {
   const header = 'Preview only. No agent started, quota spent or task claimed.';
   if (!p.task) return header + '\n' + p.reason;
+  const target = reviewTarget(p);
   return [
     header, '', p.repo + ' · ' + p.task + ' [' + p.size + ']', p.title, ...(p.outcome ? [p.outcome] : []),
     'Editable paths  ' + p.paths.join(', '), 'Checks  ' + p.checks.join(', '),
+    ...(target ? [`Response target  @${target.reviewer} aims to reply within ${target.reviewHours} hours of PR creation.`] : []),
     ...(p.network ? ['This project requests network access for verification.'] : []),
     '', 'Starting uses your plan for one attempt. ' + p.publication,
     'To start this task at this revision, run', p.start,
