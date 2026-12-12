@@ -5,17 +5,34 @@ actually moving. The first release should respond to a burst within one refresh,
 explain the change, and continue to work from a checkout without a network connection.
 These estimates are for planning. They never control task selection, spending or merges.
 
+## Using the forecast
+
+From a source checkout run the following commands. The local stats command
+uses only the ledger, so it also works offline. Configured repositories can
+add live board data with `swarm stats` or `swarm brief`.
+
+```sh
+node bin/swarm.mjs stats --cwd .
+node bin/swarm.mjs forecast --backtest --cwd . --project core
+node bin/swarm.mjs forecast --backtest --cwd . --json
+```
+
+The backtest prints how many completed versions met the conservative deadline.
+The JSON response includes a prediction cutoff, actual elapsed hours, both
+estimates and the outcome for each eligible version. Times are estimates with
+a target coverage. Coverage on your own history may be lower.
+
 ## Today
 
-In `src/milestones.mjs`, `roadmap` feeds `throughputSamples` the receipt times from
-`projectSummaries` in `src/cli.mjs`. It uses at least 24 and at most 336 hourly buckets.
+Before this change, in `src/milestones.mjs`, `roadmap` fed `throughputSamples` the receipt times from
+`projectSummaries` in `src/cli.mjs`. It used at least 24 and at most 336 hourly buckets.
 `forecastHours` samples those buckets with replacement, including idle hours. Its middle
 trial supplies the likely time and its 85th percentile supplies the conservative time.
 A burst of six merges in the last two hours gets the same weight as six merges ten days
 ago. A large unclaimed change also costs exactly as much as a small fix awaiting review.
 The progress percentage already uses size, so it can tell a different story from the time.
 
-In `site/index.html`, `model()` divides the number of unfinished tasks by a seven-day
+In `site/index.html`, the previous `model()` divided the number of unfinished tasks by a seven-day
 merge rate to estimate the whole project. A burst in the last two hours barely moves
 that average on a busy project. The latest 50 pull requests can omit early merges in a
 busy week, and a quiet week can erase the estimate entirely. The version card uses
