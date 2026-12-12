@@ -132,3 +132,28 @@ test('a long-running claimed step emits a heartbeat without reviving final steps
   report.heartbeat();
   assert.equal(sent.length, 3);
 });
+
+test('interactive agents report one public session until exit even if the initial post is slow', async () => {
+  const { EventEmitter } = await import('node:events');
+  const calls = [];
+  const child = new EventEmitter();
+  const launch = (cmd, args, opts) => {
+    assert.equal(cmd, 'claude');
+    assert.deepEqual(args, []);
+    assert.equal(opts.shell, false);
+    assert.equal(opts.env.SWARM_PRESENCE_ACTIVE, '1');
+    queueMicrotask(() => { child.emit('spawn'); child.emit('exit', 0); });
+    return child;
+  };
+  const api = async (method, path, body) => { calls.push({ method, path, body }); await Promise.resolve(); return signal(44); };
+  const run = agent => presence({ _: ['run'], agent }, { api, launch, origin });
+  await assert.rejects(run('arbitrary command'), /Choose/);
+  assert.deepEqual(await run('claude'), { agent: 'claude', code: 0, watching: false });
+  assert.deepEqual(calls.map(c => c.method), ['POST', 'PATCH']);
+  assert.match(calls[0].body, /^Swarm active core claude coding /);
+  assert.match(calls[1].body, /^Swarm stopped core claude coding /);
+  assert.ok(calls[1].path.endsWith('/44'));
+  const missing = () => { queueMicrotask(() => child.emit('error', Error('missing binary'))); return child; };
+  await assert.rejects(presence({ _: ['run'], agent: 'codex' }, { api, launch: missing, origin }), /missing binary/);
+  assert.equal(calls.length, 2);
+});
