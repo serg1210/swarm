@@ -245,6 +245,7 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 | `swarm init` | create your local signing key |
 | `swarm doctor` | check tools, login and the sandbox |
 | `swarm quota` | show your rate-limit windows |
+| `swarm sponsor <owner/name> --dry-run` | [Preview eligible issues and checks](docs/SPONSOR.md#how-to-sponsor-a-repository). Omit `--dry-run` to save a local snapshot. |
 | `swarm choose <repo>[#project]` | pick the projects your quota goes to |
 | `swarm projects` | list projects that opted in |
 | `swarm tasks` | list tasks and their state |

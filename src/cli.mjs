@@ -26,6 +26,7 @@ import { lintRepo } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
+import { previewSponsor } from './sponsor-preview.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
@@ -49,6 +50,7 @@ ${c.bold('Volunteer')}
   swarm brief [--json]                           quota left, what the next run will do, and other projects you could choose
   swarm projects                                 list projects that opted in to Swarm
   swarm choose <repo>[#project]                  pick a project to donate to (--remove to drop it)
+  swarm sponsor <owner/name> [--dry-run] [--json]  preview issues or save a signed local snapshot
   swarm tasks [--repo <repo>]                    list tasks and their state
   swarm run [--task <project/task>] [options]    review waiting work (all of it if you maintain the repo), then do a task
   swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project]
@@ -434,6 +436,29 @@ export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
 }
 
 const commands = {
+  async sponsor(args) {
+    if (args._.length !== 1 || Object.keys(args).some((key) => !['_', 'json', 'dry-run'].includes(key))) {
+      throw new Error('Usage: swarm sponsor owner/name [--dry-run] [--json]');
+    }
+    const result = await previewSponsor(args._[0], { dryRun: Boolean(args['dry-run']) });
+    if (args.json) return log(JSON.stringify(result, null, 2));
+    const { project, policy, base, excluded, scanned, issueAuthors, saved, more } = result;
+    log(project.repo + ' @ ' + base.slice(0, 12) + ' · local preview only');
+    log(policy.reason);
+    log('Policy files: ' + (policy.evidence.map((file) => file.path).join(', ') || 'none found'));
+    log('Detected checks (not run): ' + project.verify.map((step) => step.run).join(', '));
+    log('Scanned ' + scanned + ' issues' + (more ? ' (more available)' : '') +
+        ' · ' + excluded.assigned + ' assigned · ' + excluded.linked + ' linked to a PR · ' +
+        excluded.incomplete + ' incomplete · ' + excluded.other + ' other exclusions');
+    log('Eligible issues (up to 20): ' + project.tasks.length);
+    for (const task of project.tasks) {
+      const author = issueAuthors[task.issue];
+      log('  ' + task.url + ' ' + (author ? '@' + author : '(unknown author)') + ' — ' + task.title);
+    }
+    log(saved ? 'Saved signed snapshot to ' + saved : 'Dry run. No snapshot saved.');
+    log('No projects selected, agents started or pull requests opened.');
+  },
+
   async init(args) {
     // The handle is published in every receipt, so never default it to the OS account name.
     const identity = createIdentity({ handle: args.handle || (await defaultHandle()) });
