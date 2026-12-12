@@ -49,8 +49,73 @@ export function pieceTip(task) {
     ${task.state === 'o' ? `<button type="button" data-task="${esc(task.ref)}">Work on this</button>` : ''}`;
 }
 
-export const forecastText = (f) => (!f ? 'no pace yet' : f.likely <= 0 ? 'ready now' : `likely ${f.likelyText}`);
-const etaText = (days) => (days == null ? 'no pace yet' : days === 0 ? 'done' : days < 1 ? Math.max(1, Math.round(days * 24)) + 'h' : days < 14 ? Math.round(days) + 'd' : Math.round(days / 7) + 'w');
+function remainingTask({ ref, size, state, pr, claim }) {
+  if (state === 'r') return { ref, size, state: 'review', since: pr?.created };
+  if (state === 'w') return { ref, size, state: 'working', since: claim?.t };
+  return { ref, size, state: 'open' };
+}
+
+/**
+ * Refresh an entire project from one snapshot and one reading of the clock. The page passes
+ * the same forecast function the CLI uses. History is per task, even on older snapshots that
+ * only carried the most recent receipts for the whole board.
+ */
+export function liveProject(p, { forecast, now, receipts = new Map(), pulls = [], working = new Map() }) {
+  const snapshot = Array.isArray(p.history) ? p.history : [...receipts.values()].map((r) => ({ ref: r.task, mergedAt: r.ts }));
+  const history = new Map();
+  for (const event of snapshot) {
+    if (typeof event?.ref !== 'string' || !event.ref.startsWith(p.id + '/')) continue;
+    const time = Date.parse(event.mergedAt);
+    if (!Number.isFinite(time) || time > now) continue;
+    const prior = history.get(event.ref);
+    if (!prior || time < Date.parse(prior.mergedAt)) history.set(event.ref, event);
+  }
+
+  const tasks = p.tasks.filter((t) => t.state === 'open' || t.state === 'done').map((t) => {
+    const mine = pulls.filter((x) => x.ref === t.ref);
+    const merged = mine.filter((x) => Date.parse(x.merged) <= now).sort((a, b) => Date.parse(a.merged) - Date.parse(b.merged))[0];
+    const open = mine.find((x) => !x.merged && !x.closed && (!x.created || Date.parse(x.created) <= now));
+    const claim = working.get(t.ref);
+    const receipt = history.get(t.ref);
+    // A confirmed merge can be later than the signed receipt. Replace that time, never add a
+    // second completion. Only a pull matching a known project task contributes to the rate.
+    if (merged || receipt) history.set(t.ref, { ...receipt, ref: t.ref, size: t.size ?? receipt?.size, mergedAt: merged?.merged ?? receipt.mergedAt });
+    const state = t.state === 'done' || merged || receipt ? 'm' : open ? 'r' : claim ? 'w' : 'o';
+    return { ...t, state, pr: state === 'm' ? merged : open, claim: state === 'w' ? claim : null, receipt: receipts.get(t.ref) };
+  });
+  const count = (s) => tasks.filter((t) => t.state === s).length;
+  const completed = [...history.values()];
+  const estimate = (remaining) => forecast({ now, history: completed, tasks: remaining.map(remainingTask) });
+
+  // Progress belongs to this version alone. Time includes the outstanding work ahead of it.
+  const byRef = new Map(tasks.map((t) => [t.ref, t]));
+  const ahead = new Map();
+  const weight = (items) => items.reduce((sum, t) => sum + (t.size === 'S' ? 1 : t.size === 'L' ? 3 : 2), 0);
+  const milestones = (p.milestones || []).map((ms) => {
+    const list = ms.tasks.map((t) => byRef.get(t.ref) || { ...t, state: t.state === 'done' ? 'm' : 'o' });
+    for (const t of list) if (t.state !== 'm') ahead.set(t.ref, t);
+    const done = list.filter((t) => t.state === 'm');
+    const complete = list.length > 0 && done.length === list.length;
+    return {
+      ...ms, tasks: list, done: done.length, total: list.length, complete,
+      review: list.filter((t) => t.state === 'r').length, working: list.filter((t) => t.state === 'w').length,
+      percent: list.length ? Math.floor(weight(done) / weight(list) * 100) : 0,
+      forecast: estimate(complete ? [] : [...ahead.values()]),
+    };
+  });
+  const current = milestones.find((ms) => !ms.complete) || null;
+  const remaining = tasks.filter((t) => t.state !== 'm');
+  const scoped = new Set(milestones.flatMap((ms) => ms.tasks.map((t) => t.ref)));
+  const backlog = p.tasks.filter((t) => !scoped.has(t.ref) && t.state !== 'done' && !history.has(t.ref)).length;
+  return {
+    tasks, merged: count('m'), review: count('r'), working: count('w'), open: count('o'),
+    milestones, current, backlog, forecast: estimate(remaining),
+  };
+}
+
+export const forecastText = (f) => (f?.likely == null ? 'no pace yet' : f.likely <= 0 ? 'shipped' : `likely ${f.likelyText}`);
+const timing = (f) => esc(forecastText(f)) + (f?.likely > 0 && f.conservativeText ? ` <span class="c-sure">· 85% ${esc(f.conservativeText)}</span>` : '');
+const reason = (f) => f?.basis?.[0] ? `<span class="basis">${esc(f.basis[0])}</span>` : '';
 
 /** One segment per task: merged, in review, being worked on, open. */
 export function pieces(list) {
@@ -123,7 +188,8 @@ export function projectCard(p, { expanded = false, moved = false, live = [] } = 
   if (cur) {
     const f = cur.forecast;
     body = `<span class="c-version">
-      <span class="c-head"><b class="c-pct num">${cur.percent}% ready</b> <span class="c-when">${esc(cur.title)}, ${esc(forecastText(f))}</span>${f && f.conservative > f.likely ? ` <span class="c-sure">(85% sure: ${esc(f.conservativeText)})</span>` : ''}</span>
+      <span class="c-head"><b class="c-pct num">${cur.percent}% ready</b> <span class="c-when">${esc(cur.title)}, ${timing(f)}</span></span>
+      ${reason(f)}
       <span class="c-benefit"><span>At 100%</span> ${esc(cur.benefit)}</span>
       ${legend(cur, ' in this version')}</span>`;
   } else if (milestones.length) {
@@ -133,12 +199,13 @@ export function projectCard(p, { expanded = false, moved = false, live = [] } = 
     body = `<span class="c-version"><span class="c-head"><span class="c-when">No version planned yet. Every task counts toward the project as a whole.</span></span></span>`;
   }
   const nextRefs = new Set(cur ? (cur.tasks || []).map((t) => t.ref) : []);
+  const outside = tasks.some((t) => t.state !== 'm' && !nextRefs.has(t.ref));
+  const overall = outside && p.forecast ? `<span class="c-overall">Whole project, ${timing(p.forecast)}${cur ? '' : reason(p.forecast)}</span>` : '';
   const stats = [
     `<b>${p.working || 0}</b> working now`,
     `<b>${usd(p.pace?.dayPace)}</b> on pace today`,
     `<b>${usd(p.pace?.weekPace)}</b> on pace this week`,
-    p.eta > 0 ? `<b>${etaText(p.eta)}</b> to merge the rest` : '',
-  ].filter(Boolean).map((s) => `<span>${s}</span>`).join('');
+  ].map((s) => `<span>${s}</span>`).join('');
   return `<div class="card${expanded ? ' on' : ''}${moved ? ' moved' : ''}">
     <button type="button" class="c-name" data-id="${esc(p.id)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="layers-${esc(p.id)}">${esc(p.name)}<span class="c-open" aria-hidden="true">${expanded ? 'Close' : 'Open'}</span></button>
     <span class="c-vision">${esc(p.vision || p.description)}</span>
@@ -146,6 +213,7 @@ export function projectCard(p, { expanded = false, moved = false, live = [] } = 
     ${body}
     ${liveLines(p, live)}
     <span class="c-now num">${stats}</span>
+    ${overall}
   </div>`;
 }
 
@@ -160,8 +228,9 @@ function versionsLayer(p, open) {
   const upcoming = list.filter((ms) => !ms.complete).length;
   const rows = list.map((ms) => {
     const tag = ms.complete ? '<span class="vs done">Shipped</span>' : ms === cur ? '<span class="vs now">Next</span>' : '<span class="vs">Later</span>';
-    const when = ms.complete ? `${ms.total}/${ms.total} merged` : `${ms.percent}%, ${esc(forecastText(ms.forecast))}`;
-    return `<li>${tag}<span class="vt"><b>${esc(ms.title)}</b><span>${esc(ms.benefit)}</span></span><span class="vp num">${pieces(ms.tasks || [])}${when}</span></li>`;
+    const when = ms.complete ? '' : `<span class="v-when">${timing(ms.forecast)}</span>${reason(ms.forecast)}`;
+    const progress = ms.complete ? `${ms.total}/${ms.total} merged` : `${ms.percent}% ready`;
+    return `<li>${tag}<span class="vt"><b>${esc(ms.title)}</b><span>${esc(ms.benefit)}</span>${when}</span><span class="vp num">${pieces(ms.tasks || [])}${progress}</span></li>`;
   }).join('');
   return layer('versions', open, `Versions: ${upcoming} upcoming, ${list.length - upcoming} shipped`,
     `<ol class="vlist">${rows}</ol>${p.backlog ? `<p class="backlog">${plural(p.backlog, 'more task')} in the backlog, in no version yet. They do not change the percentages.</p>` : ''}`);
