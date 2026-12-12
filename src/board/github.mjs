@@ -476,6 +476,29 @@ export class GitHubBoard {
     return { where: sub.url, rejections };
   }
 
+  /**
+   * Whether GitHub says the submission no longer merges into the base branch. A signed submission
+   * cannot be rebased (its receipt covers the work commit), so it can only be closed and redone.
+   * Still being computed (`mergeable: null`) counts as no: a later pass sees the answer.
+   */
+  async conflicts(sub) {
+    const pr = await this.api('GET', `${this.repoPath}/pulls/${sub.id}`);
+    return pr.state === 'open' && pr.mergeable === false && pr.head?.sha === sub.head;
+  }
+
+  /**
+   * Close a submission that conflicts with the base branch, so its task is offered again. Not a
+   * rejection: nothing is written to the task's log and it does not count toward parking the task.
+   * Closing ends the submitter's claim (see #resolve). Needs push access; returns null without it.
+   */
+  async retire(sub) {
+    if (!(await this.canPush())) return null;
+    await this.api('POST', `${this.repoPath}/issues/${sub.id}/comments`, { body: `Closed by Swarm: this change conflicts with \`${this.mirror.branch}\`, and a signed submission cannot be rebased. This is not a rejection. The task is open for another attempt on the current code.` });
+    await this.api('PATCH', `${this.repoPath}/pulls/${sub.id}`, { state: 'closed' });
+    await this.#dropBranch(sub);
+    return { where: sub.url };
+  }
+
   /** Maintainers: offer a parked task to workers again. The count of rejections starts over. */
   async reopen(task) {
     if (!(await this.canPush())) throw new Error(`Reopening a task needs push access to ${this.repo}.`);
