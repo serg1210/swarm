@@ -1,5 +1,6 @@
 // The contribution ledger is the set of signed receipts merged into the repository.
 import { c, fmtUsd } from './util.mjs';
+import { publicModel } from './report.mjs';
 
 export function leaderboard(receipts) {
   const valid = receipts.filter((r) => r.valid && r.kind === 'receipt');
@@ -69,7 +70,7 @@ export function leaderboard(receipts) {
     recent: valid
       .slice(-20)
       .reverse()
-      .map((r) => ({ task: `${r.project}/${r.task}`, worker: r.signer.id, handle: r.signer.handle, runner: r.agent?.runner, model: r.agent?.model, costUsd: r.usage?.costUsd || 0, tokens: tokens(r), linesChanged: r.linesChanged || 0, ts: r.ts })),
+      .map((r) => ({ task: `${r.project}/${r.task}`, worker: r.signer.id, handle: r.signer.handle, runner: r.agent?.runner, model: r.agent?.model && publicModel(String(r.agent.model)), costUsd: r.usage?.costUsd || 0, tokens: tokens(r), linesChanged: r.linesChanged || 0, ts: r.ts })),
   };
 }
 
@@ -83,4 +84,42 @@ export function renderLeaderboard(board) {
     lines.push(`  ${String(i + 1).padStart(2)}. ${w.handle.padEnd(18)} ${c.dim(w.id)}  ${String(w.tasks).padStart(3)} task(s)  ${fmtUsd(w.costUsd).padStart(8)}  ${c.dim(w.runners.join(','))}`);
   });
   return lines.join('\n');
+}
+
+const validId = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(value);
+
+/** Choose by signing time across all filtered receipts, including those outside board.recent. */
+export function personalLedgerNote(receipts, workerId) {
+  if (!workerId) return null;
+  let latest = -Infinity, ref;
+  for (const r of receipts) {
+    if (r.valid !== true || r.kind !== 'receipt' || r.signer?.id !== workerId) continue;
+    if (!validId(r.project) || !validId(r.task) || typeof r.ts !== 'string') continue;
+    const time = Date.parse(r.ts);
+    if (!Number.isFinite(time) || time <= latest) continue;
+    // Date.parse silently rolls some impossible days into the following month.
+    const day = r.ts.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}T/.test(r.ts) || new Date(day).toISOString().slice(0, 10) !== day) continue;
+    latest = time;
+    ref = `${r.project}/${r.task}`;
+  }
+  if (!ref) return null;
+  return `Your contribution to ${ref} was merged.\nPreview work from your selected projects with swarm first, or see timer instructions with swarm schedule.`;
+}
+
+/** Count a task once even if two receipts exist. Some hosts use zeroes for missing usage. */
+export function receiptImpact(receipts) {
+  const tasks = new Set();
+  let total = 0, reports = 0, tokens = 0;
+  for (const r of receipts) {
+    if (!r.valid || r.kind !== 'receipt' || !r.project || !r.task) continue;
+    total++;
+    tasks.add(r.project + '/' + r.task);
+    const { inputTokens: input, outputTokens: output } = r.usage || {};
+    if (![input, output].every(v => Number.isSafeInteger(v) && v >= 0) || input + output === 0) continue;
+    if (!Number.isSafeInteger(tokens + input + output)) continue;
+    reports++;
+    tokens += input + output;
+  }
+  return { merged: tasks.size, receipts: total, reports, tokens: reports ? tokens : null };
 }

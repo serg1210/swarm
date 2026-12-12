@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter, matchesAny } from './util.mjs';
-import { ALWAYS_PROTECTED } from './project.mjs';
+import { ALWAYS_PROTECTED, reviewTarget } from './project.mjs';
 
 const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
@@ -111,7 +111,15 @@ function lintTask(root, file, abs, problems, protect = []) {
     const probe = (deep) => String(p).replace(/\*\*/g, deep).replace(/\*/g, 'swarm-probe');
     if (matchesAny(probe('swarm-probe'), protect) && matchesAny(probe('swarm-probe/swarm-probe'), protect)) problems.push({ file, problem: `paths lists "${p}", which the project protects, so no submission could ever change it` });
   }
+  // A ready task with explicit but unusable paths can be claimed, yet every edit is refused. A missing key inherits the project paths.
+  // Imported tasks get a stricter paths check below.
+  if (meta.paths !== undefined && meta.sourceIssue === undefined && (meta.status ?? 'ready') === 'ready') {
+    if (!Array.isArray(meta.paths)) problems.push({ file, problem: 'paths must be a list of file paths or globs' });
+    else if (!meta.paths.length) problems.push({ file, problem: 'paths is empty, so a worker could not edit any file; list paths or remove the key to use the project paths' });
+    else if (!meta.paths.every((p) => typeof p === 'string' && p.trim())) problems.push({ file, problem: 'paths has a blank or non-string entry' });
+  }
   if (!meta.title) problems.push({ file, problem: 'missing title' });
+  reviewTarget(meta, problem => problems.push({ file, problem }));
   const id = meta.id || path.basename(file, '.md');
   if (typeof id !== 'string' || !ID_RE.test(id)) problems.push({ file, problem: `id "${id}" must be lowercase letters, digits and dashes` });
   if (meta.status !== undefined && !STATUSES.has(meta.status)) problems.push({ file, problem: `status "${meta.status}" must be ready, blocked or draft` });
@@ -119,6 +127,15 @@ function lintTask(root, file, abs, problems, protect = []) {
   if (typeof meta.feature === 'string' && meta.feature.trim().length > 60) problems.push({ file, problem: 'feature is longer than 60 characters' });
   if (!body.trim()) problems.push({ file, problem: 'empty body' });
   const verify = Array.isArray(meta.verify) ? meta.verify : [];
+  if (meta.sourceIssue !== undefined && (meta.status ?? 'ready') === 'ready') {
+    const text = s => typeof s === 'string' && s.trim();
+    if (!Array.isArray(meta.paths) || !meta.paths.length || !meta.paths.every(text)) problems.push({ file, problem: 'an imported task needs explicit editable paths' });
+    if (!text(meta.outcome)) problems.push({ file, problem: 'an imported task needs an outcome' });
+    if (!verify.length || !verify.every(v => text(typeof v === 'string' ? v : v?.run))) problems.push({ file, problem: 'an imported task needs a verify step' });
+    if (!/^## Acceptance\s*\n\s*\S/m.test(body) || body.includes('Replace this line with concrete acceptance criteria.') || body.includes('Describe the user-visible outcome in your own words.')) {
+      problems.push({ file, problem: 'replace the imported draft with a goal and acceptance criteria' });
+    }
+  }
   for (const v of verify) {
     const cmd = typeof v === 'string' ? v : v && v.run;
     if (typeof cmd !== 'string') continue;

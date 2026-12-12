@@ -4,11 +4,12 @@
 //
 // Unlike the Claude runner, which gets file tools only, Codex reads and edits through a shell
 // inside that sandbox. The prompt tells it not to run the project's code; nothing but Codex's
-// sandbox enforces that. Rate-limit windows are not read yet, so there is no quota reserve.
+// sandbox enforces that. Quota is a recent local estimate.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { run } from '../util.mjs';
+import { readCodexQuota } from '../quota-codex.mjs';
 import { codexModel } from '../report.mjs';
 
 export const name = 'codex';
@@ -59,6 +60,7 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   const started = Date.now();
   const res = await run('codex', buildArgs({ cwd, model, readOnly }), { cwd, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
   const parsed = parseStream(res.stdout);
+  parsed.rateLimit = await probeQuota();
   parsed.usage.durationMs = Date.now() - started;
   if (res.timedOut) return { ...parsed, ok: false, started: undefined, error: 'agent timed out', runner: name };
   if (res.code !== 0 && !parsed.error) {
@@ -84,5 +86,5 @@ function readConfig() {
 }
 
 export async function probeQuota() {
-  return null; // Not implemented: Codex rate-limit windows are not parsed yet.
+  return readCodexQuota(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'));
 }

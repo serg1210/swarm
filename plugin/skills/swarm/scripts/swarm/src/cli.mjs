@@ -11,14 +11,19 @@ import { getRunner, detectRunners } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
+import { validateFirst, firstPreview, renderFirst } from './first.mjs';
+import { readiness, renderReadiness } from './readiness.mjs';
+import { importIssue } from './import-issue.mjs';
+import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
-import { git, runVerify, describeFailure } from './verify.mjs';
-import { leaderboard, renderLeaderboard } from './ledger.mjs';
+import { resolveSpec } from './practices.mjs';
+import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
+import { leaderboard, renderLeaderboard, receiptImpact, personalLedgerNote } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
@@ -26,7 +31,12 @@ import { lintRepo } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
+import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
+import { previewSponsor } from './sponsor-preview.mjs';
+import { previewAdoption, renderAdoption } from './adopt.mjs';
+import { adoptionKit } from './adopt-kit.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
+import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
 import { skillUpdate } from './update.mjs';
 import { buildStats, renderStats, statsHtml } from './stats.mjs';
@@ -34,20 +44,26 @@ import { modelScorecard, renderScorecard } from './scorecard.mjs';
 import { paceAllowance } from './pacing.mjs';
 import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
+import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
+  swarm first [--repo <repo>] [--task <project/task>] [--json]
+                                                 preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
   swarm doctor [--json]                          check tools, login, sandbox and that a finished task can be submitted
   swarm quota                                    show your current rate-limit windows
   swarm brief [--json]                           quota left, what the next run will do, and other projects you could choose
   swarm projects                                 list projects that opted in to Swarm
   swarm choose <repo>[#project]                  pick a project to donate to (--remove to drop it)
+  swarm sponsor-work start --plan <json-file>    approve scoped local work and check the pinned base
+  swarm sponsor-work read|finish|abandon|patch --session <id>   finish requires --changes <json-file>
+  swarm sponsor <owner/name> [--dry-run] [--json]  preview issues or save a signed local snapshot
   swarm tasks [--repo <repo>]                    list tasks and their state
   swarm run [--task <project/task>] [options]    review waiting work (all of it if you maintain the repo), then do a task
   swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project]
@@ -56,6 +72,7 @@ ${c.bold('Volunteer')}
                                                  your plan stops it
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
+  swarm forecast --backtest [--project <id>] [--json]   check past milestone estimates against receipts
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
   swarm stats --models                           scorecard per author model: merge rate, cost per merge, review scores
   swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
@@ -65,11 +82,20 @@ ${c.bold('Volunteer')}
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
   swarm task begin [--task <project/task>] [--agent <name>]   claim a task, get a clone and instructions
   swarm task finish --session <id> --summary <text>            verify, sign, open the pull request
+  swarm presence start|watch [--agent codex|claude|other]      publicly check in on serg1210/swarm#120
+  swarm presence pulse|stop --session <number>                 refresh or end your check-in
   swarm task abandon --session <id> [--reason <text>]          give the task back
 
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
+  swarm adopt <owner/name|https://github.com/owner/name> [--json]
+                                                 preview issues and checks before setting up a public project
+  swarm adopt <repo> --plan FILE --json          print proposed setup files and a PR checklist
+  swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
+  swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
+  swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
   swarm lint                                     check .swarm/projects manifests and task files
+  swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
                                                  print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
@@ -80,6 +106,7 @@ ${c.bold('Maintainer')}
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
+  swarm practices --base <sha> [--head <sha>] [--json]   check a signed submission against npm
   swarm ci --base <sha>                         verification entry point for CI
 
 ${c.bold('Options for run / review')}
@@ -109,6 +136,15 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
+    if (out._[0] === 'adopt' && (key in out || (key === 'json' && inline !== undefined))) {
+      throw new Error('Specify each adopt option once and use --json without a value.');
+    }
+    if (out._[0] === 'import-issue' && key === 'save-draft') {
+      if (inline !== undefined || Object.hasOwn(out, key)) throw new Error('Use --save-draft once without a value.');
+      out[key] = true;
+      continue;
+    }
+    if (out._[0] === 'first' && Object.hasOwn(out, key)) throw new Error('Duplicate option --' + key);
     // Boolean switches normally ignore their value. Discarding "false" here would
     // turn an explicit opt-out into permission to spend without a dollar limit.
     if (key === 'unlimited' && inline !== undefined && inline !== 'true') {
@@ -248,8 +284,9 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   const reserve = Number(args.reserve ?? config.reserve ?? 0.2);
   let rateLimit = null;
   // A cloud session has no quota windows to read, and asking would itself spend quota there.
-  if (probeQuota && !cloud && (await detectRunners()).includes('claude')) {
-    rateLimit = await getRunner('claude').probeQuota().catch(() => null);
+  if (probeQuota && !cloud) {
+    const name = args.runner || config.runner || (await detectRunners())[0];
+    if (name) rateLimit = await getRunner(name).probeQuota().catch(() => null);
   }
   const decision = rateLimit ? quotaDecision(rateLimit, { reserve, pace: paceOn(args, config) }) : null;
   const { projects: registry } = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
@@ -258,6 +295,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   const usingDefault = !(args.repo || process.env.SWARM_REPO) && !(config.chosen || []).length;
   const tasksByRepo = {};
   const activity = {};
+  const milestones = {};
   const access = {};
   // What is outstanding in the chosen repositories, in the order to deal with it: work waiting
   // for review or merge, pull requests that are not submissions (a release), then every task.
@@ -270,6 +308,9 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       // never started, and so the reason given is this one rather than whatever fails next.
       access[spec] = await board.access();
       const claims = await board.claims(mirror.projects);
+      for (const p of projectSummaries(mirror.dir, readLedger(mirror.dir), { claims, times: await pullTimes(board) })) {
+        if (p.milestone) milestones[`${spec}#${p.id}`] = p.milestone;
+      }
       tasksByRepo[spec] = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }).map((r) => ({
         project: r.project.id,
         projectName: r.project.name,
@@ -301,7 +342,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
     }
   }
   const update = skillUpdate();
-  const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
+  const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, milestones, access, waiting: held().length });
   // A newer release than the installed plugin is running: its instructions come with it.
   return { ...briefing, agenda, ...(update ? { skillUpdate: update } : {}) };
 }
@@ -311,6 +352,13 @@ async function mergeOptions(ctx, sub, args) {
   const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
   const opts = await runOptions(args, ctx.config, project);
   return { sandbox: opts.sandbox, force: Boolean(args.force), dryRun: Boolean(args['dry-run']) };
+}
+
+/** Only the manual merge command offers a follow-up, after the board confirms success. */
+export function mergeSuggestion(taskRef, args = {}) {
+  if (args.json || args['dry-run'] || !/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(taskRef)) return null;
+  const [project] = taskRef.split('/');
+  return `Want another fix for ${project}? Choose a different issue and a reviewer. See swarm new-task --help.`;
 }
 
 /** One maintainer's pass over the open submissions. Returns the counts and what it spent. */
@@ -352,23 +400,43 @@ async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), pr
  * Every project of a checkout as the page and `swarm stats` show it: tasks with their state,
  * the milestones with progress and forecast, and a one-line summary of the current milestone.
  */
-export function projectSummaries(root, receipts, { now = new Date() } = {}) {
-  const valid = receipts.filter((r) => r.valid && r.kind === 'receipt');
+export function projectSummaries(root, receipts, { now = new Date(), claims = new Map(), times = new Map() } = {}) {
   return loadProjects(root).map((p) => {
     const done = completedTasks(root, p.id);
-    const state = (t) => (done.has(t.id) ? 'done' : 'open');
-    const plan = roadmap(p, { state, mergedAt: valid.filter((r) => r.project === p.id).map((r) => r.ts), now });
+    const history = receiptHistory(p, receipts, now).map((entry) => {
+      const mergedAt = times.get(entry.ref)?.mergedAt;
+      return Date.parse(mergedAt) <= +now ? { ...entry, mergedAt } : entry;
+    });
+    const tasks = p.tasks.map((t) => {
+      const live = claims.get(t.ref) || [];
+      const review = live.find((c) => c.submitted);
+      const state = done.has(t.id) ? 'done' : review ? 'review' : live.length ? 'working' : 'open';
+      const start = Date.parse(live[0]?.exp) - p.claimTtlMinutes * 60000;
+      const since = review ? times.get(t.ref)?.openedAt : (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
+      return { ...t, state, since };
+    });
+    const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, now });
     const current = plan.milestones.find((m) => m.id === plan.current) || null;
     return {
       id: p.id,
       name: p.name || p.id,
       description: p.description || '',
       vision: p.vision ?? null,
-      tasks: p.tasks.map((t) => ({ ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null, state: done.has(t.id) ? 'done' : t.status === 'ready' ? 'open' : t.status })),
+      history,
+      tasks: tasks.map((t) => ({
+        ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null,
+        ...(t.reviewer ? { reviewer: t.reviewer, reviewHours: t.reviewHours } : {}),
+        state: t.state === 'open' && t.status !== 'ready' ? t.status : t.state,
+      })),
       milestones: plan.milestones,
       currentMilestone: plan.current,
       backlog: plan.backlog,
-      milestone: current && { id: current.id, title: current.title, benefit: current.benefit, percent: current.percent, eta: current.forecast ? `likely ${current.forecast.likelyText}` : null, line: milestoneLine(current) },
+      milestone: current && {
+        id: current.id, title: current.title, benefit: current.benefit, percent: current.percent,
+        forecast: current.forecast,
+        eta: current.forecast ? `likely ${current.forecast.likelyText} · 85% ${current.forecast.conservativeText}` : null,
+        line: milestoneLine(current),
+      },
     };
   });
 }
@@ -390,11 +458,14 @@ export async function gatherStats({ args = {} } = {}) {
   const byRepo = new Map();
   for (const t of targets(args, loadConfig())) byRepo.set(t.repo, [...(byRepo.get(t.repo) || []), t.project]);
   for (const [repo, picks] of byRepo) {
-    const root = (await context(args, { needsIdentity: false, repoSpec: repo })).mirror.dir;
+    const { mirror, board } = await context(args, { needsIdentity: false, repoSpec: repo });
+    const root = mirror.dir;
+    // A board outage must not prevent reading the merged ledger.
+    const [claims, times] = await Promise.all([board.claims(mirror.projects).catch(() => undefined), pullTimes(board)]);
     const mine = readLedger(root);
     receipts.push(...mine);
     const all = picks.some((x) => !x);
-    projects.push(...projectSummaries(root, mine).filter((p) => all || picks.includes(p.id)));
+    projects.push(...projectSummaries(root, mine, { claims, times }).filter((p) => all || picks.includes(p.id)));
   }
   return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null, models: ledgerScorecard(receipts) });
 }
@@ -405,10 +476,95 @@ export async function gatherStats({ args = {} } = {}) {
  */
 export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
   const merged = receipts.filter((r) => r.valid && r.kind === 'receipt');
-  return modelScorecard({ receipts: merged, reviews, pulls: pulls ?? merged.map((r) => ({ work: r.work, merged: true, closed: true })) });
+  const rows = modelScorecard({ receipts: merged, reviews, pulls: pulls ?? merged.map((r) => ({ work: r.work, merged: true, closed: true })) });
+  // Without the board's pull requests, rejected submissions are unknown: no submitted count, no rate.
+  return pulls ? rows : rows.map((r) => ({ ...r, submitted: null, rejected: null, mergeRate: null }));
+}
+
+// Only this opt-in command sends names to npm. Bound work, deduplicate targets and
+// decline redirects. Failed or incomplete lookups stay explicitly unchecked.
+export async function fetchRegistry(changes, { fetchFn = globalThis.fetch } = {}) {
+  const names = new Set();
+  for (const ch of changes) {
+    if (ch.ecosystem !== 'npm' || !['added', 'changed'].includes(ch.kind)) continue;
+    const { pkg } = resolveSpec(ch.name, ch.to);
+    if (pkg) names.add(pkg);
+    if (names.size === 32) break;
+  }
+  const npm = Object.create(null);
+  const signal = AbortSignal.timeout(10_000);
+  const queue = [...names];
+  async function fetchNext() {
+    while (queue.length && !signal.aborted) {
+      const name = queue.shift();
+      try {
+        const url = 'https://registry.npmjs.org/' + name.replace('/', '%2F');
+        const response = await fetchFn(url, { redirect: 'error', signal });
+        if (!response.ok) continue;
+        const doc = await response.json();
+        const latest = doc['dist-tags']?.latest;
+        if (!latest || !doc.versions?.[latest] || (doc.name && doc.name !== name)) continue;
+        const deprecated = Object.fromEntries(Object.entries(doc.versions).filter(([, v]) => v?.deprecated).map(([k, v]) => [k, String(v.deprecated)]));
+        npm[name] = { latest, deprecated, published: doc.time || {} };
+      } catch { /* offline, timeout or malformed registry reply */ }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(queue.length, 3) }, fetchNext));
+  return { npm };
+}
+
+function printPractices(task, findings, json) {
+  if (findings.some(f => f.level === 'fail')) process.exitCode = 1;
+  if (json) return log(JSON.stringify({ task, findings }, null, 2));
+  if (!findings.length) return ok('Practice checks passed for ' + task);
+  for (const f of findings) (f.level === 'fail' ? fail : f.level === 'warn' ? warn : step)(f.code + ': ' + f.message);
 }
 
 const commands = {
+  async presence(args) {
+    console.log(JSON.stringify(await presence(args)));
+  },
+
+  async 'sponsor-work'(args) {
+    const [action] = args._;
+    const needed = action === 'start' ? ['plan'] : action === 'finish' ? ['session', 'changes'] : ['session'];
+    if (args._.length !== 1 || !['start', 'read', 'finish', 'abandon', 'patch'].includes(action) ||
+        needed.some((k) => typeof args[k] !== 'string' || !args[k]) ||
+        Object.keys(args).some((k) => !['_', 'json', ...needed].includes(k))) {
+      throw new Error('Use sponsor-work start --plan <file> or read|finish|abandon|patch --session <id>. Finish requires --changes <file>.');
+    }
+    if (action === 'patch') {
+      const doc = readSponsorCandidate(args.session);
+      return process.stdout.write(args.json ? JSON.stringify(doc, null, 2) + '\n' : doc.patch);
+    }
+    const result = action === 'start' ? await startSponsorWork(readJson(args.plan))
+      : await sponsorWork({ action, session: args.session, changes: args.changes ? readJson(args.changes) : undefined });
+    log(JSON.stringify(result, null, 2));
+  },
+
+  async sponsor(args) {
+    if (args._.length !== 1 || Object.keys(args).some((key) => !['_', 'json', 'dry-run'].includes(key))) {
+      throw new Error('Usage: swarm sponsor owner/name [--dry-run] [--json]');
+    }
+    const result = await previewSponsor(args._[0], { dryRun: Boolean(args['dry-run']) });
+    if (args.json) return log(JSON.stringify(result, null, 2));
+    const { project, policy, base, excluded, scanned, issueAuthors, saved, more } = result;
+    log(project.repo + ' @ ' + base.slice(0, 12) + ' · local preview only');
+    log(policy.reason);
+    log('Policy files: ' + (policy.evidence.map((file) => file.path).join(', ') || 'none found'));
+    log('Detected checks (not run): ' + project.verify.map((step) => step.run).join(', '));
+    log('Scanned ' + scanned + ' issues' + (more ? ' (more available)' : '') +
+        ' · ' + excluded.assigned + ' assigned · ' + excluded.linked + ' linked to a PR · ' +
+        excluded.incomplete + ' incomplete · ' + excluded.other + ' other exclusions');
+    log('Eligible issues (up to 20): ' + project.tasks.length);
+    for (const task of project.tasks) {
+      const author = issueAuthors[task.issue];
+      log('  ' + task.url + ' ' + (author ? '@' + author : '(unknown author)') + ' — ' + task.title);
+    }
+    log(saved ? 'Saved signed snapshot to ' + saved : 'Dry run. No snapshot saved.');
+    log('No projects selected, agents started or pull requests opened.');
+  },
+
   async init(args) {
     // The handle is published in every receipt, so never default it to the OS account name.
     const identity = createIdentity({ handle: args.handle || (await defaultHandle()) });
@@ -504,7 +660,7 @@ const commands = {
 
   async quota(args) {
     const runner = await pickRunner(args, loadConfig());
-    step(`Asking ${runner.name} for your rate-limit windows (one tiny request)`);
+    step(runner.name === 'codex' ? 'Reading local Codex quota windows' : `Asking ${runner.name} for your rate-limit windows (one tiny request)`);
     const rl = await runner.probeQuota();
     if (!rl) return warn(`${runner.name} does not report quota windows here.`);
     if (args.json) return log(JSON.stringify({ ...rl, decision: quotaDecision(rl, { reserve: Number(args.reserve ?? 0.2), pace: paceOn(args, loadConfig()) }) }, null, 2));
@@ -583,6 +739,111 @@ const commands = {
     if (!chosen.size) return log(`No projects chosen yet. Your quota goes to ${c.bold(PKG.swarm.defaultRepo)} by default.\nAdd one with: swarm choose <owner/name>[#project]`);
     log(c.bold('Your quota goes to:'));
     for (const x of chosen) log(`  ${x}`);
+  },
+
+  async adopt(args) {
+    const setup = args.plan !== undefined;
+    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan'].includes(k)) ||
+        (setup && (!args.json || !args.plan || args.plan.startsWith('--')))) {
+      throw new Error('Use swarm adopt <repo> [--json] or swarm adopt <repo> --plan FILE --json');
+    }
+    let plan;
+    if (setup) {
+      try {
+        if (!fs.statSync(args.plan).isFile()) throw new Error('Expected a regular file.');
+        plan = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(args.plan)));
+      } catch { throw new Error('Cannot read the setup plan. Supply a local UTF-8 JSON file.'); }
+    }
+    const preview = await previewAdoption(args._[0]);
+    if (setup) return log(JSON.stringify(adoptionKit(preview, plan), null, 2));
+    log(args.json ? JSON.stringify(preview, null, 2) : renderAdoption(preview));
+  },
+
+  async readiness(args) {
+    if (args._.length || Object.keys(args).some(k => !['_', 'project', 'reviewers', 'json'].includes(k))) {
+      throw new Error('Use swarm readiness --project <id> [--reviewers <count>] [--json]');
+    }
+    const result = readiness(process.cwd(), args.project, args.reviewers);
+    log(args.json ? JSON.stringify(result, null, 2) : renderReadiness(result));
+    if (!result.localPass) process.exitCode = 1;
+  },
+
+  async 'import-issue'(args) {
+    if (args._.length !== 1 || !args.project || Object.keys(args).some(k => !['_', 'project', 'save-draft'].includes(k))) {
+      throw new Error('Use swarm import-issue <github-issue-url> --project <id> [--save-draft]');
+    }
+    const save = args['save-draft'] === true;
+    const result = await importIssue({ root: process.cwd(), project: args.project, url: args._[0], save });
+    if (!save) return process.stdout.write(result.draft);
+    ok('Saved ' + result.file + '. Add scope, outcome, acceptance criteria and tests before marking ready.');
+  },
+
+  async pilot(args) {
+    const scoring = args.reports !== undefined;
+    const allowed = scoring ? ['_', 'reports', 'json'] : ['_', 'repo', 'project', 'json'];
+    if (args._.length || Object.keys(args).some(k => !allowed.includes(k))) throw new Error('Use swarm pilot [--repo <repo>] [--project <id>] or swarm pilot --reports <file>.');
+    if (scoring) {
+      let reports;
+      try { reports = readJson(args.reports); } catch { throw new Error('Cannot read pilot results. Use a local JSON file.'); }
+      const r = pilotScore(reports);
+      return log(args.json ? JSON.stringify(r, null, 2) : [
+        r.reports + '/5 reports, ' + r.unaided + ' unaided preview' + (r.unaided === 1 ? '' : 's') + ', ' + r.verified + ' verified PR' + (r.verified === 1 ? '' : 's') + ' confirmed by the organizer.',
+        r.timed ? 'Median time to verification across ' + r.timed + ' timed report' + (r.timed === 1 ? '' : 's') + ' was ' + r.medianMinutes + ' minutes.' : 'No verification times recorded.',
+        r.targetMet ? 'Target met. Refill the queue before expanding.' : 'Hold invitations and check where people stopped.',
+      ].join('\n'));
+    }
+    const list = targets(args, loadConfig());
+    if (list.length !== 1) throw new Error('Select a single repository with --repo for this pilot.');
+    const { repo, board, mirror } = await context(args, { needsIdentity: false, repoSpec: list[0].repo });
+    if (!repo.github && !path.isAbsolute(repo.url)) throw new Error('Pilot previews require a GitHub repository or a local checkout.');
+    const projectId = list[0].project;
+    if (projectId && !mirror.projects.some(p => p.id === projectId)) throw new Error('Unknown pilot project.');
+    const claims = await board.claims(mirror.projects);
+    const rows = openTasks(mirror.projects, mirror.dir, claims, { projectId, unpublished: board.unpublished, rejected: board.rejected });
+    const plan = pilotPlan(repo.github || repo.url, rows);
+    log(args.json ? JSON.stringify(plan, null, 2) : renderPilot(plan));
+  },
+
+  async first(args) {
+    validateFirst(args);
+    const starting = args.start !== undefined;
+    const rows = [];
+    let ctx;
+    for (const target of targets(args, loadConfig())) {
+      ctx = await context(args, { needsIdentity: false, repoSpec: target.repo });
+      const { mirror, board, repo } = ctx;
+      if (starting && mirror.base !== args.start) throw new Error('The repository changed. Run swarm first again.');
+      const claims = await board.claims(mirror.projects);
+      const available = openTasks(mirror.projects, mirror.dir, claims, {
+        projectId: target.project, taskRef: args.task, unpublished: board.unpublished, rejected: board.rejected,
+      });
+      for (const row of available) rows.push({ ...row, repo: repo.github || repo.url, github: repo.github, base: mirror.base });
+    }
+    const preview = firstPreview(rows);
+    if (!starting) return log(args.json ? JSON.stringify(preview, null, 2) : renderFirst(preview));
+
+    // Starting always requires one explicit repo, task and revision. Skip maintenance,
+    // reviews and pending outbox entries, even when the volunteer owns the project.
+    if (!preview.task || rows.length !== 1 || preview.task !== args.task) throw new Error('Task unavailable. Run swarm first again.');
+    const { project, task } = rows[0];
+    const opts = await runOptions({ attempts: 1 }, ctx.config, project);
+    if (!['seatbelt', 'bwrap', 'docker'].includes(opts.sandbox)) throw new Error('A local sandbox is required for a first contribution.');
+    const runner = await pickRunner(args, ctx.config);
+    const reserve = Number(ctx.config.reserve ?? 0.2);
+    if (!(reserve >= 0 && reserve <= 1)) throw new Error('Invalid quota reserve.');
+    step('Checking your quota');
+    const limits = await runner.probeQuota();
+    const decision = quotaDecision(limits, { reserve, pace: paceOn(args, ctx.config) });
+    if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
+    if (![limits?.weekly, limits?.fiveHour].every(w => Number.isFinite(w?.utilization) && w.utilization >= 0 && w.status !== 'rejected' && Date.parse(w.resetsAt) > Date.now())) {
+      throw new Error('Need both current quota windows. Use swarm quota to check your runner.');
+    }
+    ctx.identity ??= createIdentity({ handle: await defaultHandle() });
+    ctx.board.identity = ctx.identity;
+    const access = await ctx.board.access({ prepare: true });
+    if (!access.ok) throw new Error('Cannot submit from here: ' + access.reason);
+    const result = await workOn({ ...ctx, runner, project, task, opts });
+    if (result.status === 'lost-claim' || result.status === 'failed') process.exitCode = 1;
   },
 
   async tasks(args) {
@@ -856,6 +1117,8 @@ const commands = {
     if (!sub) throw new Error(`No open submission "${id}".`);
     const res = await mergeIfReady(ctx, sub, await mergeOptions(ctx, sub, args));
     if (!res.merged) throw new Error(res.reason);
+    const suggestion = mergeSuggestion(sub.taskRef, args);
+    if (suggestion) log(suggestion);
   },
 
   /**
@@ -913,6 +1176,23 @@ const commands = {
     if (failed) process.exitCode = 1;
   },
 
+  async practices(args) {
+    if (!args.base || args._.length || Object.keys(args).some(k => !['_', 'base', 'head', 'cwd', 'json'].includes(k))) {
+      throw new Error('Usage: swarm practices --base <sha> [--head <sha>] [--cwd <checkout>] [--json]');
+    }
+    const cwd = path.resolve(args.cwd || '.');
+    const resolve = async ref => (await git(cwd, ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'])).trim();
+    const head = await resolve(args.head ?? 'HEAD');
+    const base = (await git(cwd, ['merge-base', await resolve(args.base), head])).trim();
+    const check = await checkSubmission(cwd, { base, head, projects: await loadProjectsAt(cwd, base) });
+    if (!check.ok) {
+      const findings = check.problems.map(message => ({ level: 'fail', code: 'invalid-submission', message }));
+      return printPractices(null, findings, args.json);
+    }
+    const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task }, fetchRegistry);
+    printPractices(check.task.ref, findings, args.json);
+  },
+
   async ci(args) {
     const cwd = path.resolve(args.cwd || '.');
     if (!args.base) throw new Error('Usage: swarm ci --base <sha> [--cwd <checkout>] [--title <pr title>]');
@@ -942,6 +1222,10 @@ const commands = {
       return;
     }
     ok(`Structure, signature and policy OK: ${check.project.id}/${check.task.id} by worker ${check.receipt.signer.id}`);
+    // Before any of the submission's code runs: in CI it runs unsandboxed and could change what git shows.
+    const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task });
+    printPractices(check.task.ref, findings, false);
+    if (findings.some(f => f.level === 'fail')) return;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-ci-'));
     await git(cwd, ['worktree', 'add', '--quiet', '--detach', tmp, check.work]);
     try {
@@ -959,7 +1243,8 @@ const commands = {
 
   async ledger(args) {
     const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
-    const board = leaderboard(filterReceipts(readLedger(root), { since: args.since, until: args.until }));
+    const receipts = filterReceipts(readLedger(root), { since: args.since, until: args.until });
+    const board = leaderboard(receipts);
     if (args.out) {
       writeJson(path.resolve(args.out), board);
       return ok(`Wrote ${args.out}`);
@@ -968,7 +1253,12 @@ const commands = {
       process.stdout.write(ledgerMarkdown(board));
       return;
     }
-    log(args.json ? JSON.stringify(board, null, 2) : renderLeaderboard(board));
+    if (args.json) return log(JSON.stringify(board, null, 2));
+    log(renderLeaderboard(board));
+    let identity;
+    try { identity = loadIdentity(); } catch { return; } // An unreadable local key should not break the public ledger.
+    const note = personalLedgerNote(receipts, identity?.id);
+    if (note) log('\n' + note);
   },
 
   /** A README badge with the ledger's totals, as one SVG. */
@@ -985,12 +1275,30 @@ const commands = {
     log(svg);
   },
 
+  async forecast(args) {
+    if (!args.backtest) throw new Error('Usage: swarm forecast --backtest [--cwd <path>] [--project <id>] [--json]');
+    const local = args.cwd || (!args.repo && !process.env.SWARM_REPO && fs.existsSync('.swarm/projects'));
+    const root = local ? path.resolve(args.cwd || '.') : (await context(args, { needsIdentity: false })).mirror.dir;
+    const projects = loadProjects(root).filter((p) => !args.project || p.id === args.project);
+    if (!projects.length) throw new Error(args.project ? `Unknown project: ${args.project}` : 'No Swarm projects found.');
+    const receipts = readLedger(root);
+    const now = new Date();
+    const reports = projects.map((p) => backtest(p, { history: receiptHistory(p, receipts, now), now }));
+    const note = 'Replay uses current milestone scope and receipt times as proxies for merges. Historical claims and reviews are unavailable. Treat samples below 30 milestones as preliminary.';
+    if (args.json) return log(JSON.stringify({ note, reports }, null, 2));
+    log(note);
+    for (const r of reports) {
+      const score = r.total ? `${r.hits}/${r.total} (${Math.round(100 * r.coverage)}%) · median absolute error ${r.medianAbsoluteErrorHours.toFixed(1)}h` : 'insufficient history';
+      log(`${r.project} · 85% deadline met: ${score} · ${r.skipped} skipped, ${r.incomplete} incomplete`);
+    }
+  },
+
   /** Static data for the project page: projects, task states, milestones and the ledger, from a checkout. */
   async 'site-data'(args) {
     const root = path.resolve(args.cwd || '.');
     const receipts = readLedger(root);
     const board = leaderboard(receipts);
-    const data = { ...board, projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
+    const data = { ...board, impact: receiptImpact(receipts), projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
     if (args.out) {
       writeJson(path.resolve(args.out), data);
       return ok(`Wrote ${args.out}`);

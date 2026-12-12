@@ -210,9 +210,12 @@ four next steps, the last always an invite to share.
   `label` of each offer as an option. Do what the picked offer's `action` says: call its `tool`
   with its `args`, open its `open` link, or show its `copy` text in a code block, ready to paste.
   A `boost` offer spends money now: confirm the amount and the project in the question's option
-  text (it is in the label) and start it only when picked.
-- **A scheduled or unattended run:** never ask. Add one last line, `Next: ` and the first offer's
-  `label`.
+  text (it is in the label) and start it only when picked. When the invite offer is picked, call
+  `swarm_invite` with the sources this host can reach and follow its `steps` with the app's choice
+  tool, one question at a time. Ask permission before reading any source, and never send a message
+  the volunteer has not approved word for word.
+- **A scheduled or unattended run:** never ask, and never start an invite. Add one last line,
+  `Next: ` and the first offer's `label` (`Invite a friend to Swarm` when that is the first).
 
 When the finish step answers `held: true`, or a job's status is "Kept, goes out next run", the
 work is verified and signed but GitHub could not be reached. The line is: "Done and kept. Swarm

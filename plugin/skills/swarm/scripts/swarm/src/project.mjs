@@ -55,6 +55,20 @@ export function loadProject(root, id) {
   return project;
 }
 
+/** A task can advertise a response target. It grants no review or approval rights. */
+export function reviewTarget(meta, report) {
+  const hasLogin = Object.hasOwn(meta, 'reviewer');
+  const hasHours = Object.hasOwn(meta, 'reviewHours');
+  if (!hasLogin && !hasHours) return null;
+  const { reviewer, reviewHours } = meta;
+  const loginOK = hasLogin && typeof reviewer === 'string' && reviewer.length <= 39 &&
+    /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(reviewer);
+  const hoursOK = hasHours && (reviewHours === 24 || reviewHours === 48);
+  if (!loginOK) report?.('reviewer must be a GitHub login without @ (1–39 letters, digits or single interior hyphens)');
+  if (!hoursOK) report?.('reviewHours must be the number 24 or 48');
+  return loginOK && hoursOK ? { reviewer, reviewHours } : null;
+}
+
 function loadTasks(root, project) {
   const dir = path.join(root, SWARM_DIR, 'projects', project.id, 'tasks');
   if (!fs.existsSync(dir)) return [];
@@ -77,6 +91,9 @@ function loadTasks(root, project) {
         verify: (meta.verify || []).map((v, i) => (typeof v === 'string' ? { name: `task-${i + 1}`, run: v } : v)),
         outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
         feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
+        ...reviewTarget(meta),
+        // New dependencies the task allows: true for any, else a list of package names (none by default).
+        dependencies: meta.dependencies === true ? true : Array.isArray(meta.dependencies) ? meta.dependencies.filter((d) => typeof d === 'string') : [],
         body,
         file: path.join(SWARM_DIR, 'projects', project.id, 'tasks', f),
       };
