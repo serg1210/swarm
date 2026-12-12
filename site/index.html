@@ -47,6 +47,17 @@
   h1 { font-size: clamp(24px, 3.4vw, 31px); line-height: 1.2; font-weight: 600; letter-spacing: -0.012em; margin: 0 0 8px; text-wrap: balance; }
   .lead { font-size: 16px; color: var(--muted); margin: 0 0 28px; max-width: 74ch; }
 
+  #first-task { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--moss); padding: 18px 20px; margin: 0 0 24px; overflow-wrap: anywhere; }
+  .first-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; font-size: 13.5px; color: var(--moss); }
+  .first-meta span { font-weight: 600; }
+  #first-task h2 { margin: 6px 0; font-size: clamp(18px, 2.5vw, 22px); font-weight: 600; line-height: 1.25; text-wrap: balance; }
+  #first-task p { margin: 0; font-size: 14px; color: var(--muted); }
+  #first-task .cmd { margin: 12px 0 8px; padding: 7px 7px 7px 14px; }
+  #first-task .cmd button { min-height: 40px; min-width: 116px; background: var(--moss); color: var(--on-moss); font-size: 14px; }
+  #first-task .cmd button:hover { filter: brightness(1.08); }
+  #first-task .first-note { font-size: 13px; }
+  #first-task a { text-decoration: underline; text-underline-offset: 3px; }
+
   .impact { margin: 0 0 24px; }
   .impact dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr); background: var(--rule); gap: 1px; border: 1px solid var(--rule); margin: 0; }
   .impact dl div { min-width: 0; background: var(--panel); padding: 14px 18px; }
@@ -272,6 +283,9 @@
   @media (max-width: 600px) {
     main { padding: 24px 12px 96px; }
     .top .muted, .bar .mid { display: none; }
+    #first-task { padding: 14px; }
+    #first-task .cmd { flex-direction: column; align-items: stretch; padding: 10px; }
+    #first-task .cmd button { min-height: 44px; }
     .card { padding: 14px 14px 12px; }
     .c-pct { font-size: 26px; }
     .c-when { display: block; }
@@ -306,6 +320,10 @@
   <h1>Put spare Claude or Codex quota to work on a project you choose.</h1>
   <p class="lead">Your agent does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name.</p>
 
+  <section id="first-task" aria-label="Preview a first contribution" aria-live="polite">
+    <p>Loading a task… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></p>
+  </section>
+
   <section class="impact" id="impact" aria-label="Project impact" hidden>
     <dl class="num">
       <div><dt>Tasks merged</dt><dd id="impact-merged">—</dd><dd><small>With a signed receipt</small></dd></div>
@@ -330,9 +348,6 @@
         <li><b>Say</b> <code>set up Swarm</code> in Claude and pick a project.</li>
         <li><b>Choose</b> a single run or a schedule for your leftover quota.</li>
       </ol>
-      <p class="other">Prefer a preview? See one task and its checks without spending quota.</p>
-      <div class="cmd"><code id="c-first">npx github:serg1210/swarm first</code><button type="button" data-copy="c-first" aria-label="Copy task preview command">Copy</button></div>
-      <p>For Codex, add <code>--runner codex</code> to the separate start command.</p>
       <p class="other">Other ways to install the Claude plugin</p>
       <div class="tabs itabs" role="tablist" aria-label="Ways to install">
         <button type="button" role="tab" id="t-term" aria-controls="p-term" aria-selected="true">Terminal</button>
@@ -344,7 +359,7 @@
       <div class="ipanel" role="tabpanel" id="p-code" aria-labelledby="t-code" hidden><div class="cmd"><code id="c-slash">/plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-slash">Copy</button></div></div>
       <div class="ipanel" role="tabpanel" id="p-desk" aria-labelledby="t-desk" hidden><p>Open <a href="https://claude.ai/customize/plugins">Customize, Plugins</a>, choose Add marketplace and enter <code>serg1210/swarm</code>. Then say <code>set up Swarm</code>.</p></div>
       <div class="ipanel" role="tabpanel" id="p-vsc" aria-labelledby="t-vsc" hidden><p><a href="vscode://anthropic.claude-code/install-plugin?plugin=swarm&amp;marketplace=serg1210/swarm">Install in VS Code</a>, then say <code>set up Swarm</code> in the Claude panel.</p></div>
-      <details class="need"><summary>What you need</summary>
+      <details class="need" id="requirements"><summary>What you need</summary>
         <ul>
           <li>Claude Code on your own plan, or Codex</li>
           <li>git</li>
@@ -396,6 +411,7 @@
 {
   "imports": {
     "./cards.mjs": "./cards.mjs?v=29140c35e27b",
+    "./first.mjs": "./first.mjs?v=9ba5f2f8ecbf",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./impact.mjs": "./impact.mjs?v=ce769af3f2d2",
     "./live.mjs": "./live.mjs?v=4dfd22fa308a",
@@ -406,6 +422,7 @@
 <script type="module">
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { liveProject, projectCard, projectLayers, selectedTask, pieceTip } from './cards.mjs';
+  import { firstCard } from './first.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
   import { liveFeed, activeClaims, taskActivity } from './live.mjs';
@@ -426,6 +443,7 @@
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
   // selected: the open project; undefined until the first render opens the first one, null once closed. layer: its one open section.
   const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: undefined, pickedRef: null, layer: 'tasks', all: false, joining: false, seen: {} };
+  const firstDraw = Math.random();
 
   /** A signed Swarm comment carries its document as base64 inside an HTML comment. */
   function marker(body, kind) {
@@ -641,6 +659,9 @@
     for (const [key, value] of Object.entries(summary)) $('impact-' + key).textContent = value;
     $('impact').hidden = false;
     const focused = document.activeElement;
+    const first = $('first-task');
+    const activeFirst = first.contains(focused);
+    put('first-task', firstCard(m.projects, location.search, firstDraw));
     const activePiece = focused.matches(square);
     const activeToggle = focused.matches('.c-name[data-id]');
     const activeLayer = focused.closest('details[data-layer]')?.dataset.layer;
@@ -667,7 +688,10 @@
     if (anchor) showTip(sameSquare(anchor));
     if (!focused.isConnected) {
       let replacement;
-      if (activePiece) replacement = sameSquare(focused);
+      if (activeFirst) {
+        const selector = focused.matches('button') ? 'button' : focused.hash === '#requirements' ? 'a[href="#requirements"]' : 'a';
+        replacement = first.querySelector(selector) || first.querySelector('a');
+      } else if (activePiece) replacement = sameSquare(focused);
       else if (activeToggle) replacement = cardButton(focused.dataset.id);
       else if (activeLayer || focused.id === 'work') {
         replacement = $(focused.id) || rows.querySelector('details[open] summary');
@@ -906,13 +930,15 @@
     if (saved && $(saved)) showTab($(saved));
   } catch {}
 
-  $('start').addEventListener('click', async (ev) => {
+  document.addEventListener('click', async (ev) => {
+    if (ev.target.closest('a[href="#requirements"]')) $('requirements').open = true;
     const button = ev.target.closest('button[data-copy]');
     if (!button) return;
     const code = $(button.dataset.copy);
+    button.dataset.label ??= button.textContent;
     try { await navigator.clipboard.writeText(code.textContent); button.textContent = 'Copied'; }
     catch { getSelection().selectAllChildren(code); button.textContent = 'Selected'; }
-    setTimeout(() => (button.textContent = 'Copy'), 2000);
+    setTimeout(() => (button.textContent = button.dataset.label), 2000);
   });
 
   function tick() {
@@ -972,7 +998,12 @@
   }
 
   snapshot().then(() => {
-    if (!S.data) return ($('rows').innerHTML = `<p class="muted">Could not load the project list. It is also on <a href="https://github.com/${REPO}/tree/main/.swarm/projects">GitHub</a>.</p>`);
+    if (!S.data) {
+      const fallback = `<p class="muted">Could not load the project list. <a href="https://github.com/${REPO}/tree/main/.swarm/projects">Browse tasks on GitHub</a>.</p>`;
+      put('first-task', fallback);
+      put('rows', fallback);
+      return;
+    }
     render();
     sync().finally(poll);
   });
