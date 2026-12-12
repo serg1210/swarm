@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { SWARM_HOME, sha256 } from './util.mjs';
+import { scrubHome } from './report.mjs';
 import { loadIdentity, signDoc, verifyDoc } from './identity.mjs';
 import { authorizeSponsor, validatePlan } from './sponsor-snapshot.mjs';
 import { baseFiles, buildCandidate, fetchBase, checkTree } from './sponsor-tree.mjs';
@@ -162,7 +163,18 @@ export async function startSponsorWork(input, options = {}) {
   }
 }
 
+// Errors reach the agent over MCP, so they must not name the volunteer's folders.
 export async function sponsorWork(request, options = {}) {
+  const { home = SWARM_HOME } = options;
+  try {
+    return await work(request, options);
+  } catch (error) {
+    error.message = scrubHome(error.message.replaceAll(path.join(home), 'SWARM_HOME'));
+    throw error;
+  }
+}
+
+async function work(request, options) {
   const { home = SWARM_HOME, identity = loadIdentity(), discover, verify } = options;
   if (!identity) throw new Error('No local signing identity.');
   const { action, session, changes } = request;

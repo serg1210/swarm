@@ -8,7 +8,7 @@ import { signDoc, fingerprint } from '../src/identity.mjs';
 import { sponsorProject, consent } from '../src/sponsor.mjs';
 import { sha256 } from '../src/util.mjs';
 
-export function localFixture(t, { symlink = false } = {}) {
+export function localFixture(t, { symlink = false, app = 'package app\n' } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sponsor-test-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const keys = generateKeyPairSync('ed25519');
@@ -20,7 +20,7 @@ export function localFixture(t, { symlink = false } = {}) {
   const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'user.email=test@example.com',
     '-c', 'user.name=Fixture', ...args], { cwd: root, env: { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' }).trim();
   git('init', '--quiet', '--template=');
-  const files = { 'go.mod': 'module test\n', 'Cargo.toml': '[package]\n', 'src/app.go': 'package app\n', 'other.txt': 'Private to the sandbox\n' };
+  const files = { 'go.mod': 'module test\n', 'Cargo.toml': '[package]\n', 'src/app.go': app, 'other.txt': 'Private to the sandbox\n' };
   fs.mkdirSync(path.join(root, 'src'));
   for (const [file, body] of Object.entries(files)) fs.writeFileSync(path.join(root, file), body);
   fs.writeFileSync(path.join(root, 'image.bin'), Buffer.from([0, 255, 65]));

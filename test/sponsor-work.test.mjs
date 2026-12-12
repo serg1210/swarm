@@ -183,3 +183,36 @@ test('a missing sandbox does not use up an attempt', async (t) => {
   assert.equal((await sponsorWork(request(session, 'read'), f)).attemptsLeft, 3);
   assert.equal((await sponsorWork(request(session), f)).status, 'verified');
 });
+
+test('a lone carriage return or bidirectional control cannot hide submitted code', async (t) => {
+  const f = localFixture(t);
+  const { session } = await startSponsorWork(f.plan, f);
+  const finish = (content) => sponsorWork({ session, action: 'finish', changes: [{ path: 'src/app_test.go', content }] }, f);
+  await assert.rejects(finish('package app\nevil();\r// fine\n'), /control characters/);
+  await assert.rejects(finish('package app\n// ‮;)(live\n'), /bidirectional/);
+  assert.equal((await sponsorWork(request(session, 'read'), f)).attemptsLeft, 3);
+  assert.equal((await finish('package app\r\n// test\r\n')).status, 'verified');
+});
+
+test('approved base files may contain form feeds and bidirectional controls', async (t) => {
+  const f = localFixture(t, { app: 'package app\n\f\n// ‮ note\n' });
+  const opened = await startSponsorWork(f.plan, f);
+  assert.equal(opened.files[0].content, 'package app\n\f\n// ‮ note\n');
+  await sponsorWork(request(opened.session, 'abandon'), f);
+});
+
+test('session errors do not reveal the local Swarm folder', async (t) => {
+  const f = localFixture(t);
+  const { session } = await startSponsorWork(f.plan, f);
+  fs.unlinkSync(work(f, 'issue-7'));
+  const lost = await sponsorWork(request(session, 'read'), f).catch((err) => err);
+  assert.ok(lost instanceof Error);
+  assert.doesNotMatch(lost.message, new RegExp(f.home));
+  if (process.getuid?.() !== 0) {
+    fs.chmodSync(work(f, session), 0o500);
+    const locked = await sponsorWork(request(session, 'read'), f).catch((err) => err);
+    fs.chmodSync(work(f, session), 0o700);
+    assert.equal(locked.code, 'EACCES');
+    assert.doesNotMatch(locked.message, new RegExp(f.home));
+  }
+});

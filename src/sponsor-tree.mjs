@@ -41,13 +41,15 @@ export async function fetchBase(dir, { repo, base }) {
     'https://github.com/' + repo + '.git', base], { env: { ...env, ...proxy }, timeoutMs: 90000 });
 }
 
-function text(data) {
+function text(data, submitted = false) {
   if (data.includes(0) || data.length > MAX_TEXT) throw new Error('Expected text of at most 64 KiB.');
   const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
-  // Patches are printed to terminals, so escape sequences must not reach them.
-  if (/[^\P{Cc}\t\n\r]/u.test(content)) {
-    throw new Error('Text may not contain control characters other than tab, newline and carriage return.');
+  // Patches are printed to terminals: no escape sequences, and no lone CR that hides the rest of a line.
+  if (/[^\P{Cc}\t\n\f\r]|\r(?!\n)/u.test(content)) {
+    throw new Error('Text may not contain control characters other than tab, form feed and line breaks.');
   }
+  // Trojan Source: the agent may not reorder how its code displays. Base files may use them.
+  if (submitted && /\p{Bidi_Control}/u.test(content)) throw new Error('Submitted text may not contain bidirectional controls.');
   return content;
 }
 
@@ -112,7 +114,7 @@ export function buildCandidate(dir, { paths }, { tree }, changes) {
     }
     seen.add(file);
     const data = Buffer.from(change.content);
-    if (text(data) !== change.content) throw new Error('Invalid UTF-8 content.');
+    if (text(data, true) !== change.content) throw new Error('Invalid UTF-8 content.');
     const hash = bytes(dir, ['hash-object', '-w', '--stdin'], data).toString().trim();
     bytes(dir, ['update-index', '--add', '--cacheinfo', files.get(file)?.mode || '100644', hash, file]);
   }
