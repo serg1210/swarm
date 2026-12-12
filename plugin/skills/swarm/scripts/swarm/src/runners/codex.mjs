@@ -5,7 +5,11 @@
 // Unlike the Claude runner, which gets file tools only, Codex reads and edits through a shell
 // inside that sandbox. The prompt tells it not to run the project's code; nothing but Codex's
 // sandbox enforces that. Rate-limit windows are not read yet, so there is no quota reserve.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { run } from '../util.mjs';
+import { codexModel } from '../report.mjs';
 
 export const name = 'codex';
 /** Tells the prompt builder this agent works through a shell rather than file tools. */
@@ -21,7 +25,7 @@ export function buildArgs({ cwd, model, readOnly = false }) {
 }
 
 export function parseStream(stdout) {
-  const out = { ok: false, started: false, model: null, version: null, summary: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
+  const out = { ok: false, started: false, model: null, modelSource: 'unknown', version: null, summary: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('{')) continue;
     let ev;
@@ -29,6 +33,10 @@ export function parseStream(stdout) {
       ev = JSON.parse(line);
     } catch {
       continue;
+    }
+    if (!out.model) {
+      const named = codexModel({ events: [ev] });
+      if (named.source === 'cli') [out.model, out.modelSource] = [named.model, 'cli'];
     }
     const type = ev.type || ev.msg?.type;
     if (type === 'turn.completed' || String(type).startsWith('item.')) out.started = true;
@@ -57,7 +65,22 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
     parsed.ok = false;
     parsed.error = res.stderr.trim().split('\n').slice(-3).join(' ') || `codex exited ${res.code}`;
   }
-  return { ...parsed, model: model || 'codex-default', runner: name };
+  // The model Codex's own output named; else the one Swarm passed with --model; else the
+  // top-level model of the volunteer's Codex config. Never a placeholder.
+  if (!parsed.model && model) [parsed.model, parsed.modelSource] = [model, 'config'];
+  if (!parsed.model) {
+    const fromConfig = codexModel({ configToml: readConfig() });
+    [parsed.model, parsed.modelSource] = [fromConfig.model, fromConfig.source];
+  }
+  return { ...parsed, runner: name };
+}
+
+function readConfig() {
+  try {
+    return fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml'), 'utf8');
+  } catch {
+    return '';
+  }
 }
 
 export async function probeQuota() {
