@@ -13,37 +13,37 @@ again at start, verifies changes and records merged receipts. Keep GitHub and th
 existing CLI as the source of truth. The page can suggest an issue from its last
 snapshot. Only the live board can establish whether it is still available.
 
-## Work that can start independently
+## First delivery
+
+[PR #119](https://github.com/serg1210/swarm/pull/119) shipped these eight tasks
+as maintainer changes. The [original specifications](../.swarm/projects/core/tasks/delivered/)
+are outside the active queue so issue sync cannot offer the work again.
+Their protected tests remain in place. These changes earn no volunteer credit
+and supply no pilot results.
 
 | Task | What changes for the user |
 | --- | --- |
-| [first-on-page](../.swarm/projects/core/tasks/first-on-page.md) | A volunteer sees a small fix before setup and can share a link to that exact task. |
-| [first-on-issue](../.swarm/projects/core/tasks/first-on-issue.md) | A new GitHub task log offers the same preview and separate start. |
-| [adopt-preview](../.swarm/projects/core/tasks/adopt-preview.md) | A maintainer pastes a repository URL and inspects eligible issues and proposed checks. |
-| [issue-draft](../.swarm/projects/core/tasks/issue-draft.md) | A maintainer turns one issue into a draft with a human-written goal, scope and protected test. |
-| [review-target](../.swarm/projects/core/tasks/review-target.md) | The maintainer can publish an agreed reviewer and response target with a task. |
-| [merge-next](../.swarm/projects/core/tasks/merge-next.md) | A successful manual merge offers the maintainer a way to request the next fix. |
-| [return-after-merge](../.swarm/projects/core/tasks/return-after-merge.md) | A returning volunteer sees their merged work and can opt into another preview. |
-| [pilot-outcomes](../.swarm/projects/core/tasks/pilot-outcomes.md) | A pilot lead can count successes, drop-offs and repeat requests locally. |
+| [first-on-page](../.swarm/projects/core/tasks/delivered/first-on-page.md) | A volunteer sees a small fix before setup and can share a link to that exact task. |
+| [first-on-issue](../.swarm/projects/core/tasks/delivered/first-on-issue.md) | A new GitHub task log offers the same preview and separate start. |
+| [adopt-preview](../.swarm/projects/core/tasks/delivered/adopt-preview.md) | A maintainer pastes a repository URL and inspects eligible issues and proposed checks. |
+| [issue-draft](../.swarm/projects/core/tasks/delivered/issue-draft.md) | A maintainer turns one issue into a draft with a human-written goal, scope and protected test. |
+| [review-target](../.swarm/projects/core/tasks/delivered/review-target.md) | The maintainer can publish an agreed reviewer and response target with a task. |
+| [merge-next](../.swarm/projects/core/tasks/delivered/merge-next.md) | A successful manual merge offers the maintainer a way to request the next fix. |
+| [return-after-merge](../.swarm/projects/core/tasks/delivered/return-after-merge.md) | A returning volunteer sees their merged work and can opt into another preview. |
+| [pilot-outcomes](../.swarm/projects/core/tasks/delivered/pilot-outcomes.md) | A pilot lead can count successes, drop-offs and repeat requests locally. |
 
-Start with `first-on-page` and `adopt-preview` in parallel. A third volunteer
-can take `issue-draft`. The two CLI changes after a merge touch separate
-commands. If another change to src/cli.mjs lands first, refresh the base and
-rerun checks. Work on the board and project loader requires two approvals.
+## Try the flow
 
-To inspect a task, use the existing preview with its full reference.
+1. Open [the project page](https://serg1210.github.io/swarm/) and copy a preview.
+   Check its paths and tests. Only the separate start command can claim the task.
+2. Run `swarm adopt owner/name` to [inspect a public repository](ADOPTING.md).
+   Confirm scope, an offline test and reviewer availability with the owner.
+3. Use the [first-contribution pilot](LAUNCH.md) to match five volunteers to tasks.
+   Record [repeat requests](PILOT.md) separately from automatic prompts.
 
-```sh
-npx github:serg1210/swarm first --repo serg1210/swarm --task core/first-on-page
-```
+## Related work
 
-Check the paths and tests in the preview. Only use the separate start command
-if you want to spend quota and potentially open a public PR on that revision.
-
-## Where the open GitHub issues fit
-
-Use these tracking issues to coordinate work across tasks. Completing one task
-leaves the broader issue open for its remaining acceptance checks.
+[PR #118](https://github.com/serg1210/swarm/pull/118) supplied the pilot tools.
 
 | Tracking issue | Division of work |
 | --- | --- |
@@ -54,13 +54,11 @@ leaves the broader issue open for its remaining acceptance checks.
 
 ## Order of integration
 
-The following files start with status `blocked`. A maintainer checks the linked
-prerequisites and the protected examples against the merged interfaces, then
-changes only the applicable status to `ready` in a reviewed PR. The issue sync
-workflow opens each log then. Keep these out of live milestones until promotion
-because the current milestone renderer can display blocked work as open.
+The prerequisites below landed in #119. The protected examples use the merged
+draft format, review target and homepage interfaces. The following tasks can
+now proceed independently. Run their protected tests alongside the unit tests.
 
-| Follow-up | Promote after | Delivered outcome |
+| Follow-up | Prerequisites | Delivered outcome |
 | --- | --- | --- |
 | [adopt-kit](../.swarm/projects/core/tasks/adopt-kit.md) | adopt-preview, issue-draft, review-target | One reviewable setup proposal for a maintainer to submit in their repository. |
 | [adopt-page](../.swarm/projects/core/tasks/adopt-page.md) | first-on-page, adopt-preview | An Add my repository entry point copies the local discovery command. |
@@ -89,7 +87,7 @@ because the current milestone renderer can display blocked work as open.
 
 Use the [first five volunteers](FIRST-CONTRIBUTION.md) to diagnose setup and
 verification. Give each a distinct open task and a reviewer. Aim for four unaided
-previews, three verified PRs and two independent merges within 24 hours of submission.
+previews, three verified PRs and two independent merges within 24 hours of the first passing PR check.
 Respect declines. Record active maintainer minutes separately from elapsed wait.
 Aim for less than five minutes of maintainer time reviewing the proposed setup.
 

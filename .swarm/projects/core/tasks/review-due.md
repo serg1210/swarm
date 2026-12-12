@@ -2,7 +2,7 @@
 title: Show the response target and flag long-open PRs on the project page
 outcome: Volunteers see who plans to respond and maintainers can spot PRs worth checking
 feature: Review and return
-status: blocked
+status: ready
 size: M
 paths: ["site/cards.mjs", "site/first.mjs", "site/index.html", "test/review-due.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/review-due.test.mjs"]

@@ -3,7 +3,7 @@ title: Let a maintainer preview adoption from the homepage
 outcome: Get the correct local discovery command from a GitHub repository URL
 feature: Add my repository
 size: S
-status: blocked
+status: ready
 paths: ["site/index.html", "site/adopt.mjs", "test/adopt-page.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/adopt-page.test.mjs"]
 ---
