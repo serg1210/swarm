@@ -84,6 +84,20 @@ test('an agent that changes nothing is not asked again, and its reason is shown'
   assert.deepEqual(branches(), []);
 });
 
+test('an agent that never starts stops the run, and the task is not blamed', () => {
+  const r = swarm('alice', ['run', '--repo', remote, '--runner', 'mock', '--task', 'demo/add-greeting', ...SANDBOX], { SWARM_MOCK_CMD: 'echo "Not logged in · Please run /login" >&2; exit 1', SWARM_MOCK_NOT_STARTED: '1' });
+  assert.match(r.out, /Agent stopped: Not logged in/);
+  assert.match(r.out, /Stopping: the agent did not start on this machine/);
+  assert.doesNotMatch(r.out, /attempt 2\//);
+  const last = fs.readFileSync(path.join(tmp, 'alice', 'history.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).at(-1);
+  assert.deepEqual([last.status, last.setup, last.error], ['failed', true, 'Not logged in · Please run /login']);
+  assert.match(swarm('alice', ['tasks', '--repo', remote, '--json']).out, /"ref": "demo\/add-greeting",[^}]*"state": "open"/s);
+  // An agent that started and then failed is not a setup problem: the run is not stopped for it.
+  const crashed = run('alice', 'demo/add-greeting', 'exit 1');
+  assert.match(crashed.out, /Agent stopped/);
+  assert.doesNotMatch(crashed.out, /did not start on this machine/);
+});
+
 test('a change that fails verification is never submitted, and the claim is released', () => {
   const r = run('alice', 'demo/add-greeting', "echo 'export const x = 1;' > src/greet.mjs");
   assert.match(r.out, /Verification failed at "check"/);
@@ -277,4 +291,12 @@ test('a run reviews one waiting submission from someone else before taking a tas
   // Once is enough: his next run does not read it again, and Alice never reviews her own.
   assert.doesNotMatch(donate('bob').out, /Reviewing demo\/add-wave/);
   assert.doesNotMatch(donate('alice').out, /Reviewing demo\/add-wave/);
+});
+
+test('the briefing carries the agenda: waiting submissions first, then every unfinished task', () => {
+  const b = JSON.parse(swarm('bob', ['brief', '--json', '--no-quota', '--repo', remote]).stdout);
+  assert.ok(Array.isArray(b.agenda.waiting) && Array.isArray(b.agenda.otherPullRequests));
+  assert.ok(b.agenda.tasks.length > 0, JSON.stringify(b.agenda));
+  assert.ok(b.agenda.tasks.every((t) => t.state !== 'done' && t.ref && t.title));
+  assert.ok(b.agenda.waiting.some((w) => w.ref === 'demo/add-wave'), JSON.stringify(b.agenda.waiting));
 });

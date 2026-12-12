@@ -44,3 +44,13 @@ export function summarizeHistory(entries) {
   for (const r of Object.values(byRunner)) r.costUsd = cents(r.costUsd);
   return { submitted: total.submitted, failed: total.failed, costUsd: cents(total.costUsd), byRunner };
 }
+
+/**
+ * Why the latest run failed, when it did and said why, so that a failure on a scheduled run is
+ * seen next time someone looks. `setup` means the agent never started on this machine.
+ */
+export function lastProblem(entries) {
+  const last = entries.at(-1);
+  if (!last || last.status !== 'failed' || !last.error) return null;
+  return { ts: last.ts, task: last.task, error: last.error, setup: Boolean(last.setup) };
+}

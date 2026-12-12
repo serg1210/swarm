@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readHistory, summarizeHistory } from '../src/history.mjs';
+import { readHistory, summarizeHistory, lastProblem } from '../src/history.mjs';
 
 test('readHistory returns [] for a missing file and skips malformed lines', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));
@@ -26,4 +26,12 @@ test('summarizeHistory totals by status and runner, tolerating missing usage', (
   assert.deepEqual(s.byRunner.claude, { submitted: 1, failed: 1, costUsd: 1.5 });
   assert.deepEqual(s.byRunner.codex, { submitted: 1, failed: 0, costUsd: 0 });
   assert.deepEqual(summarizeHistory([]), { submitted: 0, failed: 0, costUsd: 0, byRunner: {} });
+});
+
+test('lastProblem reports only a latest run that failed and said why', () => {
+  const failed = { ts: 't2', task: 'p/a', status: 'failed', error: 'Not logged in', setup: true };
+  assert.deepEqual(lastProblem([{ status: 'submitted' }, failed]), { ts: 't2', task: 'p/a', error: 'Not logged in', setup: true });
+  assert.equal(lastProblem([failed, { status: 'submitted' }]), null);
+  assert.equal(lastProblem([{ status: 'failed' }]), null);
+  assert.equal(lastProblem([]), null);
 });

@@ -241,6 +241,10 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   const tasksByRepo = {};
   const activity = {};
   const access = {};
+  // What is outstanding in the chosen repositories, in the order to deal with it: work waiting
+  // for review or merge, pull requests that are not submissions (a release), then every task.
+  const agenda = { waiting: [], otherPullRequests: [], tasks: [] };
+  const chosenRepo = (spec) => list.some((t) => t.repo === spec);
   for (const spec of new Set([...list.map((t) => t.repo), ...registry.map((p) => p.repo)])) {
     try {
       const { mirror, board } = await openRepo(spec, identity);
@@ -261,6 +265,12 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       }));
       // Agents on each project now: submitted and waiting for review, or holding a live claim.
       const submitted = await board.submissions();
+      if (chosenRepo(spec)) {
+        agenda.waiting.push(...submitted.map((s) => ({ ref: s.taskRef, url: s.url, mine: Boolean(s.mine) })));
+        if (await board.canPush?.().catch(() => false)) agenda.otherPullRequests.push(...((await board.otherPullRequests?.().catch(() => [])) || []));
+        const wanted = (ref) => list.some((t) => t.repo === spec && (!t.project || ref.startsWith(`${t.project}/`)));
+        agenda.tasks.push(...tasksByRepo[spec].filter((t) => t.state !== 'done' && wanted(t.ref)).map(({ ref, title, size, state }) => ({ ref, title, size, state })));
+      }
       const has = (taskRef, worker) => submitted.some((x) => x.taskRef === taskRef && String(worker).startsWith(String(x.worker).slice(0, 8)));
       for (const p of mirror.projects) {
         const finishing = submitted.filter((x) => x.taskRef.startsWith(`${p.id}/`)).length;
@@ -275,7 +285,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   const update = skillUpdate();
   const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
   // A newer release than the installed plugin is running: its instructions come with it.
-  return update ? { ...briefing, skillUpdate: update } : briefing;
+  return { ...briefing, agenda, ...(update ? { skillUpdate: update } : {}) };
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -626,7 +636,11 @@ const commands = {
           if (res.status !== 'invalid') break; // an invalid one cost nothing; anything else spent quota
         }
       }
+      let first = true;
       while (total.submitted + total.failed + total.held < maxTasks) {
+        // Tasks merged while this run worked are seen: sync again before every task but the first.
+        if (!first) Object.assign(here.mirror, await syncMirror(here.repo).catch(() => ({}))); // a failed sync keeps the last view
+        first = false;
         const claims = await here.board.claims(here.mirror.projects);
         const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
         const candidates = rows.filter((r) => r.state === 'open' && (!args.task || r.task.ref === args.task || r.task.id === args.task));
@@ -642,6 +656,11 @@ const commands = {
         if (res.status === 'submitted' || res.status === 'dry-run') total.submitted++;
         else if (res.status === 'held') total.held++;
         else if (res.status === 'failed') total.failed++;
+        if (res.setupError) {
+          warn(`Stopping: the agent did not start on this machine (${res.setupError}). No other task is tried.`);
+          stop = true;
+          break;
+        }
         if (args.task) {
           stop = true;
           break;
@@ -696,6 +715,8 @@ const commands = {
     const base = await runOptions(args, here.config, here.mirror.projects[0]);
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
     while (total.runs < 20) {
+      // Tasks merged during the boost count too: sync again before every run but the first.
+      if (total.runs) Object.assign(here.mirror, await syncMirror(here.repo).catch(() => ({}))); // a failed sync keeps the last view
       // Each attempt may spend up to the run's budget, so the budget is shared by the attempts:
       // the whole run can never spend more than what is left of the boost.
       const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * base.attempts });
@@ -727,6 +748,10 @@ const commands = {
       } else total.failedInARow++;
       if (res.rateLimit?.status === 'rejected') {
         warn('Stopping: your plan is rate limited right now. The rest of the boost is not spent.');
+        break;
+      }
+      if (res.setupError) {
+        warn(`Stopping: the agent did not start on this machine (${res.setupError}). The rest of the boost is not spent.`);
         break;
       }
       if (total.failedInARow >= 2) {
