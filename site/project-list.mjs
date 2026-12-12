@@ -1,3 +1,5 @@
+import { taskLink } from './target-links.mjs';
+import { validRepo } from './target-command.mjs';
 // Live implementation of the project list in design #130. All labels from GitHub are text.
 import { selectedTask, forecastText } from './cards.mjs';
 import { adoptCommand } from './adopt.mjs';
@@ -22,6 +24,7 @@ export function sortProjects(projects, key = 'open', direction = 'descending') {
 }
 
 function chip(p) {
+  if (p.available === false) return '<span class="chip">Data unavailable</span>';
   if (p.tasks.some(t => t.state === 'u')) return '<span class="chip">Availability unknown</span>';
   if (p.open) return `<span class="chip open">${p.open} open</span>`;
   if (working(p)) return '<span class="chip work">Working</span>';
@@ -38,7 +41,7 @@ function squares(p, group) {
   return `<div class="bar-sq" role="group" aria-label="Tasks in ${esc(p.name)}. Use arrow keys to move.">${tasks.map((t, i) => {
     const state = Object.hasOwn(names, t.state) ? t.state : 'o';
     const next = goal.has(t.ref);
-    return `<button type="button" id="sq-${group}-${esc(t.ref)}" class="sq ${state}${next ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(t.title)}, ${names[state]}${next ? ', next goal' : ''}" aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"></button>`;
+    return `<button type="button" id="sq-${group}-${p.key ? esc(p.key) + "-" : ""}${esc(t.ref)}" class="sq ${state}${next ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(t.title)}, ${names[state]}${next ? ', next goal' : ''}" aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"></button>`;
   }).join('')}</div>`;
 }
 
@@ -47,8 +50,8 @@ function squares(p, group) {
 export function agentLine(e, label, view = 'row') {
   const compact = view === 'row';
   const tag = view === 'feed' ? 'li' : 'p';
-  const key = JSON.stringify([e.ref, e.key, e.who, e.claimId]);
-  const href = /^https:\/\/github\.com\/serg1210\/swarm\/(issues|pull)\/\d+(#issuecomment-\d+)?$/.test(e.url) ? e.url : null;
+  const key = JSON.stringify([e.repo || repo, e.ref, e.key, e.who, e.claimId]);
+  const href = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+(#issuecomment-\d+)?$/.test(e.url) && e.url.startsWith('https://github.com/' + (e.repo || repo) + '/') ? e.url : null;
   const owner = href ? `<a class="ll-who" href="${esc(href)}">${esc(e.who)}</a>` : `<b class="ll-who">${esc(e.who)}</b>`;
   const status = esc(e.status);
   const step = e.step && e.total ? `<span class="ll-step num">step ${esc(e.step)} of ${esc(e.total)}</span>` : '';
@@ -62,7 +65,7 @@ export function agentLine(e, label, view = 'row') {
 }
 
 function liveLines(p, entries, compact) {
-  const active = entries.filter(e => e.direct ? e.project === p.id : p.tasks.some(t => t.ref === e.ref && t.state === 'w'));
+  const active = entries.filter(e => (e.repo || repo) === (p.repo || repo) && (e.direct ? e.project === p.id : p.tasks.some(t => t.ref === e.ref && t.state === 'w')));
   if (!active.length) return '';
   return '<div class="live-lines">' + active.map(e => {
     const task = p.tasks.find(t => t.ref === e.ref);
@@ -71,17 +74,17 @@ function liveLines(p, entries, compact) {
 }
 
 const action = (p, kind, label, style = 'link') =>
-  `<button type="button" class="${style}" data-action="${kind}" data-pid="${esc(p.id)}">${label}</button>`;
+  `<button type="button" class="${style}" data-action="${kind}" data-pid="${esc(p.key || p.id)}">${label}</button>`;
 const suggest = p => action(p, 'suggest', 'Suggest a task', 'btn quiet sm');
 const contribute = p => action(p, 'contribute', 'Contribute', 'btn primary sm');
 const vision = p => action(p, 'vision', 'Read vision');
 const trailer = p => action(p, 'trailer', 'Watch trailer');
 const letters = p => String(p.name || p.id).split(/\s+/).slice(0, 2).map(s => s.charAt(0)).join('').toUpperCase();
 const count = (n, cls) => `<span class="${n ? cls : 'zero'}">${n}</span>`;
-const oneLine = p => ({ __proto__: null, core: 'Turn spare AI quota into tested open-source changes.', gtm: 'Help people discover Swarm with clear, verified examples.' })[p.id] || p.description || p.vision;
+const oneLine = p => p.repo && p.repo !== repo ? p.repo : ({ __proto__: null, core: 'Turn spare AI quota into tested open-source changes.', gtm: 'Help people discover Swarm with clear, verified examples.' })[p.id] || p.description || p.vision;
 
 export function projectCard(p, live = [], selected = false) {
-  const id = esc(p.id);
+  const id = esc(p.key || p.id);
   const quota = dollars(values.quota(p));
   return `<tr class="prow${selected ? ' sel' : ''}" data-pid="${id}" id="row-${id}">
     <td class="c-proj"><div class="pc">
@@ -101,9 +104,10 @@ export function projectCard(p, live = [], selected = false) {
   </tr>`;
 }
 
-export function taskRequest(project, ref) {
+export function taskRequest(project, ref, destination = repo) {
+  if (!validRepo(destination)) return null;
   if (!/^[a-z0-9][a-z0-9-]*$/.test(project)) return null;
-  const target = repo + '#' + project;
+  const target = destination + '#' + project;
   if (!ref) return 'Do one Swarm task for ' + target + '.';
   if (typeof ref !== 'string' || !ref.startsWith(project + '/') || !/^[a-z0-9-]+\/[a-z0-9][a-z0-9-]*$/.test(ref)) return null;
   return 'Do only Swarm task ' + ref + ' for ' + target + '. If it is unavailable, stop.';
@@ -116,6 +120,7 @@ function more(items, expanded, limit = 4) {
 }
 
 function taskRows(p, expanded) {
+  const base = 'https://github.com/' + esc(p.repo || repo);
   const rows = [...p.tasks].sort((a,b) => 'owrqum'.indexOf(a.state) - 'owrqum'.indexOf(b.state)).map(t => {
     const pr = Number.isSafeInteger(t.pr?.n) && t.pr.n > 0 ? `<a href="${base}/pull/${t.pr.n}">${t.checkPR ? 'Check PR ' : ''}#${t.pr.n}</a>` : '';
     const who = t.pr?.who || t.claim?.who || t.receipt?.handle;
@@ -131,23 +136,30 @@ const roadmap = p => (p.milestones || []).map(ms =>
     <span class="t"><b>${esc(ms.title)}</b> · ${ms.done}/${ms.total}${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
       ${ms.complete ? '' : `<span class="sub">${esc(forecastText(ms.forecast))}</span>`}</span></li>`);
 
-function join(p, picked, cta) {
-  if (p.availabilityKnown === false) return '<p class="pad">Checking task availability on <a href="https://github.com/serg1210/swarm/pulls">GitHub</a>.</p>';
+function join(p, picked, runner, paired, cta) {
+  const destination = p.repo || repo;
+  if (p.availabilityKnown === false) return `<p class="pad">Checking task availability on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
   const next = selectedTask(p, picked);
   const reset = picked ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
-  const request = taskRequest(p.id, picked);
-  if (!next || !request) return `<p class="pad">${picked ? 'Your task is no longer open.' : 'No open task right now.'}
-    <a href="${base}/pulls">Review a change</a> or find a small bug, missing test or refactor to suggest.</p>${reset}`;
-  const command = 'claude plugin install swarm --marketplace ' + repo + '; claude "' + request + '"';
-  return `<p class="lead-s">${picked ? 'Your selected task' : 'One open task, for example'}</p>
+  const request = taskRequest(p.id, picked, destination);
+  if (!next || !request || p.available === false) return `<p class="pad">${picked ? 'Your task is no longer open.' : 'No open task right now.'}
+    <a href="https://github.com/${esc(destination)}/pulls">Review a change</a> or find a small bug, missing test or refactor to suggest.</p>${reset}`;
+  const command = `npx github:${repo} connect --repo ${destination} --task ${next.ref} --runner ${runner}`;
+  const link = 'https://serg1210.github.io/swarm/' + taskLink(destination, next.ref);
+  return `<p class="lead-s">${esc(destination)} · ${esc(next.ref)}</p>
     <p class="next-task">${esc(next.outcome || next.title)}</p>
-    <div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn copy" type="button" data-copy="cmd">Copy</button></div>
-    <p class="small">Running this command uses your AI quota and may open a public pull request under your name.</p>
-    <div class="ov-actions"><button type="button" class="btn primary sm" id="work" aria-label="Open Claude Code. ${esc(cta)}">Open Claude Code</button>
-      <button type="button" class="btn quiet sm" data-copy="preview-request">Copy AI preview request</button>
-      <a class="link" href="#start">Setup help</a></div>
-    <code hidden id="preview-request">${esc(assistantNote(next.ref))}</code>
-    <p class="small" id="join-status" role="status"></p>${reset}`;
+    <label>Use <select id="runner"><option value="claude">Claude Code</option><option value="codex"${runner === 'codex' ? ' selected' : ''}>Codex</option></select></label>
+    <p class="small">Starting uses your AI quota and may publish a fork, updates and a public pull request under your GitHub account.</p>
+    ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task. ${esc(cta)}">Agree and start this task</button>` : ''}
+    <details${paired ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>
+      <p class="small">Sign in to GitHub CLI and your AI on a computer. Run this in Terminal, review the preview and open the private link it prints. Allow local access if prompted.</p>
+      <div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn copy" type="button" data-copy="cmd">Copy</button></div>
+      <div class="ov-actions"><button type="button" class="btn quiet sm" data-copy="preview-request">Copy AI preview request</button>
+        <button type="button" class="btn quiet sm" data-copy="desktop-link">Copy desktop link</button>
+        <a class="link" href="#start">Setup help</a></div>
+      <code hidden id="desktop-link">${esc(link)}</code>
+      <code hidden id="preview-request">${esc(assistantNote(next.ref, destination))}</code>
+      <p class="small">${esc(request)}</p></details>${reset}`;
 }
 
 function overview(p, live) {
@@ -161,7 +173,7 @@ function overview(p, live) {
 }
 
 export const tabs = ['Overview','Tasks','Versions','Builders','Contribute'];
-export function projectLayers(p, { active, picked, live = [], story = '', expanded = false, cta = '' }) {
+export function projectLayers(p, { active, picked, live = [], story = '', expanded = false, runner = 'claude', paired = false, cta = '' }) {
   const versions = roadmap(p);
   const people = (p.stats?.workers || []).map(w => `<li><i class="avatar" aria-hidden="true">${esc(w.handle?.[0]?.toUpperCase())}</i>
     <span class="t">${esc(w.handle)}<span class="sub">${esc(w.tasks)} merged · ${dollars(w.costUsd)}</span></span></li>`);
@@ -170,9 +182,9 @@ export function projectLayers(p, { active, picked, live = [], story = '', expand
     Tasks: () => taskRows(p, expanded),
     Versions: () => versions.length ? more(versions, expanded) : '<p class="pad">No versions planned.</p>',
     Builders: () => story + more(people, expanded),
-    Contribute: () => join(p, picked, cta),
+    Contribute: () => join(p, picked, runner, paired, cta) + '<p class="small" id="join-status" role="status"></p>',
   };
-  return `<div class="pane" data-pid="${esc(p.id)}">
+  return `<div class="pane" data-pid="${esc(p.key || p.id)}">
     <div class="d-head"><h2 id="dock-name">${esc(p.name)}</h2>${chip(p)}<button class="x" id="close-dock" aria-label="Close project details" type="button">×</button></div>
     <div class="tabs" role="tablist" aria-label="Project details">${tabs.map(t => `<button type="button" id="tab-${t}" role="tab" aria-selected="${active === t}" tabindex="${active === t ? 0 : -1}" aria-controls="project-panel">${t}</button>`).join('')}</div>
     <div class="d-body"><section tabindex="0" id="project-panel" role="tabpanel" aria-labelledby="tab-${active}">
@@ -227,5 +239,5 @@ export function projectProposal(input) {
 export function suggestionLink(p, what, why) {
   const idea = what.trim().replace(/\s+/g, ' ');
   if (!idea || idea.length > 140 || why.trim().length > 400) return null;
-  return issue('[' + p.id + '] ' + idea, [p.name, idea, why.trim(), 'Suggested from the Swarm project list.'].filter(Boolean).join('\n\n'));
+  return issue('[' + p.id + '] ' + idea, [p.name, idea, why.trim(), 'Suggested from the Swarm project list.'].filter(Boolean).join('\n\n')).replace(base + '/', 'https://github.com/' + (validRepo(p.repo) ? p.repo : repo) + '/');
 }

@@ -1,0 +1,42 @@
+import { catalogEntries, home } from './catalog-entries.mjs';
+import { catalogSnapshot } from './catalog-snapshot.mjs';
+import { publicTasks } from './catalog-tasks.mjs';
+
+async function readPublic(url, signal) {
+  const response = await fetch(url, { redirect: 'error', signal });
+  if (!response.ok) throw Error('Unavailable project');
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of response.body) {
+    length += chunk.length;
+    if (length > 1024 * 1024) throw Error('Summary too large');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString());
+}
+
+async function loadPublic({ repo, project }) {
+  const signal = AbortSignal.timeout(7000);
+  const meta = await readPublic('https://api.github.com/repos/' + repo, signal);
+  if (meta.private !== false || meta.full_name.toLowerCase() !== repo || !Number.isSafeInteger(meta.id)) return null;
+  const feed = await readPublic(`https://raw.githubusercontent.com/${repo}/HEAD/.swarm/site-data.json`, signal);
+  const row = feed.projects.find(p => p?.id === project);
+  return row && { ...row, repo, repoId: meta.id };
+}
+
+export async function buildCatalog(registry, local, load = loadPublic) {
+  const entries = catalogEntries(registry);
+  const summaries = local.filter(s => s && (s.repo === undefined || s.repo === home));
+  const external = entries.filter(e => e.repo !== home);
+  // Keep failed or malformed projects visible. Never copy third-party ledger totals into local credit.
+  const rows = await Promise.all(external.map(async entry => {
+    try {
+      const row = await load(entry);
+      if (row?.id !== entry.project || typeof row.repo !== 'string' || row.repo.toLowerCase() !== entry.repo ||
+          row.available === false || !Array.isArray(row.tasks)) return null;
+      return { repo: entry.repo, id: entry.project, tasks: publicTasks(entry.project, row.tasks),
+        ...(Number.isSafeInteger(row.repoId) && row.repoId > 0 ? { repoId: row.repoId } : {}) };
+    } catch { return null; }
+  }));
+  return catalogSnapshot(entries, summaries.concat(rows.filter(Boolean)));
+}

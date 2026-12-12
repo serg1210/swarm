@@ -14,6 +14,10 @@ import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
+import { supply } from './refill-queue.mjs';
+import { buildCatalog } from './publish-catalog.mjs';
+import { catalogEntries, validTask } from './catalog-entries.mjs';
+import { pairTask } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
@@ -53,6 +57,8 @@ const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
+  swarm supply [--json]
+  swarm connect --repo owner/name --task project/task --runner claude|codex
   swarm first [--repo <repo>] [--task <project/task>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -521,7 +527,45 @@ function printPractices(task, findings, json) {
   for (const f of findings) (f.level === 'fail' ? fail : f.level === 'warn' ? warn : step)(f.code + ': ' + f.message);
 }
 
+const registryFile = () => readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
+
+async function inspectBoard(repoSpec) {
+  const { mirror, board } = await context({}, { needsIdentity: false, repoSpec });
+  const claims = await board.claims(mirror.projects);
+  return { mirror, board, available: openTasks(mirror.projects, mirror.dir, claims, {
+    unpublished: board.unpublished, rejected: board.rejected,
+  }) };
+}
+
 const commands = {
+  async supply(args) {
+    const report = await supply(catalogEntries(registryFile()), inspectBoard);
+    if (args.json) return log(JSON.stringify(report, null, 2));
+    log(report.count + ' verified starters across ' + report.repositories + ' repositories. Shortfall against 20 is ' + report.shortage + '.');
+    for (const repo of report.unreachable) warn('Unavailable board, excluded from count — ' + repo);
+    for (const repo of report.incomplete) warn('Issue suggestions unavailable — ' + repo);
+    for (const row of report.suggestions) log(row.preview);
+    for (const url of report.candidates) log('Review for possible import — ' + url);
+  },
+
+  async connect(args) {
+    const { repo, task, runner } = args;
+    if (!validTask(task) || !['codex','claude'].includes(runner) ||
+        !catalogEntries(registryFile()).some(e => e.repo === repo && e.project === task.split('/')[0])) {
+      throw Error('Choose a listed project, a task and an installed runner from the project page.');
+    }
+    if (!(await which(runner))) throw Error('Install and sign in to ' + runner + ' first.');
+    const { mirror, board, available } = await inspectBoard(repo);
+    const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
+    log(renderFirst(preview));
+    if (!preview.task) return;
+    const login = await board.login();
+    const pair = await pairTask({ repo, ref: task, runner, login },
+      () => commands.first({ _: [], repo, task, runner, start: preview.base }));
+    log('Open this private link on this computer within 10 minutes. Do not share it. Ctrl+C cancels pairing.');
+    log(pair.url);
+  },
+
   async presence(args) {
     console.log(JSON.stringify(await presence(args)));
   },
@@ -1299,7 +1343,10 @@ const commands = {
     const root = path.resolve(args.cwd || '.');
     const receipts = readLedger(root);
     const board = leaderboard(receipts);
-    const data = { ...board, impact: receiptImpact(receipts), projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
+    const local = projectSummaries(root, receipts);
+    const projects = args.cwd || !fs.existsSync(path.join(root, 'src/registry.json')) ? local
+      : await buildCatalog(registryFile(), local);
+    const data = { ...board, impact: receiptImpact(receipts), projects, fame: hallOfFame(board) };
     if (args.out) {
       writeJson(path.resolve(args.out), data);
       return ok(`Wrote ${args.out}`);
