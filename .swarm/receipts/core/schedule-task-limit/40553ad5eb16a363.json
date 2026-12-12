@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "schedule-task-limit",
+  "base": "78062af6c9f4ee7898a1d1726f7af42e6d3e5679",
+  "work": "82107d991ba04d9e1e469fecb72ff14b94e83157",
+  "tree": "170c9b78af6b7b01adafa88a1a4ea141bd8be7b3",
+  "diffSha256": "052f64ce3f00faef99cacd273cb53715478d35f19d59eb4d879c3f305fc0c233",
+  "filesChanged": 2,
+  "linesChanged": 42,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 79896,
+    "outputTokens": 3691,
+    "costUsd": 0.17114400000000002,
+    "turns": 10,
+    "durationMs": 32761
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 110058,
+      "outputSha256": "59e4c44cbd6f125ba459e6408908492b99bbeb2ce78171ad03a0458929b01664"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/schedule-task-limit.test.mjs",
+      "exit": 0,
+      "ms": 104,
+      "outputSha256": "ac746044b3cb46ed4cf76ae91ba63fc77f1794234e5c6ec3c417517557668b7b"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 1,
+      "Grep": 1,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "60e8a24825cb4c1fe017026f8902f09e0e2c2b99959d5065f21f0b2e0ae191a7",
+    "approach": "- **APIs:** plain JavaScript only (`Number()`, `Number.isSafeInteger`, a `typeof` check), with no new dependencies. It follows the style of the existing `positive()` helper: a small private function that takes the flag name and throws a `--<name>` error.\n- **Why a separate helper:** changing `positive()` would also have changed how hours are handled, and the task asks for fractional hours to keep working.\n- **Testing:** the new test uses `node:test` and `node:assert/strict`, like `test/schedule.test.mjs`. That file only uses `maxTasks` values of 0, 2, 4 and none, which all behave the same as before, so it should still pass. The CLI passes `args['max-tasks']`, which is `undefined` when the flag isn't given, so it still defaults to one task."
+  },
+  "ts": "2026-12-12T20:57:24.159Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "TZiwtZ3rgB6jKEe6k6K/wBYPNGMr5qfUSKNgTGmCfy7MNPM8/tqX4dEhlfsds0eY4tniUQFHaCg05yW8tRlgCg=="
+}
