@@ -2,7 +2,7 @@
 // sections you open one by one. Plain JavaScript with no imports, so the page and Node's tests
 // load the same file.
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const usd = (n) => '$' + (n || 0).toFixed(2);
 const ago = (iso) => {
@@ -21,6 +21,34 @@ const ORDER = { w: 0, r: 1, o: 2, m: 3 };
 const LABEL = { m: 'Merged', r: 'In review', w: 'Working', o: 'Open' };
 const SHORT = 8;
 
+const stateOf = (task) => Object.hasOwn(LABEL, task.state) ? task.state : 'o';
+const square = (t, next = false) => {
+  const state = stateOf(t);
+  return `<i class="${state}${next ? ' v' : ''}" data-ref="${esc(t.ref)}" role="button" tabindex="0" aria-label="${esc(t.title)}, ${LABEL[state]}" aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"></i>`;
+};
+
+function pullLink(pr) {
+  const number = '#' + esc(pr.n);
+  try {
+    if (new URL(pr.url).protocol === 'https:') return `<a href="${esc(pr.url)}">${number}</a>`;
+  } catch { /* Keep the number even when the snapshot has no usable URL. */ }
+  return number;
+}
+
+/** Content for the single task preview shared by both maps. */
+export function pieceTip(task) {
+  const state = stateOf(task);
+  const size = task.size === 'S' ? 'small' : task.size === 'L' ? 'large' : 'medium';
+  const who = task.pr ? `${pullLink(task.pr)} by ${esc(task.pr.who)}`
+    : task.claim ? `Claimed by ${esc(task.claim.who)}`
+    : task.receipt?.handle ? `By ${esc(task.receipt.handle)}` : '';
+  return `<div class="tip-meta"><i aria-hidden="true" class="piece ${state}"></i><b>${LABEL[state]}</b> · ${size}</div>
+    <strong id="piece-title">${esc(task.title)}</strong>
+    ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
+    ${who ? `<div class="tip-who">${who}</div>` : ''}
+    ${task.state === 'o' ? `<button type="button" data-task="${esc(task.ref)}">Work on this</button>` : ''}`;
+}
+
 export const forecastText = (f) => (!f ? 'no pace yet' : f.likely <= 0 ? 'ready now' : `likely ${f.likelyText}`);
 const etaText = (days) => (days == null ? 'no pace yet' : days === 0 ? 'done' : days < 1 ? Math.max(1, Math.round(days * 24)) + 'h' : days < 14 ? Math.round(days) + 'd' : Math.round(days / 7) + 'w');
 
@@ -29,7 +57,7 @@ export function pieces(list) {
   const sorted = [...list].sort((a, b) => 'mrwo'.indexOf(a.state) - 'mrwo'.indexOf(b.state));
   const n = (s) => list.filter((t) => t.state === s).length;
   const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`;
-  return `<span class="pieces" role="img" aria-label="${title}" title="${title}">${sorted.map((t) => `<i class="${t.state}"></i>`).join('')}</span>`;
+  return `<span class="pieces" role="group" aria-label="${title}">${sorted.map((t) => square(t)).join('')}</span>`;
 }
 
 /**
@@ -49,7 +77,7 @@ export function swarmMap(tasks, nextRefs = new Set()) {
     n('o') ? `<span><i class="piece o"></i>${n('o')} open</span>` : '',
     nextRefs.size ? '<span><i class="piece v"></i>next version</span>' : '',
   ].join('');
-  return `<span class="map"><span class="pieces big" role="img" aria-label="${title}" title="${title}">${sorted.map((t) => `<i class="${t.state}${nextRefs.has(t.ref) ? ' v' : ''}"></i>`).join('')}</span><b class="map-pct num">${pct}%</b></span>
+  return `<span class="map"><span class="pieces big" role="group" aria-label="${title}">${sorted.map((t) => square(t, nextRefs.has(t.ref))).join('')}</span><b class="map-pct num">${pct}%</b></span>
     <span class="ms-legend map-legend num">${parts}</span>`;
 }
 
@@ -63,10 +91,13 @@ export function nextTask(p) {
   return (ref && tasks.find((t) => t.ref === ref)) || tasks.find((t) => t.state === 'o') || null;
 }
 
-/**
- * One card per project, built like the version block: how ready the next version is, when it is
- * likely done, what it gives, and its tasks as a bar. The whole card is the button that opens it.
- */
+/** A picked task may have closed since the last refresh. Never silently substitute another. */
+export function selectedTask(p, pickedRef) {
+  if (!pickedRef) return nextTask(p);
+  if (typeof pickedRef !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*\/[a-z0-9][a-z0-9-]*$/.test(pickedRef) || !pickedRef.startsWith(p.id + '/')) return null;
+  return p.tasks?.find((t) => t.ref === pickedRef && t.state === 'o') || null;
+}
+
 /**
  * One line per working agent inside a card, whatever version its task is in, so the card moves
  * whenever any agent on the project takes a step. live: `liveFeed` entries for this project.
@@ -83,6 +114,7 @@ function liveLines(p, live) {
   return `<span class="c-live">${rows}</span>`;
 }
 
+/** The project toggle and task controls are siblings so each has its own keyboard action. */
 export function projectCard(p, { expanded = false, moved = false, live = [] } = {}) {
   const tasks = p.tasks || [];
   const milestones = p.milestones || [];
@@ -107,14 +139,14 @@ export function projectCard(p, { expanded = false, moved = false, live = [] } = 
     `<b>${usd(p.pace?.weekPace)}</b> on pace this week`,
     p.eta > 0 ? `<b>${etaText(p.eta)}</b> to merge the rest` : '',
   ].filter(Boolean).map((s) => `<span>${s}</span>`).join('');
-  return `<button type="button" class="card${expanded ? ' on' : ''}${moved ? ' moved' : ''}" data-id="${esc(p.id)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="layers-${esc(p.id)}">
-    <span class="c-name">${esc(p.name)}<span class="c-open" aria-hidden="true">${expanded ? 'Close' : 'Open'}</span></span>
+  return `<div class="card${expanded ? ' on' : ''}${moved ? ' moved' : ''}">
+    <button type="button" class="c-name" data-id="${esc(p.id)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="layers-${esc(p.id)}">${esc(p.name)}<span class="c-open" aria-hidden="true">${expanded ? 'Close' : 'Open'}</span></button>
     <span class="c-vision">${esc(p.vision || p.description)}</span>
     ${swarmMap(tasks, nextRefs)}
     ${body}
     ${liveLines(p, live)}
     <span class="c-now num">${stats}</span>
-  </button>`;
+  </div>`;
 }
 
 /** A closed section: a one-line summary you open for the rest. */
@@ -141,7 +173,7 @@ function tasksLayer(p, open, showAll) {
   const items = tasks.slice(0, showAll ? tasks.length : SHORT).map((t) => `<li>
       <span class="st"><i class="piece ${t.state}"></i>${LABEL[t.state]}</span>
       <span class="t">${esc(t.outcome || t.title)}<span class="ref">${esc(t.ref)}</span></span>
-      <span class="who">${t.pr ? `<a href="${esc(t.pr.url)}">#${esc(t.pr.n)}</a> ${esc(t.pr.who)}` : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
+      <span class="who">${t.pr ? `${pullLink(t.pr)} ${esc(t.pr.who)}` : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
     </li>`).join('');
   const more = !showAll && tasks.length > SHORT ? `<button type="button" class="more" id="more">Show all ${tasks.length} tasks</button>` : '';
   return layer('tasks', open, `Tasks: ${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`,
@@ -160,7 +192,18 @@ function peopleLayer(p, open) {
   return layer('people', open, `People: ${plural(workers.length, 'person')} with merged work, ${plural(p.weekAgents || 0, 'agent')} this week`.replace('persons', 'people'), body);
 }
 
-function joinLayer(p, open, repo, joinStatus) {
+function joinLayer(p, open, repo, joinStatus, pickedRef, next) {
+  if (pickedRef) {
+    const intro = next ? `Run this command with the Swarm CLI to work on <strong>${esc(next.title)}</strong>.`
+      : 'Your selected task is no longer open. Pick another square or return to the project default.';
+    return layer('join', open, `Join: ${pickedRef}`, `<div class="join" id="join">
+      <p id="join-status" role="status" ${joinStatus && next ? '' : 'hidden'}><strong>${esc(joinStatus || '')}</strong></p>
+      <p>${intro}</p>
+      ${next ? `<div class="cmd"><code id="cmd">${esc(`swarm run --task ${next.ref} --repo ${repo}`)}</code><button type="button" id="copy">Copy</button></div>
+      <p>In Claude with the <a href="#start">plugin installed</a>, say <code>Do Swarm task ${esc(next.ref)} for ${esc(repo)}.</code></p>` : ''}
+      <button type="button" class="reset-pick" id="reset-pick">Use project default</button>
+    </div>`);
+  }
   const say = `Do one Swarm task for ${repo}#${p.id}`;
   const install = `claude plugin install swarm --marketplace ${repo}`;
   return layer('join', open, `Join: put your quota on ${p.name}`, `<div class="join" id="join">
@@ -176,12 +219,13 @@ function joinLayer(p, open, repo, joinStatus) {
  * one closed layer each for versions, who builds what, tasks, people and how to join.
  * story: { line, html } from the page, which has the live claims and pull requests.
  */
-export function projectLayers(p, { open = null, showAll = false, story = null, cta = null, joinStatus = '', repo = 'serg1210/swarm' } = {}) {
-  const next = nextTask(p);
-  const label = cta || (next ? `Work on "${clip(String(next.outcome || next.title).replace(/`/g, ''), 36)}" →` : 'Nothing open');
+export function projectLayers(p, { open = null, showAll = false, story = null, cta = null, joinStatus = '', repo = 'serg1210/swarm', pickedRef = null } = {}) {
+  const next = selectedTask(p, pickedRef);
+  const label = pickedRef && !next ? 'Task unavailable' : cta || (next ? `Work on "${clip(String(next.outcome || next.title).replace(/`/g, ''), 36)}" →` : 'Nothing open');
+  const empty = pickedRef ? 'This task is no longer open.' : 'Nothing. Every task is merged or in review.';
   const head = `<div class="phead">
     <div>
-      <p class="next"><span>Open now</span> ${next ? esc(String(next.outcome || next.title).replace(/`/g, '')) : 'Nothing. Every task is merged or in review.'}</p>
+      <p class="next"><span>${pickedRef ? 'Selected' : 'Open now'}</span> ${next ? esc(String(next.outcome || next.title).replace(/`/g, '')) : empty}</p>
     </div>
     <button type="button" class="primary" id="work" ${next ? '' : 'disabled'}>${esc(label)}</button>
   </div>`;
@@ -190,6 +234,6 @@ export function projectLayers(p, { open = null, showAll = false, story = null, c
     story ? layer('story', open, story.line, story.html) : '',
     tasksLayer(p, open, showAll),
     peopleLayer(p, open),
-    joinLayer(p, open, repo, joinStatus),
+    joinLayer(p, open, repo, joinStatus, pickedRef, next),
   ].join('');
 }
