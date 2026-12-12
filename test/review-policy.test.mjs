@@ -15,7 +15,8 @@ const pr = { number: 8, title: 'ordinary change', state: 'open', user: user(1), 
 const opinion = (id, state = 'APPROVED', commit_id = head) => ({
   user: user(id), state, commit_id, author_association: 'COLLABORATOR',
 });
-const command = (id = 1, verdict = 'approve', sha = head) => ({ user: user(id), body: 'Swarm ' + verdict + ' ' + sha });
+const posted = { created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+const command = (id = 1, verdict = 'approve', sha = head) => ({ ...posted, user: user(id), body: 'Swarm ' + verdict + ' ' + sha });
 const review = (opts = {}) => decide({ pr, owner: 1, trusted: new Set([2, 3]), policy: { need: 1, allowOwner: true },
   comments: [], reviews: [], ...opts });
 const sensitive = { need: 2, allowOwner: true };
@@ -30,7 +31,8 @@ const receipt = signDoc({ v: 1, kind: 'receipt', project: 'core', task: 't', wor
 function vote(id, identity, changes = {}) {
   const doc = signDoc({ v: 1, kind: 'review', project: 'core', task: 't', work, submitter: submitter.id,
     verdict: 'approve', ...changes }, identity);
-  return { user: user(id), body: '<!-- swarm:review -->\n\n```json\n' + JSON.stringify(doc) + '\n```' };
+  return { ...posted, user: user(id), body: '<!-- swarm:review -->\n\n<details><summary>Signed review</summary>\n\n```json\n' +
+    JSON.stringify(doc) + '\n```\n</details>' };
 }
 
 test('owner approval is explicit and expires with the head, even for routine work', () => {
@@ -144,4 +146,24 @@ test('a real-shaped owner submission accepts a signed decision and rejects a ren
   task.title = 'no longer marked as a submission';
   await assert.rejects(publish(8, api), /verified Swarm submission/);
   assert.equal(writes.at(-1).state, 'error');
+});
+
+test('edited owner and signed comments cannot supply approvals', () => {
+  for (const original of [command(), vote(1, submitter)]) {
+    for (const updated_at of [undefined, '2026-01-02T00:00:00Z']) {
+      assert.equal(review({ receipt, comments: [{ ...original, updated_at }] }).state, 'pending');
+    }
+  }
+});
+
+test('JSON in reviewer notes cannot hide a rejection from the GitHub board', async () => {
+  const { GitHubBoard } = await import('../src/board/github.mjs');
+  const board = new GitHubBoard({ repo: 'o/r', identity: other });
+  const comments = [command()];
+  board.api = async (_method, _route, { body }) => comments.push({ ...posted, user: user(2), body });
+  await board.postReview({ id: 8 }, signDoc({
+    v: 1, kind: 'review', work, task: 't', project: 'core', submitter: submitter.id,
+    verdict: 'reject', agent: { runner: 'mock', model: 'test' }, notes: 'Example\n```json\n{}\n```',
+  }, other));
+  assert.equal(review({ receipt, comments }).state, 'failure');
 });

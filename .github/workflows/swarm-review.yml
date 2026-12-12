@@ -18,6 +18,7 @@ on:
       - '.swarm/projects/*/project.json'
       - 'scripts/review-*.mjs'
       - 'src/quorum.mjs'
+      - 'src/board/review-comment.mjs'
       - 'src/util.mjs'
       - 'src/identity.mjs'
   workflow_dispatch:

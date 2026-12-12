@@ -33,7 +33,8 @@ under the same account does not count as a second reviewer.
 
 The check distinguishes **Owner-approved**, **Independently reviewed** and
 **Owner-approved + independent review**. A change request blocks merging.
-Resolve it in the same channel where it was made. A push requires fresh
+Resolve it in the same channel where it was made. Only unedited comments
+count. Post a new comment to change a decision. A push requires fresh
 approval for the new head. A signed review stays tied to its work commit.
 
 ## Sensitive paths

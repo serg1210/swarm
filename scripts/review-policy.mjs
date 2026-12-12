@@ -1,4 +1,5 @@
 // Runs only from the trusted default branch. PR content is data, never imported or executed.
+import { reviewDocument } from '../src/board/review-comment.mjs';
 import { verifyDoc } from '../src/identity.mjs';
 import { ownerMayApprove, requiredQuorum } from '../src/quorum.mjs';
 
@@ -32,11 +33,8 @@ export function receiptFor(head, commit, blob) {
 }
 
 function signedVote(body, receipt) {
-  if (!receipt || !body.startsWith('<!-- swarm:review -->')) return;
-  const json = /```json\n([\s\S]*?)\n```/.exec(body);
-  if (!json) return;
-  let doc;
-  try { doc = JSON.parse(json[1]); } catch { return; }
+  if (!receipt) return;
+  const doc = reviewDocument(body);
   if (!valid(doc) || doc.kind !== 'review' || doc.work !== receipt.work ||
       doc.project !== receipt.project || doc.task !== receipt.task || doc.submitter !== receipt.signer.id ||
       !['approve', 'reject'].includes(doc.verdict)) return;
@@ -60,7 +58,8 @@ export function decide({ pr, owner, trusted, policy, receipt, comments, reviews 
   }
   // Server order and authenticated account IDs, never the reviewer's clock or display name.
   for (const c of comments) {
-    if (!eligible(c.user)) continue;
+    // GitHub preserves the original author even when a collaborator edits the body.
+    if (!eligible(c.user) || !c.created_at || c.created_at !== c.updated_at) continue;
     const body = (c.body || '').replaceAll('\r\n', '\n').trim();
     if (c.user.id === owner && body === 'Swarm approve ' + pr.head.sha) manual.set(owner, { verdict: 'approve' });
     if (c.user.id === owner && body === 'Swarm reject ' + pr.head.sha) manual.set(owner, { verdict: 'reject' });
