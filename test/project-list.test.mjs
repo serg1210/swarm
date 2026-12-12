@@ -119,3 +119,25 @@ test('a quiet claim remains unavailable without showing a spinner or calling the
   assert.doesNotMatch(row, /Finished|Old update|data-action="contribute"/);
   assert.doesNotMatch(projectLayers(quiet, { active: 'Tasks' }), /Work on this/);
 });
+
+test('an unconfirmed task cannot appear as available, completed or launchable in the list or detail pane', () => {
+  const stale = { ...p, tasks: [{ ...tasks[3], state: 'u' }], open: 0, merged: 0, review: 0, working: 0,
+    availabilityKnown: false, reviewsUnknown: true, offline: true };
+  const row = projectCard(stale);
+  assert.match(row, /Availability unknown/);
+  assert.doesNotMatch(row, /Finished|data-action="contribute"/);
+  for (const label of ['Open', 'Working', 'Review']) assert.ok(row.includes('data-label="' + label + '">—'));
+  for (const active of tabs) {
+    assert.doesNotMatch(projectLayers(stale, { active, picked: stale.tasks[0].ref }), /id="work"|id="cmd"|Work on this/);
+  }
+});
+
+test('the deployed board waits for live data and keeps direct PR activity separate from agent status', () => {
+  const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.match(page, /live: S.live, prsFresh: S.prs/);
+  assert.match(page, /!S.live \? pending : firstCard/);
+  assert.match(page, /if \(!freshness\(samples\).live\) return render\(\)/);
+  assert.match(page, /kind: 'opened'/);
+  assert.match(page, /presence watch --agent codex/);
+  assert.doesNotMatch(page, /function fixtures\(|core\/demo-stream|sample-0/);
+});
