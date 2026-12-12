@@ -28,7 +28,7 @@ export function approachOf(summary) {
 }
 
 /** A cloud model id can be an ARN, which carries the account number: keep its last segment. */
-const publicModel = (m) => (/^arn:/i.test(m) ? m.split(/[:/]/).pop() || 'unknown' : m);
+export const publicModel = (m) => (/^arn:/i.test(m) ? m.split(/[:/]/).pop() || 'unknown' : m);
 
 /**
  * `agent`: { runner, model?, modelSource?, version?, effort?, selfReported? }.

@@ -214,7 +214,7 @@ export const TOOLS = [
   },
   {
     name: 'swarm_stats',
-    description: 'How Swarm and the user\'s projects are doing: merged tasks and donated quota overall and this week, a progress bar per project, the current milestone of each (percent ready, likely time, what it delivers), and the user\'s rank. Returns `stats` (data), `text` (ready to show in a code block) and `models`, a scorecard per author model (submitted, merged, merge rate, average attempts, cost per merged task, average review scores).',
+    description: 'How Swarm and the user\'s projects are doing: merged tasks and donated quota overall and this week, a progress bar per project, the current milestone of each (percent ready, likely time, what it delivers), and the user\'s rank. Returns `stats` (data), `text` (ready to show in a code block) and `models`, a scorecard per author model (merged, average attempts, cost per merged task, average review scores; submitted and merge rate are null, since rejected submissions are not in the ledger).',
     inputSchema: S({ repo: REPO }),
     readOnly: true,
     async run(a) {

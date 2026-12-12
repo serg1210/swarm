@@ -2,6 +2,8 @@
 // independent reviewers scored its work on the rubric. "How likely is this contribution to be
 // good" then has an answer from track record.
 
+import { publicModel } from './report.mjs';
+
 const SCORES = ['correctness', 'conventions', 'currentPractice', 'tests', 'dependencies'];
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -22,7 +24,8 @@ export function modelScorecard({ receipts = [], reviews = [], pulls = [] }) {
   const byModel = new Map();
   for (const r of receipts) {
     // A receipt is signed by its worker, not checked by us: drop control and format characters from a model name.
-    const model = String(r.report?.model || r.agent?.model || 'unknown').replace(/\p{C}/gu, '').slice(0, 80) || 'unknown';
+    // Receipts signed before cloud ids were trimmed still carry an ARN with the account number.
+    const model = publicModel(String(r.report?.model || r.agent?.model || 'unknown')).replace(/\p{C}/gu, '').slice(0, 80) || 'unknown';
     if (!byModel.has(model)) byModel.set(model, []);
     byModel.get(model).push(r);
   }
@@ -60,8 +63,8 @@ export function renderScorecard(rows) {
     ...rows.map((r) =>
       [
         r.model.padEnd(width),
-        `${r.merged}/${r.submitted}`.padStart(16),
-        `${Math.round(r.mergeRate * 100)}%`.padStart(4),
+        `${r.merged}/${r.submitted ?? '?'}`.padStart(16),
+        (r.mergeRate == null ? '–' : `${Math.round(r.mergeRate * 100)}%`).padStart(4),
         r.avgAttempts.toFixed(1).padStart(8),
         (r.costPerMerged == null ? '–' : '$' + r.costPerMerged.toFixed(2)).padStart(8),
         n(r.rubric.correctness).padStart(7),
