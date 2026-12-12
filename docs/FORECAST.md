@@ -134,6 +134,22 @@ error in hours and check the 50% deadline. Compare changes on later releases hel
 from tuning. Today's manifest cannot reconstruct past scope changes, and receipt
 timestamps understate review delays. Label every replay with those limitations.
 
+### Release checks
+
+| Scenario | Expected result |
+| --- | --- |
+| Six small completions in two hours after a quiet week | Two more small tasks have a median of at most six hours on the next refresh. |
+| Same history, same instant, different clients | Browser and Node produce the same numbers and reason. |
+| A later milestone ships out of order | It stays shipped. Its completed tasks never delay the next version. |
+| The same task appears in receipts and the pull list | It contributes one completion to the rate. |
+| A worker reports a future date, or refresh fails | Discard future events. The last trusted snapshot remains usable. |
+| A completed milestone has no earlier observation | Exclude it from coverage and count the exclusion. |
+
+A release should pass these checks and the package smoke tests before it reaches
+volunteers. If coverage misses the target once the sample is large enough, first
+compare replay results by project and size. Revisit the half-life and uncertainty
+parameters separately. Do not tune the estimate merely to make delivery look faster.
+
 ## Showing it
 
 Print the same two times in `swarm stats`, the briefing and the project page.
