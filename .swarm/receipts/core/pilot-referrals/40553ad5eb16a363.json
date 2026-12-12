@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pilot-referrals",
+  "base": "3730b399f91a875ce0c934050a5a5890e4f8ab3a",
+  "work": "9b5ec43d1b34c5dcb3b11d2717172aedc0736eeb",
+  "tree": "bb0b85b25831a1762d9cc041615e0ec0340e84f0",
+  "diffSha256": "e6e1ee2947e36352d234c411109b4de6a6af586b7e335df42712127bb72b1399",
+  "filesChanged": 2,
+  "linesChanged": 62,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 101328
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 68332,
+      "outputSha256": "47e91e83810c324c5808dd97f5f11d09ff4a62f66a3c9eee417969f87cb042a4"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pilot-referrals.test.mjs",
+      "exit": 0,
+      "ms": 119,
+      "outputSha256": "6576f1af3bba4e7b99ddbadba8d863dd0376693056f82379d5b93a1dc6bc6dcb"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "e1ff91c6e71a144a5dee8172c51c57b8c742f6b7e087b6729a1d87ab4fe2c3fe",
+    "approach": "One small pure function, `referrals(attempts)`, in src/pilot-outcomes.mjs, called only when a referral is present so existing logs are untouched. Each slot has at most one referrer, so the referral graph is a set of chains, and walking back at most `n` steps from each slot is enough to detect any cycle. No dependencies."
+  },
+  "ts": "2026-12-12T23:36:03.047Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "3BqXqZAovar1L5BTs1/Y8KhG6JJKZigH9OT4czJPdDrgrvwAay8VrcrFq3XADf2p9m0xDFtlJSD8Aj8Bb+hNAw=="
+}
