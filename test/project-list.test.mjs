@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { sortProjects, projectCard, projectLayers, tabs, taskRequest, projectProposal, suggestionLink,
+  visionView, trailerView, trailerFrames } from '../site/project-list.mjs';
+
+const tasks = ['m','r','w','o','o'].map((state, i) => ({ ref: 'core/t' + i, title: 'Task ' + i, state }));
+const p = {
+  id: 'core', name: 'Swarm core', vision: 'Help build things', tasks, merged: 1, working: 1, review: 1, open: 2,
+  current: { id: 'v2', tasks: [tasks[4]], benefit: 'Next release' }, pace: { weekPace: 3.5 },
+};
+const finished = { ...p, id: 'end', name: 'Finished', open: 0, merged: 1, working: 0, review: 0,
+  tasks: [{ ...tasks[0], ref: 'end/t' }], current: null, pace: { weekPace: 9 } };
+
+test('every sortable column supports both directions, leaves the original order alone and counts direct sessions', () => {
+  const list = [finished, p];
+  assert.deepEqual(sortProjects(list), [p, finished]);
+  for (const key of ['open', 'review', 'working', 'quota', 'progress']) {
+    const expected = ['quota','progress'].includes(key) ? list : [p, finished];
+    assert.deepEqual(sortProjects(list, key), expected);
+    assert.deepEqual(sortProjects(list, key, 'ascending'), [...expected].reverse());
+  }
+  const busy = { ...finished, sessions: [{},{}] };
+  assert.equal(sortProjects([p, busy], 'working')[0], busy);
+  assert.deepEqual(list, [finished, p]);
+});
+
+test('row and dock show one square per task, keep distinct ids, underline goals and show real actions', () => {
+  const row = projectCard(p, []);
+  const panel = projectLayers(p, { active: 'Overview' });
+  for (const html of [row, panel]) {
+    assert.equal(html.match(/class="sq /g).length, tasks.length);
+    for (const state of ['m','r','w','o']) assert.ok(html.includes('class="sq ' + state + '"'));
+    assert.match(html, /sq o v" data-ref="core\/t4"/);
+    assert.match(html, /20%/);
+    assert.match(html, /\$3\.50/);
+  }
+  const ids = [...(row + panel).matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(ids.length, new Set(ids).size);
+  assert.match(row, /data-action="contribute"/);
+  assert.match(projectCard(finished, []), /Suggest a task/);
+  assert.doesNotMatch(projectCard(finished, []), /data-action="contribute"/);
+  assert.match(projectCard({ ...finished, tasks: [], merged: 0 }, []), /New/);
+  for (const tab of tabs) {
+    const doc = projectLayers(p, { active: tab });
+    assert.ok(doc.includes('id="tab-' + tab + '" role="tab" aria-selected="true"'));
+    assert.equal(doc.match(/aria-selected="true"/g).length, 1);
+  }
+  assert.match(projectLayers(p, { active: 'Tasks' }), /Show all 5/);
+  assert.match(projectLayers(p, { active: 'Tasks', expanded: true }), /Show fewer/);
+});
+
+test('only the current project’s active work and direct sessions appear, with untrusted text escaped', () => {
+  const update = { who: '<script>', ref: 'core/t2', status: '<img src=x>', url: 'javascript:x', at: '2026-12-12T19:00:00Z' };
+  const html = projectCard(p, [update, { ...update, ref: 'core/t1', status: 'closed signal' },
+    { ...update, direct: true, project: 'end', status: 'other project' },
+    { ...update, direct: true, project: 'core', status: 'running checks' }]);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /running checks/);
+  assert.doesNotMatch(html, /closed signal|other project|javascript:|<img|<script/);
+  assert.equal(html.match(/data-line=/g).length, 2);
+  assert.doesNotMatch(projectCard(p, []), /data-line=/);
+});
+
+test('the exact task command never silently falls back to another open task', () => {
+  const command = 'Do only Swarm task core/t3 for serg1210/swarm#core. If it is unavailable, stop.';
+  assert.equal(taskRequest('core', 'core/t3'), command);
+  const panel = picked => projectLayers(p, { active: 'Contribute', picked });
+  assert.ok(panel('core/t3').includes(command));
+  assert.match(panel('core/t3'), /Use any open task/);
+  assert.match(panel(null), /Do one Swarm task for serg1210\/swarm#core\./);
+  for (const ref of ['core/t1', 'end/t', 'core/evil;echo', 'core/missing']) {
+    assert.match(panel(ref), /no longer open/);
+    assert.doesNotMatch(panel(ref), /id="cmd"|id="work"/);
+  }
+});
+
+test('project links and one-sentence ideas create reviewable GitHub drafts with no submission', () => {
+  for (const invalid of [null, 'http://evil.com/x/y', 'https://github.com/a/b/issues', 'a/b?n=x', 'a/..', 'a/b#foo']) {
+    assert.equal(projectProposal(invalid), null);
+  }
+  for (const input of ['owner/repo', 'github.com/owner/repo', 'https://github.com/owner/repo/']) {
+    const proposal = projectProposal(input);
+    assert.equal(proposal.url, 'https://github.com/owner/repo');
+    assert.match(proposal.share, /\?project=owner%2Frepo/);
+    assert.match(proposal.draft, /^https:\/\/github.com\/serg1210\/swarm\/issues\/new\?/);
+  }
+  assert.equal(suggestionLink(p, ' ', 'why'), null);
+  assert.equal(suggestionLink(p, 'x'.repeat(141), ''), null);
+  const url = new URL(suggestionLink(p, 'Fix links &labels=x', 'Easier to share'));
+  assert.equal(url.searchParams.get('title'), '[core] Fix links &labels=x');
+  assert.match(url.searchParams.get('body'), /Easier to share/);
+  assert.ok(!url.searchParams.has('labels'));
+});
+
+test('vision and trailer use the actual board and offer a next step even when finished', () => {
+  assert.match(visionView({ ...p, vision: '<tag>' }), /&lt;tag&gt;/);
+  assert.match(visionView(finished), /Suggest a task/);
+  assert.match(trailerView(finished), /Suggest a task/);
+  assert.equal(trailerFrames(p)[2][1], 'Next release');
+  assert.equal(trailerFrames(p)[3][1], 'Task 4');
+  assert.match(trailerFrames(finished)[3][1], /Review/);
+});
+
+test('the production page opens on the whole list with a closed dock and no prototype switch', () => {
+  const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<aside id="dock"[^>]*inert/);
+  assert.ok(html.indexOf('id="project-rows"') < html.indexOf('id="first-task"'));
+  assert.equal(html.match(/class="sort" data-sort=/g).length, 5);
+  assert.doesNotMatch(html, /sample-toggle|only-sample|S.selected = m.projects\[0\]/);
+  assert.match(html, /prefers-reduced-motion/);
+});

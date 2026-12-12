@@ -1,0 +1,215 @@
+// Live implementation of the project list in design #130. All labels from GitHub are text.
+import { selectedTask, forecastText } from './cards.mjs';
+import { adoptCommand } from './adopt.mjs';
+import { assistantNote } from './help.mjs';
+
+const repo = 'serg1210/swarm';
+const base = 'https://github.com/' + repo;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
+const dollars = value => '$' + (Number.isFinite(value) ? value : 0).toFixed(2);
+const names = { m: 'Done', w: 'Working', r: 'In review', o: 'Open' };
+const percent = p => p.tasks.length ? Math.round(100 * p.merged / p.tasks.length) : 0;
+const working = p => p.working + (p.sessions?.length || 0);
+const values = {
+  progress: p => p.tasks.length ? p.merged / p.tasks.length : 0, open: p => p.open,
+  working, review: p => p.review, quota: p => p.pace?.weekPace || 0,
+};
+export function sortProjects(projects, key = 'open', direction = 'descending') {
+  const value = Object.hasOwn(values, key) ? values[key] : values.open;
+  const sign = direction === 'ascending' ? 1 : -1;
+  return [...projects].sort((a, b) => sign * (value(a) - value(b)) || b.open - a.open ||
+    String(a.name).localeCompare(String(b.name)));
+}
+
+function chip(p) {
+  if (p.open) return `<span class="chip open">${p.open} open</span>`;
+  if (working(p)) return '<span class="chip work">Working</span>';
+  if (p.review) return '<span class="chip review">In review</span>';
+  if (!p.tasks.length) return '<span class="chip new">New</span>';
+  return '<span class="chip done">✓ Finished</span>';
+}
+
+function squares(p, group) {
+  const goal = new Set(p.current?.tasks?.map(t => t.ref));
+  const tasks = [...p.tasks].sort((a, b) => 'mrwo'.indexOf(a.state) - 'mrwo'.indexOf(b.state));
+  if (!tasks.length) return '<span class="muted small">No tasks yet</span>';
+  return `<div class="bar-sq" role="group" aria-label="Tasks in ${esc(p.name)}. Use arrow keys to move.">${tasks.map((t, i) => {
+    const state = Object.hasOwn(names, t.state) ? t.state : 'o';
+    const next = goal.has(t.ref);
+    return `<button type="button" id="sq-${group}-${esc(t.ref)}" class="sq ${state}${next ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(t.title)}, ${names[state]}${next ? ', next goal' : ''}" aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"></button>`;
+  }).join('')}</div>`;
+}
+
+function liveLines(p, entries, compact) {
+  const active = entries.filter(e => e.direct ? e.project === p.id : p.tasks.some(t => t.ref === e.ref && t.state === 'w'));
+  if (!active.length) return '';
+  return '<div class="live-lines">' + active.map(e => {
+    const task = p.tasks.find(t => t.ref === e.ref);
+    const status = e.status + (e.step && e.total ? ' · ' + e.step + '/' + e.total : '');
+    const label = task?.outcome || task?.title || 'Direct check-in';
+    const link = /^https:\/\/github\.com\/serg1210\/swarm\/(issues|pull)\/\d+(#issuecomment-\d+)?$/.test(e.url)
+      ? `<a class="ll-who" href="${esc(e.url)}">${esc(e.who)}</a>` : `<b class="ll-who">${esc(e.who)}</b>`;
+    return `<p class="ll${compact ? ' compact' : ''}"><span class="spin" aria-hidden="true"></span>${link}
+      <span class="ll-task">${esc(label)}</span><span class="ll-status" data-line="${esc([p.id,e.ref,e.key].join('|'))}">${esc(status)}</span>
+      <time class="ll-meta num" datetime="${esc(e.at)}" data-at="${esc(e.at)}"></time></p>`;
+  }).join('') + '</div>';
+}
+
+const action = (p, kind, label, style = 'link') =>
+  `<button type="button" class="${style}" data-action="${kind}" data-pid="${esc(p.id)}">${label}</button>`;
+const suggest = p => action(p, 'suggest', 'Suggest a task', 'btn quiet sm');
+const contribute = p => action(p, 'contribute', 'Contribute', 'btn primary sm');
+const vision = p => action(p, 'vision', 'Read vision');
+const trailer = p => action(p, 'trailer', 'Watch trailer');
+const letters = p => String(p.name || p.id).split(/\s+/).slice(0, 2).map(s => s.charAt(0)).join('').toUpperCase();
+const count = (n, cls) => `<span class="${n ? cls : 'zero'}">${n}</span>`;
+const oneLine = p => ({ __proto__: null, core: 'Turn spare AI quota into tested open-source changes.', gtm: 'Help people discover Swarm with clear, verified examples.' })[p.id] || p.description || p.vision;
+
+export function projectCard(p, live, selected = false) {
+  const id = esc(p.id);
+  const quota = dollars(values.quota(p));
+  return `<tr class="prow${selected ? ' sel' : ''}" data-pid="${id}" id="row-${id}">
+    <td class="c-proj"><div class="pc">
+      <button type="button" class="thumb" id="watch-${id}" data-action="trailer" data-pid="${id}" aria-label="Watch trailer for ${esc(p.name)}">
+        <span aria-hidden="true">${esc(letters(p))}</span><i aria-hidden="true">▶</i>
+      </button>
+      <div class="who-what">
+        <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${selected}" aria-controls="dock">${esc(p.name)}</button>${chip(p)}</div>
+        <p class="desc">${esc(oneLine(p))} ${vision(p)}</p>${liveLines(p, live, true)}
+      </div></div></td>
+    <td class="c-prog"><div class="prog">${squares(p, 'row')}<b class="num">${percent(p)}%</b></div></td>
+    <td class="c-num num" data-label="Open">${count(p.open, '')}</td>
+    <td class="c-num num" data-label="Working">${count(working(p), 'n-work')}</td>
+    <td class="c-num num" data-label="Review">${count(p.review, 'n-rev')}</td>
+    <td class="c-num num" data-label="Quota"><span class="wide">${quota}</span></td>
+    <td class="c-act">${p.open ? contribute(p) : suggest(p)}</td>
+  </tr>`;
+}
+
+export function taskRequest(project, ref) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(project)) return null;
+  const target = repo + '#' + project;
+  if (!ref) return 'Do one Swarm task for ' + target + '.';
+  if (typeof ref !== 'string' || !ref.startsWith(project + '/') || !/^[a-z0-9-]+\/[a-z0-9][a-z0-9-]*$/.test(ref)) return null;
+  return 'Do only Swarm task ' + ref + ' for ' + target + '. If it is unavailable, stop.';
+}
+
+function more(items, expanded, limit = 4) {
+  const short = items.length > limit;
+  const toggle = short ? `<button class="link" id="show-more" type="button" aria-expanded="${expanded}">${expanded ? 'Show fewer' : 'Show all ' + items.length}</button>` : '';
+  return `<ul class="rows">${items.slice(0, expanded ? items.length : limit).join('')}</ul>${toggle}`;
+}
+
+function taskRows(p, expanded) {
+  const rows = [...p.tasks].sort((a,b) => 'owrm'.indexOf(a.state) - 'owrm'.indexOf(b.state)).map(t => {
+    const pr = Number.isSafeInteger(t.pr?.n) && t.pr.n > 0 ? `<a href="${base}/pull/${t.pr.n}">${t.checkPR ? 'Check PR ' : ''}#${t.pr.n}</a>` : '';
+    const who = t.pr?.who || t.claim?.who || t.receipt?.handle;
+    return `<li><span class="dot ${esc(t.state)}" aria-hidden="true"></span><span class="t">${esc(t.title)}
+      <span class="sub">${esc(names[t.state])}${who ? ' · ' + esc(who) : ''} ${pr}</span></span>
+      ${t.state === 'o' ? `<button type="button" class="btn quiet sm" data-task="${esc(t.ref)}">Work on this</button>` : ''}</li>`;
+  });
+  return rows.length ? more(rows, expanded) : '<p class="pad">No tasks published yet.</p>';
+}
+
+const roadmap = p => (p.milestones || []).map(ms =>
+  `<li><span class="chip ${ms.complete ? 'done' : ms.id === p.current?.id ? 'now' : ''}">${ms.complete ? 'Shipped' : ms.id === p.current?.id ? 'Next goal' : 'Planned'}</span>
+    <span class="t"><b>${esc(ms.title)}</b> · ${ms.done}/${ms.total}${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
+      ${ms.complete ? '' : `<span class="sub">${esc(forecastText(ms.forecast))}</span>`}</span></li>`);
+
+function join(p, picked, cta) {
+  const next = selectedTask(p, picked);
+  const reset = picked ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
+  const request = taskRequest(p.id, picked);
+  if (!next || !request) return `<p class="pad">${picked ? 'Your task is no longer open.' : 'No open task right now.'}
+    <a href="${base}/pulls">Review a change</a> or suggest a fix.</p>${reset}`;
+  const command = 'claude plugin install swarm --marketplace ' + repo + '; claude "' + request + '"';
+  return `<p class="lead-s">${picked ? 'Your selected task' : 'One open task, for example'}</p>
+    <p class="next-task">${esc(next.outcome || next.title)}</p>
+    <div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn copy" type="button" data-copy="cmd">Copy</button></div>
+    <p class="small">Running this command uses your AI quota and may open a public pull request under your name.</p>
+    <div class="ov-actions"><button type="button" class="btn primary sm" id="work" aria-label="Open Claude Code. ${esc(cta)}">Open Claude Code</button>
+      <button type="button" class="btn quiet sm" data-copy="preview-request">Copy AI preview request</button>
+      <a class="link" href="#start">Setup help</a></div>
+    <code hidden id="preview-request">${esc(assistantNote(next.ref))}</code>
+    <p class="small" id="join-status" role="status"></p>${reset}`;
+}
+
+function overview(p, live) {
+  const status = p.current?.benefit || p.current?.title || (p.open ? 'Choose an open task' : 'Suggest the next improvement');
+  return `<p class="ov-what vision">${esc(p.vision || p.description)}</p>
+    <div class="p-progress">${squares(p,'pane')}<b class="pct num">${percent(p)}%</b></div>
+    <p class="p-cap">${p.merged} of ${p.tasks.length} tasks done · Choose a square for details</p>
+    <dl class="facts"><div><dt>Next</dt><dd>${esc(status)}</dd></div>
+    <div><dt>Forecast</dt><dd>${esc(forecastText(p.current?.forecast || p.forecast))}</dd></div>
+    <div><dt>Quota</dt><dd>${dollars(values.quota(p))} per week at current pace</dd></div></dl>${liveLines(p, live, false)}`;
+}
+
+export const tabs = ['Overview','Tasks','Versions','Builders','Contribute'];
+export function projectLayers(p, { active, picked, live = [], story = '', expanded = false, cta = '' }) {
+  const versions = roadmap(p);
+  const people = (p.stats?.workers || []).map(w => `<li><i class="avatar" aria-hidden="true">${esc(w.handle?.[0]?.toUpperCase())}</i>
+    <span class="t">${esc(w.handle)}<span class="sub">${w.tasks} merged · ${dollars(w.costUsd)}</span></span></li>`);
+  const contents = {
+    Overview: () => overview(p, live),
+    Tasks: () => taskRows(p, expanded),
+    Versions: () => versions.length ? more(versions, expanded) : '<p class="pad">No versions planned.</p>',
+    Builders: () => story + more(people, expanded),
+    Contribute: () => join(p, picked, cta),
+  };
+  return `<div class="pane" data-pid="${esc(p.id)}">
+    <div class="d-head"><h2 id="dock-name">${esc(p.name)}</h2>${chip(p)}<button class="x" id="close-dock" aria-label="Close project details" type="button">×</button></div>
+    <div class="tabs" role="tablist" aria-label="Project details">${tabs.map(t => `<button type="button" id="tab-${t}" role="tab" aria-selected="${active === t}" tabindex="${active === t ? 0 : -1}" aria-controls="project-panel">${t}</button>`).join('')}</div>
+    <div class="d-body"><section tabindex="0" id="project-panel" role="tabpanel" aria-labelledby="tab-${active}">
+      ${contents[active]()}
+      <div class="ov-actions">${vision(p)}${trailer(p)}${suggest(p)}${active !== 'Contribute' && p.open ? contribute(p) : ''}</div>
+    </section></div>
+  </div>`;
+}
+
+export function visionView(p) {
+  return `<p class="eyebrow">Project vision</p><h2 id="dialog-heading">${esc(p.name)}</h2>
+    <p class="big">${esc(p.vision || p.description)}</p>
+    <h3>Where it stands</h3><p>${p.merged} of ${p.tasks.length} tasks done. ${p.open} open, ${working(p)} working, ${p.review} in review.</p>
+    <h3>Roadmap</h3><ul class="road">${roadmap(p).join('') || '<li>No versions planned yet.</li>'}</ul>
+    <h3>How your quota helps</h3><p>Your AI takes one task, checks the change and submits it for review. You choose when to start.</p>
+    <div class="v-actions">${trailer(p)}${suggest(p)}${p.open ? contribute(p) : ''}</div>`;
+}
+
+// A short presentation assembled from the published vision, milestones and current task counts.
+export function trailerFrames(p) {
+  const next = selectedTask(p);
+  return [
+    ['The idea', p.vision || p.description],
+    ['Progress', `${p.merged} of ${p.tasks.length} tasks done · ${p.review} in review`],
+    ['Next goal', p.current?.benefit || p.current?.title || 'Choose the next improvement together.'],
+    [next ? 'One way to help' : 'Find a fix', next?.outcome || next?.title || 'Review a change or suggest a task.'],
+  ];
+}
+
+export function trailerView(p) {
+  return `<p class="eyebrow">Project trailer · From the live board</p><h2 id="dialog-heading">${esc(p.name)}</h2>
+    <div class="video" id="slide"></div>
+    <div class="v-actions"><button type="button" class="btn quiet" id="previous">Previous</button>
+      <button type="button" class="btn primary" id="play">Play</button>
+      <button type="button" class="btn quiet" id="next-slide">Next</button>${vision(p)}${p.open ? contribute(p) : suggest(p)}</div>`;
+}
+
+function issue(title, body) {
+  return base + '/issues/new?' + new URLSearchParams({ title, body });
+}
+
+export function projectProposal(input) {
+  const command = adoptCommand(typeof input === 'string' ? input.trim().replace(/^github\.com\//i, 'https://github.com/') : input);
+  if (!command) return null;
+  const slug = command.split(' ').at(-1);
+  const url = 'https://github.com/' + slug;
+  return { slug, url, draft: issue('Add project · ' + slug,
+    'Please consider adding ' + url + ' to Swarm.\n\nWhat volunteers could help with\n\nSuggested first issue\n\nMaintainer contact (optional)'),
+    share: 'Take a look at ' + url + ' and help propose it for Swarm. ' + 'https://serg1210.github.io/swarm/?project=' + encodeURIComponent(slug) };
+}
+
+export function suggestionLink(p, what, why) {
+  const idea = what.trim().replace(/\s+/g, ' ');
+  if (!idea || idea.length > 140 || why.trim().length > 400) return null;
+  return issue('[' + p.id + '] ' + idea, [p.name, idea, why.trim(), 'Suggested from the Swarm project list.'].filter(Boolean).join('\n\n'));
+}
