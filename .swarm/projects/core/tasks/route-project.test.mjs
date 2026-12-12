@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = path => readFileSync(new URL('../../../../' + path, import.meta.url), 'utf8');
+
+test("Carry the chosen repository through the whole contribution flow", async () => {
+  const api = await import('../../../../site/route-project.mjs');
+  assert.ok(read('site/index.html').includes('./route-project.mjs'));
+  const entries=['serg1210/swarm','org/app'].map(repo=>({repo,project:'core',key:repo+'#core',available:true,tasks:[{ref:'core/fix',state:'open'}]}));
+  const q='?projectKey=org%2Fapp%23core&task=core/fix';
+  const r=api.routeProject(q,entries,'codex');
+  assert.equal(r.repo,'org/app');
+  assert.equal(r.command,'npx github:serg1210/swarm first --repo org/app --task core/fix');
+  assert.equal(api.routeProject(q,[entries[0]],'claude'),null);
+  assert.equal(api.routeProject(q,[{...entries[1],available:false}],'claude'),null);
+});

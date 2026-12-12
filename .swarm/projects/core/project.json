@@ -80,6 +80,19 @@
       "tasks": ["contribution-report", "practice-checks", "review-scorecard"] },
     { "id": "first-contribution", "title": "First contribution",
       "benefit": "Find useful work, understand the limits and help another volunteer finish",
-      "tasks": ["queue-next-step", "lint-empty-paths", "task-outcome-fields", "schedule-task-limit", "review-in-brief"] }
+      "tasks": ["queue-next-step", "lint-empty-paths", "task-outcome-fields", "schedule-task-limit", "review-in-brief"] },
+    { "id": "public-launch", "title": "Public launch",
+      "benefit": "Submit a project, find it after approval and contribute to the right repository in one click after setup",
+      "tasks": [
+        "proposal-repo", "proposal-eligibility", "proposal-draft",
+        "proposal-record", "proposal-history", "proposal-feed",
+        "catalog-entries", "catalog-snapshot", "catalog-tasks",
+        "target-links", "target-command", "target-activity",
+        "join-launch", "join-confirm", "join-resume",
+        "activity-budget", "activity-source", "starter-count",
+        "starter-spread", "starter-replenish", "submit-project",
+        "track-project", "publish-catalog", "route-project",
+        "join-project", "refresh-board", "refill-queue"
+      ] }
   ]
 }
