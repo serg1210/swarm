@@ -5,6 +5,10 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { GitHubBoard, parseMarker, resolveClaims } from '../src/board/github.mjs';
 import { fingerprint, signDoc } from '../src/identity.mjs';
+import { pageForReuse, projectRows } from '../site/activity.mjs';
+import { liveFeed, activeClaims, workingNow, taskActivity } from '../site/live.mjs';
+import { liveProject } from '../site/cards.mjs';
+import { projectCard } from '../site/project-list.mjs';
 import { progressReporter } from '../src/worker.mjs';
 
 function identity(handle) {
@@ -111,4 +115,30 @@ test('a copied claim from another account cannot hide the real worker', async ()
   const at = new Date().toISOString();
   const claims = [{ ref: 'core/x', key: 'abcdef0123456789', who: 'alice' }, { ref: 'core/x', key: 'abcdef0123456789', who: 'mallory' }];
   assert.equal(liveFeed([{ body, updated_at: at, user: { login: 'alice' } }], { claims }).length, 1);
+});
+
+test('signed worker comments reach the project row after POST and PATCH and stop on submission', async () => {
+  const worker = identity('alex');
+  const b = board(worker);
+  const now = Date.now();
+  const t = new Date(now - 20000).toISOString();
+  const claim = { kind: 'claimed', id: 1, key: worker.id, who: 'alex', ref: handle.task, t, ttl: 90 };
+  const source = { id: 777, created_at: t, issue_url: 'https://api.github.com/repos/serg1210/swarm/issues/5', user: { login: 'alex' } };
+  for (const [phase, status] of [['claimed', 'Claimed, agent claude starting'], ['checking', 'Running check: unit-tests'], ['submitted', 'Pull request #9 opened']]) {
+    await b.progress(handle, { phase, status, step: b.calls.length + 1, total: 3 });
+    const comment = { ...source, body: b.calls.at(-1).body.body, updated_at: new Date(now - 5000 + b.calls.length * 1000).toISOString() };
+    const comments = projectRows('comments', pageForReuse('comments', [comment]));
+    assert.deepEqual(liveFeed(comments, { now, claims: [{ ...claim, who: 'someone-else' }] }), []);
+    const updates = liveFeed(comments, { now, claims: [claim] });
+    const working = workingNow(activeClaims([claim], now), updates, now);
+    const project = { id: 'core', name: 'Core', tasks: [{ ref: handle.task, title: 'Tests', state: 'open' }] };
+    const p = { ...project, ...liveProject(project, { forecast: () => null, now, working }) };
+    const html = projectCard(p, taskActivity(p.tasks, updates));
+    if (phase === 'submitted') assert.doesNotMatch(html, /data-line=|class="spin"/);
+    else {
+      assert.ok(html.includes('data-status="' + status + '"'));
+      assert.match(html, /issuecomment-777/);
+      assert.equal(html.match(/data-line=/g).length, 1);
+    }
+  }
 });

@@ -174,18 +174,33 @@ th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
 .n-work { color: var(--color-active); font-weight: var(--font-weight-semibold); }
 .n-work::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 1px; animation: beat 1.3s ease-in-out infinite; }
 .n-rev { color: var(--color-review); font-weight: var(--font-weight-semibold); }
-.live-lines { margin-top: var(--space-2); display: grid; gap: 2px; }
-.ll { margin: 0; display: flex; align-items: baseline; gap: var(--space-2); font-size: var(--font-size-xs); min-width: 0; }
-.spin { flex: none; width: 1em; text-align: center; color: var(--color-active); font-weight: var(--font-weight-bold); }
-.ll-who { flex: none; color: var(--color-text); }
-.ll-task { flex: 0 1 auto; color: var(--color-text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 44ch; }
-.ll-status { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--color-text);
-  background: linear-gradient(90deg, var(--color-text) 0 40%, #24628a 50%, var(--color-text) 60% 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: shimmer 2.2s linear infinite; }
+/* Reserve the full line while typing so changing text never moves task squares. */
+.live-lines { margin-top: var(--space-2); display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; }
+.ll, .stream li.ll { margin: 0; display: flex; align-items: baseline; gap: 2px var(--space-2); flex-wrap: wrap; font-size: var(--font-size-sm); min-width: 0; }
+.spin { flex: none; width: 1em; display: inline-block; text-align: center; color: var(--color-active); font: bold 15px/1 var(--font-family-sans); }
+.ll-who { min-width: 0; max-width: 40%; color: var(--color-text); font-weight: var(--font-weight-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ll-task { color: var(--color-text-muted); min-width: 0; max-width: 44ch; overflow-wrap: anywhere; }
+.ll-message { flex: 1 1 20ch; display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; overflow-wrap: anywhere; }
+.ll-full, .ll-status { grid-area: 1/1; }
+.ll-full { opacity: 0; user-select: none; }
+.ll-status { color: var(--color-text); animation: reveal var(--duration-normal) var(--ease-out); }
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .ll-status { background: linear-gradient(90deg, var(--color-text) 0 40%, var(--blue) 50%, var(--color-text) 60% 100%);
+    background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    animation: shimmer 2.2s linear infinite; }
+}
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-.ll-meta { flex: none; color: var(--color-text-muted); }
+.ll-meta, .ll-step { color: var(--color-text-muted); white-space: nowrap; font-size: var(--font-size-xs); }
+.ll.compact { display: grid; grid-template-columns: 1em fit-content(35%) minmax(0,1fr) auto; font-size: var(--font-size-xs); }
+.ll.compact .ll-who { max-width: 100%; }
 .ll.compact .ll-task, .ll.compact .ll-step { display: none; }
-.d-body .live-lines { margin: 0 20px var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); max-width: 1040px; }
-.d-body .ll { font-size: var(--font-size-sm); }
+.ll.compact .ll-meta { font-size: 12px; }
+.d-body .live-lines { margin: 0 20px var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+@media (max-width: 760px) {
+  .ll.compact { grid-template-columns: 1em fit-content(36%) minmax(0,1fr); gap: 6px; }
+  .ll.compact .ll-meta { display: none; }
+}
+@media (forced-colors: active) { .ll-status { background: none; -webkit-text-fill-color: currentColor; } }
 details.how { font-size: var(--font-size-xs); color: var(--color-text-muted); margin: var(--space-2) 0 var(--space-6); }
 details.how summary { cursor: pointer; color: var(--color-brand); min-height: var(--size-target); display: inline-flex; align-items: center; }
 details.how p { margin: var(--space-1) 0 0; max-width: 90ch; }
@@ -343,9 +358,6 @@ dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
   /* Live stream: one line per working agent, newest first. */
   .stream { list-style: none; margin: 0; padding: 8px 0; }
   .stream li { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 6px 18px; font-size: 14px; }
-  .stream li.new { animation: slide var(--duration-normal) ease-out; }
-  .stream .piece { margin-right: 0; }
-  .stream .st { color: var(--muted); }
   .stream time { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .piece { display: inline-block; width: 10px; height: 10px; margin-right: 8px; flex: none; }
   .signals-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 0 18px 12px; font-size: 13px; }
@@ -452,15 +464,6 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .feed .k.submitted { color: var(--color-review); }
 .zero, .thumb span { opacity: 1; }
 .who-what { flex: 1; overflow-wrap: anywhere; }
-.ll.compact { flex-wrap: wrap; }
-.ll.compact .ll-status { flex-basis: 100%; order: 3; white-space: normal; }
-.live-lines { grid-template-columns: minmax(0,1fr); }
-.ll-who { max-width: 32%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ll:not(.compact) { flex-wrap: wrap; }
-.ll:not(.compact) .ll-status, .ll:not(.compact) .ll-task { white-space: normal; overflow-wrap: anywhere; }
-.spin { display: inline-block; height: 1em; border-radius: 50%; border: 2px solid var(--sky); border-top-color: var(--blue); animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (forced-colors: active) { .ll-status { -webkit-text-fill-color: currentColor; } }
 #task-tip { z-index: 12; }
 #preview, .ov-actions, .v-actions { align-items: center; flex-wrap: wrap; }
 #preview .t { flex: 1 1 240px; }
@@ -495,7 +498,6 @@ input, textarea { min-width: 0; }
   .mobile-sort { display: flex; align-items: center; gap: 6px; margin-left: auto; }
   .mobile-sort select { padding: 5px; background: var(--panel); border: 1px solid var(--rule); color: var(--ink); font: inherit; }
   .c-proj, .c-prog { min-width: 0; }
-  .ll-meta { font-size: 12px; }
   .legend { flex-wrap: wrap; }
   #bar-pace { display: none; }
 }
@@ -518,9 +520,6 @@ input, textarea { min-width: 0; }
   .steps li + li::before { display: none; }
   .steps { display: grid; }
   .thumb { width: 46px; }
-  .ll.compact { flex-wrap: wrap; gap: 4px; }
-
-  .ll-who { max-width: 80%; }
   .d-body .rows li { padding-inline: 12px; }
 }
 @media (max-width: 365px) {
@@ -732,8 +731,9 @@ input, textarea { min-width: 0; }
     "./help.mjs": "./help.mjs?v=e92f4532ee92",
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
     "./live.mjs": "./live.mjs?v=f57e54eed824",
-    "./project-list.mjs": "./project-list.mjs?v=9e24a2c5f4e0",
-    "./story.mjs": "./story.mjs?v=b342751c1039"
+    "./project-list.mjs": "./project-list.mjs?v=f5fae041c662",
+    "./story.mjs": "./story.mjs?v=b342751c1039",
+    "./stream.mjs": "./stream.mjs?v=8389880f9887"
   }
 }
 </script>
@@ -741,7 +741,8 @@ input, textarea { min-width: 0; }
   import { adoptCommand } from './adopt.mjs';
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { liveProject, selectedTask, pieceTip } from './cards.mjs';
-  import { sortProjects, projectCard, projectLayers, tabs, taskRequest, visionView, trailerView, trailerFrames, projectProposal, suggestionLink } from './project-list.mjs';
+  import { connectStreams, elapsed } from './stream.mjs';
+  import { agentLine, sortProjects, projectCard, projectLayers, tabs, taskRequest, visionView, trailerView, trailerFrames, projectProposal, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
   import { firstCard } from './first.mjs';
   import { impactSummary } from './impact.mjs';
@@ -881,7 +882,9 @@ input, textarea { min-width: 0; }
     const tasks = projects.flatMap((p) => p.tasks);
     for (const task of tasks) if (task.state !== 'w') working.delete(task.ref);
     const direct = projects.flatMap(p => p.sessions);
-    const live = [...taskActivity(tasks, updates).filter(e => working.has(e.ref)), ...direct].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const running = taskActivity(tasks, updates).filter(e => working.has(e.ref))
+      .map(e => ({ ...e, claimId: working.get(e.ref).id }));
+    const live = [...running, ...direct].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const active = projects.reduce((n, p) => n + p.working + p.sessions.length, 0);
     const repoPulls = openPulls(S.pulls);
     return { projects, events, pulls, working, live, active, repoPulls };
@@ -898,6 +901,7 @@ input, textarea { min-width: 0; }
   const tip = $('task-tip'), paper = tip.querySelector('.tip-paper');
   const square = '.sq[data-ref], [data-info]';
   let currentModel;
+  const syncStreams = connectStreams(document, matchMedia('(prefers-reduced-motion: reduce)'));
   let tasks = new Map(), anchor = null, hideTimer, restoringFocus = false;
   // Restoring focus after Escape or a refresh must not reopen a dismissed preview.
   function restoreFocus(el) {
@@ -1028,18 +1032,9 @@ input, textarea { min-width: 0; }
     const selected = m.projects.find(p => p.id === S.selected);
     if (!selected) S.selected = S.pickedRef = null;
     const inPane = dock.contains(focused);
-    const previous = new Map([...rows.querySelectorAll('[data-line]')].map(el => [el.dataset.line, el.textContent]));
     const projects = sortProjects(m.projects, S.sort, S.direction);
     put('project-rows', projects.map(p => projectCard(p, m.live, p === selected)).join('') ||
       '<tr><td colspan="7">No projects yet. Suggest one above.</td></tr>');
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const el of rows.querySelectorAll('[data-line]')) {
-        const old = previous.get(el.dataset.line);
-        if (old && old !== el.textContent) el.animate?.([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }],
-          { duration: 200, easing: 'steps(12)' });
-      }
-    }
-
     dock.inert = !selected;
     dock.classList.toggle('on', Boolean(selected));
     if (selected) {
@@ -1055,6 +1050,7 @@ input, textarea { min-width: 0; }
 
     renderFame(m);
     renderStream(m);
+    syncStreams();
     if (anchor) showTip(sameSquare(anchor));
     if (!focused.isConnected) {
       const area = activeFirst ? first : inPane ? dock : rows;
@@ -1096,11 +1092,7 @@ input, textarea { min-width: 0; }
     tick(false);
   }
 
-  /**
-   * The live stream: one line per working agent, newest first. A step not seen before slides in;
-   * the seconds since each update are kept current by tick().
-   */
-  const streamSeen = new Set();
+  // Reuse each session across the board, dock and detailed activity feed.
   function renderStream(m) {
     const now = Date.now();
     const deadlines = [...m.live.filter(e => e.direct).map(e => e.expires),
@@ -1115,12 +1107,8 @@ input, textarea { min-width: 0; }
     $('stream-h').textContent = S.signals ? 'Agents at work now' : 'Agent status unavailable';
     const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [t.ref, t.outcome || t.title])));
     put('stream', m.live.map((e) => {
-      const id = `${e.key}|${e.ref}|${e.at}`;
-      const fresh = S.settled && !streamSeen.has(id);
-      streamSeen.add(id);
       const what = e.direct ? e.project + ' · session ' + e.key.slice(-5) : titles.get(e.ref) || e.ref;
-      const counter = e.step && e.total ? `<span class="st num">step ${e.step} of ${e.total}</span>` : '';
-      return `<li${fresh ? ' class="new"' : ''}><i class="piece w"></i><b>${esc(e.who)}</b><a href="${esc(e.url)}" title="${esc(e.ref)}">${esc(what)}</a><span>${esc(e.status)}</span>${counter}<time data-at="${esc(e.at)}" datetime="${esc(e.at)}"></time></li>`;
+      return agentLine(e, what, 'feed');
     }).join('') || (S.signals
       ? '<li class="muted">No active check-ins. Agents working locally appear when they signal.</li>'
       : '<li class="muted">Waiting for live activity from GitHub.</li>'));
@@ -1463,8 +1451,7 @@ input, textarea { min-width: 0; }
   function tick(expire = true) {
     if (expire && Date.now() >= S.expires) return render();
     for (const t of document.querySelectorAll('time[data-at]')) {
-      const s = Math.max(0, Math.round((Date.now() - Date.parse(t.dataset.at)) / 1000));
-      t.textContent = s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';
+      t.textContent = elapsed(t.dataset.at, Date.now());
     }
     const s = Math.max(0, Math.round((Date.now() - S.syncedAt) / 1000));
     const age = s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';
@@ -1510,7 +1497,10 @@ input, textarea { min-width: 0; }
     if (restore()) render();
     for (const kind of feeds) {
       const now = Date.now();
-      if (now < holdUntil || now < nextTry[kind] || now - (samples[kind]?.at || 0) < interval[kind]) continue;
+      // Refresh an active comment stream every minute. Newer shared snapshots
+      // satisfy this read too, and rate-limit backoff takes precedence.
+      const delay = kind === 'comments' && currentModel?.active ? 60000 : interval[kind];
+      if (now < holdUntil || now < nextTry[kind] || now - (samples[kind]?.at || 0) < delay) continue;
       nextTry[kind] = now + 30000;
       try {
         const rows = await readActivity(kind, path => get(kind, path), now);
@@ -1521,7 +1511,6 @@ input, textarea { min-width: 0; }
       save();
       render();
     }
-    S.settled = true;
   }
   async function sync() {
     if (syncing || document.hidden) return;
@@ -1544,9 +1533,11 @@ input, textarea { min-width: 0; }
       }
     } catch { /* Keep the previous ledger during a transient outage. */ }
   }
+  let readingSnapshot = false;
   async function poll() {
-    if (document.hidden) return;
-    await snapshot();
+    if (document.hidden || readingSnapshot) return;
+    readingSnapshot = true;
+    try { await snapshot(); } finally { readingSnapshot = false; }
     if (!S.data) {
       const fallback = `<p class="muted">Retrying the project list… <a href="https://github.com/${REPO}/tree/main/.swarm/projects">Browse tasks on GitHub</a>.</p>`;
       put('first-task', fallback);
@@ -1557,7 +1548,13 @@ input, textarea { min-width: 0; }
   }
   restore();
   poll();
-  setInterval(poll, 20000);
+  // Watch for a shared feed between GitHub reads. Keep idle tabs at the normal cadence.
+  let nextIdle = Date.now() + 20000;
+  setInterval(() => {
+    if (!currentModel?.active && Date.now() < nextIdle) return;
+    nextIdle = Date.now() + 20000;
+    poll();
+  }, 10000);
   setInterval(tick, 1000);
   window.addEventListener('storage', e => { if (e.key === cacheKey && restore()) render(); });
   window.addEventListener('online', poll);

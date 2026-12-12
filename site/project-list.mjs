@@ -41,18 +41,31 @@ function squares(p, group) {
   }).join('')}</div>`;
 }
 
+// The same GitHub activity is shown in all three views.
+// Only the visible text animates. Screen readers get the complete status once.
+export function agentLine(e, label, view = 'row') {
+  const compact = view === 'row';
+  const tag = view === 'feed' ? 'li' : 'p';
+  const key = JSON.stringify([e.ref, e.key, e.who, e.claimId]);
+  const href = /^https:\/\/github\.com\/serg1210\/swarm\/(issues|pull)\/\d+(#issuecomment-\d+)?$/.test(e.url) ? e.url : null;
+  const owner = href ? `<a class="ll-who" href="${esc(href)}">${esc(e.who)}</a>` : `<b class="ll-who">${esc(e.who)}</b>`;
+  const status = esc(e.status);
+  const step = e.step && e.total ? `<span class="ll-step num">step ${esc(e.step)} of ${esc(e.total)}</span>` : '';
+  const at = esc(e.at);
+  return `<${tag} class="ll${compact ? ' compact' : ''}" data-line="${esc(key)}">
+    <span class="spin" aria-hidden="true">✳</span>${owner}
+    <span class="ll-task">${esc(label)}</span>
+    <span class="ll-message"><span class="ll-full">${status}</span><span aria-hidden="true" class="ll-status" data-status="${status}">${status}</span></span>
+    ${step}<time class="ll-meta num" aria-live="off" title="Time since the last update" datetime="${at}" data-at="${at}"></time>
+  </${tag}>`;
+}
+
 function liveLines(p, entries, compact) {
   const active = entries.filter(e => e.direct ? e.project === p.id : p.tasks.some(t => t.ref === e.ref && t.state === 'w'));
   if (!active.length) return '';
   return '<div class="live-lines">' + active.map(e => {
     const task = p.tasks.find(t => t.ref === e.ref);
-    const status = e.status + (e.step && e.total ? ' · ' + e.step + '/' + e.total : '');
-    const label = task?.outcome || task?.title || 'Direct check-in';
-    const link = /^https:\/\/github\.com\/serg1210\/swarm\/(issues|pull)\/\d+(#issuecomment-\d+)?$/.test(e.url)
-      ? `<a class="ll-who" href="${esc(e.url)}">${esc(e.who)}</a>` : `<b class="ll-who">${esc(e.who)}</b>`;
-    return `<p class="ll${compact ? ' compact' : ''}"><span class="spin" aria-hidden="true"></span>${link}
-      <span class="ll-task">${esc(label)}</span><span class="ll-status" data-line="${esc([p.id,e.ref,e.key].join('|'))}">${esc(status)}</span>
-      <time class="ll-meta num" datetime="${esc(e.at)}" data-at="${esc(e.at)}"></time></p>`;
+    return agentLine(e, task?.outcome || task?.title || 'Direct check-in', compact ? 'row' : 'overview');
   }).join('') + '</div>';
 }
 
