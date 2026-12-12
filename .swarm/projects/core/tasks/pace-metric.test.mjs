@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { pace, ago } from '../../../../site/pace.mjs';
 import { pace as cliPace } from '../../../../src/pace.mjs';
-import { projectCard, paceStrip } from '../../../../site/cards.mjs';
+import { projectCard, projectLayers, paceStrip, sortProjects } from '../../../../site/project-list.mjs';
 import { buildStats, renderStats } from '../../../../src/stats.mjs';
 
 const root = new URL('../../../../', import.meta.url).pathname;
@@ -77,15 +77,18 @@ test('a streak counts hours in a row with a merge, allowing the current hour to 
   assert.equal(pace({ history: many([2.5]), now: NOW }).streakHours, 0);
 });
 
-const card = (p) => projectCard({ id: 'acme/x', name: 'X', vision: 'Make x', tasks: [], milestones: [], current: null, forecast: null, working: 1, ...p });
+const project = (p) => ({ id: 'acme', name: 'X', vision: 'Make x', tasks: [], milestones: [], current: null, forecast: null,
+  merged: 0, open: 0, review: 0, working: 1, ...p });
+const card = (p) => projectCard(project(p), []);
 
-test('a project card shows the counts, and spend under its own name', () => {
+test('a project row shows the counts, and spend under its own name', () => {
   const html = card({ pace: pace({ history, now: NOW }), spend: { day: 1.5, week: 4 } });
   assert.match(html, /<b>2<\/b> merged in the last hour/);
   assert.match(html, /<b>4<\/b> in 24 hours/);
   assert.match(html, /<b>7<\/b> since launch/);
-  assert.match(html, /quota used today/);
-  assert.doesNotMatch(html, /on pace|speeding|slowing|steady|7 days/i);
+  assert.match(html, /\$4\.00/);
+  assert.doesNotMatch(html, /on pace|current pace|speeding|slowing|steady|7 days/i);
+  assert.doesNotMatch(card({ pace: pace({ history: [], now: NOW }), spend: { day: 0, week: 0 } }), /since launch|last merge/);
   const streak = card({ pace: pace({ history: many([0.5, 1.5, 2.5, 3.5]), now: NOW }), spend: { day: 0, week: 0 } });
   assert.match(streak, /<b>4<\/b> hours in a row/);
   const quiet = card({ pace: pace({ history: many([125 / 60]), now: NOW }), spend: { day: 0, week: 0 } });
@@ -93,6 +96,19 @@ test('a project card shows the counts, and spend under its own name', () => {
   assert.doesNotMatch(quiet, /hours in a row/);
   assert.match(quiet, /last merge/);
   assert.match(quiet, /2 h ago/);
+});
+
+test('the Overview tab explains the pace and keeps spend apart', () => {
+  const html = projectLayers(project({ pace: pace({ history, now: NOW }), spend: { day: 1.5, week: 4 } }), { active: 'Overview' });
+  assert.ok(html.includes('Pace: 2 merged in the last hour, 4 in 24 hours, 7 since launch'), html);
+  assert.match(html, /Quota used: \$1\.50 today · \$4\.00 this week/);
+  assert.match(html, /Best hour: 2 merged/);
+  assert.match(html, /2 agents merged work in 24 hours/);
+  assert.match(html, /Claim to merge: about 2 hours/);
+  assert.equal((html.match(/role="img"[^>]*aria-label="[^"]*last 24 hours/g) || []).length, 1);
+  assert.doesNotMatch(html, /on pace|current pace/i);
+  const cheap = project({ id: 'a', spend: { day: 0, week: 1 } }), dear = project({ id: 'b', spend: { day: 0, week: 9 } });
+  assert.deepEqual(sortProjects([cheap, dear], 'quota').map((p) => p.id), ['b', 'a']);
 });
 
 test('a 24-hour strip, one bar per hour', () => {
@@ -120,6 +136,6 @@ test('swarm stats reports the same pace, per project and overall', () => {
 test('the page uses the shared pace and never calls spend pace', () => {
   const page = fs.readFileSync(`${root}site/index.html`, 'utf8');
   assert.match(page, /from '\.\/pace\.mjs'/);
-  assert.doesNotMatch(page, /on pace for/i);
+  assert.doesNotMatch(page, /on pace for|at current pace|projects the current pace/i);
   assert.ok(fs.existsSync(`${root}docs/PACE.md`), 'docs/PACE.md explains the measure');
 });
