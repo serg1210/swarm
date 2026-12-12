@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "docs-security",
+  "base": "2af30577424e39630573145eb18d99cabb3c5794",
+  "work": "b28be92c4ff8901edb9ad3dd0af94ccd1082b01a",
+  "tree": "4764c7aecec021d95e1d2eac14b4e1d3c47afade",
+  "diffSha256": "3bbb6aba9a6aacd2685c3b87c674179eaffd948cd9770432890379fcbd528fd9",
+  "filesChanged": 1,
+  "linesChanged": 81,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-fable-5-2",
+    "version": "2.1.332"
+  },
+  "usage": {
+    "inputTokens": 142924,
+    "outputTokens": 4531,
+    "costUsd": 0.7605170000000001,
+    "turns": 13,
+    "durationMs": 42265
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 49888,
+      "outputSha256": "4d209af5432afd299d2561e7379984447765836a90dd750edcab21ce16482e10"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/docs-security.test.mjs",
+      "exit": 0,
+      "ms": 98,
+      "outputSha256": "b94216dc1ee36f81d05076b34d3de73a2ce570bcab0cccf737060b6aaac753c2"
+    }
+  ],
+  "ts": "2026-11-30T15:49:18.302Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "w2uJA4hM/ZDhbPedtlBGopgy/p3hRL3dxFxJI+gI7mdjGNx6LkQgpAtEjrBDRrHYC7E7tiCaIREGWSZ6rcvdCA=="
+}
