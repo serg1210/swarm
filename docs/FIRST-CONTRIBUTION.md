@@ -17,6 +17,17 @@ task. The preview command checks the live queue. Pasting a request uses your ass
 and may download Swarm. The request asks your assistant to wait for approval. Read
 the plan before allowing any work. The start step can spend quota and post publicly.
 
+## When the queue is empty
+
+Choose **Copy review request** to inspect a proposed change. When the board knows
+about a pull request, it links directly to the change. Ask how it affects users
+and what might break. The review draft stays in your conversation.
+
+Or choose **Copy request to find a fix**. Your AI checks existing tasks, issues and
+pull requests for duplicates, then proposes a small bug fix, missing test or
+refactor. Check the evidence and how to verify the result. You decide whether to
+send the idea to a maintainer. Either choice uses your AI when you paste it there.
+
 ## Launch decision
 
 Give a new volunteer one small, verifiable change to consider and a separate action to

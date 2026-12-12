@@ -4,13 +4,37 @@ import { responseTarget } from './cards.mjs';
 const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const rank = task => task.size === 'S' ? (task.starterHours ? 0 : 1) : task.size === 'M' ? 2 : 3;
+const rank = size => size === 'S' ? 0 : size === 'M' ? 1 : 2;
+
+const noteField = `<div id="ai-note" hidden>
+      <p role="status" id="ai-status"></p>
+      <textarea rows="5" aria-label="Request for your AI" id="ai-message" readonly></textarea>
+    </div>`;
+
+// Use only a number from an open GitHub PR. Never put third-party titles, URLs or bodies into the prompt.
+function findWork(projects, otherPulls, draw, reason) {
+  const tasks = projects.flatMap(p => p.tasks || []);
+  const reviews = tasks.filter(t => t.state === 'r').map(t => t.pr).concat(otherPulls)
+    .filter(p => Number.isSafeInteger(p?.n) && p.n > 0 && !p.closed && !p.merged && !p.draft);
+  const pr = reviews[Math.floor(draw * reviews.length)]?.n;
+  const repo = 'https://github.com/serg1210/swarm';
+  return `<h2>${reason}</h2>
+    <p>${pr ? `<a href="${repo}/pull/${pr}">Review change #${pr}</a>` : `<a href="${repo}/pulls">Browse proposed changes</a>`}.
+      What might break for someone using Swarm?</p>
+    <p>Or ask your AI to find one bug, missing test or small refactor. Check the idea before anyone starts work.</p>
+    <div class="actions">
+      ${pr ? `<button type="button" class="primary" data-review="${pr}" aria-controls="ai-note">Copy review request</button>` : ''}
+      <button type="button" class="${pr ? '' : 'primary'}" data-discover aria-controls="ai-note">Copy request to find a fix</button>
+    </div>
+    ${noteField}
+    <p><a href="#rows">Browse projects</a> · <a href="#help">Test the board</a></p>`;
+}
 
 function unavailable(reason) {
   return `<h2>${reason}</h2><a href="?">Find another task</a><p>Or <a href="#help">test Swarm on your device</a> without waiting.</p>`;
 }
 
-export function firstCard(projects, search = '', draw = 0) {
+export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
   const refs = new URLSearchParams(search).getAll('task');
   if (refs.length > 1) return unavailable('This link specifies more than one task.');
   if (refs.length && !refPattern.test(refs[0])) return unavailable('This link has an invalid task reference.');
@@ -18,14 +42,17 @@ export function firstCard(projects, search = '', draw = 0) {
   const open = projects.flatMap(project => (project.tasks || [])
     .filter(t => t.state === 'o' && typeof t.ref === 'string' && refPattern.test(t.ref) && t.ref.split('/')[0] === project.id)
     .map(task => ({ project, task })));
+  if (!open.length) {
+    const reason = refs.length ? 'The linked task is missing or no longer open.' : 'No open tasks. Help find the next one.';
+    return findWork(projects, otherPulls, draw, reason);
+  }
   let pick;
   if (refs.length) {
     pick = open.find(({ task }) => task.ref === refs[0]);
     if (!pick) return unavailable('The linked task is missing or no longer open.');
   } else {
-    if (!open.length) return '<h2>All tasks are taken for now.</h2><p><a href="#help">Test the board</a> while others finish their work.</p><a href="#rows">Browse projects and work in review</a>';
-    const best = open.reduce((n, { task }) => Math.min(n, rank(task)), Infinity);
-    const pool = open.filter(({ task }) => rank(task) === best);
+    const best = open.reduce((n, { task }) => Math.min(n, rank(task.size)), Infinity);
+    const pool = open.filter(({ task }) => rank(task.size) === best);
     pick = pool[Math.floor(draw * pool.length)];
   }
 
@@ -40,10 +67,7 @@ export function firstCard(projects, search = '', draw = 0) {
     ${target ? `<p>${esc(target)}</p>` : ''}
     <p>Have Claude Code or Codex on a computer? Paste this request there. Review the plan before using your AI quota or posting to GitHub.</p>
     <div class="actions"><button type="button" id="ask-ai" data-preview="${task.ref}" aria-controls="ai-note">Copy request for my AI</button></div>
-    <div id="ai-note" hidden>
-      <p role="status" id="ai-status"></p>
-      <textarea rows="5" aria-label="Request for your AI" id="ai-message" readonly></textarea>
-    </div>
+    ${noteField}
     <details><summary>Terminal preview &amp; requirements</summary>
     <div class="cmd"><code id="c-first">npx github:serg1210/swarm first --repo serg1210/swarm --task ${task.ref}</code>
       <button type="button" data-copy="c-first">Copy preview</button></div>

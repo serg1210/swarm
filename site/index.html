@@ -515,9 +515,9 @@
   "imports": {
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=4f903349896c",
-    "./first.mjs": "./first.mjs?v=1b649ae2ddeb",
+    "./first.mjs": "./first.mjs?v=c740bd402ff7",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
-    "./help.mjs": "./help.mjs?v=dc47dfd2d173",
+    "./help.mjs": "./help.mjs?v=e92f4532ee92",
     "./impact.mjs": "./impact.mjs?v=ce769af3f2d2",
     "./live.mjs": "./live.mjs?v=ea89dae1d433",
     "./story.mjs": "./story.mjs?v=b342751c1039"
@@ -585,7 +585,7 @@
       const counts = Boolean(p.merged_at) || TRUSTED.has(p.author_association) || known.has(key8(m[3]));
       const cost = Math.min(Number((/API-equivalent cost \$(\d+(?:\.\d+)?)/.exec(body) || [])[1]) || 0, RUN_CAP);
       return {
-        n: p.number, project: m[1], ref: m[1] + '/' + m[2], key: m[3], who: p.user.login, url: p.html_url, created: p.created_at, merged: p.merged_at, closed: p.closed_at,
+        n: p.number, draft: p.draft, project: m[1], ref: m[1] + '/' + m[2], key: m[3], who: p.user.login, url: p.html_url, created: p.created_at, merged: p.merged_at, closed: p.closed_at,
         cost: counts ? cost : 0, lines: Number((/(\d+) line\(s\) changed/.exec(body) || [])[1] || 0),
       };
     }).filter(Boolean);
@@ -782,7 +782,10 @@
     // Once a request has been copied, keep that choice on refresh, even if it is now taken.
     const chosen = first.querySelector('#ai-note:not([hidden])') && first.querySelector('[data-preview]')?.dataset.preview;
     if (chosen) S.previewRef = chosen;
-    put('first-task', firstCard(m.projects, S.previewRef ? '?task=' + S.previewRef : location.search, firstDraw));
+    const drafts = new Set((S.pulls || []).filter(p => p.draft).map(p => p.number));
+    const availableReviews = m.repoPulls.filter(p => !drafts.has(p.n));
+    const query = S.previewRef ? '?task=' + S.previewRef : location.search;
+    put('first-task', firstCard(m.projects, query, firstDraw, availableReviews));
     const activePiece = focused.matches(square);
     const activeToggle = focused.matches('.c-name[data-id]');
     const activeLayer = focused.closest('details[data-layer]')?.dataset.layer;
@@ -810,7 +813,8 @@
     if (!focused.isConnected) {
       let replacement;
       if (activeFirst) {
-        const selector = focused.id === 'ask-ai' ? '#ask-ai' : focused.matches('button') ? 'button[data-copy]' : focused.hash === '#requirements' ? 'a[href="#requirements"]' : 'a';
+        const selector = ['[data-review]', '[data-discover]', '#ask-ai', 'button[data-copy]', 'a[href="#requirements"]']
+          .find(item => focused.matches(item)) || 'a';
         replacement = first.querySelector(selector) || first.querySelector('a');
       } else if (activePiece) replacement = sameSquare(focused);
       else if (activeToggle) replacement = cardButton(focused.dataset.id);
