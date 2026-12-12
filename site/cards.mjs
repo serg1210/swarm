@@ -1,0 +1,157 @@
+// The project page in layers: one summary card per project, and the project's details as closed
+// sections you open one by one. Plain JavaScript with no imports, so the page and Node's tests
+// load the same file.
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const usd = (n) => '$' + (n || 0).toFixed(2);
+const ago = (iso) => {
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+};
+/** One line of plain text, cut at a word so a summary never wraps into a paragraph. */
+const clip = (s, max = 78) => {
+  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  return (cut.lastIndexOf(' ') > max / 2 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[,:;]$/, '') + '…';
+};
+
+const ORDER = { w: 0, r: 1, o: 2, m: 3 };
+const LABEL = { m: 'Merged', r: 'In review', w: 'Working', o: 'Open' };
+const SHORT = 8;
+
+export const forecastText = (f) => (!f ? 'no pace yet' : f.likely <= 0 ? 'ready now' : `likely ${f.likelyText}`);
+const etaText = (days) => (days == null ? 'no pace yet' : days === 0 ? 'done' : days < 1 ? Math.max(1, Math.round(days * 24)) + 'h' : days < 14 ? Math.round(days) + 'd' : Math.round(days / 7) + 'w');
+
+/** One segment per task: merged, in review, being worked on, open. */
+export function pieces(list) {
+  const sorted = [...list].sort((a, b) => 'mrwo'.indexOf(a.state) - 'mrwo'.indexOf(b.state));
+  const n = (s) => list.filter((t) => t.state === s).length;
+  const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`;
+  return `<span class="pieces" role="img" aria-label="${title}" title="${title}">${sorted.map((t) => `<i class="${t.state}"></i>`).join('')}</span>`;
+}
+
+const legend = (x) =>
+  `<span class="ms-legend num"><span><i class="piece m"></i>${x.done} of ${plural(x.total, 'task')} merged</span>${x.review ? `<span><i class="piece r"></i>${x.review} in review</span>` : ''}${x.working ? `<span><i class="piece w"></i>${x.working} being worked on</span>` : ''}</span>`;
+
+/** The open task a visitor's quota would take: from the next version first. */
+export function nextTask(p) {
+  const tasks = p.tasks || [];
+  const ref = p.current?.tasks?.find((t) => t.state === 'o')?.ref;
+  return (ref && tasks.find((t) => t.ref === ref)) || tasks.find((t) => t.state === 'o') || null;
+}
+
+/**
+ * One card per project, built like the version block: how ready the next version is, when it is
+ * likely done, what it gives, and its tasks as a bar. The whole card is the button that opens it.
+ */
+export function projectCard(p, { expanded = false, moved = false } = {}) {
+  const tasks = p.tasks || [];
+  const milestones = p.milestones || [];
+  const cur = p.current;
+  let body;
+  if (cur) {
+    const f = cur.forecast;
+    body = `<span class="c-head"><b class="c-pct num">${cur.percent}% ready</b> <span class="c-when">${esc(cur.title)}, ${esc(forecastText(f))}</span>${f && f.conservative > f.likely ? ` <span class="c-sure">(85% sure: ${esc(f.conservativeText)})</span>` : ''}</span>
+      <span class="c-benefit"><span>At 100%</span> ${esc(cur.benefit)}</span>
+      ${pieces(cur.tasks || [])}${legend(cur)}`;
+  } else if (milestones.length) {
+    const last = milestones[milestones.length - 1];
+    body = `<span class="c-head"><b class="c-pct">Shipped</b> <span class="c-when">every planned version, up to ${esc(last.title)}</span></span>
+      ${pieces(last.tasks || [])}${legend(last)}`;
+  } else {
+    const pct = tasks.length ? Math.round(((p.merged || 0) / tasks.length) * 100) : 0;
+    body = `<span class="c-head"><b class="c-pct num">${pct}%</b> <span class="c-when">of all tasks merged. No version planned yet</span></span>
+      ${pieces(tasks)}${legend({ done: p.merged || 0, total: tasks.length, review: p.review || 0, working: p.working || 0 })}`;
+  }
+  return `<button type="button" class="card${expanded ? ' on' : ''}${moved ? ' moved' : ''}" data-id="${esc(p.id)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="layers-${esc(p.id)}">
+    <span class="c-name">${esc(p.name)}<span class="c-open" aria-hidden="true">${expanded ? 'Close' : 'Open'}</span></span>
+    <span class="c-vision">${esc(p.vision || p.description)}</span>
+    ${body}
+    <span class="c-now num">${plural(p.working || 0, 'agent')} working now · ${usd(p.pace?.weekPace)} on pace this week</span>
+  </button>`;
+}
+
+/** A closed section: a one-line summary you open for the rest. */
+const layer = (name, open, summary, body) =>
+  `<details data-layer="${name}" class="layer"${open === name ? ' open' : ''}><summary>${esc(clip(summary))}</summary><div class="lbody">${body}</div></details>`;
+
+function versionsLayer(p, open) {
+  const list = p.milestones || [];
+  const cur = p.current;
+  if (!list.length) return layer('versions', open, 'Versions: none planned yet', '<p class="empty">Every task counts toward the project as a whole. Maintainers add versions in <code>project.json</code>.</p>');
+  const upcoming = list.filter((ms) => !ms.complete).length;
+  const rows = list.map((ms) => {
+    const tag = ms.complete ? '<span class="vs done">Shipped</span>' : ms === cur ? '<span class="vs now">Next</span>' : '<span class="vs">Later</span>';
+    const when = ms.complete ? `${ms.total}/${ms.total} merged` : `${ms.percent}%, ${esc(forecastText(ms.forecast))}`;
+    return `<li>${tag}<span class="vt"><b>${esc(ms.title)}</b><span>${esc(ms.benefit)}</span></span><span class="vp num">${pieces(ms.tasks || [])}${when}</span></li>`;
+  }).join('');
+  return layer('versions', open, `Versions: ${upcoming} upcoming, ${list.length - upcoming} shipped`,
+    `<ol class="vlist">${rows}</ol>${p.backlog ? `<p class="backlog">${plural(p.backlog, 'more task')} in the backlog, in no version yet. They do not change the percentages.</p>` : ''}`);
+}
+
+function tasksLayer(p, open, showAll) {
+  const tasks = [...(p.tasks || [])].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
+  const n = (s) => tasks.filter((t) => t.state === s).length;
+  const items = tasks.slice(0, showAll ? tasks.length : SHORT).map((t) => `<li>
+      <span class="st"><i class="piece ${t.state}"></i>${LABEL[t.state]}</span>
+      <span class="t">${esc(t.outcome || t.title)}<span class="ref">${esc(t.ref)}</span></span>
+      <span class="who">${t.pr ? `<a href="${esc(t.pr.url)}">#${esc(t.pr.n)}</a> ${esc(t.pr.who)}` : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
+    </li>`).join('');
+  const more = !showAll && tasks.length > SHORT ? `<button type="button" class="more" id="more">Show all ${tasks.length} tasks</button>` : '';
+  return layer('tasks', open, `Tasks: ${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`,
+    tasks.length ? `<ul class="list">${items}</ul>${more}` : '<p class="empty">No tasks yet.</p>');
+}
+
+function peopleLayer(p, open) {
+  const workers = p.stats?.workers || [];
+  const body = workers.length
+    ? `<ul class="list">${workers.map((w) => `<li>
+        <span class="t"><a href="https://github.com/${esc(w.handle)}">${esc(w.handle)}</a><span class="ref">${esc(w.id)}</span></span>
+        <span class="who">${esc((w.runners || []).join(', '))}</span>
+        <span class="who num">${plural(w.tasks, 'task')}, ${plural(w.linesChanged, 'line')}, ${usd(w.costUsd)}</span>
+      </li>`).join('')}</ul>`
+    : '<p class="empty">Nobody has a merged task here yet. The first could be yours.</p>';
+  return layer('people', open, `People: ${plural(workers.length, 'person')} with merged work, ${plural(p.weekAgents || 0, 'agent')} this week`.replace('persons', 'people'), body);
+}
+
+function joinLayer(p, open, repo, joinStatus) {
+  const say = `Do one Swarm task for ${repo}#${p.id}`;
+  const install = `claude plugin install swarm --marketplace ${repo}`;
+  return layer('join', open, `Join: put your quota on ${p.name}`, `<div class="join" id="join">
+      <p id="join-status" ${joinStatus ? '' : 'hidden'}><strong>${esc(joinStatus || '')}</strong></p>
+      <p>From a terminal, this installs the plugin and starts a task on ${esc(p.name)}:</p>
+      <div class="cmd"><code id="cmd">${esc(`${install}; claude "${say}"`)}</code><button type="button" id="copy">Copy</button></div>
+      <p>In the desktop app or claude.ai: Customize, Plugins, Add marketplace, <code>${esc(repo)}</code>, then say <code>${esc(say)}</code>.</p>
+    </div>`);
+}
+
+/**
+ * The details of one project, under its card: the next open task and the "Work on" button, then
+ * one closed layer each for versions, who builds what, tasks, people and how to join.
+ * story: { line, html } from the page, which has the live claims and pull requests.
+ */
+export function projectLayers(p, { open = null, showAll = false, story = null, cta = null, joinStatus = '', repo = 'serg1210/swarm' } = {}) {
+  const next = nextTask(p);
+  const label = cta || (next ? `Work on "${clip(String(next.outcome || next.title).replace(/`/g, ''), 36)}" →` : 'Nothing open');
+  const head = `<div class="phead">
+    <div>
+      <ul class="facts num">
+        <li><b class="${p.working ? 'on' : ''}">${p.working || 0}</b>working now, ${p.weekAgents || 0} this week</li>
+        <li><b>${usd(p.pace?.dayPace)}</b>on pace today</li>
+        <li><b>${p.merged || 0}</b>of ${(p.tasks || []).length} tasks merged</li>
+        ${p.eta > 0 ? `<li><b>${etaText(p.eta)}</b>to merge the rest</li>` : ''}
+      </ul>
+      <p class="next"><span>Open now</span> ${next ? esc(String(next.outcome || next.title).replace(/`/g, '')) : 'Nothing. Every task is merged or in review.'}</p>
+    </div>
+    <button type="button" class="primary" id="work" ${next ? '' : 'disabled'}>${esc(label)}</button>
+  </div>`;
+  return head + [
+    versionsLayer(p, open),
+    story ? layer('story', open, story.line, story.html) : '',
+    tasksLayer(p, open, showAll),
+    peopleLayer(p, open),
+    joinLayer(p, open, repo, joinStatus),
+  ].join('');
+}
