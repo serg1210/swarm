@@ -71,6 +71,9 @@
       "tasks": ["boost-any-amount"] },
     { "id": "0.9", "title": "v0.9 Know what you merge",
       "benefit": "Know which model wrote each change, check it against good practice, and see how good it likely is",
-      "tasks": ["contribution-report", "practice-checks", "review-scorecard"] }
+      "tasks": ["contribution-report", "practice-checks", "review-scorecard"] },
+    { "id": "first-contribution", "title": "First contribution",
+      "benefit": "Find useful work, understand the limits and help another volunteer finish",
+      "tasks": ["queue-next-step", "lint-empty-paths", "task-outcome-fields", "schedule-task-limit", "review-in-brief"] }
   ]
 }
