@@ -483,18 +483,23 @@ export class GitHubBoard {
    */
   async conflicts(sub) {
     const pr = await this.api('GET', `${this.repoPath}/pulls/${sub.id}`);
-    return pr.state === 'open' && pr.mergeable === false && pr.head?.sha === sub.head;
+    // `dirty` is GitHub's state for merge conflicts; `false` alone is not documented to mean only that.
+    return pr.state === 'open' && pr.mergeable === false && pr.mergeable_state === 'dirty' && pr.head?.sha === sub.head;
   }
 
   /**
    * Close a submission that conflicts with the base branch, so its task is offered again. Not a
    * rejection: nothing is written to the task's log and it does not count toward parking the task.
-   * Closing ends the submitter's claim (see #resolve). Needs push access; returns null without it.
+   * Closing ends the submitter's claim (see #resolve). Needs push access; returns null without it,
+   * and false when the submission changed or stopped conflicting since it was checked.
    */
   async retire(sub) {
     if (!(await this.canPush())) return null;
-    await this.api('POST', `${this.repoPath}/issues/${sub.id}/comments`, { body: `Closed by Swarm: this change conflicts with \`${this.mirror.branch}\`, and a signed submission cannot be rebased. This is not a rejection. The task is open for another attempt on the current code.` });
+    // Read again just before closing: a push since the last check must not be closed unseen.
+    if (!(await this.conflicts(sub))) return false;
+    // Close first, so a pass that fails half way does not post the note again next time.
     await this.api('PATCH', `${this.repoPath}/pulls/${sub.id}`, { state: 'closed' });
+    await this.api('POST', `${this.repoPath}/issues/${sub.id}/comments`, { body: `Closed by Swarm: this change conflicts with \`${this.mirror.branch}\`, and a signed submission cannot be rebased. This is not a rejection. Unless the task is already done, it is open for another attempt on the current code.` });
     await this.#dropBranch(sub);
     return { where: sub.url };
   }

@@ -26,14 +26,17 @@ test('a conflicting submission is closed and nothing else is spent on it', async
   assert.deepEqual(b.calls, { retire: 1, fetch: 0 });
 });
 
-test('a dry run or a maintainer without push access closes nothing', async () => {
+test('a dry run, no push access or a submission changed since the check closes nothing', async () => {
   const dry = board({ conflicts: async () => true });
   assert.equal((await maintainPass(ctx(dry), null, { 'dry-run': true })).refused, 1);
   assert.equal(dry.calls.retire, 0);
-  const noPush = board({ conflicts: async () => true, retire: async () => null });
-  const done = await maintainPass(ctx(noPush), null, {});
-  assert.equal(done.conflicting, 0);
-  assert.equal(done.refused, 1);
+  for (const answer of [null, false]) {
+    const b = board({ conflicts: async () => true, retire: async () => answer });
+    const done = await maintainPass(ctx(b), null, {});
+    assert.equal(done.conflicting, 0, String(answer));
+    assert.equal(done.refused, 1);
+    assert.equal(b.calls.fetch, 0, 'nothing else is spent on it in this pass');
+  }
 });
 
 test('no answer about conflicts, or a board without the check, goes on to the usual merge step', async () => {

@@ -185,13 +185,21 @@ test('github: a submission that conflicts with main is closed without counting a
   const [sub] = await m.submissions();
   const pr = hub.gh.pulls[0];
 
-  // Unknown (still computing), mergeable, or a newer head than the one read: not a conflict.
-  for (const [mergeable, head] of [[null, sub.head], [true, sub.head], [false, 'newer']]) {
-    Object.assign(pr, { mergeable, head: { ...pr.head, sha: head } });
-    assert.equal(await m.conflicts(sub), false, String(mergeable));
+  // Unknown (still computing), mergeable, not GitHub's conflict state, a newer head than the one
+  // read, or already closed: not a conflict.
+  for (const [mergeable, mergeState, head, open] of [[null, 'unknown', sub.head, 'open'], [true, 'clean', sub.head, 'open'],
+    [false, 'unknown', sub.head, 'open'], [false, 'dirty', 'newer', 'open'], [false, 'dirty', sub.head, 'closed']]) {
+    Object.assign(pr, { mergeable, mergeable_state: mergeState, state: open, head: { ...pr.head, sha: head } });
+    assert.equal(await m.conflicts(sub), false, `${mergeable} ${mergeState} ${head} ${open}`);
   }
-  Object.assign(pr, { mergeable: false, head: { ...pr.head, sha: sub.head } });
+  Object.assign(pr, { mergeable: false, mergeable_state: 'dirty', state: 'open', head: { ...pr.head, sha: sub.head } });
   assert.equal(await m.conflicts(sub), true);
+
+  // A push between the check and the close leaves the newer work alone.
+  pr.head = { ...pr.head, sha: 'pushed-since' };
+  assert.equal(await m.retire(sub), false);
+  assert.equal(pr.state, 'open');
+  pr.head = { ...pr.head, sha: sub.head };
 
   // Without push access nothing is closed.
   assert.equal(await w.retire(sub), null);

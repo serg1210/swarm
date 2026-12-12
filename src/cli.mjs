@@ -379,12 +379,15 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
         if (args['dry-run']) {
           warn(`${sub.taskRef} (${sub.id}): conflicts with the base branch. It would be closed (dry run).`);
           done.refused++;
-        } else if (await ctx.board.retire(sub)) {
-          done.conflicting++;
-          fail(`Closed ${sub.taskRef} (${sub.id}): it conflicts with the base branch. Not a rejection: the task is open for another attempt.`);
         } else {
-          warn(`${sub.taskRef} (${sub.id}): conflicts with the base branch. Closing it needs push access.`);
-          done.refused++;
+          const closed = await ctx.board.retire(sub);
+          if (closed) {
+            done.conflicting++;
+            fail(`Closed ${sub.taskRef} (${sub.id}): it conflicts with the base branch. Not a rejection: the task is open for another attempt.`);
+          } else {
+            warn(`${sub.taskRef} (${sub.id}): conflicts with the base branch. ${closed === false ? 'It changed since the check; the next pass looks again.' : 'Closing it needs push access.'}`);
+            done.refused++;
+          }
         }
         continue;
       }
