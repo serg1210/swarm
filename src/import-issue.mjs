@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { run, sha256 } from './util.mjs';
+import { parseFrontmatter, run, sha256 } from './util.mjs';
 import { loadProject } from './project.mjs';
 
 const sourcePattern = /^https:\/\/github\.com\/([a-z\d][a-z\d-]{0,38})\/([\w.-]{1,100})\/issues\/([1-9]\d*)\/?$/i;
@@ -26,7 +26,7 @@ async function lookup(source) {
   return JSON.parse(result.stdout);
 }
 
-export function issueDraft(source, issue) {
+export function importDraft(source, issue) {
   if (issue?.isPR !== false || issue.state !== 'open' || issue.html_url?.toLowerCase() !== source.url) {
     throw new Error('Expected an open issue at the requested URL. Pull requests and redirects are unsupported.');
   }
@@ -56,10 +56,15 @@ export async function importIssue({ root, project, url, save = false }) {
   const dir = taskDir(root, project);
   const dest = path.join(dir, source.id + '.md');
   const existing = loadProject(root, project);
-  if (fs.existsSync(dest) || existing.tasks.some(t => t.id === source.id || t.sourceIssue?.toLowerCase() === source.url)) {
+  const duplicate = existing.tasks.some(t => {
+    if (t.id === source.id) return true;
+    const { meta } = parseFrontmatter(fs.readFileSync(path.join(root, t.file), 'utf8'));
+    return typeof meta.sourceIssue === 'string' && meta.sourceIssue.toLowerCase() === source.url;
+  });
+  if (fs.existsSync(dest) || duplicate) {
     throw new Error('This issue already has a task in the project. Review the existing file.');
   }
-  const draft = issueDraft(source, await lookup(source));
+  const draft = importDraft(source, await lookup(source));
   if (save) fs.writeFileSync(dest, draft, { flag: 'wx' });
   return { draft, file: path.relative(root, dest) };
 }

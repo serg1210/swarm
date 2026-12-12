@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { issueSource, issueDraft } from '../src/import-issue.mjs';
+import { issueSource, importDraft } from '../src/import-issue.mjs';
 import { lintRepo } from '../src/lint.mjs';
 import { loadProject } from '../src/project.mjs';
 import { openTasks } from '../src/worker.mjs';
@@ -20,7 +20,7 @@ test('only canonical open issues can become drafts', () => {
   const source = issueSource(url);
   assert.equal(source.url, url.toLowerCase());
   for (const patch of [{ isPR: true }, { state: 'closed' }, { html_url: url + '4' }, { title: '[Swarm] p/task' }]) {
-    assert.throws(() => issueDraft(source, { ...issue, ...patch }));
+    assert.throws(() => importDraft(source, { ...issue, ...patch }));
   }
 });
 
