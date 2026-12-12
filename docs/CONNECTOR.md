@@ -6,7 +6,7 @@ Run `swarm mcp` after installing with `npm install -g github:serg1210/swarm`, or
 at `npx -y github:serg1210/swarm mcp`. The connector speaks JSON-RPC over stdio. Allow time
 for verification. [Installation](INSTALL.md) uses a 900-second timeout for Codex and Hermes.
 
-Start with `swarm_status`. If `canSubmit.ok` is false, resolve the problem before starting
+For native tasks start with `swarm_status`. If `canSubmit.ok` is false, resolve the problem before starting
 work. Both modes share these tools.
 
 | Tool | Required arguments | What it does |
@@ -51,6 +51,7 @@ Optional `agent` and `model` values on `swarm_begin` are self-reported.
 
 | Tool | Required arguments | What it does |
 | --- | --- | --- |
+| `swarm_sponsor_work` | `session`, `action` | For a [volunteer-approved local session](SPONSOR-WORK.md), use `read`, `finish` with `changes`, or `abandon`. It saves a signed patch locally and never submits it. |
 | `swarm_begin` | None | Claims a task and returns its instructions, allowed paths, verification steps and session ID. |
 | `swarm_list` | `session` | Lists up to 2,000 files, optionally under a directory. |
 | `swarm_read` | `session`, `path` | Reads 2,000 lines by default, starting at zero-based `offset`. |

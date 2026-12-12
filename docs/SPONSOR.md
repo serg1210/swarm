@@ -2,8 +2,8 @@
 
 **Design and rollout.** A sponsor picks a repository and offers work on issues its maintainers have already
 identified. A volunteer chooses whether to spend quota. A separate decision controls whether any
-change reaches the maintainers. Discovery and signed local snapshots are available in the source checkout.
-Selection, verification and publication for sponsored work remain planned.
+change reaches the maintainers. The source checkout supports discovery, signed local snapshots and
+[local work on an approved issue](SPONSOR-WORK.md). Shared coordination and publication remain planned.
 
 The design keeps Git as the coordination store. A local overlay lets anyone evaluate a project
 without asking maintainers to install Swarm. A shared, reviewed coordinator is required for
@@ -35,8 +35,8 @@ incomplete issue data. Missing or truncated repository data stops discovery. The
 is a heuristic and can miss restrictions. Read upstream's current contribution rules yourself.
 
 **A snapshot spends no quota.** It grants no file access, never runs tests, and cannot start
-a worker or publish a pull request. The remaining sections describe how those steps must
-work before they can be enabled.
+a worker or publish a pull request. To verify one contribution locally, approve a separate
+[work plan](SPONSOR-WORK.md#try-one-issue). The shared workflow below describes the next stages.
 
 ## Two cases
 
