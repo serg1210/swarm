@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "queue-next-step",
+  "base": "86121951cac15b8c20c6ecfb608e53a20ea32f4c",
+  "work": "a234eef472cc6a14bff7728773024e4a51272a45",
+  "tree": "139c75f628e79acd857357bba0b4886f52e01926",
+  "diffSha256": "911e0995940a187aa8460c7bd47b5c2ba4ded3ba0f2d6c47f7e5c4c76a2cc7cf",
+  "filesChanged": 3,
+  "linesChanged": 69,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 379012,
+    "outputTokens": 12730,
+    "costUsd": 0.5744756,
+    "turns": 33,
+    "durationMs": 115166
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 68148,
+      "outputSha256": "04faa632413c3fba8f5ad83c958da73ab7868f18cb0a2461a99d27a288ac7388"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/queue-next-step.test.mjs",
+      "exit": 0,
+      "ms": 102,
+      "outputSha256": "60291dcb45f4dd2ad687336a371ec2e96c3b4605b4b953af2bf38273a7bf6119"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 6,
+      "Glob": 2,
+      "Grep": 13,
+      "Read": 9,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "54332274676a49931e8bf061b38daa64f890d72b6680c56354fdf1fb672692ec",
+    "approach": "- The change is a small helper in `site/cards.mjs` that reads the task data already in `projectLayers`. It checks URLs with the built-in `URL` constructor, which throws on malformed URLs and exposes `.protocol` so non-HTTPS links can be skipped. All output goes through the existing `esc()` helper, the same way the rest of the file builds HTML.\n- No new dependencies.\n- `test/queue-next-step.test.mjs` covers these cases with `node:test`:\n  - linking to the first in-review PR\n  - skipping invalid and non-HTTPS URLs\n  - falling back to the maintainer guide\n  - keeping the normal action when tasks are open\n  - escaping"
+  },
+  "ts": "2026-12-12T22:53:10.281Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "evjTVhz5ogAT97hzOtvouO7dU1dboUl6FZXBgEfMvcInx8Hbb71bsVPb4RKMWFUhzxZS7EmP6wDI9mAQiXhWBw=="
+}
