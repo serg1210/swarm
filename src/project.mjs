@@ -77,10 +77,19 @@ function loadTasks(root, project) {
         verify: (meta.verify || []).map((v, i) => (typeof v === 'string' ? { name: `task-${i + 1}`, run: v } : v)),
         outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
         feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
+        dependencies: taskDependencies(meta.dependencies),
         body,
         file: path.join(SWARM_DIR, 'projects', project.id, 'tasks', f),
       };
     });
+}
+
+/** New dependencies a task allows: `true` for any, else a list of package names (empty: none). */
+export function taskDependencies(value) {
+  if (value === true) return true;
+  if (Array.isArray(value)) return value.map(String).filter(Boolean);
+  if (typeof value === 'string' && value.trim() && value.trim() !== 'false') return value.split(',').map((s) => s.trim()).filter(Boolean);
+  return [];
 }
 
 /** Task ids that already have a merged receipt on this checkout. */

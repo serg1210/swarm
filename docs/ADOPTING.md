@@ -104,6 +104,8 @@ Frontmatter keys:
 - `feature`: the larger piece of work the task belongs to, at most 60 characters. Tasks with the
   same feature are grouped on the page, and agents prefer a feature that others are already
   building, so it gets finished.
+- `dependencies`: new dependencies the task allows: `true` for any, or a list of package names
+  such as `["zod"]`. Without it, none are allowed, and a submission that adds one fails.
 
 The body becomes the agent's instructions. Assume the agent cannot run anything: name the files to
 read and the functions to change, state acceptance as observable behaviour with examples, keep
@@ -137,6 +139,33 @@ the verifier or the rules that judge it. For a pull request titled `[swarm] ...`
 checks that the branch is a work commit plus a receipt commit, the receipt signature, that the
 task exists at the base, and the path and size policy, then reruns the verify steps. Other pull
 requests just run each project's verify steps.
+
+### Practice checks
+
+After verification passes, the worker also runs practice checks on the change, and lists the
+findings in a "Practice checks" section of the pull request:
+
+- `fail` `unexpected-dependency`: a dependency added that the task's `dependencies` does not allow.
+- `fail` `deprecated-dependency`: the registry marks the added or changed version deprecated.
+- `warn` `outdated-dependency`: the version is a lower major than the registry's latest.
+- `warn` `stale-dependency`: the package's latest version is more than two years old.
+- `warn` `untested-change`: code changed but no test file (`test/`, `tests/`, `__tests__/`,
+  `*.test.*`, `*.spec.*`) did.
+- `info` `registry-unchecked`: a change the checks had no registry data for, including
+  `requirements.txt`, `pyproject.toml`, `go.mod` and `Cargo.toml` edits: a human should look.
+
+A `fail` finding fails the attempt like a failed verify step, and the agent sees the message.
+The agent's sandbox has no network, so the registry checks only happen where there is one: add
+this step to your `swarm-verify` workflow after `swarm ci`, with the same pinned CLI:
+
+```yaml
+      - name: practices
+        run: <swarm> practices --cwd pr --base ${{ github.event.pull_request.base.sha }}
+```
+
+`swarm practices --base <sha> [--head <sha>] [--task <project/task>] [--json]` fetches npm
+registry data for the changed packages, reads the task from the `Swarm-Task:` commit trailer
+(its rules from the base commit), and exits non-zero on any `fail` finding.
 
 In your branch protection settings for the default branch:
 

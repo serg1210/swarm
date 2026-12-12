@@ -17,7 +17,8 @@ import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
-import { git, runVerify, describeFailure } from './verify.mjs';
+import { git, runVerify, describeFailure, diffSummary, manifestTexts } from './verify.mjs';
+import { dependencyChanges, checkPractices } from './practices.mjs';
 import { leaderboard, renderLeaderboard } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
@@ -79,6 +80,9 @@ ${c.bold('Maintainer')}
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
   swarm ci --base <sha>                         verification entry point for CI
+  swarm practices --base <sha> [--head <sha>] [--json]
+                                                 dependency and test checks on a range of commits, with
+                                                 npm registry data; fails on a disallowed or deprecated one
 
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
@@ -380,6 +384,31 @@ export async function gatherStats({ args = {} } = {}) {
     projects.push(...projectSummaries(root, mine).filter((p) => all || picks.includes(p.id)));
   }
   return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null });
+}
+
+/**
+ * npm registry data for the packages a change adds or changes, in the shape `checkPractices`
+ * takes. A package that cannot be fetched (no network, unknown name) is left out, so it is
+ * reported as `registry-unchecked`. Only public package names are sent.
+ */
+async function npmRegistry(changes) {
+  const out = {};
+  const names = [...new Set(changes.filter((ch) => ch.ecosystem === 'npm' && ch.name && ch.kind !== 'removed').map((ch) => ch.name))];
+  for (const name of names) {
+    try {
+      const res = await fetch(`https://registry.npmjs.org/${name.replace('/', '%2F')}`, { signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json' } });
+      if (!res.ok) continue;
+      const doc = await res.json();
+      const deprecated = {};
+      for (const [v, meta] of Object.entries(doc.versions || {})) if (meta?.deprecated) deprecated[v] = String(meta.deprecated);
+      const published = {};
+      for (const [v, t] of Object.entries(doc.time || {})) if (doc.versions?.[v]) published[v] = t;
+      out[name] = { latest: doc['dist-tags']?.latest || null, deprecated, published };
+    } catch {
+      // No network or a bad answer: unchecked, not failed.
+    }
+  }
+  return out;
 }
 
 const commands = {
@@ -882,6 +911,28 @@ const commands = {
       }
     }
     if (failed) process.exitCode = 1;
+  },
+
+  /** Practice checks on a range of commits, with npm registry data when there is network. */
+  async practices(args) {
+    if (!args.base) throw new Error('Usage: swarm practices --base <sha> [--head <sha>] [--task <project/task>] [--json]');
+    const cwd = path.resolve(args.cwd || '.');
+    const head = args.head || 'HEAD';
+    const base = (await git(cwd, ['merge-base', args.base, head])).trim();
+    const files = (await diffSummary(cwd, base, head)).files.map((f) => f.file);
+    // The task's rules come from the base commit, never from the change being checked.
+    const ref = args.task || /^Swarm-Task:\s*(\S+)/m.exec(await git(cwd, ['log', '--format=%B', `${base}..${head}`]))?.[1];
+    const task = ref ? findTask(await loadProjectsAt(cwd, base).catch(() => []), ref)?.task || null : null;
+    const changes = dependencyChanges(await manifestTexts(cwd, base, head, files));
+    const registry = { npm: await npmRegistry(changes) };
+    const { findings } = checkPractices({ changes, files, task: task || {}, registry, now: new Date().toISOString() });
+    const failed = findings.some((f) => f.level === 'fail');
+    if (failed) process.exitCode = 1;
+    if (args.json) return log(JSON.stringify({ ok: !failed, task: task?.ref || null, changes, findings }, null, 2));
+    if (ref && !task) warn(`Task ${ref} not found at ${base.slice(0, 7)}: no new dependencies are allowed.`);
+    for (const f of findings) log(`${f.level === 'fail' ? c.red('✗ fail') : f.level === 'warn' ? c.yellow('! warn') : c.dim('· info')} ${f.code}: ${f.message}`);
+    if (failed) fail('Practice checks failed');
+    else ok(`Practice checks passed${findings.length ? ` with ${findings.length} note(s)` : ''}`);
   },
 
   async ci(args) {

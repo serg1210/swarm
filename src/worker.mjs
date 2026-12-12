@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SWARM_HOME, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration } from './util.mjs';
 import { completedTasks, protectedGlobs, verifySteps, receiptPath } from './project.mjs';
-import { git, diffSummary, checkPolicy, runVerify, describeFailure } from './verify.mjs';
+import { git, diffSummary, checkPolicy, runVerify, describeFailure, runPractices } from './verify.mjs';
+import { dependencyRule, describePractices, practicesSection } from './practices.mjs';
 import { buildReceipt } from './receipt.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { requiredQuorum, maxRejections } from './quorum.mjs';
@@ -35,7 +36,7 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
     ...steps.map((s) => `    - ${s.name}: ${s.run}`),
     '  If a step fails you get its output and one more attempt.',
     '- Keep the change small and focused on the task. Follow the style of the surrounding code.',
-    '- Add or update tests when you change behaviour. Do not add dependencies unless the task says so.',
+    `- Add or update tests when you change behaviour. ${dependencyRule(task)}`,
     mode === 'connector' ? '- If the task cannot be done as written, call swarm_abandon and explain why.' : mode === 'shell' ? `- If the task cannot be done as written, run the Swarm CLI with: task abandon --session ${session} --reason "<why>".` : '- If the task cannot be done as written, change nothing and explain why.',
     mode === 'connector'
       ? '- When you are done, call swarm_finish with a short summary of what you changed and why. It becomes the pull request description. If it reports a failure, fix the problem and call it again.'
@@ -120,6 +121,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
   let feedback = null;
   let verify = null;
   let diff = null;
+  let practices = null;
   let summary = '';
   let rateLimit = null;
   let attempts = 0;
@@ -180,7 +182,16 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
 
       step(`Verifying in ${c.bold(opts.sandbox)} sandbox`);
       verify = await runVerify(project, task, { workDir, sandbox: opts.sandbox, onStep: (s) => step(`  ${s.name}: ${c.dim(s.run)}`) });
-      if (verify.ok) break;
+      if (verify.ok) {
+        // No registry data here: the agent's sandbox has no network. CI repeats this with it.
+        practices = await runPractices(workDir, { base: mirror.base, task, files: diff.files.map((f) => f.file) });
+        if (!practices.findings.some((f) => f.level === 'fail')) break;
+        feedback = describePractices(practices.findings);
+        failedStep = 'practices';
+        fail(`Practice checks failed: ${practices.findings.find((f) => f.level === 'fail').code}`);
+        verify = null;
+        continue;
+      }
       feedback = describeFailure(verify);
       failedStep = verify.results.at(-1).name;
       fail(`Verification failed at "${failedStep}"`);
@@ -201,6 +212,8 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       return { status: 'dry-run', usage, rateLimit, workDir, receipt };
     }
     const approvalsNeeded = requiredQuorum(project, diff.files.map((f) => f.file));
+    // The pull request shows only the summary, cut at 6000 characters: keep room for the findings.
+    summary = `${summary.trim().slice(0, 4500)}\n\n${practicesSection(practices?.findings || [])}`.trim();
     let sub;
     try {
       sub = await board.submit({ workDir, branch, claim, project, task, receipt, summary, approvalsNeeded });
