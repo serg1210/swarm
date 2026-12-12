@@ -1,5 +1,30 @@
 # Adopting Swarm in your repository
 
+## Preview a public repository
+
+With the GitHub CLI (`gh`) signed in, replace `owner/name` with your public
+repository. You can run either command from outside the project.
+
+```sh
+swarm adopt https://github.com/owner/name
+swarm adopt owner/name --json
+```
+
+The preview reads GitHub's public data. It shows the default branch commit,
+policy files inspected, proposed checks and draft candidates. It never checks
+out code, runs tests, starts an agent, saves an identity or writes to GitHub.
+You can preview with read access. Only an administrator can authorize setup.
+
+Swarm scans up to 500 open issues, newest first, and considers up to 20
+matches. A partial scan means some pages remain unread. Swarm skips its own
+task logs. If the list is empty, label an unassigned issue with no open PR
+`good first issue` or `help wanted` and run the preview again.
+
+Read the project's contribution rules and get owner approval. Pick one issue,
+specify the editable files, reproduce an offline test and agree on a reviewer.
+Each candidate is a draft. Listing the project is a separate decision. If the
+project already uses Swarm, inspect it with `swarm tasks --repo owner/name`.
+
 ## Before you start
 
 What a volunteer's agent can do:
