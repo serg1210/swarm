@@ -111,6 +111,13 @@ function lintTask(root, file, abs, problems, protect = []) {
     const probe = (deep) => String(p).replace(/\*\*/g, deep).replace(/\*/g, 'swarm-probe');
     if (matchesAny(probe('swarm-probe'), protect) && matchesAny(probe('swarm-probe/swarm-probe'), protect)) problems.push({ file, problem: `paths lists "${p}", which the project protects, so no submission could ever change it` });
   }
+  // A ready task with explicit but unusable paths can be claimed, yet every edit is refused. A missing key inherits the project paths.
+  // Imported tasks get a stricter paths check below.
+  if (meta.paths !== undefined && meta.sourceIssue === undefined && (meta.status ?? 'ready') === 'ready') {
+    if (!Array.isArray(meta.paths)) problems.push({ file, problem: 'paths must be a list of file paths or globs' });
+    else if (!meta.paths.length) problems.push({ file, problem: 'paths is empty, so a worker could not edit any file; list paths or remove the key to use the project paths' });
+    else if (!meta.paths.every((p) => typeof p === 'string' && p.trim())) problems.push({ file, problem: 'paths has a blank or non-string entry' });
+  }
   if (!meta.title) problems.push({ file, problem: 'missing title' });
   reviewTarget(meta, problem => problems.push({ file, problem }));
   const id = meta.id || path.basename(file, '.md');
