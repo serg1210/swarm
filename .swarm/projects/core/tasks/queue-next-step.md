@@ -19,6 +19,9 @@ maintainer guide. Keep the current action when a task is available.
   action "Read pull request" and include its number. Skip invalid URLs.
 - If none is available, link to https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md
   with the words "Add a task". Never launch an agent or change an explicit selection.
-- Keep the existing disabled state, escape text, and refresh the import map digest
-  for cards.mjs per test/site-modules.test.mjs.
+- Keep the existing disabled state and escape text.
+- After your last edit to `site/cards.mjs`, update its import-map entry in `site/index.html`
+  (`./cards.mjs?v=<hash>`) to the first 12 hex characters of the file's SHA-256:
+  `node -e "console.log(require('crypto').createHash('sha256').update(require('fs').readFileSync('site/cards.mjs')).digest('hex').slice(0,12))"`.
+  `node --test test/site-modules.test.mjs` fails until it matches.
 - Add regression coverage in `test/queue-next-step.test.mjs`. Keep existing tests passing.
