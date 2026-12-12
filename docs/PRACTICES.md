@@ -9,6 +9,12 @@ message cannot select a different policy. The additional `swarm practices` comma
 can query public npm metadata. Only a maintainer can add that online step to a
 workflow. See [Adopting Swarm](ADOPTING.md#practice-checks).
 
+Shell and connector sessions share a finish step. Check the staged files there
+before signing, let the contributor fix a failure in the same session and carry
+warnings into the submitted or queued summary. A reviewer or maintainer checks
+the signed work commit again, including when a recent review allows the merge
+to skip rerunning the sandbox. Neither path needs a registry connection.
+
 Keep the comparison pure. A manifest entry is identified by file, section and full
 override path. Changing an alias or switching package source counts as adding code.
 A list authorizes the package actually installed. Non-registry sources require an

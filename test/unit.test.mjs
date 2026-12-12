@@ -233,6 +233,7 @@ test('claims: only the claimant can release, and failure hints are limited to kn
   const released = resolveClaims(log([mark('claim', a), 10], [mark('release', a, { failedStep: 'unit-tests' }), 5]), opts);
   assert.equal(released.live.length, 0);
   assert.deepEqual(released.failures, { 'unit-tests': 1 });
+  assert.deepEqual(resolveClaims(log([mark('release', a, { failedStep: 'practices' }), 5]), opts).failures, { practices: 1 });
   // b cannot release a's claim.
   assert.deepEqual(resolveClaims(log([mark('claim', a), 10], [mark('release', b), 5]), opts).live.map((c) => c.worker), [a.id]);
   // A release whose "step" is free text never reaches another worker's prompt.

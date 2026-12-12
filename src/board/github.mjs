@@ -64,7 +64,7 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
   let live = [];
   const failures = {};
   let rejected = new Set(); // work commits, so one submission is never counted twice
-  const steps = new Set([...knownSteps, 'policy', 'agent']);
+  const steps = new Set([...knownSteps, 'policy', 'practices', 'agent']);
   for (const c of comments) {
     const doc = parseMarker(c.body, taskRef);
     if (!doc) continue;
