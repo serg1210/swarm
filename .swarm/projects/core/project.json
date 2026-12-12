@@ -27,6 +27,7 @@
   },
   "review": {
     "quorum": 1,
+    "ownerMayApprove": true,
     "tiers": [
       {
         "paths": [

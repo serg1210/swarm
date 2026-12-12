@@ -49,6 +49,9 @@ test.before(() => {
   write(path.join(seed, '.swarm/projects/demo/tasks/add-hello.md'), '---\ntitle: Add a hello module\nsize: S\n---\nCreate src/hello.mjs.\n');
   write(path.join(seed, '.swarm/projects/demo/tasks/add-wave.md'), '---\ntitle: Add a wave module\nsize: S\n---\nCreate src/wave.mjs.\n');
   write(path.join(seed, '.swarm/projects/demo/tasks/change-rule.md'), '---\ntitle: Change a rule file\nsize: S\n---\nCreate src/rule.mjs.\n');
+  // A one-person project: its maintainer's own review counts.
+  write(path.join(seed, '.swarm/projects/solo/project.json'), JSON.stringify({ name: 'Solo', paths: ['src/**'], protect: ['check.mjs'], verify: [{ name: 'check', run: 'node check.mjs' }], review: { quorum: 1, ownerMayApprove: true } }));
+  write(path.join(seed, '.swarm/projects/solo/tasks/add-solo.md'), '---\ntitle: Add a solo module\nsize: S\n---\nCreate src/solo.mjs.\n');
   write(path.join(seed, 'check.mjs'), "import fs from 'node:fs';\nfor (const f of fs.readdirSync('src')) { const m = await import('./src/' + f); if (typeof Object.values(m)[0] !== 'function') process.exit(1); }\n");
   write(path.join(seed, 'src/index.mjs'), 'export const main = () => 1;\n');
   sh('git', ['init', '-q', '-b', 'main'], seed);
@@ -179,6 +182,14 @@ test('maintain: one agent re-tests, reviews and merges what another agent submit
   assert.match(other.out, /demo\/add-farewell .*not valid/s);
   assert.match(other.out, /1 reviewed, 1 merged/);
   assert.match(sh('git', ['ls-tree', '-r', '--name-only', 'main'], remote), /src\/thanks\.mjs/);
+});
+
+test('maintain: where the project allows it, a maintainer reviews and merges their own submission', () => {
+  assert.match(run('alice', 'solo/add-solo', "echo 'export const solo = () => 1;' > src/solo.mjs").out, /Submitted solo\/add-solo/);
+  const own = swarm('alice', ['maintain', '--repo', remote, '--runner', 'mock', ...SANDBOX], { SWARM_MOCK_CMD: 'printf "Does what the task asks.\\nVERDICT: APPROVE\\n"' });
+  assert.match(own.out, /Reviewing solo\/add-solo .*Review posted: approve/s, own.out);
+  assert.match(own.out, /Merged solo\/add-solo/);
+  assert.match(sh('git', ['ls-tree', '-r', '--name-only', 'main'], remote), /src\/solo\.mjs/);
 });
 
 test('a change to a rule file needs two different approving agents', () => {
