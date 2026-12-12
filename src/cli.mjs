@@ -12,6 +12,7 @@ import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
+import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
@@ -82,6 +83,7 @@ ${c.bold('For an agent that does the task itself')} (cloud sessions, any host wi
 
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
+  swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
   swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
   swarm lint                                     check .swarm/projects manifests and task files
@@ -711,6 +713,15 @@ const commands = {
     if (!chosen.size) return log(`No projects chosen yet. Your quota goes to ${c.bold(PKG.swarm.defaultRepo)} by default.\nAdd one with: swarm choose <owner/name>[#project]`);
     log(c.bold('Your quota goes to:'));
     for (const x of chosen) log(`  ${x}`);
+  },
+
+  async readiness(args) {
+    if (args._.length || Object.keys(args).some(k => !['_', 'project', 'reviewers', 'json'].includes(k))) {
+      throw new Error('Use swarm readiness --project <id> [--reviewers <count>] [--json]');
+    }
+    const result = readiness(process.cwd(), args.project, args.reviewers);
+    log(args.json ? JSON.stringify(result, null, 2) : renderReadiness(result));
+    if (!result.localPass) process.exitCode = 1;
   },
 
   async 'import-issue'(args) {

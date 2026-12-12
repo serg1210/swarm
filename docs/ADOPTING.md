@@ -219,3 +219,30 @@ step yourself. Preserve `sourceIssue`, set `status: ready` and run `swarm lint`.
 Review and merge the task through the normal PR process, then run `swarm sync`.
 Until then leave it in draft. The import does not copy issue bodies, labels,
 comments or shell commands into the task's instructions.
+
+## Before a public listing
+
+Get the owner's agreement to a pilot in an independent repository. A maintainer
+can start with one small fix. Before a public listing, keep at least three small,
+unfinished tasks available and get reviewers to opt in. From the owner's checkout
+supply the total who actually agreed, for example two.
+
+```sh
+swarm readiness --project core --reviewers 2
+swarm verify --project core
+swarm pilot --repo owner/repo --project core
+```
+
+The first command checks local rules, configured offline verification and
+available reviewers against the task scopes. It neither executes scripts nor
+lists a project. A successful result does not prove that work is unclaimed or
+that a particular reviewer will respond. For broad globs, check the permission
+tiers against the actual files. Review the commands before running verification.
+Run task-specific acceptance checks on the proposed fixes too.
+
+Confirm the third command against the synced board. Have a consenting volunteer
+without push access submit one real fix through a fork. Verify the PR check,
+independent approval and merge. Include the owner's public opt-in, check results,
+review arrangement and fork PR in the proposed listing change to
+`src/registry.json`. Keep the project unlisted until its owner and Swarm's
+maintainers approve. Follow [the pilot guide](LAUNCH.md) to measure the trial.
