@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { SWARM_HOME, sha256 } from './util.mjs';
+import { scrubHome } from './report.mjs';
 import { loadIdentity, signDoc, verifyDoc } from './identity.mjs';
 import { authorizeSponsor, validatePlan } from './sponsor-snapshot.mjs';
 import { baseFiles, buildCandidate, fetchBase, checkTree } from './sponsor-tree.mjs';
@@ -85,7 +86,14 @@ function result(loc, identity) {
 // Publish an already nonempty directory in one rename. After a crash, only
 // unlink the exact old owner's nonce. A racing replacement cannot lose its lock.
 function lock(loc) {
-  const staging = fs.mkdtempSync(path.join(loc.root, 'lock-'));
+  let staging;
+  try {
+    staging = fs.mkdtempSync(path.join(loc.root, 'lock-'));
+  } catch (err) {
+    // The raw error names the user's home folder.
+    if (err.code === 'ENOENT') throw new Error('Unknown sponsored session.');
+    throw err;
+  }
   try {
     fs.writeFileSync(path.join(staging, process.pid + '-' + token()), '');
     if (fs.existsSync(loc.lock)) {
@@ -155,7 +163,18 @@ export async function startSponsorWork(input, options = {}) {
   }
 }
 
+// Errors reach the agent over MCP, so they must not name the volunteer's folders.
 export async function sponsorWork(request, options = {}) {
+  const { home = SWARM_HOME } = options;
+  try {
+    return await work(request, options);
+  } catch (error) {
+    error.message = scrubHome(error.message.replaceAll(path.join(home), 'SWARM_HOME'));
+    throw error;
+  }
+}
+
+async function work(request, options) {
   const { home = SWARM_HOME, identity = loadIdentity(), discover, verify } = options;
   if (!identity) throw new Error('No local signing identity.');
   const { action, session, changes } = request;
@@ -189,18 +208,29 @@ export async function sponsorWork(request, options = {}) {
     if (state.attempts >= MAX_ATTEMPTS) throw new Error('No attempts left. Abandon this session.');
     state.attempts++;
     save(loc.state, state, identity);
-    let checks;
-    try {
-      checks = await checkTree(loc.db, candidate.tree, auth.checks, plan.image, verify);
-    } catch (error) {
+    const failed = (error) => {
       if (state.attempts === MAX_ATTEMPTS) {
         save(loc.state, { ...state, status: 'abandoned' }, identity);
         unclaim(loc);
       }
-      throw new Error(error.message + ' Attempts left: ' + (MAX_ATTEMPTS - state.attempts));
+      return new Error(error.message + ' Attempts left: ' + (MAX_ATTEMPTS - state.attempts));
+    };
+    let checks;
+    try {
+      checks = await checkTree(loc.db, candidate.tree, auth.checks, plan.image, verify);
+    } catch (error) {
+      if (error.checkFailed) throw failed(error);
+      // A missing Docker or sandbox is not the agent's attempt.
+      state.attempts--;
+      save(loc.state, state, identity);
+      throw error;
     }
-    await refresh();
-    checkActive(loc, state);
+    try {
+      await refresh();
+      checkActive(loc, state);
+    } catch (error) {
+      throw failed(error);
+    }
     const patch = candidate.patch.toString('utf8');
     if (sha256(patch) !== candidate.patchSha256) throw new Error('Cannot store a non-UTF-8 patch.');
     save(loc.candidate, { kind: 'sponsor-candidate', localOnly: true, session, plan, digest, baseTree: auth.tree,
