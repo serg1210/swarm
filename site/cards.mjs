@@ -222,7 +222,7 @@ function joinLayer(p, open, repo, joinStatus, pickedRef, next) {
 export function projectLayers(p, { open = null, showAll = false, story = null, cta = null, joinStatus = '', repo = 'serg1210/swarm', pickedRef = null } = {}) {
   const next = selectedTask(p, pickedRef);
   const label = pickedRef && !next ? 'Task unavailable' : cta || (next ? `Work on "${clip(String(next.outcome || next.title).replace(/`/g, ''), 36)}" →` : 'Nothing open');
-  const empty = pickedRef ? 'This task is no longer open.' : 'Nothing. Every task is merged or in review.';
+  const empty = pickedRef ? 'This task is no longer open.' : 'No tasks are open right now.';
   const head = `<div class="phead">
     <div>
       <p class="next"><span>${pickedRef ? 'Selected' : 'Open now'}</span> ${next ? esc(String(next.outcome || next.title).replace(/`/g, '')) : empty}</p>

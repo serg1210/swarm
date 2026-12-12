@@ -33,13 +33,16 @@ function progressDoc(body) {
   }
 }
 
+// GitHub rounds creation times to seconds. Its issue comment IDs break ties.
+const order = (a, b) => Date.parse(a.t) - Date.parse(b.t) || (a.id ?? Number.MAX_SAFE_INTEGER) - (b.id ?? Number.MAX_SAFE_INTEGER);
+
 /**
  * One entry per working agent, newest first:
  * { ref, who, key, phase, status, step, total, at, url }.
- * comments: GitHub issue comments. claims: the live claims, [{ ref, key }].
+ * comments: GitHub issue comments. claims: the recent claims, [{ ref, key, who?, t?, id? }].
  */
 export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
-  const held = new Map((claims || []).map((c) => [`${c.ref}\n${c.key}`, c]));
+  const held = new Map([...(claims || [])].sort(order).map((c) => [`${c.ref}\n${c.key}`, c]));
   const latest = new Map();
   for (const c of comments || []) {
     const doc = progressDoc(c?.body);
@@ -47,6 +50,8 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
     const id = `${doc.task}\n${doc.signer.id}`;
     const claim = held.get(id);
     if (!claim || (claim.who && claim.who !== c.user?.login)) continue;
+    // A late edit to a past run's comment must never become the new run's status.
+    if (claim.t && order({ t: c.created_at || c.updated_at, id: c.id }, claim) < 0) continue;
     const at = Date.parse(c.updated_at || c.created_at);
     if (!Number.isFinite(at) || at > now) continue;
     const phase = str(doc.phase) ? doc.phase : '';
@@ -77,11 +82,11 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
 export function activeClaims(events, now = Date.now()) {
   const byTask = new Map();
   const ordered = events.filter((e) => ['claimed', 'released', 'submitted'].includes(e.kind) && Number.isFinite(Date.parse(e.t)))
-    .sort((a, b) => Date.parse(a.t) - Date.parse(b.t) || (a.id ?? Infinity) - (b.id ?? Infinity));
+    .sort(order);
   for (const e of ordered) {
     if (e.kind === 'claimed') {
       const age = now - Date.parse(e.t);
-      if (age < 0 || !(age < e.ttl * 60000)) continue;
+      if (age < 0 || !Number.isFinite(e.ttl) || age >= e.ttl * 60000) continue;
       if (!byTask.has(e.ref)) byTask.set(e.ref, new Map());
       const workers = byTask.get(e.ref);
       workers.delete(e.key);
@@ -89,8 +94,12 @@ export function activeClaims(events, now = Date.now()) {
     } else {
       const workers = byTask.get(e.ref);
       if (!workers) continue;
-      if (e.kind === 'released') workers.delete(e.key);
-      else for (const key of workers.keys()) if (key.slice(0, 8) === e.key?.slice(0, 8)) workers.delete(key);
+      if (e.kind === 'released') {
+        const claim = workers.get(e.key);
+        if (claim && (!claim.who || claim.who === e.who)) workers.delete(e.key);
+      } else {
+        for (const key of workers.keys()) if (key.slice(0, 8) === e.key?.slice(0, 8)) workers.delete(key);
+      }
     }
   }
   const active = new Map();

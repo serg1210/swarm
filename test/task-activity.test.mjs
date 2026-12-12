@@ -14,6 +14,7 @@ test('claim order follows creation, even when a comment was edited later', () =>
   assert.equal(activeClaims(events, now).get(claim.ref), claim);
   assert.deepEqual(events, [other, claim]);
   const release = { ...claim, id: 3, t: ago(3), kind: 'released' };
+  assert.equal(activeClaims([{ ...release, who: other.who }, ...events], now).get(claim.ref), claim);
   assert.equal(activeClaims([release, ...events], now).get(claim.ref), other);
   assert.equal(activeClaims([{ ...release, t: claim.t }, claim], now).size, 0);
   assert.equal(activeClaims([{ ...claim, t: ago(90) }, { ...other, t: 'bad' }], now).size, 0);
@@ -48,4 +49,14 @@ test('progress belongs to the GitHub account that claimed the task', () => {
   const comment = (login) => ({ body, user: { login }, updated_at: ago(1) });
   const rows = liveFeed([comment(other.who), comment(claim.who)], { now, claims: [claim] });
   assert.deepEqual(rows.map((r) => r.who), [claim.who]);
+});
+
+test('late edits from a previous run cannot win over a new claim from the same worker', () => {
+  const doc = { kind: 'progress', task: claim.ref, signer: { id: claim.key }, phase: 'checking', status: 'Checking' };
+  const body = `<!-- swarm:progress ${Buffer.from(JSON.stringify(doc)).toString('base64')} -->`;
+  const comment = { body, id: 2, created_at: ago(4), updated_at: ago(1), user: { login: claim.who } };
+  const reclaim = { ...claim, id: 3, t: ago(4) };
+  const opts = { now, claims: [reclaim, claim] };
+  assert.deepEqual(liveFeed([comment], opts), []);
+  assert.equal(liveFeed([{ ...comment, id: 4 }], opts).length, 1);
 });

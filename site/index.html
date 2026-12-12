@@ -473,7 +473,7 @@
         const open = mine.find((x) => !x.merged && !x.closed);
         const claim = working.get(t.ref);
         const state = t.state === 'done' || merged ? 'm' : open ? 'r' : claim ? 'w' : 'o';
-        return { ...t, state, pr: merged || open, claim: state === 'w' ? claim : null, receipt: receipts.get(t.ref) };
+        return { ...t, state, pr: state === 'm' ? merged : open, claim: state === 'w' ? claim : null, receipt: receipts.get(t.ref) };
       });
       const count = (s) => tasks.filter((t) => t.state === s).length;
       const merged = count('m');
