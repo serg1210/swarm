@@ -6,7 +6,8 @@
     "src/**",
     "bin/**",
     "test/**",
-    "docs/**"
+    "docs/**",
+    "site/**"
   ],
   "protect": [
     "LICENSE",
@@ -59,6 +60,9 @@
       "tasks": ["ledger-since", "ledger-markdown", "schedule-command", "task-template"] },
     { "id": "0.6", "title": "v0.6 Codex quota",
       "benefit": "Codex volunteers keep a reserve, just like Claude volunteers",
-      "tasks": ["codex-quota"] }
+      "tasks": ["codex-quota"] },
+    { "id": "0.7", "title": "v0.7 Clear project page",
+      "benefit": "Each project is one card with its next version; details open in layers, not one long list",
+      "tasks": ["site-layers"] }
   ]
 }
