@@ -21,8 +21,10 @@ test('full set: three offers, then the invite', () => {
   assert.deepEqual(o.map((x) => x.kind), ['another', 'boost', 'explore', 'invite']);
   assert.equal(o[0].label, 'Do one more: Write per-channel review…');
   assert.deepEqual(o[0].action, { tool: 'swarm_donate', args: { task: 'gtm/review-rubrics', max_tasks: 1 } });
-  assert.equal(o[1].label, 'Put $5 on Swarm GTM harness');
-  assert.deepEqual(o[1].action, { tool: 'swarm_donate', args: { boost_usd: 5, repo: 'serg1210/swarm', project: 'gtm' } });
+  assert.equal(o[1].label, 'Boost Swarm GTM harness');
+  assert.deepEqual(o[1].choices.map((c) => c.label), ['$5', '$20', '$50', 'No limit']);
+  assert.deepEqual(o[1].choices[0].action, { tool: 'swarm_donate', args: { boost_usd: 5, repo: 'serg1210/swarm', project: 'gtm' } });
+  assert.deepEqual(o[1].choices[3].action, { tool: 'swarm_donate', args: { boost_unlimited: true, repo: 'serg1210/swarm', project: 'gtm' } });
   assert.equal(o[2].label, 'Try Racing game for…: 4 open');
   assert.deepEqual(o[2].action, { tool: 'swarm_choose', args: { repo: 'acme/race#game' } });
   assert.equal(o[3].label, 'Invite a friend to Swarm');
@@ -34,10 +36,11 @@ test('full set: three offers, then the invite', () => {
 test('outcome wins over title, and the milestone fills a free slot', () => {
   const b = briefing({ projects: [] });
   b.next.outcome = 'Copy reviewers agree on what good looks like';
-  const o = nextOffers({ briefing: b, stats: { week: { tasks: 1 }, me: { tasks: 1 } }, site, boostUsd: 10 });
+  const o = nextOffers({ briefing: b, stats: { week: { tasks: 1 }, me: { tasks: 1 } }, site, boostChoices: [10, 120] });
   assert.deepEqual(o.map((x) => x.kind), ['another', 'boost', 'milestone', 'invite']);
   assert.equal(o[0].label, 'Do one more: Copy reviewers agree…');
-  assert.equal(o[1].label, 'Put $10 on Swarm GTM harness');
+  assert.equal(o[1].label, 'Boost Swarm GTM harness');
+  assert.deepEqual(o[1].choices.map((c) => c.action.args.boost_usd ?? 'none'), [10, 120, 'none']);
   assert.equal(o[2].label, 'Swarm merged 1 task this week');
   assert.deepEqual(o[2].action, { open: site });
   assert.equal(o[3].detail, `I've had 1 task merged into open source with my leftover Claude quota. Join me: ${site}`);

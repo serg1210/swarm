@@ -22,7 +22,7 @@ import { detectRunners, getRunner } from './runners/index.mjs';
 import { openRepo } from './open.mjs';
 import { openTasks } from './worker.mjs';
 import { jobProgress, statusLine } from './briefing.mjs';
-import { parseBoostUsd } from './boost.mjs';
+import { BOOST_MAX_USD, parseBoostAmount } from './boost.mjs';
 import { skillUpdate } from './update.mjs';
 import { readHistory, lastProblem } from './history.mjs';
 import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherStats, paceOn } from './cli.mjs';
@@ -251,17 +251,19 @@ export const TOOLS = [
       model: str('Model name passed to the agent CLI.'),
       runner: { type: 'string', enum: ['claude', 'codex'] },
       dry_run: { type: 'boolean', description: 'Do everything locally and push nothing.' },
-      boost_usd: { type: 'number', description: 'Boost: spend this many dollars (at most 50) right now, on top of leftover quota, ignoring the leftover rules. Claude runner only (Codex reports no cost). Only when the user asked for it and confirmed the amount and scope.' },
-      feature: str('With boost_usd: only tasks of this feature.'),
-      milestone: str('With boost_usd: only tasks of this milestone (its id, as swarm_stats shows it).'),
+      boost_usd: { type: 'number', description: `Boost: spend this many dollars (at most ${BOOST_MAX_USD}) right now, on top of leftover quota, ignoring the leftover rules. Claude runner only (Codex reports no cost). Only when the user asked for it and confirmed the amount and scope. Not with boost_unlimited.` },
+      boost_unlimited: { type: 'boolean', description: 'Boost with no dollar limit: run tasks one after another right now until the plan is rate limited or a window is used up, the scope has nothing open, or two runs in a row fail. Claude runner only. Only when the user asked for it and confirmed the scope. Not with boost_usd.' },
+      feature: str('With boost_usd or boost_unlimited: only tasks of this feature.'),
+      milestone: str('With boost_usd or boost_unlimited: only tasks of this milestone (its id, as swarm_stats shows it).'),
     }),
     async run(a) {
       await identity();
       if (!(await detectRunners()).length && !a.runner) throw new Error('No agent CLI (claude or codex) found on this machine. Use swarm_begin instead: you do the task yourself through the swarm_* file tools.');
-      if (a.boost_usd !== undefined) {
-        parseBoostUsd(a.boost_usd);
+      if (a.boost_usd !== undefined || a.boost_unlimited === true) {
+        const amount = parseBoostAmount({ usd: a.boost_usd, unlimited: a.boost_unlimited === true });
         const args = runArgs({ ...a, max_tasks: undefined, budget_usd: undefined });
-        args.push('--usd', String(a.boost_usd));
+        if (amount.unlimited) args.push('--unlimited');
+        else args.push('--usd', String(a.boost_usd));
         if (a.feature) args.push('--feature', String(a.feature));
         if (a.milestone) args.push('--milestone', String(a.milestone));
         return startJob('donate', ['boost', ...args]);

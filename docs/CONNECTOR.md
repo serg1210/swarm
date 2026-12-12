@@ -41,9 +41,13 @@ None has a required argument.
 - `swarm_donate` starts a run in which the agent CLI works on a task, boxed in with no shell and
   no network, and Swarm verifies and submits the result. Without `task` it picks an open task at
   random; it stops after one task unless `max_tasks` (up to 5) says otherwise. With `boost_usd`
-  (at most 50) it is a boost instead: it spends that many dollars now, on top of leftovers and
-  ignoring the leftover rules, on `project`, `milestone`, `feature` or `task`. Start a boost only
-  when the user asked for it and confirmed the amount and the scope.
+  (at most 500) it is a boost instead: it spends that many dollars now, on top of leftovers and
+  ignoring the leftover rules, on `project`, `milestone`, `feature` or `task`. With
+  `boost_unlimited: true` it is a boost with no dollar limit: it runs tasks one after another
+  until the plan is rate limited or a window is used up, the scope has nothing open, two runs in a
+  row fail, or the job is stopped. Giving both is an error. Start a boost only when the user asked
+  for it and confirmed the amount (or no limit) and the scope. The `after` boost offer carries
+  `choices`, one per amount and one with no limit, each with its own `swarm_donate` action.
 - `swarm_review` starts an independent review of someone else's submission: verification is
   reproduced in the sandbox, then the agent CLI reads the change.
 - `swarm_maintain` runs the maintainer's pass: every open submission in the project is re-tested,
