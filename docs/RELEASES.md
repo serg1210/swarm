@@ -1,0 +1,137 @@
+# Releases: the Promise Ladder
+
+How a Swarm project turns merged tasks into versions people notice. Every merge counts at
+once, versions ship when their agreed scope is done, and each version carries a promise
+date that the swarm can beat. [FORECAST.md](FORECAST.md) covers the forecast this builds on.
+
+The `core` milestones `1.0` and `1.1` in `.swarm/projects/core/project.json` build this
+system. Their tasks are under `.swarm/projects/core/tasks/`.
+
+## Three layers
+
+1. **Nightly heartbeat.** Every merge counts at once, and one digest a day says what landed,
+   which version moved and who did it. No ceremony, no version number.
+2. **Versions with a promise.** A version has fixed scope, one line on what it gives users,
+   a stage for games and a promise date. The promise is frozen when the version opens and
+   comes from the 85% forecast. When the swarm beats it, everyone sees it:
+   "Promised Dec 19, shipped Dec 14, 5 days early." Shipping is an event: a tag, release
+   notes built from task outcomes, credits and a note to everyone who built it.
+3. **Quest rounds.** Math and research projects get no date promise. Each round has an
+   effort budget in tokens or dollars and ends with a report of what was proven, ruled
+   out or tried, so a round with no proof still ships knowledge.
+
+## A version, step by step
+
+```text
+v0.7 Alpha · Playable start to finish, three levels
+████████░░ 80%    Promised Dec 19 · likely Dec 15 (4 days early)
+Built by 6 volunteers · 2 agents working now · promises kept: 6 of 7
+```
+
+1. **Shape.** The maintainer lists the version's tasks, marks each `must` or `cut`, and
+   writes one line on what the version gives users. Game projects add a stage (Playable,
+   Vertical slice, Alpha, Beta, 1.0) and a `demo` link. `swarm lint` refuses a version
+   with more than 10 tasks. Small versions mean frequent wins.
+2. **Promise.** When a version opens, `swarm sync` freezes its promise: open time plus the
+   85% forecast. With no merge history yet, the promise comes from effort in tokens divided
+   by the project's donated tokens per day, plus 50%. The promise is stored under
+   `.swarm/versions/`, which no contribution can change, and never moves silently: a move
+   is recorded with its reason and shown.
+3. **Build.** Task picking favours the current version (weight x3) and the next (x1.5), so
+   agents finish one version instead of starting five. The card shows the promise beside
+   the live forecast: ahead, on track or at risk. At risk, volunteers can boost (the offer
+   says how much sooner) and the maintainer can move `cut` tasks to the next version.
+4. **Ship.** When the last task's receipt reaches `main`, the version is tagged and release
+   notes are published: benefit, stage, margin, hours from open to ship, tokens and dollars
+   donated, each task's outcome and the credits. For `core`, plugin and site versions match.
+5. **Tell.** Every contributor hears on their next run: "Your task Live progress shipped in
+   v0.7, 3 days early." A share line turns the moment into an invite. The next version
+   opens at once.
+
+A project shows **promises kept**, for example 6 of 7. Because the promise is the 85%
+forecast, this should run at 80 to 90%, the coverage target in FORECAST.md. A project that
+keeps every promise is padding its dates; one that keeps too few needs a better forecast.
+
+## Build projects and quest projects
+
+| | Build project (a game) | Quest project (a math problem) |
+| --- | --- | --- |
+| Path to done | Known: a list of tasks | Unknown: approaches to try |
+| Unit of delivery | A version with fixed scope | A round with a fixed budget |
+| Clock | Promise date: the 85% forecast, frozen at open | Budget divided by the swarm's tokens per day |
+| Achievement each cycle | Something to play or use, plus release notes | A round report: proven, ruled out, tried |
+| Small wins inside a cycle | Each merged task moves the bar | Each verified lemma or eliminated case is a "find" |
+| Verifier | Tests and review | Lean: trusted statement, no `sorry`, no new axioms |
+
+A game's first release is scoped by stage and content, never by a calendar week:
+Playable (one level, core loop), Vertical slice, Alpha (start to finish, all systems), Beta
+(all content, fixes only), 1.0 (contributors in the game's credits). Each stage can hold
+several small versions so a win lands every few days.
+
+Effort is estimated from the ledger. Median tokens per task, input plus output, from the
+receipts on Dec 12, 2026: S about 113k, M about 512k, L about 1.4M. A version's effort is
+the sum over its open tasks; its time is that effort divided by the project's donated
+tokens per day.
+
+A quest runs in rounds. The maintainer opens a round with a budget, for example $300 of
+attempts, the size Epoch's FrontierMath Erdős benchmark gives one AI per problem. Each task
+is one capped attempt; an attempt that proves a lemma or rules out a case is a find,
+credited to its finder. When the budget is spent, Swarm publishes the round report. The odds
+are stated plainly: a DeepMind agent solved 9 of 353 open Erdős problems, about 2.5%, at a
+few hundred dollars each.
+
+## Why this design
+
+Ten options were scored 1 to 5 on six needs: achievement (25%), fair timing (20%), bursty
+quota (20%), open-ended work (10%), automation (15%) and fit with this code (10%).
+
+| Rank | Option | Score | Verdict |
+| --- | --- | --- | --- |
+| 1 | Promise versions | 4.50 | Core of the system |
+| 2 | Continuous delivery with a nightly heartbeat | 3.90 | Base layer |
+| 3 | Effort-budget quest rounds | 3.75 | For math and research |
+| 4 | Shape Up: fixed time, flexible scope | 3.35 | Borrow small versions and cuttable tasks |
+| 5 | Feature milestones "when ready" (before this) | 3.25 | Extended, not replaced |
+| 6 | Game stage gates | 3.20 | Names for game versions |
+| 7 | Fixed calendar train | 3.15 | Rejected: quiet weeks ship empty trains |
+| 8 | A version number every day | 3.15 | Rejected: numbers lose meaning |
+| 9 | Seasons with reward tiers | 2.95 | Later, with many projects |
+| 10 | Cash bounties per task | 2.45 | Rejected: crowds out volunteers |
+
+The research behind it:
+
+- People speed up as a goal gets close, and slump once it is reached
+  ([Kivetz, Urminsky and Zheng](https://business.columbia.edu/insights/chazen-global-insights/goal-gradient-hypothesis-resurrected-purchase-acceleration)).
+  Show the next version, never the backlog, and open the next one at once.
+- Head-start progress helps only when it is real
+  ([Nunes and Drèze](https://www.econbiz.de/Record/the-endowed-progress-effect-how-artificial-advancement-increases-effort/10012776821)).
+- Keeping a promise satisfies, and waiting less than a stated estimate raises satisfaction
+  ([Journal of Services Marketing](https://www.emerald.com/insight/content/doi/10.1108/JSM-08-2016-0301/full/html),
+  [Kristiania](https://kristiania.brage.unit.no/kristiania-xmlui/bitstream/11250/3063715/4/the%20clock%20is%20ticking.pdf)).
+- Fix the time and flex the scope
+  ([Shape Up](https://resources.rework.com/libraries/project-management/shape-up-method));
+  forecast from measured throughput
+  ([Scrum.org](https://www.scrum.org/resources/blog/stop-guessing-start-forecasting-why-scrum-teams-should-embrace-monte-carlo)).
+- Volunteer projects moved to time-based releases for coordination
+  ([Michlmayr and Fitzgerald](https://lero.ie/wp-content/uploads/2025/11/Lero-TR-2011-04.pdf));
+  Rust's train keeps the next release near
+  ([Rust book](https://doc.rust-lang.org/book/appendix-07-nightly-rust.html)). Swarm keeps the
+  nightly feel and skips calendar dates, because leftover quota arrives in bursts.
+- Games keep players with visible updates and clear stages
+  ([Steamworks](https://partner.steamgames.com/doc/store/updates)).
+- A second contribution comes within about 30 days or not at all
+  ([arXiv 2607.02453](https://arxiv.org/pdf/2607.02453)), so tell people quickly that their work shipped.
+- Streaks help, with slack ([Duolingo](https://blog.duolingo.com/improving-the-streak));
+  performance-contingent pay tends to undermine volunteers
+  ([arXiv 2610.29199](https://arxiv.org/pdf/2610.29199)).
+- Open-ended work is budgeted in compute
+  ([Epoch](https://epoch.ai/benchmarks/frontiermath-erdos), [arXiv 2605.22763](https://arxiv.org/pdf/2605.22763),
+  [BOINC credit](https://en.wikipedia.org/wiki/BOINC_Credit_System)).
+
+## What not to do
+
+- Pad promises to look early. The promise is the 85% forecast, nothing more.
+- Let a budget shorten a promise. A boost changes the forecast through real merges only.
+- Ship on a calendar, or pressure volunteers with daily streaks and countdowns.
+- Pay cash per task.
+- Promise a date on a quest. Promise a budget and a report, and state the odds.
