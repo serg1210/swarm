@@ -12,7 +12,7 @@ import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
 import { pickTask } from './pick.mjs';
-import { nextRunBudget, boostTargets, parseBoostUsd } from './boost.mjs';
+import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { ownerMayApprove } from './quorum.mjs';
@@ -30,13 +30,14 @@ import { roadmap, milestoneLine } from './milestones.mjs';
 import { hallOfFame } from './fame.mjs';
 import { skillUpdate } from './update.mjs';
 import { buildStats, renderStats, statsHtml } from './stats.mjs';
+import { modelScorecard, renderScorecard } from './scorecard.mjs';
 import { paceAllowance } from './pacing.mjs';
 import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
@@ -49,12 +50,14 @@ ${c.bold('Volunteer')}
   swarm choose <repo>[#project]                  pick a project to donate to (--remove to drop it)
   swarm tasks [--repo <repo>]                    list tasks and their state
   swarm run [--task <project/task>] [options]    review waiting work (all of it if you maintain the repo), then do a task
-  swarm boost --usd <n> [--task|--milestone|--feature|--project]
-                                                 put a fixed amount on a project, feature or task now,
-                                                 on top of leftovers (at most $50)
+  swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project]
+                                                 put an amount (at most $500) on a project, feature or
+                                                 task now, on top of leftovers; --unlimited runs until
+                                                 your plan stops it
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
+  swarm stats --models                           scorecard per author model: merge rate, cost per merge, review scores
   swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
                                                  quota about to expire; installs nothing itself
   swarm mcp                                    run as an MCP connector (Claude Code, Cowork, Codex, Hermes)
@@ -98,6 +101,7 @@ ${c.bold('Options for run / review')}
 
 export function parseArgs(argv) {
   const out = { _: [] };
+  let boostError;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) {
@@ -105,12 +109,26 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
+    // Boolean switches normally ignore their value. Discarding "false" here would
+    // turn an explicit opt-out into permission to spend without a dollar limit.
+    if (key === 'unlimited' && inline !== undefined && inline !== 'true') {
+      boostError = 'Use --unlimited or --unlimited=true for a boost with no dollar limit.';
+    }
+    if (['usd', 'unlimited', 'budget-usd', 'attempts'].includes(key) && Object.hasOwn(out, key)) {
+      boostError = `Specify --${key} only once.`;
+    }
     if (BOOLEANS.has(key)) out[key] = true;
     else if (inline !== undefined) out[key] = inline;
     else if (i + 1 < argv.length) out[key] = argv[++i];
     else throw new Error(`--${key} needs a value`);
   }
+  if (out._[0] === 'boost' && boostError) throw new RangeError(boostError);
   return out;
+}
+
+export function checkBoostBudget(value) {
+  if (!Number.isFinite(value) || value < 0.25) throw new RangeError('--budget-usd must be at least $0.25 for a boost.');
+  return value;
 }
 
 /** A handle that is already public: the GitHub login when gh is logged in, else "anon". */
@@ -364,7 +382,7 @@ export async function gatherStats({ args = {} } = {}) {
   if (args.cwd) {
     const root = path.resolve(args.cwd);
     const receipts = readLedger(root);
-    return buildStats({ board: leaderboard(receipts), projects: projectSummaries(root, receipts), me: identity?.id || null });
+    return buildStats({ board: leaderboard(receipts), projects: projectSummaries(root, receipts), me: identity?.id || null, models: ledgerScorecard(receipts) });
   }
   // Every repository the user chose, and in each only the projects they chose.
   const receipts = [];
@@ -378,7 +396,16 @@ export async function gatherStats({ args = {} } = {}) {
     const all = picks.some((x) => !x);
     projects.push(...projectSummaries(root, mine).filter((p) => all || picks.includes(p.id)));
   }
-  return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null });
+  return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null, models: ledgerScorecard(receipts) });
+}
+
+/**
+ * The model scorecard from a ledger. The ledger holds merged receipts only, so each one is a
+ * merged pull request; reviews and closed pull requests live on the board, not in the checkout.
+ */
+export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
+  const merged = receipts.filter((r) => r.valid && r.kind === 'receipt');
+  return modelScorecard({ receipts: merged, reviews, pulls: pulls ?? merged.map((r) => ({ work: r.work, merged: true, closed: true })) });
 }
 
 const commands = {
@@ -681,14 +708,22 @@ const commands = {
   },
 
   /**
-   * A fixed amount, spent now, on what the volunteer wants sooner. Leftover and pacing rules do
-   * not apply: the volunteer asked to spend. The provider's own limit still stops it.
+   * An amount the volunteer picked, or no limit at all, spent now on what they want sooner.
+   * Leftover and pacing rules do not apply: the volunteer asked to spend. The provider's own limit
+   * still stops it, and is the only thing that stops a boost with no limit (besides running out
+   * of tasks, two failed runs in a row, or the job being stopped).
    */
   async boost(args) {
     // Checked before anything else is read, so a typo costs nothing.
-    const totalUsd = parseBoostUsd(args.usd);
+    if (args._.length) throw new RangeError('Unexpected boost argument. Use --usd <amount> or --unlimited.');
+    const { unlimited, totalUsd } = parseBoostAmount({ usd: args.usd, unlimited: args.unlimited });
+    const attempts = Number(args.attempts ?? 2);
+    if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('--attempts must be a positive integer.');
+    const explicitCap = args['budget-usd'] === undefined ? undefined : checkBoostBudget(Number(args['budget-usd']));
     // One repository per boost: the one named, else the first chosen project.
-    const target = targets(args, loadConfig())[0];
+    const config = loadConfig();
+    const perRunCap = explicitCap ?? checkBoostBudget(Number(config.budgetUsd ?? 3));
+    const target = targets(args, config)[0];
     const here = await context(args, { repoSpec: target.repo });
     const runner = await pickRunner(args, here.config);
     const where = here.repo.github || here.repo.url;
@@ -704,7 +739,9 @@ const commands = {
       milestoneTitle = m.title || m.id;
     }
     const scope = args.task ? `task ${args.task}` : milestone ? `${milestoneTitle} in ${where}` : args.feature ? `"${args.feature}" in ${where}` : target.project ? `${where}#${target.project}` : where;
-    log(`Boost: up to ${fmtUsd(totalUsd)} on ${scope}. This spends your plan quota now, beyond leftovers.`);
+    log(unlimited
+      ? `Boost: no limit on ${scope}. This spends your plan quota now, until your plan stops it.`
+      : `Boost: up to ${fmtUsd(totalUsd)} on ${scope}. This spends your plan quota now, beyond leftovers.`);
 
     if (!args['dry-run']) {
       const access = await here.board.access({ prepare: true });
@@ -712,24 +749,26 @@ const commands = {
     }
     // A boost promises a dollar amount, so every run must report what it cost.
     if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex does not yet, so use --runner claude.');
-    const perRunCap = Number(args['budget-usd'] ?? here.config.budgetUsd ?? 3);
-    if (!Number.isFinite(perRunCap) || perRunCap < 0.25) throw new Error(`--budget-usd must be at least $0.25 for a boost (got "${args['budget-usd'] ?? here.config.budgetUsd}").`);
-    const base = await runOptions(args, here.config, here.mirror.projects[0]);
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
     const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
-    while (total.runs < 20) {
+    // A window at 100% stops a boost with no limit before the plan has to refuse a run.
+    const usedUp = (rl) => [rl?.fiveHour, rl?.weekly].some((w) => typeof w?.utilization === 'number' && w.utilization >= 1);
+    const planStopped = (rl) => rl?.status === 'rejected' || (unlimited && usedUp(rl));
+    // A boost with no limit has no run limit either: it runs until the plan or the scope stops it.
+    // Stopping the job ends the process, and with it the boost.
+    while (unlimited || total.runs < 20) {
       // Tasks merged during the boost count too: sync again before every run but the first.
       if (total.runs) Object.assign(here.mirror, await syncMirror(here.repo).catch(() => ({}))); // a failed sync keeps the last view
       // Each attempt may spend up to the run's budget, so the budget is shared by the attempts:
       // the whole run can never spend more than what is left of the boost.
-      const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * base.attempts });
+      const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * attempts });
       if (left === null) break;
-      const budget = Math.floor((left / base.attempts) * 100) / 100;
+      const budget = unlimited ? perRunCap : Math.floor((left / attempts) * 100) / 100;
       if (budget < 0.25) break;
       if (runner.name !== 'mock') {
         const rl = await runner.probeQuota().catch(() => null);
-        if (rl?.status === 'rejected') {
-          warn('Stopping: your plan is rate limited right now. The rest of the boost is not spent.');
+        if (planStopped(rl)) {
+          warn(rl.status === 'rejected' ? 'Stopping: your plan is rate limited right now. The rest of the boost is not spent.' : 'Stopping: a window of your plan is used up.');
           break;
         }
       }
@@ -750,8 +789,8 @@ const commands = {
         total.submitted += res.status === 'held' ? 0 : 1;
         total.failedInARow = 0;
       } else total.failedInARow++;
-      if (res.rateLimit?.status === 'rejected') {
-        warn('Stopping: your plan is rate limited right now. The rest of the boost is not spent.');
+      if (planStopped(res.rateLimit)) {
+        warn(res.rateLimit.status === 'rejected' ? 'Stopping: your plan is rate limited right now. The rest of the boost is not spent.' : 'Stopping: a window of your plan is used up.');
         break;
       }
       if (res.setupError) {
@@ -764,7 +803,9 @@ const commands = {
       }
       if (args.task) break;
     }
-    log(`\nBoost: ${fmtUsd(total.spent)} of ${fmtUsd(totalUsd)} used, ${total.submitted} submitted.`);
+    log(unlimited
+      ? `\nBoost: ${fmtUsd(total.spent)} used, no limit, ${total.submitted} submitted.`
+      : `\nBoost: ${fmtUsd(total.spent)} of ${fmtUsd(totalUsd)} used, ${total.submitted} submitted.`);
   },
 
   async history(args) {
@@ -965,6 +1006,7 @@ const commands = {
       fs.writeFileSync(path.resolve(args.html), statsHtml(stats));
       return ok(`Wrote ${path.resolve(args.html)}`);
     }
+    if (args.models) return log(args.json ? JSON.stringify(stats.models, null, 2) : renderScorecard(stats.models));
     log(args.json ? JSON.stringify(stats, null, 2) : renderStats(stats));
   },
 

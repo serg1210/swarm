@@ -160,15 +160,17 @@ current milestone of each (percent ready, likely time, what it delivers), this w
 user's rank. Where this app can show a page, also offer the HTML version: `SWARM stats --html
 <file>` writes a self-contained page.
 
-## Boost: a fixed amount, now
+## Boost: any amount, now
 
 When the user asks to put an amount on a project, a milestone, a feature or a task right now ("put
 $5 on Swarm core", "boost v0.5"), that is a boost. It spends their plan quota now, on top of what
-leftover runs give, and ignores the leftover rules because they asked. Confirm the amount (at
-most $50) and the scope with the user first, then call `swarm_donate` with `boost_usd` and
-`project`, `milestone`, `feature` or `task`, or run `SWARM boost --usd <n>` with `--project`,
-`--milestone`, `--feature` or `--task`. Poll `swarm_job` as for any run. Never start a boost on a
-scheduled run or on your own initiative.
+leftover runs give, and ignores the leftover rules because they asked. Confirm the amount and the
+scope with the user first. When they picked a boost offer, ask one question with its `choices` as
+the options (they can still type their own amount, up to $500), and put "No limit: runs until your
+plan stops it" in the option text itself. Then call `swarm_donate` with `boost_usd` (or
+`boost_unlimited: true` for no limit) and `project`, `milestone`, `feature` or `task`, or run
+`SWARM boost --usd <n>` (or `--unlimited`) with `--project`, `--milestone`, `--feature` or `--task`.
+Poll `swarm_job` as for any run. Never start a boost on a scheduled run or on your own initiative.
 
 ## Review someone else's submission instead
 

@@ -19,8 +19,9 @@ export function bar(fraction, width = 20) {
  * board:    leaderboard() from src/ledger.mjs
  * projects: [{ id, name, tasks: [{ state }], milestone? }] as `swarm site-data` writes them
  * me:       this machine's worker id, or null
+ * models:   modelScorecard() rows from src/scorecard.mjs
  */
-export function buildStats({ board, projects = [], me = null, now = new Date() }) {
+export function buildStats({ board, projects = [], me = null, models = [], now = new Date() }) {
   const since = new Date(now).getTime() - 7 * 86_400_000;
   let week = 0;
   for (const p of Object.values(board.byProject || {})) {
@@ -39,6 +40,7 @@ export function buildStats({ board, projects = [], me = null, now = new Date() }
     }),
     me: me == null ? null : mine ? { id: me, handle: mine.handle, rank: mine.rank, tasks: mine.tasks, costUsd: mine.costUsd, linesChanged: mine.linesChanged } : { id: me, handle: null, rank: null, tasks: 0, costUsd: 0, linesChanged: 0 },
     people: people.length,
+    models,
   };
 }
 

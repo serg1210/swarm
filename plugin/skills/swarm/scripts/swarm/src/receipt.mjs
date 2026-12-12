@@ -15,7 +15,7 @@ import { git, diffSummary, checkPolicy, isAncestor } from './verify.mjs';
 
 export const RECEIPT_VERSION = 1;
 
-export function buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity }) {
+export function buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity, report }) {
   return signDoc(
     {
       v: RECEIPT_VERSION,
@@ -33,6 +33,7 @@ export function buildReceipt({ project, task, base, work, tree, diff, agent, usa
       attempts,
       sandbox,
       verify: verify.results.map(({ name, run, exit, ms, outputSha256 }) => ({ name, run, exit, ms, outputSha256 })),
+      ...(report ? { report } : {}), // the contribution report (src/report.mjs), signed with the rest
       ts: new Date().toISOString(),
     },
     identity,
