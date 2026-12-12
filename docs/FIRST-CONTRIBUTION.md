@@ -58,3 +58,13 @@ These are pilot targets. The ledger measures completed work and cannot tell us h
 many people abandoned setup. Prioritize a maintainer import from labelled issues
 only after a second owner has tried writing three tasks. Keep any import as drafts
 until a maintainer supplies the paths and approves the checks.
+
+## Quota at start
+
+The Codex parser exists in the base revision, but its runner still returns unknown.
+Connect it before recommending a first run. Read only a bounded tail of the newest
+local session log. Ignore stale samples and expired windows. The guided start needs
+both current windows and respects pacing and the configured reserve. An ordinary
+run retains its existing policy for unknown quota. Claude may use a small request to
+probe quota at start. Codex has no enforceable dollar cap here. Neither runner can
+guarantee that one task will fit entirely inside the remaining allowance.
