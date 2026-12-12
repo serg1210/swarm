@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "boost-any-amount",
+  "base": "0c1c67d79c8e37bf5f4a010f7ec35de202311d4f",
+  "work": "fd44f4193eedf53bb4bc10bdabd44dba973973fe",
+  "tree": "91778c542380d6b1fd67bc207540cc453c6311b9",
+  "diffSha256": "e2d195b35a46edf432181b34ffda6a5a9500da1b0d1262d11fe4f61c4f261fe0",
+  "filesChanged": 7,
+  "linesChanged": 147,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 828053,
+    "outputTokens": 15963,
+    "costUsd": 0.8571597999999998,
+    "turns": 43,
+    "durationMs": 123450
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 58062,
+      "outputSha256": "26992547cf361d0c8e18965218d5767114723486385e897a8d6a124811494848"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/boost-any-amount.test.mjs",
+      "exit": 0,
+      "ms": 238,
+      "outputSha256": "5b59ea6debd2eac883121e8b520cab10b269fe92b0b4a359ebbf4d38d76ea9cb"
+    }
+  ],
+  "ts": "2026-12-12T07:04:47.649Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "1RnequUYcRA/dsuAsNn1u5/AQSTgMBA0mc92EAUxb5r11/0FaJqNOirc4F2VCqtVzhu8QLPoRi+TPw7zVKRdBQ=="
+}
