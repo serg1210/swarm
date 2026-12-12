@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pace-metric",
+  "base": "86121951cac15b8c20c6ecfb608e53a20ea32f4c",
+  "work": "a3d97230fdc3a5c0a80aec7b01cdd4aeae0edb11",
+  "tree": "84000f790da6a5530e3fe65ecdc81daf4f73fef2",
+  "diffSha256": "06b53ac15aa1217ffb16da8f1bd1752c02f0ff2bf7b81b2b88544eeb4c85b10c",
+  "filesChanged": 11,
+  "linesChanged": 297,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 2926224,
+    "outputTokens": 31961,
+    "costUsd": 1.9715236,
+    "turns": 83,
+    "durationMs": 274049
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 69015,
+      "outputSha256": "0c502eaa5141cc4a25302d6b4cf62f5a0a861cbad900a07b809ca1cf3c8a0bc2"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pace-metric.test.mjs",
+      "exit": 0,
+      "ms": 105,
+      "outputSha256": "d15120c29688cf19e4b5792cd3bf01e3ade2536975407bd16099581211dad9da"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 41,
+      "Glob": 1,
+      "Grep": 18,
+      "Read": 17,
+      "Write": 4
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "45a369555ca9f99139c2bd9747eb0da73de81082a4f068f3f8ea8a6b16ac4a14",
+    "approach": "Plain ES modules with no dependencies. The pace module follows the pattern of `site/forecast.mjs`: a pure function in `site/` that `src/` re-exports, so the CLI and the browser can't drift apart. Windows end at a single `now`, so the numbers don't depend on the reader's time zone. Tests use `node:test` with a fixed `now`, and cover empty history, launch day, streaks, best hour, future and invalid times, and each `ago` boundary. They also cover the stats output and the page's module versions."
+  },
+  "ts": "2026-12-12T23:00:12.452Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "twdG2KBCwidQe+JZM3DSSRSFUo84VNBpmUbh6Yn9ZID2zcpYBN+sKOJDenUQ/ZMDtd72mDdbBOgbWs2vOcKYCQ=="
+}
