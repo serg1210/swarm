@@ -19,3 +19,42 @@ from #95 through #99 if still free. A preview is a suggestion, never a reservati
 Replace unavailable tasks before inviting more people. No analytics service,
 contact list or new permissions are required. Work remains subject to normal
 verification and review. Publish to a second repository only with its owner's consent.
+
+## Set up five previews
+
+From a terminal with Node 20+, Git and an authenticated GitHub CLI, run
+
+```sh
+npx github:serg1210/swarm pilot --repo serg1210/swarm --project core
+```
+
+Give each volunteer a different preview command. The command reads the board
+and updates the local mirror. It uses no agent quota and sends no invitations.
+If a slot disappears, run the plan again and pick an unused task. The suggested
+start command binds the task to the revision the volunteer previewed. Starting
+can spend quota and create public GitHub activity. A volunteer can decline.
+
+A short invitation you can personalize is “Could you try one small open-source
+task with Swarm? Previewing is free. You decide whether to run your agent and
+open a public PR. I’d like to hear where you get stuck, even if you stop early.”
+
+Ask for one [public pilot report](https://github.com/serg1210/swarm/issues/new?template=pilot-report.yml)
+per volunteer. Do not collect names, conversation logs or credentials. Verify
+each public pull request's author, task and passing Swarm check at the submitted
+commit. Keep a local JSON array outside the repository. For example, these two
+illustrative rows show the format for a verified run and a blocked participant.
+
+```json
+[
+  {"slot": 1, "unaided": true, "verifiedPR": "https://github.com/example/demo/pull/1", "minutes": 14},
+  {"slot": 2, "unaided": false}
+]
+```
+
+Use slots 1–5, one per volunteer. Mark unaided only for a successful unassisted
+preview. Omit unknown timings and unverified links. Measure from the first
+visit through the first passing check, including queue time. Run
+`swarm pilot --reports /path/to/reports.json` to summarize confirmed results
+locally. This trusts the organizer's checks and performs no network lookup.
+Continue when all five report, four preview unaided and three reach verified
+PRs. Otherwise address the most common blocker before inviting more people.

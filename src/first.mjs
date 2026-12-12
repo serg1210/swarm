@@ -19,6 +19,11 @@ export function validateFirst(args) {
   }
 }
 
+export function previewCommand(repo, task) {
+  validateFirst({ _: [], repo, task });
+  return 'npx github:serg1210/swarm first --repo ' + quote(repo) + ' --task ' + task;
+}
+
 export function firstPreview(rows, random = Math.random) {
   const open = rows.filter(r => r.state === 'open' && r.task.paths?.length && verifySteps(r.project, r.task).length);
   // Spread simultaneous visitors across the smallest available tasks.
@@ -40,7 +45,7 @@ export function firstPreview(rows, random = Math.random) {
     network: Boolean(project.sandbox?.network),
     publication: github ? 'May create a fork, post a claim and progress, and open a pull request under your GitHub account.'
       : 'Writes a claim and, after verification, a signed submission branch to this Git remote.',
-    start: 'npx github:serg1210/swarm first --repo ' + quote(repo) + ' --task ' + task.ref + ' --start ' + base,
+    start: previewCommand(repo, task.ref) + ' --start ' + base,
   };
 }
 

@@ -5,12 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for testing. Failures are as useful as successes. Please do not paste tokens or anything private; Swarm's own output contains none.
+        Thank you for testing. This report is public. Omit tokens, account details, local paths, prompts and private project names.
   - type: checkboxes
     id: scenarios
     attributes:
       label: What did you try?
       options:
+        - label: Preview one task with swarm first
         - label: 1. Install the plugin
         - label: 2. Set up and choose a project
         - label: 3. One donation run (a task, ending in a pull request)
@@ -63,6 +64,20 @@ body:
         - Other (explain below)
     validations:
       required: true
+  - type: dropdown
+    id: preview
+    attributes:
+      label: Could you preview a task without help?
+      options:
+        - "Yes"
+        - "Only with help"
+        - "Tried but could not preview"
+        - "Did not try"
+  - type: input
+    id: verified_minutes
+    attributes:
+      label: Minutes from first visit to a passing GitHub verify check
+      description: Leave blank for a pending or unsuccessful check.
   - type: input
     id: link
     attributes:
@@ -78,13 +93,13 @@ body:
     id: doctor
     attributes:
       label: Output of `swarm doctor`
-      description: "Run `npx -y github:serg1210/swarm doctor` and paste the result."
+      description: "Run `npx -y github:serg1210/swarm doctor` and share only relevant non-private lines."
       render: text
   - type: textarea
     id: output
     attributes:
-      label: Swarm's output or the error, verbatim
-      description: The last 20 to 30 lines are enough. Include the "Session:" line if there is one; it shows time and API-equivalent cost.
+      label: Relevant output with private details removed
+      description: Include only the lines needed to explain what happened.
       render: text
   - type: input
     id: minutes

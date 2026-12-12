@@ -12,6 +12,7 @@ import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
+import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
@@ -80,6 +81,8 @@ ${c.bold('For an agent that does the task itself')} (cloud sessions, any host wi
 
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
+  swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
+  swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
   swarm lint                                     check .swarm/projects manifests and task files
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
                                                  print a task file skeleton (writes nothing)
@@ -701,6 +704,30 @@ const commands = {
     if (!chosen.size) return log(`No projects chosen yet. Your quota goes to ${c.bold(PKG.swarm.defaultRepo)} by default.\nAdd one with: swarm choose <owner/name>[#project]`);
     log(c.bold('Your quota goes to:'));
     for (const x of chosen) log(`  ${x}`);
+  },
+
+  async pilot(args) {
+    const scoring = args.reports !== undefined;
+    const allowed = scoring ? ['_', 'reports', 'json'] : ['_', 'repo', 'project', 'json'];
+    if (args._.length || Object.keys(args).some(k => !allowed.includes(k))) throw new Error('Use swarm pilot [--repo <repo>] [--project <id>] or swarm pilot --reports <file>.');
+    if (scoring) {
+      const r = pilotScore(readJson(args.reports));
+      return log(args.json ? JSON.stringify(r, null, 2) : [
+        r.reports + '/5 reports, ' + r.unaided + ' unaided previews, ' + r.verified + ' verified PRs confirmed by the organizer.',
+        r.timed ? 'Median time to verification across ' + r.timed + ' timed reports was ' + r.medianMinutes + ' minutes.' : 'No verification times recorded.',
+        r.targetMet ? 'Target met. Refill the queue before expanding.' : 'Hold invitations and check where people stopped.',
+      ].join('\n'));
+    }
+    const list = targets(args, loadConfig());
+    if (list.length !== 1) throw new Error('Select a single repository with --repo for this pilot.');
+    const { repo, board, mirror } = await context(args, { needsIdentity: false, repoSpec: list[0].repo });
+    if (!repo.github && !path.isAbsolute(repo.url)) throw new Error('Pilot previews require a GitHub repository or a local checkout.');
+    const projectId = list[0].project;
+    if (projectId && !mirror.projects.some(p => p.id === projectId)) throw new Error('Unknown pilot project.');
+    const claims = await board.claims(mirror.projects);
+    const rows = openTasks(mirror.projects, mirror.dir, claims, { projectId, unpublished: board.unpublished, rejected: board.rejected });
+    const plan = pilotPlan(repo.github || repo.url, rows);
+    log(args.json ? JSON.stringify(plan, null, 2) : renderPilot(plan));
   },
 
   async first(args) {

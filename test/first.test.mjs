@@ -60,6 +60,12 @@ test('a preview and an explicit start exercise a local board, with stub Codex an
   git('add', '-A');
   git('commit', '-qm', 'seed');
   const base = git('rev-parse', 'HEAD');
+  const pilot = spawnSync(process.execPath, [bin, 'pilot', '--repo', repo, '--project', 'demo', '--json'], { env, encoding: 'utf8' });
+  assert.equal(pilot.status, 0, pilot.stderr);
+  const plan = JSON.parse(pilot.stdout);
+  assert.deepEqual(plan.tasks.map(t => t.task), ['demo/a', 'demo/b']);
+  assert.equal(plan.shortage, 3);
+  assert.ok(plan.tasks.every(t => !t.preview.includes('--start')));
   const result = first('--json', '--task', 'demo/b');
   assert.equal(result.status, 0, result.stderr);
   const preview = JSON.parse(result.stdout);
