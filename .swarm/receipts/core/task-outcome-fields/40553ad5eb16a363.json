@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "task-outcome-fields",
+  "base": "582d991b5c509fb1eb21cab59c7257b3ddb5c4ee",
+  "work": "617aecb42957a3c8b91c3ed7b56e7302074717cc",
+  "tree": "6ba6a94721365579c835ac0ac6c092ad49e728bc",
+  "diffSha256": "021b823853deb1b2b0679584f3f588fb28ac2367a60609886778a3497d314a50",
+  "filesChanged": 3,
+  "linesChanged": 84,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 168806,
+    "outputTokens": 6306,
+    "costUsd": 0.27563080000000006,
+    "turns": 19,
+    "durationMs": 51926
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 115400,
+      "outputSha256": "733a9a7f59200835854db0a42293d6e338669da88857f57ba29e9d894e71df16"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/task-outcome-fields.test.mjs",
+      "exit": 0,
+      "ms": 173,
+      "outputSha256": "1b19185251f7c86590ab7290aaf6f6423ff3a948dddb59b8af8e558cf34dba3b"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 3,
+      "Glob": 1,
+      "Grep": 6,
+      "Read": 7,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "24022cd2fe455298ea72a79badf4307dce5ec03035d6bf1b11528ea222346430",
+    "approach": "- The new helper follows the checks the template already does on `title` (trim, empty check, `[\\r\\n]` check) and the template's existing error types (`TypeError` for bad input, `RangeError` for out-of-range values).\n- Values are written with `JSON.stringify`, so `parseFrontmatter` reads back strings like `\"true\"` or `\"42\"` as strings.\n- The CLI passes `args.outcome` and `args.feature` through as they are. `parseArgs` always gives these flags string values, and a missing flag stays `undefined`, so absent keys are left out.\n- No new dependencies; the tests use `node:test` and `node:assert/strict`, as the existing tests do.\n\nThe new tests cover:\n- the full CLI round-trip with trimming and awkward values\n- that help lists both flags\n- that the other fields and the body stay the same\n- that absent keys are left out\n- both sides of each length limit (120/121 and 60/61), including a 120-character value with padding that trimming brings within the limit\n- rejection of blank, multiline (`\\n`, `\\r\\n`, `\\r`) and non-string inputs (number, boolean, null, array, object)\n- that `main` throws when `--outcome` is blank"
+  },
+  "ts": "2026-12-12T20:46:50.798Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "COdyluhchcaxGAxLNQ1cCIXpLqIl3lYdYPcGp99tEwm3HZbm37+AN0lpoUZMFdPFwJzppc0hE/0aBwt8CStuCQ=="
+}
