@@ -7,29 +7,53 @@ name: pages
 on:
   push:
     branches: [main]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_run:
+    workflows: [swarm-review-event]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 jobs:
   deploy:
+    # On the job, not the workflow: a run whose filter skips this job (an ordinary comment)
+    # never enters the group, so it cannot replace a waiting deploy. Bursts coalesce: an
+    # in-flight deploy finishes while the newest refresh waits.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    # Read only the public upstream and only from main. No PR artifacts or code.
+    if: >-
+      github.repository == 'serg1210/swarm' && github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issue_comment' ||
+       github.event.issue.number == 120 ||
+       contains(github.event.comment.body, '<!-- swarm:') ||
+       contains(github.event.changes.body.from, '<!-- swarm:'))
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: node bin/swarm.mjs site-data --out site/data.json
+      - name: Include the public activity feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/pages-activity.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

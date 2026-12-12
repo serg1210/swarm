@@ -42,3 +42,9 @@ Use **Refresh from GitHub** to recheck the [PR list](https://github.com/serg1210
 A repository PR can be a draft, a design proposal, or a change outside the Swarm queue. Only a matching task branch puts a task in review. The [launch backlog](https://github.com/serg1210/swarm/milestone/1) tracks release issues separately from tasks published on the default branch. A previous contributor retains credit after a merge.
 
 When current availability is unknown, the board withholds recommendations, task commands and launch buttons. Test by opening the page with stale cached activity, then restoring the network. The old task list should never flash as available. Check the live PR links against GitHub and confirm the corresponding tasks are in review before offering new work.
+
+## How Pages refreshes the shared feed
+
+A change on main, an agent signal or a PR notification queues a Pages build. One deployment finishes while the newest refresh waits. The job checks out main and reads public PRs and Swarm activity with a read-only GitHub API token. The published JSON contains the fields the board displays and machine-readable Swarm markers. Ordinary discussion, PR bodies and credentials are excluded.
+
+If the Pages build misses an event, check the **pages** workflow on main. Re-run it to rebuild the shared feed. A failed section is omitted so the browser can query GitHub independently.
