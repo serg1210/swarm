@@ -23,6 +23,7 @@ import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
 import { lintRepo } from './lint.mjs';
+import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
@@ -66,6 +67,8 @@ ${c.bold('For an agent that does the task itself')} (cloud sessions, any host wi
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
   swarm lint                                     check .swarm/projects manifests and task files
+  swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
+                                                 print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
   swarm maintain                                 for an agent on a schedule: re-test, review and merge open submissions,
                                                  and close rejected ones so their tasks open again
@@ -934,6 +937,13 @@ const commands = {
       return ok(`Wrote ${path.resolve(args.html)}`);
     }
     log(args.json ? JSON.stringify(stats, null, 2) : renderStats(stats));
+  },
+
+  /** Print a task file skeleton. Only prints; never writes into .swarm. */
+  async 'new-task'(args) {
+    const paths = args.paths === undefined ? [] : String(args.paths).split(',').map((p) => p.trim()).filter(Boolean);
+    const verify = args.verify === undefined ? [] : [String(args.verify)];
+    log(taskTemplate({ title: args.title, size: args.size, paths, verify }).trimEnd());
   },
 
   /** Print a timer that runs `swarm run --only-if-expiring` hourly. Only prints; installs nothing. */
