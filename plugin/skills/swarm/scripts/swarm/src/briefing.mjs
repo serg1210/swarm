@@ -4,6 +4,8 @@
 // The wording is deliberately blunt: numbers first, seven words a line at most, nothing to skim
 // past. `steps` is the run as a checklist; jobProgress() says which step a running job is on.
 import { fmtDuration } from './util.mjs';
+import { momentum } from './pick.mjs';
+import { nextOffers } from './offers.mjs';
 
 const SIZE_WORD = { S: 'small', M: 'medium', L: 'large' };
 const SIZE_ORDER = { S: 0, M: 1, L: 2 };
@@ -28,10 +30,16 @@ function windowView(w, reservePct, now) {
   };
 }
 
-function quotaView({ rateLimit, decision, reserve, cloud, now }) {
+function quotaView({ rateLimit, decision, reserve, cloud, now, allowance }) {
   const reservePct = pct(reserve);
   const weekly = windowView(rateLimit?.weekly, reservePct, now);
   const fiveHour = windowView(rateLimit?.fiveHour, reservePct, now);
+  // With pacing, what Swarm may use in each window is what looks spare before it resets.
+  if (allowance?.known) {
+    for (const [name, view] of [['weekly', weekly], ['fiveHour', fiveHour]]) {
+      if (view && allowance.byWindow[name]) view.swarmCanUsePct = Math.round(allowance.byWindow[name].fraction * 100);
+    }
+  }
   if (!weekly && !fiveHour) {
     return {
       known: false,
@@ -44,13 +52,17 @@ function quotaView({ rateLimit, decision, reserve, cloud, now }) {
   const main = weekly || fiveHour;
   const label = weekly ? 'this week' : 'in this 5-hour window';
   const go = decision?.go ?? true;
-  const headline = go ? `${main.leftPct}% left ${label}. Swarm uses ${main.swarmCanUsePct}%.` : `Reserve reached: ${main.usedPct}% used. Nothing spent.`;
+  // Stopped by the pace of the volunteer's own use rather than by the flat reserve.
+  const paced = !go && Boolean(decision?.paced);
+  const headline = go ? `${main.leftPct}% left ${label}. Swarm uses ${main.swarmCanUsePct}%.` : paced ? `${main.usedPct}% used. You will likely need the rest.` : `Reserve reached: ${main.usedPct}% used. Nothing spent.`;
   // The leftover that lapses first is the one worth naming: its size and when it expires.
   const soonest = [fiveHour, weekly].filter((w) => w?.resetsAt).sort((a, b) => new Date(a.resetsAt) - new Date(b.resetsAt))[0] || main;
   // When the reserve stops a run, name the window that reached it, not the one with room left.
   const full = [fiveHour, weekly].find((w) => w && w.leftPct <= reservePct) || main;
   const line = !go
-    ? `Quota: ${full.usedPct}% used, reserve reached`
+    ? paced
+      ? `Quota: ${main.usedPct}% used, keeping the rest`
+      : `Quota: ${full.usedPct}% used, reserve reached`
     : soonest.resetsIn
       ? `Contributing ${soonest.swarmCanUsePct}% quota, expires in ${soonest.resetsIn}`
       : `Contributing ${soonest.swarmCanUsePct}% of leftover quota`;
@@ -63,9 +75,10 @@ function quotaView({ rateLimit, decision, reserve, cloud, now }) {
  * tasksByRepo: { [repo]: [{ project, projectName, projectDescription, ref, title, size, state }] | { error } }
  * access:     { [repo]: { ok, reason } }   whether a finished task could be submitted from here
  * waiting:    how many finished tasks from earlier runs still wait to be submitted
+ * allowance:  paceAllowance() result, when pacing is on: what looks spare in each window
  */
-export function buildBriefing({ rateLimit = null, decision = null, reserve = 0.2, cloud = false, registry = [], chosen = [], usingDefault = false, tasksByRepo = {}, activity = {}, access = {}, waiting = 0, now = new Date() }) {
-  const quota = quotaView({ rateLimit, decision, reserve, cloud, now });
+export function buildBriefing({ rateLimit = null, decision = null, allowance = null, reserve = 0.2, cloud = false, registry = [], chosen = [], usingDefault = false, tasksByRepo = {}, activity = {}, access = {}, waiting = 0, now = new Date() }) {
+  const quota = quotaView({ rateLimit, decision, reserve, cloud, now, allowance });
 
   const isChosen = (repo, project) => chosen.some((c) => c === repo || c === `${repo}#${project}`);
   const byId = new Map();
@@ -83,9 +96,13 @@ export function buildBriefing({ rateLimit = null, decision = null, reserve = 0.2
   const projects = [...byId.values()].map((p) => {
     const rows = tasksByRepo[p.repo];
     const reachable = Array.isArray(rows);
-    const open = reachable
-      ? rows.filter((r) => r.project === p.project && r.state === 'open').sort((a, b) => (SIZE_ORDER[a.size] ?? 9) - (SIZE_ORDER[b.size] ?? 9) || a.ref.localeCompare(b.ref))
-      : [];
+    // Open tasks in the order a run takes them: the feature already moving first, then the smallest.
+    const mine = reachable ? rows.filter((r) => r.project === p.project).map((r) => ({ task: { ref: r.ref, feature: r.feature, size: r.size }, state: r.state, r })) : [];
+    const pull = new Map(mine.map((x) => [x.r, momentum(x, mine)]));
+    const open = mine
+      .filter((x) => x.state === 'open')
+      .map((x) => x.r)
+      .sort((a, b) => pull.get(b) - pull.get(a) || (SIZE_ORDER[a.size] ?? 9) - (SIZE_ORDER[b.size] ?? 9) || a.ref.localeCompare(b.ref));
     return {
       id: p.id,
       name: p.name,
@@ -111,7 +128,7 @@ export function buildBriefing({ rateLimit = null, decision = null, reserve = 0.2
   const stuck = withWork ? null : mine.find((p) => p._open.length && !p.canSubmit) || (mine.length && mine.every((p) => p.unreachable) ? mine[0] : null);
   const blocked = stuck ? { project: stuck.id, reason: stuck.cannotSubmitReason || `the project could not be reached (${stuck.unreachable})` } : null;
   const next = withWork
-    ? { project: withWork.id, projectName: withWork.name, task: withWork._open[0].ref, title: withWork._open[0].title, size: withWork._open[0].size, sizeWord: SIZE_WORD[withWork._open[0].size] || 'unsized' }
+    ? { project: withWork.id, projectName: withWork.name, task: withWork._open[0].ref, title: withWork._open[0].title, size: withWork._open[0].size, sizeWord: SIZE_WORD[withWork._open[0].size] || 'unsized', outcome: withWork._open[0].outcome ?? null, feature: withWork._open[0].feature ?? null }
     : null;
   const elsewhere = projects.find((p) => !p.chosen && p.openTasks && p.canSubmit);
   const suggestion = !next && !blocked && elsewhere ? { project: elsewhere.id, name: elsewhere.name, reason: `Nothing open in your project${mine.length === 1 ? '' : 's'}. ${elsewhere.name} has ${elsewhere.openTasks}.` } : null;
@@ -132,7 +149,7 @@ export function buildBriefing({ rateLimit = null, decision = null, reserve = 0.2
           ? `${agents(seen.working)} working right now`
           : 'No agents here yet, you start';
   const openHere = withWork ? withWork._open.length : 0;
-  const boost = withWork ? `Accelerating ${shortTitle(withWork.name, 2)}: 1 of ${openHere} task${openHere === 1 ? '' : 's'}` : null;
+  const boost = next?.outcome ? `Building: ${shortTitle(next.outcome, 5)}` : withWork ? `Accelerating ${shortTitle(withWork.name, 2)}: 1 of ${openHere} task${openHere === 1 ? '' : 's'}` : null;
 
   // The run as a checklist: one short line per step, in the order they happen.
   const willRun = Boolean(quota.go && next);
@@ -158,7 +175,7 @@ export function buildBriefing({ rateLimit = null, decision = null, reserve = 0.2
   const text = [...steps];
   if (others.length) text.push(`Also open: ${short(others[0].name, 28)} (${others[0].openTasks})${others.length > 1 ? `, +${others.length - 1}` : ''}`);
 
-  return {
+  const briefing = {
     quota,
     plan,
     willRun,
@@ -175,6 +192,8 @@ export function buildBriefing({ rateLimit = null, decision = null, reserve = 0.2
     choices: projects.map(choice),
     text,
   };
+  // What to offer once the run is over, so it never ends at a dead end.
+  return { ...briefing, after: nextOffers({ briefing }) };
 }
 
 const STAGES = [
