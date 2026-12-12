@@ -15,7 +15,7 @@ const names = (list) => (Array.isArray(list) ? list.map((x) => (typeof x === 'st
 const count = (list) => names(list).length;
 
 /** Replaces home directory paths, which name the volunteer, with `~`. */
-export const scrubHome = (text) => String(text).replace(/(\/Users|\/home|[A-Za-z]:\\Users)[\\/][^\\/\s`'")]+/g, '~');
+export const scrubHome = (text) => String(text).replace(/(\/users|\/home|[a-z]:(?:\\{1,2}|\/)users)(?:\\{1,2}|\/)[^\\/\s`'")]+/gi, '~');
 
 /** The text under a "## Approach" heading, up to the next heading, or null. */
 export function approachOf(summary) {

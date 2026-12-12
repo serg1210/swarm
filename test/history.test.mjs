@@ -56,13 +56,15 @@ test('saveTail keeps a bounded, scrubbed tail and only the newest files', async 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('lastProblem points to the saved tail with a short excerpt, also when no error was given', () => {
+test('lastProblem points to the saved tail without quoting it, also when no error was given', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tail-'));
   const file = path.join(dir, 'x.txt');
   fs.writeFileSync(file, Array.from({ length: 30 }, (_, i) => `l${i}`).join('\n'));
   const p = lastProblem([{ ts: 't', task: 'p/a', status: 'failed', transcript: file }]);
-  assert.deepEqual(p, { ts: 't', task: 'p/a', error: null, setup: false, excerpt: 'l24\nl25\nl26\nl27\nl28\nl29', transcript: file });
+  assert.deepEqual(p, { ts: 't', task: 'p/a', error: null, setup: false, transcript: file });
   fs.rmSync(dir, { recursive: true, force: true });
+  // Rotated away and no error: nothing to report.
+  assert.equal(lastProblem([{ ts: 't', task: 'p/a', status: 'failed', transcript: file }]), null);
   assert.deepEqual(lastProblem([{ ts: 't', task: 'p/a', status: 'failed', error: 'e', transcript: file }]), { ts: 't', task: 'p/a', error: 'e', setup: false });
 });
 
@@ -79,4 +81,11 @@ test('the runners keep only the end of what the agent said', async () => {
   const ct = codex.parseStream(cx).transcript;
   assert.equal(ct.split('\n').length, 40);
   assert.match(ct, /msg 59\nboom$/);
+});
+
+test('the saved tail drops bidi controls and home paths in any case or JSON escaping', async () => {
+  const { cleanTail } = await import('../src/history.mjs');
+  const out = cleanTail('a\u202eb at /USERS/bob/x and "C:\\\\Users\\\\Bob\\\\repo" and C:\\Users\\Bob\\repo', '/nowhere');
+  assert.ok(!/\u202e/.test(out));
+  assert.ok(!/bob/i.test(out), out);
 });

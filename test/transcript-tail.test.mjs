@@ -73,8 +73,7 @@ test('a crashed agent leaves a bounded, scrubbed tail on this machine that statu
 
   const problem = lastProblem(readHistory(path.join(swarmHome, 'history.jsonl')));
   assert.equal(problem.transcript, file);
-  assert.match(problem.excerpt, /final words$/);
-  assert.ok(problem.excerpt.split('\n').length <= 6);
+  assert.equal(problem.excerpt, undefined);
   assert.doesNotMatch(published(), /TAILMARK/);
 });
 

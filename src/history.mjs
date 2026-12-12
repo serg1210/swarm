@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { keepTail, tail } from './util.mjs';
+import { keepTail } from './util.mjs';
 import { scrubHome } from './report.mjs';
 
 /** Parsed entries of a history.jsonl file. A missing file gives []; malformed lines are skipped. */
@@ -57,13 +57,9 @@ export function lastProblem(entries) {
   const last = entries.at(-1);
   if (!last || last.status !== 'failed' || !(last.error || last.transcript)) return null;
   const out = { ts: last.ts, task: last.task, error: last.error || null, setup: Boolean(last.setup) };
-  try {
-    out.excerpt = tail(fs.readFileSync(last.transcript, 'utf8'), 6).slice(-600);
-    out.transcript = last.transcript;
-  } catch {
-    // no tail kept, or rotated away
-  }
-  return out;
+  // Only the path: the agent's output can echo repository text, which must not reach the host agent.
+  if (last.transcript && fs.existsSync(last.transcript)) out.transcript = last.transcript;
+  return out.error || out.transcript ? out : null;
 }
 
 const ESCAPES = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)/g;
@@ -71,7 +67,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Terminal control characters stripped, and home directories replaced with `~`. */
 export function cleanTail(text, home = os.homedir()) {
-  let s = String(text || '').replace(ESCAPES, '').replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+  let s = String(text || '').replace(ESCAPES, '').replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
   if (home && home.length > 1) s = s.replace(new RegExp(`${escapeRe(home)}(?![^\\\\/\\s\`'")])`, 'g'), '~');
   return scrubHome(s);
 }
