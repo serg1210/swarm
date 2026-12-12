@@ -32,7 +32,7 @@ async function start(api, project, agent, phase) {
 
 // A single writer per session, including shutdown during a slow request.
 // Review failures or a missing GitHub connection never hold a task hostage.
-export function trackPresence({ project, agent, phase }, api = github, every = interval) {
+export function trackPresence({ project, agent, phase, foreground = false }, api = github) {
   let session;
   const ready = start(api, project, agent, phase).then(result => (session = result));
   let pending = ready.catch(() => {});
@@ -43,8 +43,8 @@ export function trackPresence({ project, agent, phase }, api = github, every = i
     }).catch(() => {}); // a missed stop expires on the board
     return pending;
   };
-  const timer = setInterval(() => update(false), every);
-  timer.unref();
+  const timer = setInterval(() => update(false), interval);
+  if (!foreground) timer.unref();
   return { ready, stop() {
     if (stopped) return pending;
     stopped = true;
@@ -73,12 +73,11 @@ export async function presence(args, { api = github, origin = () => must('git', 
     }
     const { project = 'core', agent = 'other', phase = 'coding' } = args;
     if (action === 'start') return start(api, project, agent, phase);
-    const watcher = trackPresence({ project, agent, phase }, api);
+    const watcher = trackPresence({ project, agent, phase, foreground: true }, api);
     // A foreground watcher only. Never leave a background process behind.
     let finish;
     const done = new Promise(resolve => { finish = () => resolve(); });
     const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-    const hold = setInterval(() => {}, interval);
     for (const signal of signals) process.once(signal, finish);
     try {
       const result = await watcher.ready;
@@ -87,7 +86,6 @@ export async function presence(args, { api = github, origin = () => must('git', 
       return { ...result, watching: false };
     } finally {
       for (const signal of signals) process.removeListener(signal, finish);
-      clearInterval(hold);
       await watcher.stop();
     }
   }

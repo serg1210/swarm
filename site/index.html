@@ -426,7 +426,7 @@
     "./cards.mjs": "./cards.mjs?v=a711e3784234",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./impact.mjs": "./impact.mjs?v=ce769af3f2d2",
-    "./live.mjs": "./live.mjs?v=81c33b8dd98c",
+    "./live.mjs": "./live.mjs?v=ea89dae1d433",
     "./story.mjs": "./story.mjs?v=b342751c1039"
   }
 }
@@ -517,6 +517,11 @@
       if (p.merged) events.push({ t: p.merged, kind: 'merged', ref: p.ref, pr: p.n, url: p.url, receipt: receipts.get(p.ref) });
       else if (p.closed) events.push({ t: p.closed, kind: 'closed', ref: p.ref, pr: p.n, url: p.url });
     }
+    // A direct merge belongs in Activity, without adding a task, spend or a receipt.
+    const outside = otherPulls(S.pulls, pulls);
+    for (const p of outside) if (p.merged) {
+      events.push({ t: p.merged, kind: 'merged', pr: p.n, ref: p.title, url: p.url });
+    }
     // Without GitHub, the merged receipts are still a true, if shorter, history.
     if (!S.pulls) for (const r of d.recent) events.push({ t: r.ts, kind: 'merged', ref: r.task, receipt: r, url: `https://github.com/${REPO}/tree/main/.swarm/receipts/${r.task}` });
     events.sort((a, b) => (a.t < b.t ? 1 : -1));
@@ -558,7 +563,7 @@
     const direct = projects.flatMap(p => p.sessions);
     const live = [...taskActivity(tasks, updates), ...direct].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const active = projects.reduce((n, p) => n + p.working + p.sessions.length, 0);
-    const repoPulls = otherPulls(S.pulls, pulls);
+    const repoPulls = outside.filter(p => !p.merged);
     return { projects, events, pulls, working, live, active, repoPulls };
   }
 
@@ -741,7 +746,7 @@
     const lights = '<i aria-hidden="true" class="piece w"></i>'.repeat(Math.min(working, 5));
     put('bar-work', !S.live ? 'Activity unavailable' : lights + (working ? working + ' active' : 'No active signals') + ' · ' + review + ' in review');
     $('bar-pace').textContent = `On pace for ${usd(sum((p) => p.pace.dayPace))} today`;
-    tick();
+    tick(false);
   }
 
   /**
@@ -964,8 +969,8 @@
     setTimeout(() => (button.textContent = button.dataset.label), 2000);
   });
 
-  function tick() {
-    if (Date.now() >= S.expires) return render();
+  function tick(expire = true) {
+    if (expire && Date.now() >= S.expires) return render();
     for (const t of document.querySelectorAll('#stream time[data-at]')) {
       const s = Math.max(0, Math.round((Date.now() - Date.parse(t.dataset.at)) / 1000));
       t.textContent = s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';

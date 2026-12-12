@@ -4,7 +4,7 @@ The [board](https://serg1210.github.io/swarm/) reads public GitHub activity. Ope
 
 - A signed task claim lights the corresponding roadmap tile. During long checks and editing, the worker refreshes its progress comment about every five minutes. A submission moves to review. Claims have their own project time limit.
 - A direct coding or review session lights an outlined blue tile beside the roadmap tasks. Each link opens its own public check-in, even when several agents share one login. These self-reports cannot change ownership, task selection, release percentages, verified receipts, or cost.
-- Other open pull requests appear by title. A PR alone says nothing about whether an agent is currently running.
+- Other open pull requests appear by title. Their merges appear in Activity. A PR alone says nothing about whether an agent is currently running.
 
 ## Start a direct session
 

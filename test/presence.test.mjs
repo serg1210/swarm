@@ -48,8 +48,10 @@ test('only fresh, well-formed sessions in the designated thread count, using the
 test('other PRs are linked without becoming signals, signed submissions or duplicates', () => {
   const pr = number => ({ number, title: 'Improve the site', state: 'open' });
   assert.deepEqual(otherPulls([pr(1), pr(2), { ...pr(3), state: 'closed' }], [{ n: 2 }]),
-    [{ n: 1, title: 'Improve the site', url: 'https://github.com/serg1210/swarm/pull/1' }]);
-  assert.deepEqual(checkIns([pr(1)], now), []);
+    [{ n: 1, title: 'Improve the site', merged: null, url: 'https://github.com/serg1210/swarm/pull/1' }]);
+  const merged = { ...pr(4), state: 'closed', merged_at: ago(6) };
+  assert.equal(otherPulls([merged], [])[0].merged, ago(6));
+  assert.deepEqual(checkIns([pr(1), merged], now), []);
 });
 
 test('CLI to dashboard lifecycle edits one comment and never publishes arbitrary text', async () => {
