@@ -1,0 +1,27 @@
+# What a dependency check proves
+
+## Decision
+
+Apply a single offline policy to the exact tree a worker proposes. The worker checks
+the index after verification and gives failures to the next attempt. CI independently
+checks the signed submission against the rules at its merge base. Editing a commit
+message cannot select a different policy. The additional `swarm practices` command
+can query public npm metadata. Only a maintainer can add that online step to a
+workflow. See [Adopting Swarm](ADOPTING.md#practice-checks).
+
+Keep the comparison pure. A manifest entry is identified by file, section and full
+override path. Changing an alias or switching package source counts as adding code.
+A list authorizes the package actually installed. Non-registry sources require an
+explicit unrestricted task. Report the installed name but keep raw URLs, tokens and
+registry messages out of pull requests. Reject invalid manifests and read failures.
+
+## Boundaries
+
+This builds on the dependency comparison in [#83](https://github.com/serg1210/swarm/pull/83).
+Test each case from the two reviews, then exercise a signed submission with conflicting
+commit text and a worker that needs a retry. Use simulated registry data in tests.
+
+The npm check inspects declarations. It cannot prove which version a lockfile will
+resolve or whether package code is trustworthy. Exact versions can be checked for
+deprecation. For ranges, compare an identifiable major and flag unresolved versions.
+Other ecosystems need human review. No new npm runtime dependency is required.

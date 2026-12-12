@@ -4,6 +4,7 @@
 import { must, run, sha256, tail, matchesAny } from './util.mjs';
 import { protectedGlobs, verifySteps } from './project.mjs';
 import { runSandboxed } from './sandbox.mjs';
+import { isManifest, dependencyChanges, checkPractices } from './practices.mjs';
 
 export const git = (cwd, args, opts = {}) =>
   must('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.quotepath=off', ...args], { cwd, ...opts });
@@ -72,6 +73,37 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
   }
   const expected = verifySteps(project, task).length;
   return { ok: results.length === expected && results.every((r) => r.exit === 0), results };
+}
+
+// Read the actual Git blobs. NUL delimiters preserve tabs and newlines in paths.
+// Only a status of A or D means a side is missing. A read error stops the check.
+export async function practiceInputs(cwd, base, head = null) {
+  const range = head ? [base, head] : ['--cached', base];
+  const raw = await git(cwd, ['diff', '--name-status', '-z', '--no-renames', ...range, '--']);
+  const fields = raw.split('\0');
+  if (raw.length >= 8 * 1024 * 1024 || fields.pop() !== '' || fields.length % 2) throw new Error('Incomplete manifest diff');
+  const before = Object.create(null), after = Object.create(null), files = [];
+  const read = async spec => {
+    const maxBuffer = 2 * 1024 * 1024;
+    const text = await git(cwd, ['cat-file', 'blob', spec], { maxBuffer });
+    if (text.length >= maxBuffer) throw new Error('Manifest too large for practice checks');
+    return text;
+  };
+  for (let i = 0; i < fields.length; i += 2) {
+    const status = fields[i], file = fields[i + 1];
+    files.push(file);
+    if (!isManifest(file)) continue;
+    if (status !== 'A') before[file] = await read(base + ':' + file);
+    if (status !== 'D') after[file] = await read((head || '') + ':' + file);
+  }
+  return { files, before, after };
+}
+
+export async function practiceReport(cwd, { base, work, task }, lookup) {
+  const inputs = await practiceInputs(cwd, base, work);
+  const changes = dependencyChanges(inputs);
+  const registry = lookup ? await lookup(changes) : {};
+  return checkPractices({ changes, files: inputs.files, task, registry });
 }
 
 export function describeFailure(verify) {

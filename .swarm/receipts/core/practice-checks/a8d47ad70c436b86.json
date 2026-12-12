@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "practice-checks",
+  "base": "5206363c68b780c0089e3be43c5df781bbe8f9d0",
+  "work": "6134f5a17818f0d635c7c56a5d6ba2ed9995c733",
+  "tree": "2c6a1f60787bee4d1140885f541ce83db342c31d",
+  "diffSha256": "15dfd31a4acc92c79d7b2a0def461bab103746b64c44a2efd63c91625c31b4f2",
+  "filesChanged": 9,
+  "linesChanged": 560,
+  "agent": {
+    "runner": "shell:codex",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 299001
+  },
+  "attempts": 1,
+  "sandbox": "none",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 74909,
+      "outputSha256": "733c84731a4d019136bca88ba0f48908883649d2ac9fd55dc2d79d938647ff2a"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/practice-checks.test.mjs",
+      "exit": 0,
+      "ms": 92,
+      "outputSha256": "3292fa76facc9ec27839a076a20de372fad453f70df74dc6300225dc4a2f500f"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "ae93e9ebf54c4961de54fca5253fc7101281346445f7284491489dcb92f75a46",
+    "approach": "Built on #83 with a pure comparison, checked Git blobs, a bounded registry lookup and tests using signed temporary repositories, mock worker retries and simulated npm data. The outer Codex sandbox provides isolation. The separate online workflow step needs a maintainer."
+  },
+  "ts": "2026-12-12T18:54:58.449Z",
+  "signer": {
+    "id": "a8d47ad70c436b86",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAXAFvlgH9uiJ1fusrmXuPlbipR6SamIIT+hLoekttRmQ="
+  },
+  "sig": "PrPcC0CGzJ1uNIbhhT/zJvEnWinc74TfbFZr0woNcWQIHOwyDUMqSKKHPVp8oeJWkv8tRHa+MHcikPE2J32JDg=="
+}
