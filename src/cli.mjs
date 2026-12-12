@@ -27,6 +27,7 @@ import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
 import { roadmap, milestoneLine } from './milestones.mjs';
+import { backtest, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
 import { skillUpdate } from './update.mjs';
 import { buildStats, renderStats, statsHtml } from './stats.mjs';
@@ -37,7 +38,7 @@ import { flushOutbox, held } from './outbox.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
@@ -56,6 +57,7 @@ ${c.bold('Volunteer')}
                                                  your plan stops it
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
+  swarm forecast --backtest [--project <id>] [--json]   check past milestone estimates against receipts
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
   swarm stats --models                           scorecard per author model: merge rate, cost per merge, review scores
   swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
@@ -258,6 +260,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   const usingDefault = !(args.repo || process.env.SWARM_REPO) && !(config.chosen || []).length;
   const tasksByRepo = {};
   const activity = {};
+  const milestones = {};
   const access = {};
   // What is outstanding in the chosen repositories, in the order to deal with it: work waiting
   // for review or merge, pull requests that are not submissions (a release), then every task.
@@ -270,6 +273,9 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       // never started, and so the reason given is this one rather than whatever fails next.
       access[spec] = await board.access();
       const claims = await board.claims(mirror.projects);
+      for (const p of projectSummaries(mirror.dir, readLedger(mirror.dir), { claims })) {
+        if (p.milestone) milestones[`${spec}#${p.id}`] = p.milestone;
+      }
       tasksByRepo[spec] = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }).map((r) => ({
         project: r.project.id,
         projectName: r.project.name,
@@ -301,7 +307,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
     }
   }
   const update = skillUpdate();
-  const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, access, waiting: held().length });
+  const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, milestones, access, waiting: held().length });
   // A newer release than the installed plugin is running: its instructions come with it.
   return { ...briefing, agenda, ...(update ? { skillUpdate: update } : {}) };
 }
@@ -352,23 +358,36 @@ async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), pr
  * Every project of a checkout as the page and `swarm stats` show it: tasks with their state,
  * the milestones with progress and forecast, and a one-line summary of the current milestone.
  */
-export function projectSummaries(root, receipts, { now = new Date() } = {}) {
-  const valid = receipts.filter((r) => r.valid && r.kind === 'receipt');
+export function projectSummaries(root, receipts, { now = new Date(), claims = new Map() } = {}) {
   return loadProjects(root).map((p) => {
     const done = completedTasks(root, p.id);
-    const state = (t) => (done.has(t.id) ? 'done' : 'open');
-    const plan = roadmap(p, { state, mergedAt: valid.filter((r) => r.project === p.id).map((r) => r.ts), now });
+    const history = receiptHistory(p, receipts, now);
+    const tasks = p.tasks.map((t) => {
+      const live = claims.get(t.ref) || [];
+      const review = live.find((c) => c.submitted);
+      const state = done.has(t.id) ? 'done' : review ? 'review' : live.length ? 'working' : 'open';
+      const start = Date.parse(live[0]?.exp) - p.claimTtlMinutes * 60000;
+      const since = review?.createdAt || (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
+      return { ...t, state, since };
+    });
+    const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, now });
     const current = plan.milestones.find((m) => m.id === plan.current) || null;
     return {
       id: p.id,
       name: p.name || p.id,
       description: p.description || '',
       vision: p.vision ?? null,
-      tasks: p.tasks.map((t) => ({ ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null, state: done.has(t.id) ? 'done' : t.status === 'ready' ? 'open' : t.status })),
+      history,
+      tasks: tasks.map((t) => ({ ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null, state: t.state === 'open' && t.status !== 'ready' ? t.status : t.state })),
       milestones: plan.milestones,
       currentMilestone: plan.current,
       backlog: plan.backlog,
-      milestone: current && { id: current.id, title: current.title, benefit: current.benefit, percent: current.percent, eta: current.forecast ? `likely ${current.forecast.likelyText}` : null, line: milestoneLine(current) },
+      milestone: current && {
+        id: current.id, title: current.title, benefit: current.benefit, percent: current.percent,
+        forecast: current.forecast,
+        eta: current.forecast ? `likely ${current.forecast.likelyText} · 85% ${current.forecast.conservativeText}` : null,
+        line: milestoneLine(current),
+      },
     };
   });
 }
@@ -390,11 +409,14 @@ export async function gatherStats({ args = {} } = {}) {
   const byRepo = new Map();
   for (const t of targets(args, loadConfig())) byRepo.set(t.repo, [...(byRepo.get(t.repo) || []), t.project]);
   for (const [repo, picks] of byRepo) {
-    const root = (await context(args, { needsIdentity: false, repoSpec: repo })).mirror.dir;
+    const { mirror, board } = await context(args, { needsIdentity: false, repoSpec: repo });
+    const root = mirror.dir;
+    // A board outage must not prevent reading the merged ledger.
+    const claims = await board.claims(mirror.projects).catch(() => undefined);
     const mine = readLedger(root);
     receipts.push(...mine);
     const all = picks.some((x) => !x);
-    projects.push(...projectSummaries(root, mine).filter((p) => all || picks.includes(p.id)));
+    projects.push(...projectSummaries(root, mine, { claims }).filter((p) => all || picks.includes(p.id)));
   }
   return buildStats({ board: leaderboard(receipts), projects, me: identity?.id || null, models: ledgerScorecard(receipts) });
 }
@@ -983,6 +1005,24 @@ const commands = {
       return ok(`Wrote ${args.out}`);
     }
     log(svg);
+  },
+
+  async forecast(args) {
+    if (!args.backtest) throw new Error('Usage: swarm forecast --backtest [--cwd <path>] [--project <id>] [--json]');
+    const local = args.cwd || (!args.repo && !process.env.SWARM_REPO && fs.existsSync('.swarm/projects'));
+    const root = local ? path.resolve(args.cwd || '.') : (await context(args, { needsIdentity: false })).mirror.dir;
+    const projects = loadProjects(root).filter((p) => !args.project || p.id === args.project);
+    if (!projects.length) throw new Error(args.project ? `Unknown project: ${args.project}` : 'No Swarm projects found.');
+    const receipts = readLedger(root);
+    const now = new Date();
+    const reports = projects.map((p) => backtest(p, { history: receiptHistory(p, receipts, now), now }));
+    const note = 'Replay uses current milestone scope and receipt times as proxies for merges. Historical claims and reviews are unavailable. Fewer than 30 milestones is too little evidence for calibration.';
+    if (args.json) return log(JSON.stringify({ note, reports }, null, 2));
+    log(note);
+    for (const r of reports) {
+      const score = r.total ? `${r.hits}/${r.total} (${Math.round(100 * r.coverage)}%) · median absolute error ${r.medianAbsoluteErrorHours.toFixed(1)}h` : 'insufficient history';
+      log(`${r.project} · 85% deadline met: ${score} · ${r.skipped} skipped, ${r.incomplete} incomplete`);
+    }
   },
 
   /** Static data for the project page: projects, task states, milestones and the ledger, from a checkout. */
