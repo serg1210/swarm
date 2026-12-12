@@ -39,6 +39,13 @@ function pull(p) {
     draft: p.draft === true, author_association: p.author_association, html_url: web + '/pull/' + p.number };
 }
 
+// For conditional GitHub reads keep only public fields. A page of 100 unrelated
+// comments must still trigger the next page and retain its oldest update time.
+export function pageForReuse(kind, rows) {
+  if (!Array.isArray(rows)) throw Error('Incomplete activity');
+  return rows.map(row => kind === 'pulls' ? pull(row) : comment(row) || { updated_at: row?.updated_at });
+}
+
 export function projectRows(kind, rows) {
   if (!Array.isArray(rows)) throw Error('Incomplete activity');
   const unique = new Map();
