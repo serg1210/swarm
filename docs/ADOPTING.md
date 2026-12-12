@@ -113,6 +113,24 @@ the agent sees its output and gets one more attempt by default.
 A task is done when a receipt for it is merged; you never edit the task file to close it. On
 GitHub, run `swarm sync` after merging new tasks to open the issue workers claim on.
 
+### Offer a response target
+
+Ask a reviewer to opt in before publishing their GitHub login. If they agree to
+respond within 24 hours of a pull request opening, add both lines to the task's
+frontmatter.
+
+```yaml
+reviewer: "Sam-dev"
+reviewHours: 24
+```
+
+Use a quoted login without `@` and a number of either 24 or 48. Run `swarm lint`
+and merge the task change. Volunteers see the target in `swarm first`. A reply
+can request changes, approve or decline the contribution. The target cannot
+guarantee a merge. It sends no notifications, grants no approval rights and leaves
+the project's review quorum and the readiness check's reviewer count unchanged.
+To withdraw it, remove both lines and merge the change into the default branch.
+
 ## Pin acceptance tests
 
 If the agent can edit the test that judges it, it can make the test pass by weakening it. To

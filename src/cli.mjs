@@ -405,7 +405,11 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       description: p.description || '',
       vision: p.vision ?? null,
       history,
-      tasks: tasks.map((t) => ({ ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null, state: t.state === 'open' && t.status !== 'ready' ? t.status : t.state })),
+      tasks: tasks.map((t) => ({
+        ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null,
+        ...(t.reviewer ? { reviewer: t.reviewer, reviewHours: t.reviewHours } : {}),
+        state: t.state === 'open' && t.status !== 'ready' ? t.status : t.state,
+      })),
       milestones: plan.milestones,
       currentMilestone: plan.current,
       backlog: plan.backlog,
