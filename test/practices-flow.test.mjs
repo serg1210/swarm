@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { generateKeyPairSync } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { buildReceipt } from '../src/receipt.mjs';
+import { reverify } from '../src/review.mjs';
 import { fingerprint } from '../src/identity.mjs';
 import { loadProject, receiptPath } from '../src/project.mjs';
 import { diffSummary, practiceReport } from '../src/verify.mjs';
@@ -70,6 +71,13 @@ test('the signed receipt controls the task, and checks read blobs even after the
   const ci = cli('ci', '--base', base, '--title', '[swarm] p/strict', '--unsafe-no-sandbox');
   assert.equal(ci.status, 1);
   assert.match(ci.stdout, /unexpected-dependency/);
+  git('update-ref', 'refs/remotes/origin/main', base);
+  for (const runChecks of [true, false]) {
+    const review = await reverify({ mirror: { dir: cwd, branch: 'main' }, head: git('rev-parse', 'HEAD'), runChecks });
+    assert.equal(review.ok, false);
+    assert.match(review.problems.join(' '), /unapproved dependency/);
+    assert.equal(review.workDir, null);
+  }
   write(file, JSON.stringify({ ...receipt, agent: { model: 'wrong' } }));
   git('add', file);
   git('commit', '--amend', '-q', '--no-edit');
@@ -94,6 +102,29 @@ test('a failed worker gets a second attempt with feedback and only the corrected
   assert.match(result.stdout, /Submitted p\/strict/);
   const ref = git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm');
   assert.equal(git('show', ref + ':package.json'), '{}');
+});
+
+test('shell sessions can fix a practice failure before anything is published', t => {
+  const { cwd, git, cli, env } = sample(t);
+  env.SWARM_UNSAFE_NO_SANDBOX = '1';
+  const begin = cli('task', 'begin', '--repo', cwd, '--task', 'p/strict', '--agent', 'test-shell');
+  assert.equal(begin.status, 0, begin.stderr);
+  const { session, workDir } = JSON.parse(begin.stdout);
+  const finish = () => cli('task', 'finish', '--session', session, '--summary', 'Change dependencies');
+  fs.writeFileSync(path.join(workDir, 'package.json'), '{"dependencies":{"lib":"file:../local"}}');
+  const bad = finish();
+  assert.equal(bad.status, 1, bad.stderr);
+  const result = JSON.parse(bad.stdout);
+  assert.equal(result.failedStep, 'practices');
+  assert.equal(result.final, false);
+  assert.match(result.problem, /unapproved dependency/);
+  assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm'), '');
+  fs.writeFileSync(path.join(workDir, 'package.json'), '{}');
+  const good = finish();
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(JSON.parse(good.stdout).ok, true);
+  const branch = git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm');
+  assert.equal(git('show', branch + ':package.json'), '{}');
 });
 
 test('a long summary still leaves room for the checks', () => {

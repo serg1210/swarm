@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { step, ok, fail, c } from './util.mjs';
 import { signDoc, verifyDoc } from './identity.mjs';
-import { git, runVerify, describeFailure } from './verify.mjs';
+import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { buildReview, checkSubmission } from './receipt.mjs';
 import { makeWorkDir, loadProjectsAt } from './repo.mjs';
 
@@ -94,6 +94,10 @@ export async function reverify({ repo, mirror, head, sandbox, projects, runCheck
   projects ??= await loadProjectsAt(mirror.dir, base);
   const check = await checkSubmission(mirror.dir, { base, head, projects });
   if (!check.ok) return { ...check, base, verify: { ok: false, results: [] }, workDir: null };
+  // Bind the decision to the verified task even when a recent review lets us skip the sandbox.
+  const { findings } = await practiceReport(mirror.dir, { base, work: check.work, task: check.task });
+  const problems = findings.filter(f => f.level === 'fail').map(f => f.message);
+  if (problems.length) return { ...check, ok: false, problems, base, verify: { ok: false, results: [] }, workDir: null };
   // The caller reproduced the checks a moment ago (a review that just ran); do not run them twice.
   if (!runChecks) return { ...check, base, verify: { ok: true, results: [] }, workDir: null };
   const workDir = await makeWorkDir(repo, mirror, { name: `review-${check.project.id}-${check.task.id}`, commit: check.work });

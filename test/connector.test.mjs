@@ -60,7 +60,7 @@ test.before(() => {
   const seed = path.join(tmp, 'seed');
   write(
     path.join(seed, '.swarm/projects/demo/project.json'),
-    JSON.stringify({ name: 'Demo', paths: ['src/**'], protect: ['check.mjs'], verify: [{ name: 'check', run: 'node check.mjs' }], review: { quorum: 1 } }),
+    JSON.stringify({ name: 'Demo', paths: ['src/**', 'package.json'], protect: ['check.mjs'], verify: [{ name: 'check', run: 'node check.mjs' }], review: { quorum: 1 } }),
   );
   for (const t of ['one', 'two', 'three', 'four', 'five']) write(path.join(seed, `.swarm/projects/demo/tasks/${t}.md`), `---\ntitle: Add module ${t}\nsize: S\n---\nCreate src/${t}.mjs exporting a function.\n`);
   write(path.join(seed, 'check.mjs'), "import fs from 'node:fs';\nfor (const f of fs.readdirSync('src')) { const m = await import('./src/' + f); if (typeof Object.values(m)[0] !== 'function') process.exit(1); }\n");
@@ -155,6 +155,14 @@ test('connector mode: confined file tools, verifier feedback, signed submission'
   // Fix it with an exact-text edit; ambiguous edits are refused.
   assert.match((await c.call('swarm_edit', { session: s, path: 'src/one.mjs', old_text: 'nope', new_text: 'x' })).error, /not found/);
   await c.call('swarm_edit', { session: s, path: 'src/one.mjs', old_text: 'const one = 1;', new_text: 'const one = () => 1;' });
+  // The verifier now passes, but the manifest still needs the task's permission.
+  await c.call('swarm_write', { session: s, path: 'package.json', content: '{"dependencies":{"helper":"^1"}}' });
+  const denied = await c.call('swarm_finish', { session: s, summary: 'Added helper' });
+  assert.equal(denied.failedStep, 'practices');
+  assert.match(denied.problem, /unapproved dependency helper/);
+  assert.equal(denied.attemptsLeft, 1);
+  assert.deepEqual(refs('refs/heads/swarm'), []);
+  await c.call('swarm_delete', { session: s, path: 'package.json' });
   const good = await c.call('swarm_finish', { session: s, summary: 'Added src/one.mjs exporting a function.' });
   assert.equal(good.ok, true, JSON.stringify(good));
   assert.deepEqual(good.verified, ['check']);
@@ -167,7 +175,7 @@ test('connector mode: confined file tools, verifier feedback, signed submission'
   const receipt = JSON.parse(sh('git', ['show', `${branch}:${receiptFile}`], remote));
   assert.equal(receipt.agent.runner, 'connector:test-host');
   assert.equal(receipt.agent.selfReported, true);
-  assert.equal(receipt.attempts, 2);
+  assert.equal(receipt.attempts, 3);
   assert.deepEqual(refs('refs/swarm/claims'), []);
 
   // Asking again returns the stored outcome; the session is closed to further edits.
