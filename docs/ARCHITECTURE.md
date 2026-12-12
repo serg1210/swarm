@@ -172,3 +172,10 @@ top-level `bin/` directory because claude.ai and Cowork refuse plugins that have
    base commit; in another repository, replace that step with a checkout of a pinned Swarm release.
 4. Require the `swarm-verify` status check and allow merge commits (a merge commit keeps the work
    commit, and so the receipt's hashes, in history).
+
+## Roadmap designs
+
+- [Milestone forecasts](FORECAST.md) describes how the CLI, briefing and project page can
+  share a local estimate and test its accuracy against the ledger.
+- [Repository sponsorship](SPONSOR.md) explains how a sponsor can discover work on public
+  repositories, how volunteers choose it and who can approve an upstream pull request.
