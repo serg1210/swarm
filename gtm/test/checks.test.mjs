@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadContext, parseAsset, checkSlop, checkClaims, checkStructure, checkLinks, checkAsset } from '../checks/lib.mjs';
+import { loadContext, parseAsset, checkSlop, checkClaims, checkStructure, checkLinks, checkReadability, sentences, checkAsset } from '../checks/lib.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = loadContext(root);
@@ -49,6 +49,34 @@ test('links: external links need the allowlist, relative links must resolve', ()
   assert.ok(checkLinks(asset('See [this](https://evil.example/x).'), ctx).some((p) => p.includes('allowlist')));
   assert.ok(checkLinks(asset('Bare https://tracker.example/pixel here.'), ctx).some((p) => p.includes('allowlist')));
   assert.ok(checkLinks(asset('See [gone](./missing.md).'), ctx).some((p) => p.includes('broken')));
+});
+
+test('readability: long sentences, high average and long paragraphs', () => {
+  const w = (n) => Array.from({ length: n }, () => 'word').join(' ');
+  assert.deepEqual(checkReadability(asset('# A heading\n\nShort one. Short two?\n\n- item one\n- item two\n')), []);
+  const long = checkReadability(asset(`One two three four five six ${w(40)}.`));
+  assert.ok(long.some((p) => p.includes('46 words') && p.includes('"One two three four five six ...')));
+  assert.ok(checkReadability(asset(`${w(30)}. ${w(30)}. ${w(30)}.`)).some((p) => p.includes('average')));
+  assert.deepEqual(checkReadability(asset(`${w(30)}. ${w(10)}. ${w(10)}.`)), []);
+  const para = Array.from({ length: 13 }, () => `${w(10)}.`).join(' ');
+  assert.ok(checkReadability(asset(para)).some((p) => p.includes('paragraph of 130 words')));
+  // A hard-wrapped paragraph is still one paragraph.
+  assert.ok(checkReadability(asset(para.replace(/\. /g, '.\n'))).some((p) => p.includes('paragraph')));
+});
+
+test('readability: headings, tables and list items are separate units; code is ignored', () => {
+  const w = (n) => Array.from({ length: n }, () => 'word').join(' ');
+  assert.deepEqual(checkReadability(asset(`- ${w(20)}\n- ${w(20)}\n- ${w(20)}\n1. ${w(20)}\n`)), []);
+  assert.deepEqual(checkReadability(asset(`# ${w(50)}\n\n| ${w(50)} |\n|---|\n\nFine.`)), []);
+  assert.deepEqual(checkReadability(asset(`Short.\n\n\`\`\`\n${w(200)}\n\`\`\`\n`)), []);
+});
+
+test('readability: dots in abbreviations, versions and file names do not end sentences', () => {
+  assert.deepEqual(sentences('Use Node 2.1 or newer, e.g. from npm, and read facts.json first. Done.'), [
+    'Use Node 2.1 or newer, e.g. from npm, and read facts.json first.',
+    'Done.',
+  ]);
+  assert.deepEqual(sentences('Ask, i.e. write it down? Yes! **Bold.** Last'), ['Ask, i.e. write it down?', 'Yes!', '**Bold.**', 'Last']);
 });
 
 test('every shipped asset passes every check', () => {

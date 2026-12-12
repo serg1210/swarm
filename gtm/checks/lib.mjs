@@ -122,7 +122,66 @@ export function checkLinks(asset, ctx) {
   return problems;
 }
 
-export const CHECKS = { structure: checkStructure, claims: checkClaims, slop: checkSlop, links: checkLinks };
+export const MAX_SENTENCE_WORDS = 40;
+export const MAX_AVERAGE_WORDS = 22;
+export const MAX_PARAGRAPH_WORDS = 120;
+
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+// A sentence ends at . ? or ! (optionally followed by closing quotes, brackets or emphasis)
+// when whitespace or the end of the text follows. Dots inside 2.1 or facts.json never match.
+const SENTENCE_END = /[.?!]+["'”’)\]*_]*(?=\s|$)/g;
+const ABBREVIATION = /(?:^|[^A-Za-z])(?:e\.g|i\.e|vs|cf)\.$/i;
+
+/** Paragraphs and list items of prose. Headings, table rows and blank lines are not copy units. */
+export function units(text) {
+  const out = [];
+  let current = null;
+  const flush = () => { if (current !== null && words(current).length) out.push(current); current = null; };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/^\s*>\s?/, '');
+    if (!line.trim() || /^\s*#{1,6}(\s|$)/.test(line) || /^\s*\|/.test(line)) { flush(); continue; }
+    if (LIST_ITEM.test(line)) { flush(); current = line.replace(LIST_ITEM, ''); continue; }
+    current = current === null ? line.trim() : `${current} ${line.trim()}`;
+  }
+  flush();
+  return out;
+}
+
+export function sentences(unit) {
+  const out = [];
+  let start = 0;
+  for (const m of unit.matchAll(SENTENCE_END)) {
+    if (ABBREVIATION.test(unit.slice(0, m.index + 1))) continue;
+    const end = m.index + m[0].length;
+    out.push(unit.slice(start, end).trim());
+    start = end;
+  }
+  out.push(unit.slice(start).trim());
+  return out.filter((s) => words(s).length);
+}
+
+const opening = (text) => words(text).slice(0, 6).join(' ');
+
+export function checkReadability(asset) {
+  const problems = [];
+  let total = 0;
+  let count = 0;
+  for (const unit of units(prose(asset.body))) {
+    const n = words(unit).length;
+    if (n > MAX_PARAGRAPH_WORDS) problems.push(`paragraph of ${n} words; keep paragraphs to at most ${MAX_PARAGRAPH_WORDS}: "${opening(unit)} ..."`);
+    for (const s of sentences(unit)) {
+      const len = words(s).length;
+      total += len;
+      count++;
+      if (len > MAX_SENTENCE_WORDS) problems.push(`sentence of ${len} words; keep sentences to at most ${MAX_SENTENCE_WORDS}: "${opening(s)} ..."`);
+    }
+  }
+  const average = count ? total / count : 0;
+  if (average > MAX_AVERAGE_WORDS) problems.push(`average sentence length is ${average.toFixed(1)} words; keep it at most ${MAX_AVERAGE_WORDS}`);
+  return problems;
+}
+
+export const CHECKS = { structure: checkStructure, claims: checkClaims, slop: checkSlop, links: checkLinks, readability: checkReadability };
 
 export function checkAsset(file, ctx) {
   const asset = parseAsset(file);
