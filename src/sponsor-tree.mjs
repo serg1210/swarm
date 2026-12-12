@@ -33,9 +33,12 @@ export async function fetchBase(dir, { repo, base }) {
   if (!oid(base)) throw new Error('Expected a full commit ID.');
   fs.mkdirSync(dir, { mode: 0o700 });
   await git(dir, ['init', '--bare', '--template=', '--quiet'], { env });
+  // Honour managed network routes just for the public download. No user Git
+  // configuration, credential helpers or proxy variables enter the verifier.
+  const proxy = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(https?|all|no)_proxy$/i.test(key)));
   await git(dir, ['-c', 'fetch.fsckObjects=true', '-c', 'http.followRedirects=false',
     'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', '--depth=1',
-    'https://github.com/' + repo + '.git', base], { env, timeoutMs: 90000 });
+    'https://github.com/' + repo + '.git', base], { env: { ...env, ...proxy }, timeoutMs: 90000 });
 }
 
 function text(data) {

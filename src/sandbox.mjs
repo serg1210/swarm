@@ -148,18 +148,32 @@ export async function runSandboxed(command, { workDir, mode, project, timeoutMs 
       const image = project?.sandbox?.image;
       if (!image) throw new Error(`Project ${project?.id} has no sandbox.image; docker sandbox needs one`);
       const args = ['run', '--rm', '--network', network ? 'bridge' : 'none', '--cap-drop', 'ALL'];
-      if (project.sandbox.localOnly) {
-        if (network || !/^sha256:[a-f0-9]{64}$/.test(image) || workDir.includes(':')) {
+      const local = project.sandbox.localOnly;
+      const cid = path.join(tmpDir, 'container-id');
+      if (local) {
+        if (network || !/^sha256:[a-f0-9]{64}$/.test(image) || /[:,]/.test(workDir)) {
           throw new Error('Local verification requires an offline image ID and an unambiguous mount.');
         }
-        args.push('--pull=never', '--entrypoint', '/bin/sh');
+        args.push('--pull=never', '--entrypoint', '/bin/sh', '--cidfile', cid);
+        // A missing bind source must fail. Docker's -v can silently create an empty directory.
+        args.push('--mount', 'type=bind,src=' + workDir + ',dst=/work');
+        // Docker can inject proxy credentials from the user's client config.
+        for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'FTP_PROXY']) {
+          args.push('-e', key + '=', '-e', key.toLowerCase() + '=');
+        }
+      } else {
+        args.push('-v', workDir + ':/work');
       }
       args.push('--security-opt', 'no-new-privileges', '--pids-limit', '512', '--memory', '4g');
-      args.push('-v', `${workDir}:/work`, '-w', '/work', '-e', 'CI=1', '-e', 'NO_COLOR=1', '-e', 'HOME=/tmp', '-e', 'SWARM_SANDBOX=1');
+      args.push('-w', '/work', '-e', 'CI=1', '-e', 'NO_COLOR=1', '-e', 'HOME=/tmp', '-e', 'SWARM_SANDBOX=1');
       if (typeof process.getuid === 'function') args.push('--user', `${process.getuid()}:${process.getgid()}`);
       args.push(image);
-      if (!project.sandbox.localOnly) args.push('/bin/sh');
+      if (!local) args.push('/bin/sh');
       res = await run('docker', [...args, '-c', command], { timeoutMs });
+      if (local && res.timedOut && fs.existsSync(cid)) {
+        const id = fs.readFileSync(cid, 'utf8').trim();
+        if (/^[a-f0-9]{64}$/.test(id)) await run('docker', ['rm', '--force', id], { timeoutMs: 15000 });
+      }
     } else if (mode === 'none' || mode === 'cloud-vm') {
       res = await run('/bin/sh', ['-c', command], { cwd: workDir, env, timeoutMs });
     } else {
