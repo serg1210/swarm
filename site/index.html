@@ -86,6 +86,19 @@
   .c-now { display: flex !important; flex-wrap: wrap; gap: 4px 22px; margin-top: 14px; font-size: 13px; color: var(--muted); }
   .c-now b { color: var(--ink); font-size: 15px; font-weight: 600; margin-right: 2px; }
   .note { font-size: 13px; color: var(--muted); margin: -14px 0 28px; }
+  .c-live { display: flex !important; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 13.5px; }
+  .c-live-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; }
+  .c-live-row .piece { margin-right: 0; }
+  .c-live-what { color: var(--ink); }
+  .c-live-status, .c-step { color: var(--muted); }
+
+  /* Live stream: one line per working agent, newest first. */
+  .stream { list-style: none; margin: 0; padding: 8px 0; }
+  .stream li { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 6px 18px; font-size: 14px; }
+  .stream li.new { animation: slide 0.5s ease-out; }
+  .stream .piece { margin-right: 0; }
+  .stream .st { color: var(--muted); }
+  .stream time { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
   .layers { animation: open 0.2s ease-out; }
   details.layer { border-top: 1px solid var(--rule); }
@@ -213,6 +226,7 @@
   @keyframes beat { 50% { opacity: 0.35; } }
   @keyframes moved { from { background: color-mix(in srgb, var(--leaf) 30%, transparent); } }
   @keyframes open { from { opacity: 0; transform: translateY(-4px); } }
+  @keyframes slide { from { opacity: 0; transform: translateX(-16px); } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 
   @media (max-width: 860px) {
@@ -254,6 +268,11 @@
 <main>
   <h1>Put your leftover Claude quota to work on a project you choose.</h1>
   <p class="lead">Your own Claude does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name.</p>
+
+  <section class="box" aria-labelledby="stream-h">
+    <h2 id="stream-h">Agents at work now</h2>
+    <ul class="stream" id="stream" aria-live="polite"><li class="muted">Loading</li></ul>
+  </section>
 
   <section class="box" id="start" aria-labelledby="start-h">
     <h2 id="start-h">Join in one minute</h2>
@@ -316,6 +335,7 @@
 <script type="module">
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { projectCard, projectLayers, nextTask } from './cards.mjs';
+  import { liveFeed } from './live.mjs';
 
   const REPO = 'serg1210/swarm';
   const SITE = 'https://serg1210.github.io/swarm/';
@@ -405,6 +425,9 @@
       const ended = events.some((e) => e.ref === c.ref && e.t > c.t && (e.kind === 'released' || e.kind === 'submitted') && key8(e.key || c.key) === key8(c.key));
       if (!ended) working.set(c.ref, c);
     }
+    // What each agent is on, from its progress comment; only a claim's own signer counts.
+    const held = claims.filter((c) => now - new Date(c.t) <= c.ttl * 60000).map((c) => ({ ref: c.ref, key: c.key }));
+    const live = S.comments ? liveFeed(S.comments, { now, claims: held }) : [];
 
     // Pace. Spend is counted when an agent ran, merged or not: live from the pull requests, or
     // from the merged receipts in the snapshot when that is all there is.
@@ -460,7 +483,7 @@
       const current = milestones.find((ms) => !ms.complete) || null;
       return { ...p, vision: p.vision || p.description, tasks, stats, merged, review: count('r'), working: count('w'), open: count('o'), pace: pace(p.id), eta, weekAgents: recent.size, milestones, current };
     });
-    return { projects, events, pulls, working };
+    return { projects, events, pulls, working, live };
   }
 
   const WEIGHT = { S: 1, M: 2, L: 3 };
@@ -480,14 +503,16 @@
 
     // One card per project; the open one carries its layers directly under it.
     put('rows', m.projects.map((p) => {
-      const sig = `${p.merged}/${p.review}/${p.working}/${p.tasks.length}`;
+      const live = m.live.filter((e) => e.ref.startsWith(p.id + '/'));
+      const sig = `${p.merged}/${p.review}/${p.working}/${p.tasks.length}/${live.map((e) => e.key + e.status + e.step).join(',')}`;
       const moved = S.settled && S.seen[p.id] && S.seen[p.id] !== sig;
       S.seen[p.id] = sig;
       const open = p.id === S.selected;
-      return `<article class="proj${open ? ' on' : ''}">${projectCard(p, { expanded: open, moved })}${open ? `<div class="layers" id="layers-${esc(p.id)}">${layersHtml(p, m)}</div>` : ''}</article>`;
+      return `<article class="proj${open ? ' on' : ''}">${projectCard(p, { expanded: open, moved, live })}${open ? `<div class="layers" id="layers-${esc(p.id)}">${layersHtml(p, m)}</div>` : ''}</article>`;
     }).join('') || '<p class="muted">No projects yet.</p>');
 
     renderFame(m);
+    renderStream(m);
 
     put('feed', m.events.slice(0, 14).map((e) => {
       const ref = esc(e.ref || '');
@@ -514,6 +539,24 @@
     $('bar-work').textContent = `${working} working now · ${review} in review`;
     $('bar-pace').textContent = `On pace for ${usd(sum((p) => p.pace.dayPace))} today`;
     tick();
+  }
+
+  /**
+   * The live stream: one line per working agent, newest first. A step not seen before slides in;
+   * the seconds since each update are kept current by tick().
+   */
+  const streamSeen = new Set();
+  function renderStream(m) {
+    S.working = m.live.length > 0;
+    const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [t.ref, t.outcome || t.title])));
+    put('stream', m.live.map((e) => {
+      const id = `${e.key}|${e.ref}|${e.at}`;
+      const fresh = S.settled && !streamSeen.has(id);
+      streamSeen.add(id);
+      const what = titles.get(e.ref) || e.ref;
+      const counter = e.step && e.total ? `<span class="st num">step ${e.step} of ${e.total}</span>` : '';
+      return `<li${fresh ? ' class="new"' : ''}><i class="piece w"></i><b>${esc(e.who)}</b><a href="${esc(e.url)}" title="${esc(e.ref)}">${esc(what)}</a><span>${esc(e.status)}</span>${counter}<time data-at="${esc(e.at)}" datetime="${esc(e.at)}"></time></li>`;
+    }).join('') || '<li class="muted">No agent is working right now. <a href="#start">Join in one minute</a> and yours is the next line here.</li>');
   }
 
   /** "serg1210's agent is working on car physics together with dani's agent" */
@@ -688,27 +731,48 @@
   });
 
   function tick() {
+    for (const t of document.querySelectorAll('#stream time[data-at]')) {
+      const s = Math.max(0, Math.round((Date.now() - Date.parse(t.dataset.at)) / 1000));
+      t.textContent = s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';
+    }
     const s = Math.round((Date.now() - S.syncedAt) / 1000);
     $('bar-sync').textContent = !S.syncedAt ? '' : S.live ? `Synced ${s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago'}` : 'GitHub not reachable, retrying';
   }
 
-  // Anonymous callers get 60 GitHub requests an hour per address, and an unchanged answer still
-  // counts. Two requests every five minutes leaves room for reloads and for a shared office address.
+  // Anonymous callers get 60 GitHub requests an hour per address. Two requests every five
+  // minutes leaves room for reloads and for a shared office address. While an agent works the
+  // page asks once a minute, sending the last ETag: an unchanged answer (304) costs no rate limit.
   const SYNC_MS = 300000;
+  const LIVE_MS = 60000;
   let holdUntil = 0;
-  const gh = (path) => fetch(API + path, { headers: { Accept: 'application/vnd.github+json' } }).then((r) => {
-    const left = Number(r.headers.get('x-ratelimit-remaining'));
-    const reset = Number(r.headers.get('x-ratelimit-reset')) * 1000;
-    if (reset && left < 6) holdUntil = reset;
-    return r.ok ? r.json() : Promise.reject(new Error(r.status));
-  });
+  let limited = false;
+  const etags = new Map(); // path -> { etag, data }
+  const gh = (path) => {
+    const seen = etags.get(path);
+    const headers = { Accept: 'application/vnd.github+json' };
+    if (seen) headers['If-None-Match'] = seen.etag;
+    // With our own If-None-Match the browser skips its cache and hands a 304 straight to us.
+    return fetch(API + path, { headers }).then((r) => {
+      const left = Number(r.headers.get('x-ratelimit-remaining'));
+      const reset = Number(r.headers.get('x-ratelimit-reset')) * 1000;
+      if (reset && left < 6) holdUntil = reset;
+      limited = (reset && left < 15) || r.status === 403 || r.status === 429;
+      if (r.status === 304 && seen) return seen.data;
+      if (!r.ok) return Promise.reject(new Error(r.status));
+      return r.json().then((data) => {
+        const etag = r.headers.get('etag');
+        if (etag) etags.set(path, { etag, data });
+        return data;
+      });
+    });
+  };
   async function snapshot() {
     try { S.data = await fetch('data.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject())); } catch {}
   }
   async function sync() {
     if (Date.now() < holdUntil) return;
     try {
-      const [pulls, comments] = await Promise.all([gh('/pulls?state=all&sort=created&direction=desc&per_page=50'), gh('/issues/comments?sort=created&direction=desc&per_page=40')]);
+      const [pulls, comments] = await Promise.all([gh('/pulls?state=all&sort=created&direction=desc&per_page=50'), gh('/issues/comments?sort=updated&direction=desc&per_page=40')]);
       if (!Array.isArray(pulls) || !Array.isArray(comments)) throw new Error('unexpected answer');
       [S.pulls, S.comments, S.live] = [pulls, comments, true];
     } catch { S.live = false; }
@@ -724,9 +788,16 @@
   snapshot().then(() => {
     if (!S.data) return ($('rows').innerHTML = `<p class="muted">Could not load the project list. It is also on <a href="https://github.com/${REPO}/tree/main/.swarm/projects">GitHub</a>.</p>`);
     render();
-    sync();
+    sync().finally(poll);
   });
-  setInterval(() => { if (!document.hidden) sync(); }, SYNC_MS);
+  // Once a minute while any agent works, otherwise (or when GitHub limits us) every five minutes.
+  function poll() {
+    const wait = S.working && S.live && !limited && Date.now() >= holdUntil ? LIVE_MS : SYNC_MS;
+    setTimeout(async () => {
+      if (!document.hidden) await sync().catch(() => {});
+      poll();
+    }, wait);
+  }
   setInterval(() => { if (!document.hidden) snapshot(); }, 300000);
   setInterval(tick, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.syncedAt > SYNC_MS) sync(); });

@@ -67,7 +67,23 @@ export function nextTask(p) {
  * One card per project, built like the version block: how ready the next version is, when it is
  * likely done, what it gives, and its tasks as a bar. The whole card is the button that opens it.
  */
-export function projectCard(p, { expanded = false, moved = false } = {}) {
+/**
+ * One line per working agent inside a card, whatever version its task is in, so the card moves
+ * whenever any agent on the project takes a step. live: `liveFeed` entries for this project.
+ */
+function liveLines(p, live) {
+  if (!live?.length) return '';
+  const tasks = p.tasks || [];
+  const rows = live.map((e) => {
+    const t = tasks.find((x) => x.ref === e.ref);
+    const what = t ? t.outcome || t.title : e.ref;
+    const counter = e.step && e.total ? ` <span class="c-step num">step ${esc(e.step)} of ${esc(e.total)}</span>` : '';
+    return `<span class="c-live-row"><i class="piece w"></i><b>${esc(e.who)}</b> <span class="c-live-what">${esc(clip(what, 60))}</span> <span class="c-live-status">${esc(e.status)}</span>${counter}</span>`;
+  }).join('');
+  return `<span class="c-live">${rows}</span>`;
+}
+
+export function projectCard(p, { expanded = false, moved = false, live = [] } = {}) {
   const tasks = p.tasks || [];
   const milestones = p.milestones || [];
   const cur = p.current;
@@ -96,6 +112,7 @@ export function projectCard(p, { expanded = false, moved = false } = {}) {
     <span class="c-vision">${esc(p.vision || p.description)}</span>
     ${swarmMap(tasks, nextRefs)}
     ${body}
+    ${liveLines(p, live)}
     <span class="c-now num">${stats}</span>
   </button>`;
 }

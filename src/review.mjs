@@ -3,7 +3,7 @@
 // reads the change against the task. Reviews are signed like receipts.
 import fs from 'node:fs';
 import { step, ok, fail, c } from './util.mjs';
-import { verifyDoc } from './identity.mjs';
+import { signDoc, verifyDoc } from './identity.mjs';
 import { git, runVerify, describeFailure } from './verify.mjs';
 import { buildReview, checkSubmission } from './receipt.mjs';
 import { makeWorkDir, loadProjectsAt } from './repo.mjs';
@@ -31,11 +31,55 @@ export function reviewPrompt({ task, diffText }) {
     diffText.length > 60_000 ? diffText.slice(0, 60_000) + '\n... (truncated; read the files directly)' : diffText,
     '```',
     '',
-    'Reply with your reasoning in a few sentences, then end with exactly one final line:',
+    'Reply with your reasoning in a few sentences. Then a `## Scores` section, one line each, every score a whole number from 1 (poor) to 5 (excellent):',
+    'correctness: <1-5>',
+    'conventions: <1-5>        (fits this repository\'s style and structure)',
+    'current-practice: <1-5>   (current, non-deprecated APIs and idioms for the language and library versions in use)',
+    'tests: <1-5>',
+    'dependencies: <1-5>',
+    'merge-as-is: yes|no',
+    '',
+    'End with exactly one final line:',
     'VERDICT: APPROVE',
     'or',
     'VERDICT: REJECT',
   ].join('\n');
+}
+
+const RUBRIC = { correctness: 'correctness', conventions: 'conventions', currentpractice: 'currentPractice', tests: 'tests', dependencies: 'dependencies' };
+const SCORE_LINE = /^\s*(?:[-*]\s+)?\**\s*(correctness|conventions|current[-_ ]?practice|tests|dependencies)\s*\**\s*(?::|-|–|=)\s*\**\s*(\d+)(?:\s*\/\s*5)?\b/i;
+const MERGE_LINE = /^\s*(?:[-*]\s+)?\**\s*merge[-_ ]as[-_ ]is\s*\**\s*(?::|-|–|=)\s*\**\s*(yes|no)\b/i;
+
+/**
+ * The reviewer's `## Scores` section: `{ scores: { correctness, conventions, currentPractice,
+ * tests, dependencies }, mergeAsIs }`. A score outside 1 to 5, or missing, is null. Null when the
+ * text has no score at all. The last line for a name wins, as the section comes at the end.
+ */
+export function parseRubric(text) {
+  const scores = { correctness: null, conventions: null, currentPractice: null, tests: null, dependencies: null };
+  let mergeAsIs = null;
+  let found = false;
+  for (const line of String(text ?? '').split('\n')) {
+    const s = SCORE_LINE.exec(line);
+    if (s) {
+      const n = Number(s[2]);
+      scores[RUBRIC[s[1].toLowerCase().replace(/[-_ ]/g, '')]] = n >= 1 && n <= 5 ? n : null;
+      found = true;
+      continue;
+    }
+    const m = MERGE_LINE.exec(line);
+    if (m) mergeAsIs = m[1].toLowerCase() === 'yes';
+  }
+  return found ? { scores, mergeAsIs } : null;
+}
+
+/** The rubric in one line, for a review comment. */
+export function rubricLine(rubric) {
+  if (!rubric) return '';
+  const s = rubric.scores;
+  const v = (n) => (n == null ? '–' : `${n}/5`);
+  const merge = rubric.mergeAsIs == null ? '' : `, merge as is: ${rubric.mergeAsIs ? 'yes' : 'no'}`;
+  return `Scores: correctness ${v(s.correctness)}, conventions ${v(s.conventions)}, current practice ${v(s.currentPractice)}, tests ${v(s.tests)}, dependencies ${v(s.dependencies)}${merge}`;
 }
 
 export function parseVerdict(text) {
@@ -84,6 +128,7 @@ export async function reviewSubmission({ repo, mirror, board, identity, runner, 
   let notes;
   let agent = { runner: 'none', model: 'none' };
   let usage = zero;
+  let rubric = null;
 
   if (!r.receipt || !verifyDoc(r.receipt).ok) {
     fail(`Not reviewable: ${r.problems.join('; ')}`);
@@ -115,10 +160,12 @@ export async function reviewSubmission({ repo, mirror, board, identity, runner, 
       return { status: 'no-verdict', usage };
     }
     notes = res.summary.replace(/^\s*VERDICT:.*$/gim, '').trim().slice(0, 4000);
+    rubric = parseRubric(res.summary);
   }
   if (r.workDir) fs.rmSync(r.workDir, { recursive: true, force: true });
 
-  const review = buildReview({ receipt: r.receipt, verdict, notes, verify: r.verify, agent, usage, sandbox: opts.sandbox, identity });
+  // The rubric is part of what the reviewer signs, so it is signed with the rest of the review.
+  const review = signDoc({ ...buildReview({ receipt: r.receipt, verdict, notes, verify: r.verify, agent, usage, sandbox: opts.sandbox, identity }), rubric }, identity);
   if (opts.dryRun) {
     ok(`Dry run: verdict ${verdict}, nothing posted`);
     return { status: 'dry-run', verdict, review };

@@ -10,6 +10,30 @@ import { buildReport } from './report.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { requiredQuorum, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
+import { progressStatus, shouldPublish } from './progress.mjs';
+
+/**
+ * Tell the board which step this claim is on, throttled. Steps: claimed, writing, each check,
+ * verified, submitted. Nothing is awaited, so a slow or failing GitHub never holds up the task.
+ */
+export function progressReporter(board, claim, { runner, checks = [] } = {}) {
+  const total = checks.length + 4;
+  let last = null;
+  return (kind, fields = {}) => {
+    if (typeof board?.progress !== 'function' || !claim?.issue) return;
+    try {
+      const status = progressStatus({ kind, runner, ...fields });
+      const at = { claimed: 1, writing: 2, checking: 3 + Math.max(0, checks.indexOf(fields.check)), verified: total - 1, held: total - 1, submitted: total }[kind];
+      const next = { kind, status, step: at ?? last?.step ?? 1, total };
+      const now = Date.now();
+      if (!shouldPublish(last, next, now)) return;
+      last = { ...next, at: now };
+      Promise.resolve(board.progress(claim, { phase: kind, status, step: next.step, total })).catch(() => {});
+    } catch {
+      /* progress is a courtesy to the site; it never fails the task */
+    }
+  };
+}
 
 export function buildPrompt({ project, task, feedback, hints, mode = 'cli', workDir, session, agentShell = false }) {
   const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
@@ -131,10 +155,13 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
   let error = null; // why the agent stopped, kept in the history
   let setup = false; // the agent never started: a problem on this machine
   const hints = board.hints?.(task.ref);
+  const report = opts.dryRun ? () => {} : progressReporter(board, claim, { runner: runner.name, checks: verifySteps(project, task).map((s) => s.name) });
+  report('claimed');
 
   try {
     for (attempts = 1; attempts <= opts.attempts; attempts++) {
       step(`Agent ${c.bold(runner.name)} working (attempt ${attempts}/${opts.attempts}, budget ${fmtUsd(opts.budgetUsd)})`);
+      report('writing', { attempt: attempts });
       const started = Date.now();
       prompt = buildPrompt({ project, task, feedback, hints, agentShell: Boolean(runner.hasShell) });
       const res = await runner.runAgent({
@@ -186,14 +213,19 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       }
 
       step(`Verifying in ${c.bold(opts.sandbox)} sandbox`);
-      verify = await runVerify(project, task, { workDir, sandbox: opts.sandbox, onStep: (s) => step(`  ${s.name}: ${c.dim(s.run)}`) });
+      verify = await runVerify(project, task, { workDir, sandbox: opts.sandbox, onStep: (s) => {
+        step(`  ${s.name}: ${c.dim(s.run)}`);
+        report('checking', { check: s.name });
+      } });
       if (verify.ok) break;
       feedback = describeFailure(verify);
       failedStep = verify.results.at(-1).name;
       fail(`Verification failed at "${failedStep}"`);
+      report('failed', { check: failedStep });
     }
 
     if (!verify?.ok) {
+      report('released');
       if (!opts.dryRun) await board.release(claim, { failedStep });
       record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(error ? { error } : {}), ...(setup ? { setup: true } : {}), ...(opts.boost ? { boost: true } : {}) });
       keep();
@@ -201,8 +233,9 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     }
 
     ok(`Verified: ${verify.results.map((r) => r.name).join(', ')} (${diff.files.length} files, ${diff.lines} lines)`);
-    const report = buildReport({ agent: { ...agentInfo, effort: opts.effort }, events, prompt, summary });
-    const receipt = await sealWork({ workDir, project, task, base: mirror.base, diff, agent: agentInfo, usage, verify, sandbox: opts.sandbox, attempts: Math.min(attempts, opts.attempts), identity, report });
+    report('verified');
+    const contribution = buildReport({ agent: { ...agentInfo, effort: opts.effort }, events, prompt, summary });
+    const receipt = await sealWork({ workDir, project, task, base: mirror.base, diff, agent: agentInfo, usage, verify, sandbox: opts.sandbox, attempts: Math.min(attempts, opts.attempts), identity, report: contribution });
 
     if (opts.dryRun) {
       ok(`Dry run: nothing pushed. Result is in ${workDir}`);
@@ -215,16 +248,19 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     } catch (err) {
       // Verified and signed, but the project is out of reach right now. Keep it; the next run
       // submits it before starting anything new. The claim is left to lapse on its own.
+      report('held');
       hold({ repoSpec: repo.github || repo.url, taskRef: task.ref, workDir, branch, claim, receipt, summary, approvalsNeeded, runner: runner.name, usage, error: err });
       record({ repo: repo.slug, task: task.ref, status: 'held', usage, runner: runner.name, ...(opts.boost ? { boost: true } : {}) });
       warn(`Work kept: ${c.bold(task.ref)} is verified but could not be submitted now (${String(err.message).trim().split('\n')[0]}). Swarm submits it on the next run.`);
       return { status: 'held', usage, rateLimit, receipt };
     }
+    report('submitted', { pr: sub.id });
     record({ repo: repo.slug, task: task.ref, status: 'submitted', usage, runner: runner.name, where: sub.where, ...(opts.boost ? { boost: true } : {}) });
     ok(`Submitted ${c.bold(task.ref)} → ${sub.where}  ${c.dim(`(${fmtUsd(usage.costUsd)} API-equivalent, ${fmtDuration(usage.durationMs)})`)}`);
     fs.rmSync(workDir, { recursive: true, force: true });
     return { status: 'submitted', usage, rateLimit, receipt, submission: sub };
   } catch (err) {
+    report('released');
     if (!opts.dryRun) await board.release(claim).catch(() => {});
     keep();
     throw err;

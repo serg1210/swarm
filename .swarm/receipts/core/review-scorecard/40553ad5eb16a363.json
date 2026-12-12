@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "review-scorecard",
+  "base": "3237f98f66d212a54a5cb09543c7e39670bee74b",
+  "work": "716343c476459d8ed2521ecc5ab286e27c6ad96b",
+  "tree": "4c1c656c9797b95602bf1d25a1e0b15a703cc2b8",
+  "diffSha256": "699f068aa00292c19d81aff6bb07fc051717ed67bcdc488afd3ee81fa109eae2",
+  "filesChanged": 7,
+  "linesChanged": 202,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 1098437,
+    "outputTokens": 17270,
+    "costUsd": 0.9570780000000002,
+    "turns": 46,
+    "durationMs": 145369
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 63045,
+      "outputSha256": "79a3e50152033c92d8192a325b14d3637692f4214c42956a044bdad310c4afee"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/review-scorecard.test.mjs",
+      "exit": 0,
+      "ms": 107,
+      "outputSha256": "41c8ae14c8ad875e3c51fab06d6b1702173d8da8145a21f0980caa226a06e06d"
+    }
+  ],
+  "ts": "2026-12-12T07:12:30.414Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "ylJVXnux6NIPP2hwjSC4o8y8oSVBfcHNO4jXBUm53q0AEoT758Lr4HtzfTe7CVdQUIodl0iP2xZXh9D3XUy2DQ=="
+}
