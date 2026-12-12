@@ -2,7 +2,9 @@
 
 Keep the [live board](https://serg1210.github.io/swarm/) up to date when working directly on this repository. Swarm task runners, task sessions and Swarm reviews signal automatically. Skip this step inside those jobs, for read-only questions, dry runs, offline work, forks, or if the operator has not authorized public GitHub updates.
 
-For a direct coding session, check in once at the start from a trusted checkout.
+If `SWARM_PRESENCE_ACTIVE=1`, the parent launcher is already sending a heartbeat for this session. Skip manual check-ins. When launching an interactive agent in a trusted checkout with permission to post publicly, use `node bin/swarm.mjs presence run --agent codex` or `--agent claude`. It checks in on launch, renews and stops on exit. Do not use it to launch a second agent inside a running session.
+
+For a direct coding session already in progress, check in once at the start from a trusted checkout.
 
 ```sh
 node bin/swarm.mjs presence start --agent codex

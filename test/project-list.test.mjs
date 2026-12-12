@@ -110,3 +110,12 @@ test('the production page opens on the whole list with a closed dock and no prot
   assert.doesNotMatch(html, /sample-toggle|only-sample|S.selected = m.projects\[0\]/);
   assert.match(html, /prefers-reduced-motion/);
 });
+
+test('a quiet claim remains unavailable without showing a spinner or calling the project complete', () => {
+  const quiet = { ...p, tasks: [{...tasks[2], state: 'q'}], open: 0, review: 0, merged: 0, working: 0 };
+  const row = projectCard(quiet, [{ ref: 'core/t2', status: 'Old update' }]);
+  assert.match(row, /class="sq q"/);
+  assert.match(row, /no recent signal/);
+  assert.doesNotMatch(row, /Finished|Old update|data-action="contribute"/);
+  assert.doesNotMatch(projectLayers(quiet, { active: 'Tasks' }), /Work on this/);
+});

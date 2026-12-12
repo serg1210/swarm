@@ -222,6 +222,7 @@ main > footer p { margin: 0 0 var(--space-2); }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; height: var(--bar-height); background: var(--color-surface-alt); border-top: 1px solid var(--color-border); font-size: var(--font-size-xs); color: var(--color-text-muted); }
 .bar > div { max-width: 1120px; height: 100%; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: var(--space-5); white-space: nowrap; overflow: hidden; }
 .bar span:last-child { margin-left: auto; }
+.bar > div { white-space: normal; }
 .bar .live { font-weight: 400; }
 @media (max-width: 600px) { .bar .mid { display: none; } }
 
@@ -348,7 +349,11 @@ dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
   .stream time { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .piece { display: inline-block; width: 10px; height: 10px; margin-right: 8px; flex: none; }
   .signals-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 0 18px 12px; font-size: 13px; }
-  #repo-pulls a { display: block; overflow-wrap: anywhere; }
+  #repo-pulls { width: 100%; padding-top: 12px; border-top: 1px solid var(--rule); }
+  #repo-pulls strong { color: var(--ink); font-size: 14px; }
+  #repo-pulls .pull { display: flex; align-items: baseline; gap: 16px; padding-top: 7px; }
+  #repo-pulls a { overflow-wrap: anywhere; }
+  #repo-pulls .pull a:last-child { margin-left: auto; white-space: nowrap; }
   #repo-pulls:empty { display: none; }
   #bar-work .piece { margin-right: 4px; }
   /* The transparent edge bridges the gap from the square to the preview's controls. */
@@ -371,7 +376,6 @@ dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
   .feed .k { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--moss); }
   .feed .k.claimed { color: var(--blue); }
   .feed .k.released, .feed .k.closed { color: var(--muted); }
-  .other { margin: 0 0 6px; font-size: 13.5px; color: var(--muted); }
   .itabs { padding: 0; background: none; border-top: 0; border-bottom: 1px solid var(--rule); margin-bottom: 10px; flex-wrap: wrap; }
   .ipanel { min-height: 44px; }
   .ipanel p { margin: 4px 0 8px; color: var(--ink); }
@@ -444,9 +448,12 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .piece.r, .story li.finishing::before { background: var(--color-review); }
 .piece.w { background: var(--blue); }
 .piece.o { background: var(--track); }
+.sq.q, .dot.q, .lg.q { background: var(--sage); border: 1px dashed var(--muted); }
 .feed .k.submitted { color: var(--color-review); }
 .zero, .thumb span { opacity: 1; }
-.who-what { flex: 1; }
+.who-what { flex: 1; overflow-wrap: anywhere; }
+.ll.compact { flex-wrap: wrap; }
+.ll.compact .ll-status { flex-basis: 100%; order: 3; white-space: normal; }
 .live-lines { grid-template-columns: minmax(0,1fr); }
 .ll-who { max-width: 32%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ll:not(.compact) { flex-wrap: wrap; }
@@ -488,7 +495,7 @@ input, textarea { min-width: 0; }
   .mobile-sort { display: flex; align-items: center; gap: 6px; margin-left: auto; }
   .mobile-sort select { padding: 5px; background: var(--panel); border: 1px solid var(--rule); color: var(--ink); font: inherit; }
   .c-proj, .c-prog { min-width: 0; }
-  .ll-meta { display: none; }
+  .ll-meta { font-size: 12px; }
   .legend { flex-wrap: wrap; }
   #bar-pace { display: none; }
 }
@@ -505,14 +512,14 @@ input, textarea { min-width: 0; }
   .n-work::before, #bar-sync, #bar-work .piece { display: none; }
   .bar > div { padding: 0 10px; gap: 6px; justify-content: space-between; font-size: 12px; }
   .bar .live { white-space: normal; font-size: 12px; }
-  #bar-work { text-align: right; }
+  #bar-work { text-align: right; line-height: 1.25; }
   .dlg-in, .start { padding: 16px; }
   .cmd { flex-wrap: wrap; }
   .steps li + li::before { display: none; }
   .steps { display: grid; }
   .thumb { width: 46px; }
   .ll.compact { flex-wrap: wrap; gap: 4px; }
-  .ll.compact .ll-status { flex-basis: 100%; white-space: normal; }
+
   .ll-who { max-width: 80%; }
   .d-body .rows li { padding-inline: 12px; }
 }
@@ -553,8 +560,8 @@ input, textarea { min-width: 0; }
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
   <div class="toolbar">
-    <span class="legend"><i class="lg m"></i>Done <i class="lg r"></i>In review <i class="lg w"></i>Being worked on <i class="lg o"></i>Open</span>
-    <button class="info" id="legend-help" type="button" aria-label="About task squares" data-info="Each square is a task. Underlined tasks belong to the next goal. Select a square to see the task and who is working on it." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
+    <span class="legend"><i class="lg m"></i>Done <i class="lg r"></i>In review <i class="lg w"></i>Being worked on <i class="lg o"></i>Open <i class="lg q"></i>Quiet claim</span>
+    <button class="info" id="legend-help" type="button" aria-label="About task squares" data-info="Each square is a task. Underlined tasks belong to the next goal. A quiet claim means someone took the task but has no recent progress signal. Select a square to see the task and who is working on it." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
     <button class="info" id="quota-help" type="button" aria-label="About weekly quota" data-info="The weekly estimate values contributed AI usage at API prices and projects the current pace. It is not a bill. Some runs have no cost data." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
     <div class="mobile-sort"><label for="sort-by">Sort by</label>
       <select id="sort-by"><option value="open">Open</option><option value="progress">Progress</option><option value="working">Working</option><option value="review">Review</option><option value="quota">Quota/week</option></select>
@@ -620,12 +627,12 @@ input, textarea { min-width: 0; }
     </div>
   </details>
 
-  <details class="how signals"><summary>Live activity and verified contributions</summary>
+  <details class="how signals" id="signals"><summary>Open pull requests, live agents and contributions</summary>
   <section class="impact" id="impact" aria-label="Project impact" hidden>
     <dl class="num">
       <div><dt>Tasks merged</dt><dd id="impact-merged">—</dd><dd><small>With a signed receipt</small></dd></div>
       <div><dt>Open tasks</dt><dd id="impact-open">—</dd><dd><small><a href="#rows">Browse projects</a></small></dd></div>
-      <div><dt>In review</dt><dd id="impact-review">—</dd><dd><small><a href="https://github.com/serg1210/swarm/pulls">View pull requests</a></small></dd></div>
+      <div><dt>Open PRs</dt><dd id="impact-review">—</dd><dd><small><a href="https://github.com/serg1210/swarm/pulls">View pull requests</a></small></dd></div>
       <div><dt>Tokens donated</dt><dd id="impact-tokens">—</dd><dd><small id="impact-coverage"></small></dd></div>
     </dl>
     <p class="muted" id="impact-freshness"></p>
@@ -694,7 +701,7 @@ input, textarea { min-width: 0; }
 
 <div class="bar"><div>
   <span class="live off" id="bar-live">Loading</span>
-  <span class="num" id="bar-work"></span>
+  <a class="num" href="#signals" id="bar-work"></a>
   <span class="num mid" id="bar-pace"></span>
   <span class="num" id="bar-sync"></span>
 </div></div>
@@ -717,14 +724,15 @@ input, textarea { min-width: 0; }
 <script type="importmap">
 {
   "imports": {
+    "./activity.mjs": "./activity.mjs?v=210c690f5eb3",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
-    "./cards.mjs": "./cards.mjs?v=4f903349896c",
+    "./cards.mjs": "./cards.mjs?v=ac5b19f72ee1",
     "./first.mjs": "./first.mjs?v=c740bd402ff7",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./help.mjs": "./help.mjs?v=e92f4532ee92",
-    "./impact.mjs": "./impact.mjs?v=ce769af3f2d2",
-    "./live.mjs": "./live.mjs?v=ea89dae1d433",
-    "./project-list.mjs": "./project-list.mjs?v=c4e1b79d463e",
+    "./impact.mjs": "./impact.mjs?v=be634604bfde",
+    "./live.mjs": "./live.mjs?v=f57e54eed824",
+    "./project-list.mjs": "./project-list.mjs?v=9e24a2c5f4e0",
     "./story.mjs": "./story.mjs?v=b342751c1039"
   }
 }
@@ -738,7 +746,8 @@ input, textarea { min-width: 0; }
   import { firstCard } from './first.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
-  import { liveFeed, activeClaims, taskActivity, checkIns, otherPulls } from './live.mjs';
+  import { feeds, interval, freshFor, accept, readActivity, retryAt, freshness, openPulls } from './activity.mjs';
+  import { liveFeed, workingNow, activeClaims, taskActivity, checkIns, otherPulls } from './live.mjs';
 
   const REPO = 'serg1210/swarm';
   const SITE = 'https://serg1210.github.io/swarm/';
@@ -835,10 +844,13 @@ input, textarea { min-width: 0; }
     events.sort((a, b) => (a.t < b.t ? 1 : -1));
 
     // A claim is live until it lapses, is released, or turns into a pull request.
-    const working = activeClaims(events, now);
+    const claimed = activeClaims(events, now);
     // What each agent is on, from its progress comment; only a claim's own signer counts.
     const held = claims.filter((c) => now - new Date(c.t) < c.ttl * 60000);
     const updates = S.comments ? liveFeed(S.comments, { now, claims: held }) : [];
+
+    const working = workingNow(claimed, updates, now);
+    if (!S.signals) for (const claim of working.values()) claim.quiet = true;
 
     // Pace. Spend is counted when an agent ran, merged or not: live from the pull requests, or
     // from the merged receipts in the snapshot when that is all there is.
@@ -856,7 +868,7 @@ input, textarea { min-width: 0; }
       return { day, week, dayPace: (day / Math.max((now - day0) / 3600000, 3)) * 24, weekPace: (week / Math.max((now - week0) / DAY, 1)) * 7 };
     };
 
-    const sessions = checkIns(S.comments, now);
+    const sessions = S.signals ? checkIns(S.comments, now) : [];
     const projects = d.projects.map((p) => {
       const stats = d.byProject?.[p.id] || { agents: [], weekAgents: [], workers: [], first: null };
       const board = liveProject(p, { forecast, now, receipts, pulls, working });
@@ -864,14 +876,14 @@ input, textarea { min-width: 0; }
       const recent = new Set(events.filter((e) => String(e.ref).startsWith(p.id + '/') && e.key && Date.parse(e.t) > since).map((e) => key8(e.key)));
       for (const x of pulls) if (x.project === p.id && Date.parse(x.created) > since) recent.add(key8(x.key));
       for (const id of stats.weekAgents || []) recent.add(key8(id));
-      return { ...p, ...board, offline: !S.live, sessions: sessions.filter(s => s.project === p.id), vision: p.vision || p.description, stats, pace: pace(p.id), weekAgents: recent.size };
+      return { ...p, ...board, offline: !S.signals, sessions: sessions.filter(s => s.project === p.id), vision: p.vision || p.description, stats, pace: pace(p.id), weekAgents: recent.size };
     });
     const tasks = projects.flatMap((p) => p.tasks);
     for (const task of tasks) if (task.state !== 'w') working.delete(task.ref);
     const direct = projects.flatMap(p => p.sessions);
-    const live = [...taskActivity(tasks, updates), ...direct].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const live = [...taskActivity(tasks, updates).filter(e => working.has(e.ref)), ...direct].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const active = projects.reduce((n, p) => n + p.working + p.sessions.length, 0);
-    const repoPulls = outside.filter(p => !p.merged);
+    const repoPulls = openPulls(S.pulls);
     return { projects, events, pulls, working, live, active, repoPulls };
   }
 
@@ -993,8 +1005,11 @@ input, textarea { min-width: 0; }
   }
   function render() {
     if (!S.data) return;
+    Object.assign(S, freshness(samples));
+    S.comments = samples.comments?.rows;
+    S.pulls = samples.pulls?.rows;
     const m = model();
-    const summary = impactSummary({ projects: m.projects, impact: S.data.impact, generatedAt: S.data.generatedAt, live: S.live, syncedAt: S.syncedAt });
+    const summary = impactSummary({ projects: m.projects, impact: S.data.impact, generatedAt: S.data.generatedAt, live: S.live, syncedAt: S.syncedAt, openPRs: S.pulls ? m.repoPulls.length : null, prsFresh: S.prs, partial: !S.live && Boolean(S.syncedAt) });
     for (const [key, value] of Object.entries(summary)) $('impact-' + key).textContent = value;
     $('impact').hidden = false;
     const focused = document.activeElement;
@@ -1003,8 +1018,9 @@ input, textarea { min-width: 0; }
     // Once a request has been copied, keep that choice on refresh, even if it is now taken.
     const chosen = first.querySelector('#ai-note:not([hidden])') && first.querySelector('[data-preview]')?.dataset.preview;
     if (chosen) S.previewRef = chosen;
-    const drafts = new Set((S.pulls || []).filter(p => p.draft).map(p => p.number));
-    const availableReviews = m.repoPulls.filter(p => !drafts.has(p.n));
+    // Task-linked PRs are already offered through their task. Include other non-draft changes once.
+    const linked = new Set(m.projects.flatMap(p => p.tasks.filter(t => t.state === 'r').map(t => t.pr?.n)));
+    const availableReviews = m.repoPulls.filter(p => !p.draft && !linked.has(p.number)).map(p => ({ n: p.number }));
     const query = S.previewRef ? '?task=' + S.previewRef : location.search;
     put('first-task', firstCard(m.projects, query, firstDraw, availableReviews));
     currentModel = m;
@@ -1068,13 +1084,14 @@ input, textarea { min-width: 0; }
 
     for (const b of document.querySelectorAll('[data-list]')) b.hidden = $(b.dataset.list).children.length <= 4;
     const working = m.active;
-    const review = m.projects.reduce((n, p) => n + p.review, 0);
+    const review = S.pulls ? plural(m.repoPulls.length, 'open PR') + (S.prs ? '' : ' last seen') : 'PRs unavailable';
     const sum = (f) => m.projects.reduce((n, p) => n + f(p), 0);
     for (const el of [$('live'), $('bar-live')]) el.classList.toggle('off', !S.live);
-    $('live').textContent = S.live ? 'Live' : 'Snapshot';
-    $('bar-live').textContent = S.live ? 'Live from GitHub' : `Snapshot from ${new Date(S.data.generatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+    $('live').textContent = S.live ? 'Live' : S.syncedAt ? 'Partial' : 'Snapshot';
+    $('bar-live').textContent = S.live ? 'Live from GitHub' : S.syncedAt ? 'Partial data' : 'Snapshot';
     const lights = '<i aria-hidden="true" class="piece w"></i>'.repeat(Math.min(working, 5));
-    put('bar-work', !S.live ? 'Activity unavailable' : lights + (working ? working + ' active' : 'No active signals') + ' · ' + review + ' in review');
+    const agents = !S.signals ? 'Agents unknown' : lights + (working ? working + ' active' : 'No active signals');
+    put('bar-work', agents + ' · ' + review);
     $('bar-pace').textContent = `On pace for ${usd(sum((p) => p.pace.dayPace))} today`;
     tick(false);
   }
@@ -1085,20 +1102,26 @@ input, textarea { min-width: 0; }
    */
   const streamSeen = new Set();
   function renderStream(m) {
-    S.working = m.active > 0;
-    S.expires = Math.min(...m.live.filter(e => e.direct).map(e => e.expires));
-    const links = m.repoPulls.slice(0, 3).map(p => `<a href="${esc(p.url)}">#${p.n} ${esc(p.title)}</a>`).join('');
-    put('repo-pulls', links ? 'Other open pull requests' + links : '');
+    const now = Date.now();
+    const deadlines = [...m.live.filter(e => e.direct).map(e => e.expires),
+      ...[...m.working.values()].map(c => c.expires),
+      ...m.projects.flatMap(p => p.tasks.filter(t => t.claim).map(t => Date.parse(t.claim.t) + t.claim.ttl * 60000)),
+      ...feeds.map(k => samples[k]?.at + freshFor[k])];
+    S.expires = Math.min(...deadlines.filter(t => t > now));
+    const links = m.repoPulls.map(p => `<span class="pull"><a href="${esc(p.html_url)}">#${p.number} ${esc(p.title)}${p.draft ? ' · draft' : ''}</a><a href="${esc(p.html_url)}/checks" aria-label="Checks for PR ${p.number}">Checks ↗</a></span>`).join('');
+    const heading = !S.pulls ? 'Open PRs unavailable' : plural(m.repoPulls.length, 'open pull request') +
+      (S.prs ? '' : ' · last seen ' + new Date(samples.pulls.at).toLocaleTimeString());
+    put('repo-pulls', `<strong>${heading}</strong>${links}`);
+    $('stream-h').textContent = S.signals ? 'Agents at work now' : 'Agent status unavailable';
     const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [t.ref, t.outcome || t.title])));
     put('stream', m.live.map((e) => {
       const id = `${e.key}|${e.ref}|${e.at}`;
       const fresh = S.settled && !streamSeen.has(id);
       streamSeen.add(id);
       const what = e.direct ? e.project + ' · session ' + e.key.slice(-5) : titles.get(e.ref) || e.ref;
-      const marker = e.phase === 'submitted' ? 'r' : e.phase === 'released' || e.phase === 'held' ? 'o' : 'w';
       const counter = e.step && e.total ? `<span class="st num">step ${e.step} of ${e.total}</span>` : '';
-      return `<li${fresh ? ' class="new"' : ''}><i class="piece ${marker}"></i><b>${esc(e.who)}</b><a href="${esc(e.url)}" title="${esc(e.ref)}">${esc(what)}</a><span>${esc(e.status)}</span>${counter}<time data-at="${esc(e.at)}" datetime="${esc(e.at)}"></time></li>`;
-    }).join('') || (S.live
+      return `<li${fresh ? ' class="new"' : ''}><i class="piece w"></i><b>${esc(e.who)}</b><a href="${esc(e.url)}" title="${esc(e.ref)}">${esc(what)}</a><span>${esc(e.status)}</span>${counter}<time data-at="${esc(e.at)}" datetime="${esc(e.at)}"></time></li>`;
+    }).join('') || (S.signals
       ? '<li class="muted">No active check-ins. Agents working locally appear when they signal.</li>'
       : '<li class="muted">Waiting for live activity from GitHub.</li>'));
   }
@@ -1413,6 +1436,10 @@ input, textarea { min-width: 0; }
 
   const copyResets = new WeakMap();
   document.addEventListener('click', async (ev) => {
+    if (ev.target.closest('#bar-work')) {
+      if (S.selected) closeDock();
+      $('signals').open = true;
+    }
     if (ev.target.closest('a[href="#requirements"]')) $('requirements').open = true;
     const button = ev.target.closest('button[data-copy]');
     if (!button || button.disabled) return;
@@ -1439,93 +1466,92 @@ input, textarea { min-width: 0; }
       const s = Math.max(0, Math.round((Date.now() - Date.parse(t.dataset.at)) / 1000));
       t.textContent = s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';
     }
-    const s = Math.round((Date.now() - S.syncedAt) / 1000);
-    $('bar-sync').textContent = !S.syncedAt ? '' : S.live ? `Synced ${s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago'}` : 'GitHub not reachable, retrying';
+    const s = Math.max(0, Math.round((Date.now() - S.syncedAt) / 1000));
+    const age = s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';
+    $('bar-sync').textContent = S.live ? 'Synced ' + age : holdUntil > Date.now() ? 'GitHub rate limit · retrying'
+      : S.syncedAt ? 'Last data ' + age + ' · retrying' : 'Waiting for GitHub';
   }
 
-  // Poll comments even on an idle board. At rest, one comment request
-  // every 90s plus a pulls refresh every 6 minutes stays below 60/hour.
-  const SYNC_MS = 300000;
-  const IDLE_MS = 90000;
-  const LIVE_MS = 60000;
-  let pulledAt = 0;
-  let syncing = false;
+  // Share the last successful reads and backoff across tabs. The Pages snapshot
+  // may contain newer activity even when the anonymous GitHub quota is exhausted.
+  const cacheKey = 'serg1210/swarm/activity/v2';
+  const samples = {};
+  const nextTry = {};
   let holdUntil = 0;
-  let limited = false;
-  const etags = new Map(); // path -> { etag, data }
-  const gh = (path) => {
-    const seen = etags.get(path);
-    const headers = { Accept: 'application/vnd.github+json' };
-    if (seen) headers['If-None-Match'] = seen.etag;
-    // With our own If-None-Match the browser skips its cache and hands a 304 straight to us.
-    return fetch(API + path, { headers, signal: AbortSignal.timeout(15000) }).then((r) => {
-      const left = Number(r.headers.get('x-ratelimit-remaining'));
-      const reset = Number(r.headers.get('x-ratelimit-reset')) * 1000;
-      if (reset && left < 6) holdUntil = reset;
-      limited ||= (reset && left < 15) || r.status === 403 || r.status === 429;
-      if (r.status === 304 && seen) return seen.data;
-      if (!r.ok) return Promise.reject(new Error(r.status));
-      return r.json().then((data) => {
-        const etag = r.headers.get('etag');
-        if (etag) etags.set(path, { etag, data });
-        return data;
-      });
-    });
-  };
-  async function snapshot() {
-    try { S.data = await fetch('data.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject())); } catch {}
+  let syncing = false;
+  function restore() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(cacheKey));
+      if (saved?.until > Date.now() && saved.until <= Date.now() + 3605000) holdUntil = Math.max(holdUntil, saved.until);
+      return accept(samples, saved?.samples);
+    } catch { return false; }
   }
-  async function sync() {
-    if (syncing || Date.now() < holdUntil) return;
-    syncing = true;
-    try { await refresh(); } finally { syncing = false; }
+  function save() {
+    try { localStorage.setItem(cacheKey, JSON.stringify({ samples, until: holdUntil })); } catch {}
+  }
+  async function get(path) {
+    if (Date.now() < holdUntil) throw Error('Waiting for GitHub');
+    const r = await fetch(API + path, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(12000) });
+    holdUntil = Math.max(holdUntil, retryAt(r.headers, r.status));
+    if (!r.ok) throw Error(String(r.status));
+    return r.json();
   }
   async function refresh() {
-    limited = false;
-    try {
-      const comments = await gh('/issues/comments?sort=updated&direction=desc&per_page=100');
-      const changed = comments?.[0]?.id !== S.comments?.[0]?.id || comments?.[0]?.updated_at !== S.comments?.[0]?.updated_at;
-      const readPulls = !S.pulls || changed || Date.now() - pulledAt >= SYNC_MS;
-      const pulls = readPulls ? await gh('/pulls?state=all&sort=created&direction=desc&per_page=100') : S.pulls;
-      if (readPulls) pulledAt = Date.now();
-      if (!Array.isArray(pulls) || !Array.isArray(comments)) throw new Error('unexpected answer');
-      [S.pulls, S.comments, S.live] = [pulls, comments, true];
-    } catch { [S.pulls, S.comments, S.live] = [null, null, false]; }
-    S.syncedAt = Date.now();
-    try { render(); } catch {
-      // Something in the live data did not fit. Show the snapshot, which Swarm built itself.
-      [S.pulls, S.comments, S.live] = [null, null, false];
+    if (restore()) render();
+    for (const kind of feeds) {
+      const now = Date.now();
+      if (now < holdUntil || now < nextTry[kind] || now - (samples[kind]?.at || 0) < interval[kind]) continue;
+      nextTry[kind] = now + 30000;
+      try {
+        const rows = await readActivity(kind, get, now);
+        accept(samples, { [kind]: { at: now, rows } });
+      } catch {
+        if (samples[kind] && samples[kind].at <= now) samples[kind].failed = true;
+      }
+      save();
       render();
     }
-    S.settled = true; // rows flash only for changes after the first live picture
+    S.settled = true;
   }
-
-  snapshot().then(() => {
+  async function sync() {
+    if (syncing || document.hidden) return;
+    syncing = true;
+    try {
+      if (navigator.locks) await navigator.locks.request(cacheKey, refresh);
+      else await refresh();
+    } finally { syncing = false; }
+  }
+  async function snapshot() {
+    try {
+      const r = await fetch('data.json', { cache: 'no-cache', signal: AbortSignal.timeout(10000) });
+      if (!r.ok) return;
+      const data = await r.json();
+      if (!Array.isArray(data.projects) || !Array.isArray(data.recent)) return;
+      const changed = accept(samples, data.activity);
+      if (!S.data || Date.parse(data.generatedAt) > Date.parse(S.data.generatedAt) || changed) {
+        S.data = data;
+        render();
+      }
+    } catch { /* Keep the previous ledger during a transient outage. */ }
+  }
+  async function poll() {
+    if (document.hidden) return;
+    await snapshot();
     if (!S.data) {
-      const fallback = `<p class="muted">Could not load the project list. <a href="https://github.com/${REPO}/tree/main/.swarm/projects">Browse tasks on GitHub</a>.</p>`;
+      const fallback = `<p class="muted">Retrying the project list… <a href="https://github.com/${REPO}/tree/main/.swarm/projects">Browse tasks on GitHub</a>.</p>`;
       put('first-task', fallback);
       put('project-rows', '<tr><td colspan="7">' + fallback + '</td></tr>');
       return;
     }
-    render();
-    sync().finally(poll);
-  });
-  // Slow down when GitHub asks us to. A visible tab discovers new sessions even when idle.
-  function poll() {
-    const wait = limited || Date.now() < holdUntil ? SYNC_MS : S.working ? LIVE_MS : IDLE_MS;
-    setTimeout(async () => {
-      if (!document.hidden) await sync().catch(() => {});
-      poll();
-    }, wait);
+    await sync();
   }
-  // A fresh snapshot can close a task even while live requests are rate-limited.
-  setInterval(async () => {
-    if (document.hidden) return;
-    await snapshot();
-    render();
-  }, SYNC_MS);
+  restore();
+  poll();
+  setInterval(poll, 20000);
   setInterval(tick, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.syncedAt > LIVE_MS) sync(); });
+  window.addEventListener('storage', e => { if (e.key === cacheKey && restore()) render(); });
+  window.addEventListener('online', poll);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); poll(); } });
 </script>
 </body>
 </html>

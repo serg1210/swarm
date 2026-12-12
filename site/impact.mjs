@@ -7,17 +7,19 @@ function clock(value) {
     : 'time unknown';
 }
 
-export function impactSummary({ projects = [], impact, generatedAt, live, syncedAt }) {
+export function impactSummary({ projects = [], impact, generatedAt, live, syncedAt, openPRs, prsFresh = live, partial = false }) {
   const sum = field => projects.reduce((total, project) => total + count(project[field]), 0);
   const reports = count(impact?.reports);
   const receipts = count(impact?.receipts);
   const tokens = count(impact?.tokens);
   const measured = reports > 0 && tokens > 0 && reports <= receipts;
-  const queue = live ? 'GitHub updated ' + clock(syncedAt) : 'Snapshot only · check availability in the CLI';
+  const queue = live ? 'GitHub updated ' + clock(syncedAt)
+    : partial && syncedAt ? 'Partial data · oldest update ' + clock(syncedAt) + ' · check availability on GitHub'
+    : 'Snapshot only · check availability in the CLI';
   return {
     merged: impact ? count(impact.merged).toLocaleString() : '—',
     open: live ? String(sum('open')) : '—',
-    review: live ? String(sum('review')) : '—',
+    review: openPRs != null ? String(count(openPRs)) + (prsFresh ? '' : ' last seen') : live ? String(sum('review')) : '—',
     tokens: measured ? tokens.toLocaleString() : '—',
     coverage: measured ? 'Reported by ' + reports + ' of ' + receipts + ' receipts' : 'No usage reported',
     freshness: queue + ' · Ledger built ' + clock(generatedAt),

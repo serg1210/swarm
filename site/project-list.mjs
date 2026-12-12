@@ -7,7 +7,7 @@ const repo = 'serg1210/swarm';
 const base = 'https://github.com/' + repo;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
 const dollars = value => '$' + (Number.isFinite(value) ? value : 0).toFixed(2);
-const names = { m: 'Done', w: 'Working', r: 'In review', o: 'Open' };
+const names = { q: 'Claimed · no recent signal', m: 'Done', w: 'Working', r: 'In review', o: 'Open' };
 const percent = p => p.tasks.length ? Math.round(100 * p.merged / p.tasks.length) : 0;
 const working = p => p.working + (p.sessions?.length || 0);
 const values = {
@@ -25,13 +25,14 @@ function chip(p) {
   if (p.open) return `<span class="chip open">${p.open} open</span>`;
   if (working(p)) return '<span class="chip work">Working</span>';
   if (p.review) return '<span class="chip review">In review</span>';
+  if (p.tasks.some(t => t.state === 'q')) return '<span class="chip">Claimed · quiet</span>';
   if (!p.tasks.length) return '<span class="chip new">New</span>';
   return '<span class="chip done">✓ Finished</span>';
 }
 
 function squares(p, group) {
   const goal = new Set(p.current?.tasks?.map(t => t.ref));
-  const tasks = [...p.tasks].sort((a, b) => 'mrwo'.indexOf(a.state) - 'mrwo'.indexOf(b.state));
+  const tasks = [...p.tasks].sort((a, b) => 'mrwqo'.indexOf(a.state) - 'mrwqo'.indexOf(b.state));
   if (!tasks.length) return '<span class="muted small">No tasks yet</span>';
   return `<div class="bar-sq" role="group" aria-label="Tasks in ${esc(p.name)}. Use arrow keys to move.">${tasks.map((t, i) => {
     const state = Object.hasOwn(names, t.state) ? t.state : 'o';
@@ -65,7 +66,7 @@ const letters = p => String(p.name || p.id).split(/\s+/).slice(0, 2).map(s => s.
 const count = (n, cls) => `<span class="${n ? cls : 'zero'}">${n}</span>`;
 const oneLine = p => ({ __proto__: null, core: 'Turn spare AI quota into tested open-source changes.', gtm: 'Help people discover Swarm with clear, verified examples.' })[p.id] || p.description || p.vision;
 
-export function projectCard(p, live, selected = false) {
+export function projectCard(p, live = [], selected = false) {
   const id = esc(p.id);
   const quota = dollars(values.quota(p));
   return `<tr class="prow${selected ? ' sel' : ''}" data-pid="${id}" id="row-${id}">
@@ -101,7 +102,7 @@ function more(items, expanded, limit = 4) {
 }
 
 function taskRows(p, expanded) {
-  const rows = [...p.tasks].sort((a,b) => 'owrm'.indexOf(a.state) - 'owrm'.indexOf(b.state)).map(t => {
+  const rows = [...p.tasks].sort((a,b) => 'owrqm'.indexOf(a.state) - 'owrqm'.indexOf(b.state)).map(t => {
     const pr = Number.isSafeInteger(t.pr?.n) && t.pr.n > 0 ? `<a href="${base}/pull/${t.pr.n}">${t.checkPR ? 'Check PR ' : ''}#${t.pr.n}</a>` : '';
     const who = t.pr?.who || t.claim?.who || t.receipt?.handle;
     return `<li><span class="dot ${esc(t.state)}" aria-hidden="true"></span><span class="t">${esc(t.title)}
@@ -121,7 +122,7 @@ function join(p, picked, cta) {
   const reset = picked ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
   const request = taskRequest(p.id, picked);
   if (!next || !request) return `<p class="pad">${picked ? 'Your task is no longer open.' : 'No open task right now.'}
-    <a href="${base}/pulls">Review a change</a> or suggest a fix.</p>${reset}`;
+    <a href="${base}/pulls">Review a change</a> or find a small bug, missing test or refactor to suggest.</p>${reset}`;
   const command = 'claude plugin install swarm --marketplace ' + repo + '; claude "' + request + '"';
   return `<p class="lead-s">${picked ? 'Your selected task' : 'One open task, for example'}</p>
     <p class="next-task">${esc(next.outcome || next.title)}</p>
@@ -148,7 +149,7 @@ export const tabs = ['Overview','Tasks','Versions','Builders','Contribute'];
 export function projectLayers(p, { active, picked, live = [], story = '', expanded = false, cta = '' }) {
   const versions = roadmap(p);
   const people = (p.stats?.workers || []).map(w => `<li><i class="avatar" aria-hidden="true">${esc(w.handle?.[0]?.toUpperCase())}</i>
-    <span class="t">${esc(w.handle)}<span class="sub">${w.tasks} merged · ${dollars(w.costUsd)}</span></span></li>`);
+    <span class="t">${esc(w.handle)}<span class="sub">${esc(w.tasks)} merged · ${dollars(w.costUsd)}</span></span></li>`);
   const contents = {
     Overview: () => overview(p, live),
     Tasks: () => taskRows(p, expanded),
