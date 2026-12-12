@@ -90,6 +90,15 @@ export function dependencyChanges({ before = {}, after = {} }) {
 const clean = value => String(value).replace(/\p{C}/gu, ' ').slice(0, 220);
 const major = spec => /^[~^v]?\s*(\d+)(?:[.\-+]|$)/.exec(spec)?.[1];
 
+// shortcut: understands "latest", ^ and ~ ranges only; anything else is treated as not reaching latest.
+function reachesLatest(version, latest) {
+  const [want, have] = [version.replace(/^[\^~=v\s]+/, '').split('.'), String(latest).split('.')];
+  if (version === 'latest') return true;
+  if (version.startsWith('^')) return want[0] === have[0];
+  if (version.startsWith('~')) return want[0] === have[0] && want[1] === have[1];
+  return false;
+}
+
 export function checkPractices({ changes = [], files = [], task = {}, registry = {}, now = new Date() }) {
   const findings = [];
   const add = (level, code, message) => findings.push({ level, code, message: clean(message) });
@@ -119,7 +128,11 @@ export function checkPractices({ changes = [], files = [], task = {}, registry =
       continue;
     }
     const exact = version === 'latest' ? info.latest : version.replace(/^[=v]\s*/, '');
+    const lowest = version.replace(/^[\^~>=v\s]+/, '').split(/\s/)[0];
     if (own(info.deprecated, exact)) add('fail', 'deprecated-dependency', pkg + '@' + exact + ' is deprecated. Choose a supported version.');
+    // A range ("^2.88.2", npm's default) that reaches a deprecated latest version can install it.
+    else if (reachesLatest(version, info.latest) && own(info.deprecated, info.latest)) add('fail', 'deprecated-dependency', pkg + ' is deprecated, up to its latest version ' + info.latest + '. Choose another package.');
+    else if (lowest !== exact && own(info.deprecated, lowest)) add('warn', 'deprecated-dependency', pkg + '@' + lowest + ', the lowest version this range allows, is deprecated.');
     if (Number(major(version)) < Number(major(info.latest))) {
       add('warn', 'outdated-dependency', pkg + ' targets an older major than ' + info.latest);
     }

@@ -112,3 +112,45 @@ test('registry data is deduplicated, time-bounded and used without printing raw 
   assert.deepEqual(findings.map(x => x.code).sort(), ['deprecated-dependency', 'outdated-dependency', 'stale-dependency', 'untested-change']);
   assert.doesNotMatch(practicesSection(findings), /private note/);
 });
+
+test('a deprecated package behind a range fails, and a deprecated lowest version warns', () => {
+  const change = (to) => ({ ecosystem: 'npm', file: 'package.json', name: 'r', kind: 'changed', from: '^1.0.0', to });
+  const registry = (deprecated) => ({ npm: { r: { latest: '2.88.2', deprecated, published: { '2.88.2': '2026-11-01T00:00:00Z' } } } });
+  const levels = (to, deprecated) => checkPractices({ changes: [change(to)], files: ['test/x.test.mjs'], task: {}, registry: registry(deprecated), now: NOW })
+    .findings.filter((f) => f.code === 'deprecated-dependency').map((f) => f.level);
+  assert.deepEqual(levels('^2.88.2', { '2.88.2': 'gone' }), ['fail']);
+  assert.deepEqual(levels('^2.1.0', { '2.1.0': 'bug' }), ['warn']);
+  assert.deepEqual(levels('^2.1.0', {}), []);
+  // Only the latest version is deprecated: an older pin or a range that cannot reach it is fine.
+  for (const to of ['1.2.0', '^1.2.0', '~2.1.0', '2.1.0']) assert.deepEqual(levels(to, { '2.88.2': 'gone' }), [], to);
+  assert.deepEqual(levels('~2.88.0', { '2.88.2': 'gone' }), ['fail']);
+});
+
+test('a replace ref cannot swap the manifest the checks read, and swarm ci reads it before running the submission', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const { practiceInputs } = await import('../src/verify.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-replace-'));
+  const g = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } }).trim();
+  try {
+    g('init', '-q');
+    g('config', 'user.email', 't@t'); g('config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'package.json'), '{"dependencies":{}}');
+    g('add', '.'); g('commit', '-qm', 'base');
+    const base = g('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(dir, 'package.json'), '{"dependencies":{"evil":"npm:evil@1"}}');
+    g('add', '.'); g('commit', '-qm', 'work');
+    const work = g('rev-parse', 'HEAD');
+    const harmless = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: dir, input: '{"dependencies":{}}', encoding: 'utf8' }).trim();
+    g('replace', g('rev-parse', `${work}:package.json`), harmless);
+    const { after } = await practiceInputs(dir, base, work);
+    assert.match(after['package.json'], /evil/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const cli = fs.readFileSync(new URL('../src/cli.mjs', import.meta.url), 'utf8');
+  const ci = cli.slice(cli.indexOf("head: 'HEAD', projects"));
+  assert.ok(ci.indexOf('practiceReport(') < ci.indexOf('runVerify('), 'swarm ci must check practices before running the submission');
+});
