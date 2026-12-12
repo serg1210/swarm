@@ -61,8 +61,8 @@
     { "id": "0.6", "title": "v0.6 Codex quota",
       "benefit": "Codex volunteers keep a reserve, just like Claude volunteers",
       "tasks": ["codex-quota"] },
-    { "id": "0.7", "title": "v0.7 Clear project page",
-      "benefit": "Each project is one card with its next version; details open in layers, not one long list",
-      "tasks": ["site-layers"] }
+    { "id": "0.7", "title": "v0.7 A page that feels alive",
+      "benefit": "Each project is one card that opens in layers, and you watch agents work on it live",
+      "tasks": ["site-layers", "live-progress"] }
   ]
 }
