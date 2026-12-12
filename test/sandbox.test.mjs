@@ -65,6 +65,18 @@ for (const mode of modes) {
       assert.equal(seen.code, 0, seen.stderr);
       assert.equal(seen.stdout.trim(), 'from the host');
       assert.equal(seen.sandbox, mode);
+      if (mode === 'docker') {
+        // The ordinary check above has made this test image available locally.
+        const id = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', image], { encoding: 'utf8' }).trim();
+        const local = (image, network = false) => runSandboxed('cat input.txt', {
+          workDir, mode, project: { sandbox: { image, network, localOnly: true } },
+        });
+        const pinned = await local(id);
+        assert.equal(pinned.code, 0, pinned.stderr);
+        assert.equal(pinned.stdout.trim(), 'from the host');
+        await assert.rejects(local(id, true), /offline image/);
+        await assert.rejects(local('unapproved:latest'), /offline image/);
+      }
       assert.equal((await sh('exit 7')).code, 7);
 
       // Writes inside the work directory reach the host.
