@@ -39,17 +39,19 @@ function progressDoc(body) {
  * comments: GitHub issue comments. claims: the live claims, [{ ref, key }].
  */
 export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
-  const held = new Set((claims || []).map((c) => `${c.ref}\n${c.key}`));
+  const held = new Map((claims || []).map((c) => [`${c.ref}\n${c.key}`, c]));
   const latest = new Map();
   for (const c of comments || []) {
     const doc = progressDoc(c?.body);
-    if (!doc || !held.has(`${doc.task}\n${doc.signer.id}`)) continue;
+    if (!doc) continue;
+    const id = `${doc.task}\n${doc.signer.id}`;
+    const claim = held.get(id);
+    if (!claim || (claim.who && claim.who !== c.user?.login)) continue;
     const at = Date.parse(c.updated_at || c.created_at);
-    if (!Number.isFinite(at)) continue;
+    if (!Number.isFinite(at) || at > now) continue;
     const phase = str(doc.phase) ? doc.phase : '';
     const age = now - at;
     if (age > (FINAL.has(phase) ? FINAL_MS : FRESH_MS)) continue;
-    const id = `${doc.task}\n${doc.signer.id}`;
     const prev = latest.get(id);
     if (prev && Date.parse(prev.at) >= at) continue;
     latest.set(id, {
@@ -65,4 +67,52 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
     });
   }
   return [...latest.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+/**
+ * GitHub returns comments by last edit, not claim order. Replay the original timestamps
+ * (and comment IDs for same-second releases) so the earliest outstanding claim wins.
+ * A PR branch carries just the first eight characters of its worker's key.
+ */
+export function activeClaims(events, now = Date.now()) {
+  const byTask = new Map();
+  const ordered = events.filter((e) => ['claimed', 'released', 'submitted'].includes(e.kind) && Number.isFinite(Date.parse(e.t)))
+    .sort((a, b) => Date.parse(a.t) - Date.parse(b.t) || (a.id ?? Infinity) - (b.id ?? Infinity));
+  for (const e of ordered) {
+    if (e.kind === 'claimed') {
+      const age = now - Date.parse(e.t);
+      if (age < 0 || !(age < e.ttl * 60000)) continue;
+      if (!byTask.has(e.ref)) byTask.set(e.ref, new Map());
+      const workers = byTask.get(e.ref);
+      workers.delete(e.key);
+      workers.set(e.key, e);
+    } else {
+      const workers = byTask.get(e.ref);
+      if (!workers) continue;
+      if (e.kind === 'released') workers.delete(e.key);
+      else for (const key of workers.keys()) if (key.slice(0, 8) === e.key?.slice(0, 8)) workers.delete(key);
+    }
+  }
+  const active = new Map();
+  for (const [ref, workers] of byTask) if (workers.size) active.set(ref, workers.values().next().value);
+  return active;
+}
+
+/** Keep the map and stream consistent even for a worker that never posts progress. */
+export function taskActivity(tasks, updates) {
+  const byRef = new Map(tasks.map((task) => [task.ref, task]));
+  const rows = new Map();
+  for (const entry of updates) {
+    const task = byRef.get(entry.ref);
+    if (!task || rows.has(entry.ref)) continue;
+    if (task.state === 'w') {
+      if (entry.key !== task.claim.key || Date.parse(entry.at) < Date.parse(task.claim.t)) continue;
+    } else if (!FINAL.has(entry.phase)) continue;
+    rows.set(entry.ref, entry);
+  }
+  for (const { ref, state, claim } of tasks) {
+    if (state !== 'w' || rows.has(ref)) continue;
+    rows.set(ref, { ref, key: claim.key, who: claim.who, phase: 'claimed', status: 'Task claimed', at: claim.t, url: claim.url });
+  }
+  return [...rows.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

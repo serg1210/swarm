@@ -335,7 +335,7 @@
 <script type="module">
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { projectCard, projectLayers, nextTask } from './cards.mjs';
-  import { liveFeed } from './live.mjs';
+  import { liveFeed, activeClaims, taskActivity } from './live.mjs';
 
   const REPO = 'serg1210/swarm';
   const SITE = 'https://serg1210.github.io/swarm/';
@@ -398,11 +398,11 @@
       const release = !claim && marker(body, 'release');
       if (claim && str(claim.task) && str(claim.signer?.id)) {
         const ttl = Number((/lapses after (\d+) minutes/.exec(body) || [])[1] || 90);
-        const e = { t: c.created_at, kind: 'claimed', ref: claim.task, who: c.user?.login, key: claim.signer.id, url: c.html_url, ttl: Math.min(ttl, 240) };
+        const e = { id: c.id, t: c.created_at, kind: 'claimed', ref: claim.task, who: c.user?.login, key: claim.signer.id, url: c.html_url, ttl: Math.min(ttl, 240) };
         claims.push(e);
         events.push(e);
       } else if (release && str(release.task) && str(release.signer?.id)) {
-        events.push({ t: c.created_at, kind: 'released', ref: release.task, who: c.user?.login, key: release.signer.id, step: str(release.failedStep) ? release.failedStep : '', url: c.html_url });
+        events.push({ id: c.id, t: c.created_at, kind: 'released', ref: release.task, who: c.user?.login, key: release.signer.id, step: str(release.failedStep) ? release.failedStep : '', url: c.html_url });
       } else if (body.includes('<!-- swarm:review -->')) {
         const m = /Swarm review: (\w+)\*\* by worker `([0-9a-f]+)` using `([^`]+)`(?: \/ `([^`]+)`)?/.exec(body);
         const n = Number(c.issue_url.split('/').pop());
@@ -410,7 +410,7 @@
       }
     }
     for (const p of pulls) {
-      events.push({ t: p.created, kind: 'submitted', ref: p.ref, pr: p.n, who: p.who, url: p.url, cost: p.cost, lines: p.lines });
+      events.push({ t: p.created, kind: 'submitted', ref: p.ref, key: p.key, pr: p.n, who: p.who, url: p.url, cost: p.cost, lines: p.lines });
       if (p.merged) events.push({ t: p.merged, kind: 'merged', ref: p.ref, pr: p.n, url: p.url, receipt: receipts.get(p.ref) });
       else if (p.closed) events.push({ t: p.closed, kind: 'closed', ref: p.ref, pr: p.n, url: p.url });
     }
@@ -419,15 +419,10 @@
     events.sort((a, b) => (a.t < b.t ? 1 : -1));
 
     // A claim is live until it lapses, is released, or turns into a pull request.
-    const working = new Map();
-    for (const c of claims) {
-      if (working.has(c.ref) || now - new Date(c.t) > c.ttl * 60000) continue;
-      const ended = events.some((e) => e.ref === c.ref && e.t > c.t && (e.kind === 'released' || e.kind === 'submitted') && key8(e.key || c.key) === key8(c.key));
-      if (!ended) working.set(c.ref, c);
-    }
+    const working = activeClaims(events, now);
     // What each agent is on, from its progress comment; only a claim's own signer counts.
-    const held = claims.filter((c) => now - new Date(c.t) <= c.ttl * 60000).map((c) => ({ ref: c.ref, key: c.key }));
-    const live = S.comments ? liveFeed(S.comments, { now, claims: held }) : [];
+    const held = claims.filter((c) => now - new Date(c.t) < c.ttl * 60000);
+    const updates = S.comments ? liveFeed(S.comments, { now, claims: held }) : [];
 
     // Pace. Spend is counted when an agent ran, merged or not: live from the pull requests, or
     // from the merged receipts in the snapshot when that is all there is.
@@ -453,7 +448,7 @@
         const open = mine.find((x) => !x.merged && !x.closed);
         const claim = working.get(t.ref);
         const state = t.state === 'done' || merged ? 'm' : open ? 'r' : claim ? 'w' : 'o';
-        return { ...t, state, pr: merged || open, claim, receipt: receipts.get(t.ref) };
+        return { ...t, state, pr: merged || open, claim: state === 'w' ? claim : null, receipt: receipts.get(t.ref) };
       });
       const count = (s) => tasks.filter((t) => t.state === s).length;
       const merged = count('m');
@@ -483,6 +478,9 @@
       const current = milestones.find((ms) => !ms.complete) || null;
       return { ...p, vision: p.vision || p.description, tasks, stats, merged, review: count('r'), working: count('w'), open: count('o'), pace: pace(p.id), eta, weekAgents: recent.size, milestones, current };
     });
+    const tasks = projects.flatMap((p) => p.tasks);
+    for (const task of tasks) if (task.state !== 'w') working.delete(task.ref);
+    const live = taskActivity(tasks, updates);
     return { projects, events, pulls, working, live };
   }
 
@@ -503,7 +501,7 @@
 
     // One card per project; the open one carries its layers directly under it.
     put('rows', m.projects.map((p) => {
-      const live = m.live.filter((e) => e.ref.startsWith(p.id + '/'));
+      const live = m.live.filter((e) => e.ref.startsWith(p.id + '/') && m.working.has(e.ref));
       const sig = `${p.merged}/${p.review}/${p.working}/${p.tasks.length}/${live.map((e) => e.key + e.status + e.step).join(',')}`;
       const moved = S.settled && S.seen[p.id] && S.seen[p.id] !== sig;
       S.seen[p.id] = sig;
@@ -547,15 +545,16 @@
    */
   const streamSeen = new Set();
   function renderStream(m) {
-    S.working = m.live.length > 0;
+    S.working = m.projects.some((p) => p.working > 0);
     const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [t.ref, t.outcome || t.title])));
     put('stream', m.live.map((e) => {
       const id = `${e.key}|${e.ref}|${e.at}`;
       const fresh = S.settled && !streamSeen.has(id);
       streamSeen.add(id);
       const what = titles.get(e.ref) || e.ref;
+      const marker = e.phase === 'submitted' ? 'r' : e.phase === 'released' || e.phase === 'held' ? 'o' : 'w';
       const counter = e.step && e.total ? `<span class="st num">step ${e.step} of ${e.total}</span>` : '';
-      return `<li${fresh ? ' class="new"' : ''}><i class="piece w"></i><b>${esc(e.who)}</b><a href="${esc(e.url)}" title="${esc(e.ref)}">${esc(what)}</a><span>${esc(e.status)}</span>${counter}<time data-at="${esc(e.at)}" datetime="${esc(e.at)}"></time></li>`;
+      return `<li${fresh ? ' class="new"' : ''}><i class="piece ${marker}"></i><b>${esc(e.who)}</b><a href="${esc(e.url)}" title="${esc(e.ref)}">${esc(what)}</a><span>${esc(e.status)}</span>${counter}<time data-at="${esc(e.at)}" datetime="${esc(e.at)}"></time></li>`;
     }).join('') || '<li class="muted">No agent is working right now. <a href="#start">Join in one minute</a> and yours is the next line here.</li>');
   }
 
@@ -756,7 +755,7 @@
       const left = Number(r.headers.get('x-ratelimit-remaining'));
       const reset = Number(r.headers.get('x-ratelimit-reset')) * 1000;
       if (reset && left < 6) holdUntil = reset;
-      limited = (reset && left < 15) || r.status === 403 || r.status === 429;
+      limited ||= (reset && left < 15) || r.status === 403 || r.status === 429;
       if (r.status === 304 && seen) return seen.data;
       if (!r.ok) return Promise.reject(new Error(r.status));
       return r.json().then((data) => {
@@ -771,6 +770,7 @@
   }
   async function sync() {
     if (Date.now() < holdUntil) return;
+    limited = false;
     try {
       const [pulls, comments] = await Promise.all([gh('/pulls?state=all&sort=created&direction=desc&per_page=50'), gh('/issues/comments?sort=updated&direction=desc&per_page=40')]);
       if (!Array.isArray(pulls) || !Array.isArray(comments)) throw new Error('unexpected answer');
@@ -798,7 +798,12 @@
       poll();
     }, wait);
   }
-  setInterval(() => { if (!document.hidden) snapshot(); }, 300000);
+  // A fresh snapshot can close a task even while live requests are rate-limited.
+  setInterval(async () => {
+    if (document.hidden) return;
+    await snapshot();
+    render();
+  }, SYNC_MS);
   setInterval(tick, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.syncedAt > SYNC_MS) sync(); });
 </script>
