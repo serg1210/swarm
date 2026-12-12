@@ -166,3 +166,15 @@ export function otherPulls(pulls, mapped) {
     n: p.number, title: line(p.title), merged: p.merged_at || null, url: 'https://github.com/serg1210/swarm/pull/' + p.number,
   }));
 }
+
+// A claim can reserve a task long after its worker goes quiet. Preserve the
+// reservation, but stop showing work after 15 minutes or a terminal update.
+export function workingNow(claims, updates, now = Date.now()) {
+  const result = new Map();
+  for (const [ref, claim] of claims) {
+    const last = updates.find(row => row.ref === ref && row.key === claim.key && Date.parse(row.at) >= Date.parse(claim.t));
+    const expires = Math.min(Date.parse(claim.t) + claim.ttl * 60000, Date.parse(last?.at || claim.t) + FRESH_MS);
+    result.set(ref, { ...claim, expires, quiet: FINAL.has(last?.phase) || now >= expires });
+  }
+  return result;
+}

@@ -4,11 +4,20 @@ The [board](https://serg1210.github.io/swarm/) reads public GitHub activity. Ope
 
 - A signed task claim lights the corresponding roadmap tile. During long checks and editing, the worker refreshes its progress comment about every five minutes. A submission moves to review. Claims have their own project time limit.
 - A direct coding or review session lights an outlined blue tile beside the roadmap tasks. Each link opens its own public check-in, even when several agents share one login. These self-reports cannot change ownership, task selection, release percentages, verified receipts, or cost.
-- Other open pull requests appear by title. Their merges appear in Activity. A PR alone says nothing about whether an agent is currently running.
+- The open PR count includes every open pull request, including drafts and direct work outside the queue. Each row links to GitHub and its checks. Project maps count only their own tasks. Their merges appear in Activity. A PR alone says nothing about whether an agent is currently running.
 
 ## Start a direct session
 
-In a trusted checkout of serg1210/swarm with GitHub CLI signed in and permission to post publicly, run this in a second terminal while the agent works.
+In a trusted checkout of serg1210/swarm with GitHub CLI signed in and permission to post publicly, start an interactive agent with one command (choose one).
+
+```sh
+node bin/swarm.mjs presence run --agent codex
+node bin/swarm.mjs presence run --agent claude
+```
+
+The launcher checks in when the process starts, renews that session and stops it on exit. An open terminal can include idle time. A missing GitHub connection does not prevent the agent from running. The launcher passes no prompt or workspace data to GitHub.
+
+For an existing session, run this in a second terminal while the agent works.
 
 ```sh
 node bin/swarm.mjs presence watch --agent codex
@@ -18,4 +27,8 @@ Use Ctrl-C to stop. The foreground watcher edits a single comment every five min
 
 ## If an agent is missing
 
-Check the issue for a current comment. Direct sessions expire after 15 minutes of silence. The visible page checks the latest 100 repository comments about every 90 seconds when idle and every minute while active. GitHub rate limits can slow updates. A snapshot means the live status is unavailable. An agent that started before these instructions landed must check in or be restarted with the new instructions. Existing plugin installations keep using their bundled version until a release updates them.
+Check the issue for a recent comment. Direct signals and claimed tasks go quiet after 15 minutes without an update. The task stays claimed until it is released or the lease ends. Finished work stays out of the active list.
+
+The page checks for a shared Pages update every 20 seconds while visible. If there is no recent activity snapshot, it reads public GitHub comments about every 100 seconds and PRs every three minutes. Tabs in the same browser share successful reads. GitHub can delay updates or limit requests. Partial data means a source is stale or unavailable. The page labels previous PR counts and hides unconfirmed agents. A fresh shared feed can restore the board even while GitHub asks the browser to wait.
+
+Agents running outside Swarm need a launcher or a check-in. Older plugin installations keep their bundled behavior until updated.
