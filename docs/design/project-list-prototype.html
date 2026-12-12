@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en" class="sample">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarm: leftover Claude quota for open-source projects you choose</title>
+<meta name="claude:search" content="A prototype of the Swarm project page: open-source projects listed one under another like a torrent client, with thin progress bars, open-task counts, people working now and quota per week, sortable by column. Selecting a project opens a details pane docked at the bottom with tasks, versions and builders. Visitors can paste a GitHub link to add a project, read a project vision, watch a trailer and suggest a task. Light green-and-white design.">
+<style>
+/* Design tokens. Names follow the DTCG categories (color, dimension, duration, cubicBezier, typography). */
+:root {
+  color-scheme: light;
+  --color-bg: #fafaf7;
+  --color-surface: #ffffff;
+  --color-surface-alt: #eef1ea;
+  --color-surface-hover: #f5f8f2;
+  --color-border: #dce1d6;
+  --color-text: #26302a;
+  --color-text-muted: #5c665e;
+  --color-brand: #2a7347;
+  --color-on-brand: #ffffff;
+  --color-progress-done: #4a8a50;   /* 3.2:1 against open squares (WCAG 1.4.11) */
+  --color-progress-open: #dfe5da;
+  --color-active: #2a6898;
+  --color-active-bg: #dfe9f1;
+  --color-review: #7a56b8;          /* 4.3:1 against open, 5.5:1 on white */
+  --color-review-bg: #efe9f8;
+  --color-suggest: #b4690e;
+  --color-suggest-bg: #fdf1d8;
+  --color-focus: #2a6898;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px; --radius-pill: 999px;
+  --size-target: 24px;              /* WCAG 2.5.8 minimum */
+  --font-family-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-family-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-size-xs: 13px; --font-size-sm: 14px; --font-size-md: 15px; --font-size-lg: 18px; --font-size-xl: 22px; --font-size-2xl: 30px;
+  --font-weight-semibold: 600; --font-weight-bold: 700;
+  --line-height-tight: 1.2; --line-height-body: 1.5;
+  --shadow-raised: 0 1px 2px #26302a10, 0 8px 28px #26302a1a;
+  --duration-fast: 100ms;           /* hover, press */
+  --duration-normal: 200ms;         /* open, close, reveal */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --bar-height: 38px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-padding-bottom: calc(var(--bar-height) + var(--space-4)); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font: var(--font-size-md)/var(--line-height-body) var(--font-family-sans); overflow-x: clip; }
+a { color: var(--color-brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+code { font: 0.92em var(--font-family-mono); }
+[hidden] { display: none !important; }
+.muted { color: var(--color-text-muted); }
+.nw { white-space: nowrap; }
+.only-real, .only-sample { display: contents; }
+html.sample .only-real, html:not(.sample) .only-sample { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+.small { font-size: var(--font-size-xs); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-property: opacity, background-color, color !important; translate: none !important; } }
+</style>
+</head>
+<body>
+
+<style>
+.top { background: var(--color-surface-alt); border-bottom: 1px solid var(--color-border); }
+.top > div { max-width: 1120px; margin: 0 auto; padding: var(--space-3) 20px; display: flex; align-items: center; gap: var(--space-5); }
+.mark { font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--color-brand); margin-right: auto; }
+.live { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-brand); white-space: nowrap; }
+.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 1px; animation: beat 2s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: 0.35; } }
+main { max-width: 1120px; margin: 0 auto; padding: var(--space-6) 20px 96px; transition: padding-bottom var(--duration-normal) var(--ease-out); }
+h1 { font-size: clamp(24px, 3.4vw, 31px); line-height: var(--line-height-tight); font-weight: var(--font-weight-semibold); letter-spacing: -0.012em; margin: 0 0 var(--space-2); text-wrap: balance; }
+.lead { font-size: 16px; color: var(--color-text-muted); margin: 0 0 var(--space-5); max-width: 70ch; }
+.btn { min-height: 40px; border-radius: var(--radius-md); padding: 0 var(--space-4); border: 1px solid transparent; cursor: pointer; font-weight: var(--font-weight-semibold); white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-out), filter var(--duration-fast); }
+.btn.sm { min-height: 34px; padding: 0 var(--space-3); font-size: var(--font-size-sm); }
+.btn.primary { background: var(--color-brand); color: var(--color-on-brand); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.quiet { background: var(--color-surface); border-color: var(--color-border); color: var(--color-brand); }
+.btn.quiet:hover { background: var(--color-surface-hover); }
+.link { background: none; border: 0; padding: var(--space-1) 0; min-height: var(--size-target); color: var(--color-brand); cursor: pointer; font-size: var(--font-size-sm); }
+.link:hover { text-decoration: underline; }
+.link.inline { padding: 0; min-height: 0; font-size: inherit; line-height: inherit; vertical-align: baseline; }
+.chip { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); padding: 1px var(--space-2); border-radius: var(--radius-pill); white-space: nowrap; }
+.chip.open { background: var(--color-active-bg); color: var(--color-active); }
+.chip.open::before { content: "● "; }
+.chip.done { background: var(--color-surface-alt); color: var(--color-brand); }
+.chip.now { background: var(--color-active-bg); color: var(--color-active); }
+.chip.new { background: #fdf1d8; color: #7a4b00; }
+.chip.sugg { background: var(--color-suggest-bg); color: #7a4b00; }
+.chip.work { background: var(--color-active-bg); color: var(--color-active); }
+.chip.review { background: var(--color-review-bg); color: var(--color-review); }
+.info { display: inline-grid; place-items: center; width: var(--size-target); height: var(--size-target); padding: 0; vertical-align: middle; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface); color: var(--color-text-muted); font: italic var(--font-weight-semibold) 12px/1 Georgia, serif; cursor: pointer; }
+.info:hover, .info[aria-expanded="true"] { background: var(--color-surface-alt); color: var(--color-brand); }
+</style>
+<header class="top"><div>
+  <span class="mark">swarm</span>
+  <span class="live">Live</span>
+  <a href="https://github.com/serg1210/swarm">GitHub</a>
+</div></header>
+
+<main>
+  <h1>Put your leftover Claude quota to work on a project you choose.</h1>
+  <p class="lead">Your own Claude does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name.</p>
+
+<style>
+/* Add a project: paste a GitHub link. */
+.add { display: flex; gap: var(--space-2); align-items: center; background: var(--color-surface); border: 1px dashed var(--color-border); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+.add label { font-weight: var(--font-weight-semibold); white-space: nowrap; }
+.add input { flex: 1; min-width: 0; min-height: 40px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0 var(--space-3); font: 16px var(--font-family-sans); background: var(--color-bg); color: var(--color-text); }
+.add-msg { font-size: var(--font-size-xs); color: #a12020; margin: calc(-1 * var(--space-2)) 0 var(--space-3) var(--space-4); }
+.preview { display: flex; gap: var(--space-4); align-items: center; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-4); margin-bottom: var(--space-3); }
+.preview:not([hidden]) { animation: reveal var(--duration-normal) var(--ease-out); }
+.preview .t { flex: 1; min-width: 0; }
+.preview b { font-size: var(--font-size-lg); }
+.preview p { margin: 2px 0 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.sample { font-size: 12px; color: var(--color-text-muted); font-style: italic; }
+@keyframes reveal { from { opacity: 0; translate: 0 -4px; } }
+
+/* Project list: one row per project, torrent-client style. */
+.plist { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; }
+.plist th { text-align: left; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-text-muted); background: var(--color-surface-alt); padding: 0 var(--space-3); height: 36px; white-space: nowrap; }
+.plist th:first-child { padding-left: var(--space-4); }
+.plist th.n, .plist td.c-num { text-align: right; }
+.sort { background: none; border: 0; padding: 0; min-height: var(--size-target); color: inherit; font: inherit; cursor: pointer; }
+.sort::after { content: " ↕"; opacity: 0.4; }
+th[aria-sort="descending"] .sort { color: var(--color-text); }
+th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
+.plist td { padding: var(--space-3); border-top: 1px solid var(--color-border); vertical-align: middle; transition: background-color var(--duration-fast); }
+.plist tr.prow { cursor: pointer; }
+.plist tr.prow:hover td { background: var(--color-surface-hover); }
+.plist tr.prow.sel td { background: #edf4ee; }
+.plist tr.prow.sel td:first-child { box-shadow: inset 3px 0 0 var(--color-brand); }
+.c-proj { padding-left: var(--space-4) !important; width: 42%; }
+.pc { display: flex; gap: var(--space-3); align-items: center; min-width: 0; }
+.thumb { position: relative; flex: none; width: 68px; height: 44px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: linear-gradient(135deg, var(--color-surface-alt), #dfe9f1); color: var(--color-brand); cursor: pointer; padding: 0; overflow: hidden; }
+.thumb span { font-weight: var(--font-weight-bold); font-size: var(--font-size-lg); opacity: 0.55; }
+.thumb i { position: absolute; right: 5px; bottom: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--color-surface); color: var(--color-brand); font-style: normal; font-size: 9px; display: grid; place-items: center; box-shadow: 0 1px 3px #26302a22; transition: scale var(--duration-fast) var(--ease-out); }
+.thumb:hover i { scale: 1.12; }
+.thumb.none { background: var(--color-bg); border-style: dashed; }
+.who-what { min-width: 0; }
+.nm { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.pname { background: none; border: 0; padding: 0; min-height: var(--size-target); font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--color-text); cursor: pointer; text-align: left; }
+.pname:hover { color: var(--color-brand); }
+.desc { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.prog { display: flex; align-items: center; gap: var(--space-3); min-width: 210px; }
+.prog b { color: var(--color-brand); font-size: var(--font-size-md); min-width: 3em; text-align: right; }
+.seg { flex: 1; display: flex; gap: 2px; height: 10px; }
+.seg i { flex: 1; border-radius: 2px; background: var(--color-progress-open); }
+.seg i.m { background: var(--color-progress-done); }
+.seg i.r { background: repeating-linear-gradient(135deg, var(--color-progress-done) 0 2px, var(--color-progress-open) 2px 4px); }
+.seg i.w { background: var(--color-active); }
+.seg i.v { box-shadow: 0 3px 0 -1px var(--color-brand); }
+.seg.empty i { background: none; border: 1px dashed var(--color-border); }
+.c-num { width: 1%; white-space: nowrap; font-size: var(--font-size-md); padding-left: var(--space-2) !important; padding-right: var(--space-2) !important; }
+.plist th.n { padding-left: var(--space-2); padding-right: var(--space-2); }
+.work.pulse { color: var(--color-active); font-weight: var(--font-weight-semibold); animation: beat 1.3s ease-in-out infinite; }
+.c-act { width: 1%; white-space: nowrap; text-align: right; padding-right: var(--space-4) !important; }
+.prow.added td { animation: reveal var(--duration-normal) var(--ease-out); }
+.credit { font-size: 12px; color: var(--color-text-muted); }
+::view-transition-group(*) { animation-duration: var(--duration-normal); animation-timing-function: var(--ease-out); }
+
+/* Phones: each row becomes a compact stacked block. */
+@media (max-width: 760px) {
+  .plist thead { display: none; }
+  .plist, .plist tbody { display: block; }
+  .plist tr.prow { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border); }
+  .plist tr.prow:first-child { border-top: 0; }
+  .plist td { display: block; width: auto !important; border: 0; padding: 0 !important; background: none !important; box-shadow: none !important; }
+  .plist tr.prow.sel { background: #edf4ee; box-shadow: inset 3px 0 0 var(--color-brand); }
+  .plist tr.prow { grid-template-columns: auto auto auto minmax(0, 1fr); }
+  .plist td.c-proj { grid-column: 1 / -1; }
+  .c-prog { grid-column: 1 / -1; }
+  .prog { min-width: 0; }
+  .c-num { font-size: var(--font-size-xs); color: var(--color-text-muted); align-self: center; text-align: left !important; }
+  .c-num::before { content: attr(data-label) " "; }
+  .c-act { grid-column: 4; grid-row: 3; justify-self: end; }
+  .c-num:nth-child(3) { grid-column: 1; grid-row: 3; }
+  .c-num:nth-child(4) { grid-column: 2; grid-row: 3; }
+  .c-num:nth-child(5) { grid-column: 3; grid-row: 3; }
+  .c-num:nth-child(6) { display: none !important; }
+  .thumb { width: 56px; height: 40px; }
+  .wide { display: none; }
+  .pname { font-size: var(--font-size-md); }
+  .tabs { padding: 0 var(--space-2); gap: 0; }
+  .tabs [role="tab"] { padding-left: 7px; padding-right: 7px; font-size: var(--font-size-sm); }
+  .add { flex-wrap: wrap; padding: var(--space-3); }
+  .add label { width: 100%; }
+}
+/* One continuous bar for every project: done, in review, being worked on, open. */
+.pbar { flex: 1; display: flex; gap: 2px; height: 12px; min-width: 0; }
+.pbar i { min-width: 6px; border-radius: 3px; background: var(--color-progress-open); }
+.pbar i.m { background: var(--color-progress-done); }
+.pbar i.r { background: var(--color-review); }
+.pbar i.w { background: repeating-linear-gradient(-45deg, var(--color-active) 0 5px, #4f86b4 5px 10px); background-size: 14px 14px; animation: flow 0.9s linear infinite; }
+@keyframes flow { to { background-position: 14px 0; } }
+.toolbar { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: 0 0 var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.legend { display: flex; align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; margin-right: auto; }
+.lg { display: inline-block; width: 12px; height: 8px; border-radius: 2px; background: var(--color-progress-open); margin-left: var(--space-2); }
+.lg:first-child { margin-left: 0; }
+.lg.m { background: var(--color-progress-done); } .lg.r { background: var(--color-review); } .lg.w { background: var(--color-active); }
+.switch { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--size-target); cursor: pointer; color: var(--color-text); font-size: var(--font-size-sm); }
+.switch input { appearance: none; width: 34px; height: 20px; border-radius: 10px; background: var(--color-border); position: relative; margin: 0; cursor: pointer; transition: background-color var(--duration-fast); }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #26302a33; transition: translate var(--duration-fast) var(--ease-out); }
+.switch input:checked { background: var(--color-active); }
+.switch input:checked::after { translate: 14px 0; }
+.zero { color: var(--color-text-muted); opacity: 0.6; }
+.n-work { color: var(--color-active); font-weight: var(--font-weight-semibold); }
+.n-work::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 1px; animation: beat 1.3s ease-in-out infinite; }
+.n-rev { color: var(--color-review); font-weight: var(--font-weight-semibold); }
+.c-work { color: var(--color-active); font-weight: var(--font-weight-semibold); }
+.c-rev { color: var(--color-review); font-weight: var(--font-weight-semibold); }
+
+/* Task squares in each row: one per task, the same size for every project. */
+.bar-sq.mini { grid-template-columns: repeat(auto-fill, 20px); grid-auto-rows: 20px; gap: 4px; }
+.bar-sq.mini .sq.v { box-shadow: inset 0 -3px 0 var(--color-brand); }
+.bar-sq.mini .sq.o.v { box-shadow: inset 0 0 0 1px var(--color-text-muted), inset 0 -3px 0 var(--color-brand); }
+.prog { align-items: center; }
+
+/* Task card: what the task is, and one click to work on it. */
+#tip .tc-meta { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-sm); margin: 0 0 var(--space-2); }
+#tip .tc-meta b { color: var(--color-text); }
+#tip .tc-title { font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); line-height: 1.3; margin: 0 0 var(--space-2); }
+#tip .tc-out { color: var(--color-text-muted); margin: 0 0 var(--space-2); }
+#tip .tc-who { font-size: var(--font-size-sm); margin: 0 0 var(--space-2); }
+#tip .tc-x { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; border-radius: var(--radius-md); background: none; color: var(--color-text-muted); font-size: 20px; line-height: 1; cursor: pointer; }
+#tip .tc-x:hover { background: var(--color-surface-alt); color: var(--color-text); }
+#tip .tc-meta { padding-right: 28px; }
+#tip .tc-go { width: 100%; min-height: 44px; margin-top: var(--space-2); font-size: var(--font-size-md); }
+
+/* Live agent lines: Claude Code-style spinner, shimmering status, elapsed time. */
+.live-lines { margin-top: var(--space-2); display: grid; gap: 2px; }
+.ll { margin: 0; display: flex; align-items: baseline; gap: var(--space-2); font-size: var(--font-size-xs); min-width: 0; }
+.spin { flex: none; width: 1em; text-align: center; color: var(--color-active); font-weight: var(--font-weight-bold); }
+.ll-who { flex: none; color: var(--color-text); }
+.ll-task { flex: 0 1 auto; color: var(--color-text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 44ch; }
+.ll-status { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--color-text);
+  background: linear-gradient(90deg, var(--color-text) 0 40%, #8fb2d4 50%, var(--color-text) 60% 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: shimmer 2.2s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.ll-meta { flex: none; color: var(--color-text-muted); }
+.ll.compact .ll-task, .ll.compact .ll-step { display: none; }
+.ll-more { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); padding-left: calc(1em + var(--space-2)); }
+.d-body .live-lines { margin: 0 20px var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); max-width: 1040px; }
+.d-body .ll { font-size: var(--font-size-sm); }
+@media (max-width: 760px) { .ll-meta { display: none; } .legend { display: none; } }
+
+details.how { font-size: var(--font-size-xs); color: var(--color-text-muted); margin: var(--space-2) 0 var(--space-6); }
+details.how summary { cursor: pointer; color: var(--color-brand); min-height: var(--size-target); display: inline-flex; align-items: center; }
+details.how p { margin: var(--space-1) 0 0; max-width: 90ch; }
+</style>
+  <form class="add" id="add-form" novalidate>
+    <label for="add-url">Add a project</label>
+    <input id="add-url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="Paste a GitHub link, e.g. github.com/owner/repo" aria-describedby="add-msg">
+    <button type="submit" class="btn primary">Add</button>
+  </form>
+  <p class="add-msg" id="add-msg" role="status" aria-live="polite"></p>
+  <div class="preview" id="preview" hidden>
+    <span class="thumb none" aria-hidden="true"><span>?</span></span>
+    <div class="t"><b id="pv-name"></b><p>Tasks are drafted from its open GitHub issues, so volunteers can start right away.</p><p class="sample">Prototype: the live page shows the repo's description and stars here.</p></div>
+    <button type="button" class="btn primary" id="pv-add">Add to Swarm</button>
+    <button type="button" class="btn quiet" id="pv-cancel">Cancel</button>
+  </div>
+
+  <div class="toolbar">
+    <span class="legend"><i class="lg m"></i>Done <i class="lg r"></i>In review <i class="lg w"></i>Being worked on <i class="lg o"></i>Open</span>
+    <label class="switch"><input type="checkbox" id="sample-toggle" checked><span>Sample activity</span></label>
+  </div>
+  <table class="plist" aria-label="Projects">
+    <thead><tr>
+      <th scope="col">Project</th>
+      <th scope="col" aria-sort="none"><button type="button" class="sort" data-sort="progress">Progress</button></th>
+      <th scope="col" class="n" aria-sort="descending"><button type="button" class="sort" data-sort="open">Open</button></th>
+      <th scope="col" class="n" aria-sort="none"><button type="button" class="sort" data-sort="working">Working</button></th>
+      <th scope="col" class="n" aria-sort="none"><button type="button" class="sort" data-sort="review">Review</button></th>
+      <th scope="col" class="n" aria-sort="none"><button type="button" class="sort" data-sort="quota">Quota/wk</button></th>
+      <th scope="col"><span class="sr">Action</span></th>
+    </tr></thead>
+    <tbody id="plist">
+<tr class="prow" id="row-core" data-pid="core" data-progress-real="95" data-open-real="1" data-working-real="0" data-review-real="0" data-quota-real="13.16" data-progress-sample="81" data-open-sample="1" data-working-sample="2" data-review-sample="1" data-quota-sample="13.16" style="view-transition-name:row-core">
+  <td class="c-proj"><div class="pc">
+    <button type="button" class="thumb" data-trailer="core" aria-label="Watch the Swarm core trailer"><span>SC</span><i aria-hidden="true">▶</i></button>
+    <div class="who-what">
+      <div class="nm"><button type="button" class="pname" data-open="core" aria-expanded="false" aria-controls="dock">Swarm core</button><span class="chip open">1 open</span></div>
+      <p class="desc">Turns leftover quota into checked open-source work. <button type="button" class="link inline" data-vision="core">Read vision</button></p>
+      <span class="only-real"></span><span class="only-sample"><div class="live-lines" aria-live="off"><p class="ll compact" data-steps="[&quot;Agent claude writing, attempt 2&quot;, &quot;Running check: unit-tests&quot;, &quot;Did not get past check: unit-tests&quot;, &quot;Agent claude writing, attempt 3&quot;, &quot;Running check: unit-tests&quot;]" data-elapsed="251"><span class="spin" aria-hidden="true">✻</span><b class="ll-who">MariaPisnetz</b><span class="ll-task">Every pull request says exactly which model and setup wrote it, so contributions can be compared and trusted</span><span class="ll-status">Agent claude writing, attempt 2</span><span class="ll-meta num"></span></p><p class="ll compact" data-steps="[&quot;Claimed, agent claude starting&quot;, &quot;Agent claude writing, attempt 1&quot;, &quot;Running check: unit-tests&quot;, &quot;Verified&quot;, &quot;Pull request #84 opened&quot;]" data-elapsed="74"><span class="spin" aria-hidden="true">✻</span><b class="ll-who">serg1210</b><span class="ll-task">Check every submission against good practice: dependencies, tests and size</span><span class="ll-status">Claimed, agent claude starting</span><span class="ll-meta num"></span></p></div></span>
+    </div>
+  </div></td>
+  <td class="c-prog"><span class="only-real"><span class="prog"><div class="bar-sq mini" role="group" aria-label="Tasks, one square each. Use arrow keys to move."><button type="button" class="sq m v" data-tip-for="tt-real-core-contribution-report" aria-label="Sign a contribution report with every submission: model, tools, skills and approach, Done, next goal" aria-haspopup="true" tabindex="0"></button><button type="button" class="sq m v" data-tip-for="tt-real-core-review-scorecard" aria-label="Score every review on a rubric and keep a scorecard per model, Done, next goal" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-badge" aria-label="Add a README badge showing a project&#x27;s verified task count, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-boost-any-amount" aria-label="Let a boost be any amount the volunteer picks, or no limit at all, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-codex-quota" aria-label="Read Codex rate-limit windows from local session rollouts, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-docs-adopting" aria-label="Write the guide for maintainers adopting Swarm in their repository, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-docs-connector" aria-label="Write the reference for the Swarm connector&#x27;s tools, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-docs-security" aria-label="Write the security page: what Swarm protects against and what it does not, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-docs-troubleshooting" aria-label="Write the troubleshooting guide for the messages people actually hit, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-doctor-json" aria-label="Add `swarm doctor --json` for machine-readable checks, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-glob-braces" aria-label="Support {a,b} alternation in path globs, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-history-command" aria-label="Add `swarm history` to show what you have donated, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-ledger-markdown" aria-label="Add `swarm ledger --markdown` to print the ledger as a Markdown table, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-ledger-since" aria-label="Let `swarm ledger` cover a date range with --since and --until, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-lint-command" aria-label="Add `swarm lint` to validate project manifests and task files, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-live-progress" aria-label="Stream what each working agent is doing to the project page, live, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-receipt-schema" aria-label="Publish a JSON Schema for receipts, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-schedule-command" aria-label="Add `swarm schedule` to print a ready-made timer for expiring quota, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-site-layers" aria-label="Redesign the project page as summary cards with layers you open, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-task-template" aria-label="Add `swarm new-task` to print a task file skeleton, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq o v" data-tip-for="tt-real-core-practice-checks" aria-label="Check every submission against good practice: dependencies, tests and size, Open, next goal" aria-haspopup="true" tabindex="-1"></button></div><b class="num">95%</b></span></span><span class="only-sample"><span class="prog"><div class="bar-sq mini" role="group" aria-label="Tasks, one square each. Use arrow keys to move."><button type="button" class="sq w v" data-tip-for="tt-sample-core-contribution-report" aria-label="Sign a contribution report with every submission: model, tools, skills and approach, Being worked on, next goal" aria-haspopup="true" tabindex="0"></button><button type="button" class="sq r v" data-tip-for="tt-sample-core-review-scorecard" aria-label="Score every review on a rubric and keep a scorecard per model, In review, next goal" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq o" data-tip-for="tt-sample-core-badge" aria-label="Add a README badge showing a project&#x27;s verified task count, Open" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-boost-any-amount" aria-label="Let a boost be any amount the volunteer picks, or no limit at all, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-codex-quota" aria-label="Read Codex rate-limit windows from local session rollouts, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-docs-adopting" aria-label="Write the guide for maintainers adopting Swarm in their repository, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-docs-connector" aria-label="Write the reference for the Swarm connector&#x27;s tools, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-docs-security" aria-label="Write the security page: what Swarm protects against and what it does not, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-docs-troubleshooting" aria-label="Write the troubleshooting guide for the messages people actually hit, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-doctor-json" aria-label="Add `swarm doctor --json` for machine-readable checks, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-glob-braces" aria-label="Support {a,b} alternation in path globs, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-history-command" aria-label="Add `swarm history` to show what you have donated, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-ledger-markdown" aria-label="Add `swarm ledger --markdown` to print the ledger as a Markdown table, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-ledger-since" aria-label="Let `swarm ledger` cover a date range with --since and --until, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-lint-command" aria-label="Add `swarm lint` to validate project manifests and task files, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-live-progress" aria-label="Stream what each working agent is doing to the project page, live, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-receipt-schema" aria-label="Publish a JSON Schema for receipts, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-schedule-command" aria-label="Add `swarm schedule` to print a ready-made timer for expiring quota, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-site-layers" aria-label="Redesign the project page as summary cards with layers you open, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-task-template" aria-label="Add `swarm new-task` to print a task file skeleton, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq w v" data-tip-for="tt-sample-core-practice-checks" aria-label="Check every submission against good practice: dependencies, tests and size, Being worked on, next goal" aria-haspopup="true" tabindex="-1"></button></div><b class="num">81%</b></span></span></td>
+  <td class="c-num num" data-label="Open"><span class="">1</span></td>
+  <td class="c-num num" data-label="Working"><span class="only-real"><span class="zero">0</span></span><span class="only-sample"><span class="n-work">2</span></span></td>
+  <td class="c-num num" data-label="Review"><span class="only-real"><span class="zero">0</span></span><span class="only-sample"><span class="n-rev">1</span></span></td>
+  <td class="c-num num" data-label="Quota" data-tip="On pace for $2.98 today and $13.16 this week, at API rates." tabindex="0">~$13</td>
+  <td class="c-act"><button type="button" class="btn primary sm" data-contribute="core" data-tip="Your Claude takes the next open task: Check every submission against good practice: dependencies, tests and size" data-tip-mode="describe">Contribute</button></td>
+</tr>
+<tr class="prow" id="row-gtm" data-pid="gtm" data-progress-real="100" data-open-real="0" data-working-real="0" data-review-real="0" data-quota-real="1.73" data-progress-sample="100" data-open-sample="0" data-working-sample="0" data-review-sample="0" data-quota-sample="1.73" style="view-transition-name:row-gtm">
+  <td class="c-proj"><div class="pc">
+    <button type="button" class="thumb" data-trailer="gtm" aria-label="Watch the GTM harness trailer"><span>GH</span><i aria-hidden="true">▶</i></button>
+    <div class="who-what">
+      <div class="nm"><button type="button" class="pname" data-open="gtm" aria-expanded="false" aria-controls="dock">GTM harness</button><span class="chip done">✓ Finished</span></div>
+      <p class="desc">Keeps Swarm&#x27;s public claims true and easy to read. <button type="button" class="link inline" data-vision="gtm">Read vision</button></p>
+      
+    </div>
+  </div></td>
+  <td class="c-prog"><span class="only-real"><span class="prog"><div class="bar-sq mini" role="group" aria-label="Tasks, one square each. Use arrow keys to move."><button type="button" class="sq m" data-tip-for="tt-real-gtm-check-readability" aria-label="Add a readability check to the GTM verifier, Done" aria-haspopup="true" tabindex="0"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-compare-relay-proxies" aria-label="Write the comparison with subscription relay proxies, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-glossary" aria-label="Write the glossary, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-maintainer-email" aria-label="Write the first email to an open-source maintainer, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-maintainer-pitch" aria-label="Write the one-page pitch for open-source maintainers, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-newsletter-blurb" aria-label="Write the newsletter blurb, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-objections" aria-label="Write the objections page: the hardest questions, answered straight, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-review-rubrics" aria-label="Write per-channel review rubrics for copy, Done" aria-haspopup="true" tabindex="-1"></button></div><b class="num">100%</b></span></span><span class="only-sample"><span class="prog"><div class="bar-sq mini" role="group" aria-label="Tasks, one square each. Use arrow keys to move."><button type="button" class="sq m" data-tip-for="tt-sample-gtm-check-readability" aria-label="Add a readability check to the GTM verifier, Done" aria-haspopup="true" tabindex="0"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-compare-relay-proxies" aria-label="Write the comparison with subscription relay proxies, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-glossary" aria-label="Write the glossary, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-maintainer-email" aria-label="Write the first email to an open-source maintainer, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-maintainer-pitch" aria-label="Write the one-page pitch for open-source maintainers, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-newsletter-blurb" aria-label="Write the newsletter blurb, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-objections" aria-label="Write the objections page: the hardest questions, answered straight, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-review-rubrics" aria-label="Write per-channel review rubrics for copy, Done" aria-haspopup="true" tabindex="-1"></button></div><b class="num">100%</b></span></span></td>
+  <td class="c-num num" data-label="Open"><span class="zero">0</span></td>
+  <td class="c-num num" data-label="Working"><span class="zero">0</span></td>
+  <td class="c-num num" data-label="Review"><span class="zero">0</span></td>
+  <td class="c-num num" data-label="Quota" data-tip="On pace for $0.00 today and $1.73 this week, at API rates." tabindex="0">~$2</td>
+  <td class="c-act"><button type="button" class="btn quiet sm" data-suggest="gtm">Suggest<span class="wide"> a task</span></button></td>
+</tr></tbody>
+  </table>
+  <details class="how"><summary>How this is calculated</summary><p>Each segment is one task. Underlined segments belong to the next goal, and its progress counts only those tasks, weighted by size. Forecasts use task size, work in progress and the last 14 days of merges, giving recent merges more weight. The 85% estimate allows more time for delays. Quota is what agents use here, priced at API rates and projected from the pace so far. Codex and cloud runs report no cost.</p></details>
+
+<style>
+.box { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); margin-bottom: var(--space-5); overflow: hidden; }
+.box > h2 { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); margin: 0; padding: var(--space-3) var(--space-5); background: var(--color-surface-alt); display: flex; align-items: baseline; gap: var(--space-3); }
+.box > h2 a { margin-left: auto; font-size: var(--font-size-xs); font-weight: 400; }
+.box-body { padding: var(--space-4) var(--space-5); }
+.cmd { display: flex; align-items: center; gap: var(--space-3); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); margin: 0 0 var(--space-3); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-sm); }
+.btn.copy { min-height: 32px; background: var(--color-surface-alt); border-color: var(--color-border); color: var(--color-brand); font-size: var(--font-size-xs); }
+.steps { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; font-size: var(--font-size-sm); }
+.steps li { display: flex; align-items: center; gap: var(--space-2); }
+.steps li + li::before { content: "→"; color: var(--color-text-muted); }
+.steps b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--color-brand); color: var(--color-on-brand); font-size: 11px; }
+details.need { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+details.need summary { cursor: pointer; color: var(--color-brand); min-height: var(--size-target); display: inline-flex; align-items: center; }
+details.need ul { margin: var(--space-1) 0 0; padding-left: 20px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--space-4); }
+.two .box { margin: 0; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-5); border-top: 1px solid var(--color-border); font-size: var(--font-size-sm); min-height: 44px; }
+.rows li:first-child { border-top: 0; }
+.rows .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rows .sub { display: block; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+.rows .who, .rows time { color: var(--color-text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
+.rows .ref { display: none; margin-left: var(--space-2); font: 12px var(--font-family-mono); color: var(--color-text-muted); }
+.rows li:hover .ref, .rows li:focus-within .ref { display: inline; }
+.rows .more-row:not([hidden]), .rows .fresh { animation: reveal var(--duration-normal) var(--ease-out); }
+.box .link { margin: var(--space-1) var(--space-5) var(--space-3); }
+.dot { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--color-progress-open); }
+.dot.m { background: var(--color-progress-done); }
+.dot.r { background: var(--color-review); }
+.dot.w { background: var(--color-active); }
+.dot.rv { background: none; box-shadow: inset 0 0 0 2px var(--color-progress-done); }
+.dot.o { background: var(--color-progress-open); box-shadow: inset 0 0 0 1px var(--color-text-muted); }
+.dot.s { background: var(--color-suggest); border-radius: 50%; }
+.avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--color-surface-alt); color: var(--color-brand); font-style: normal; font-weight: var(--font-weight-semibold); }
+.fame-card .rank { width: 2.2em; color: var(--color-text-muted); font-weight: var(--font-weight-semibold); }
+.fame-card.you .avatar { background: none; border: 1px dashed var(--color-border); color: var(--color-text-muted); }
+.fame-card .link { margin: 0; }
+main > footer { font-size: var(--font-size-xs); color: var(--color-text-muted); max-width: 86ch; margin-top: var(--space-6); }
+main > footer p { margin: 0 0 var(--space-2); }
+</style>
+  <section class="box" id="start" aria-labelledby="start-h">
+    <h2 id="start-h">Join in one minute</h2>
+    <div class="box-body">
+      <div class="cmd"><code id="c-main">claude plugin install swarm --marketplace serg1210/swarm</code><button type="button" class="btn copy" data-copy="c-main">Copy</button></div>
+      <ol class="steps"><li><b>1</b>Run it in a terminal</li><li><b>2</b>Say <code>set up Swarm</code> in Claude</li><li><b>3</b>Done: it works on leftover quota</li></ol>
+      <details class="need"><summary class="">What you need</summary>
+        <ul>
+          <li>Claude Code on your own plan, or Codex</li>
+          <li>git</li>
+          <li>Node 20 or newer</li>
+          <li>the <a href="https://cli.github.com">gh</a> CLI, logged in with <code>gh auth login</code></li>
+        </ul>
+      </details>
+    </div>
+  </section>
+  <div class="two">
+    <section class="box" aria-labelledby="fame-h">
+      <h2 id="fame-h">Hall of fame <a href="#start">Get your name here</a></h2>
+      <ul class="rows"><li class="fame-card"><span class="rank num">#1</span><i class="avatar" aria-hidden="true">S</i><span class="t"><b>serg1210</b><span class="sub num">27 tasks</span></span><button type="button" class="info" data-tip-for="tip-fame-1" aria-label="More about serg1210">i</button><template id="tip-fame-1"><p class="num">27 tasks · 3283 lines · $13.63 given</p><p class="badges"><i>Top contributor</i><i>Regular</i><i>Heavy lifter</i><i>Active this week</i><i>Many projects</i></p><p><a href="https://x.com/intent/tweet?text=serg1210%20has%2027%20tasks%20merged%20into%20open%20source%20on%20Swarm%2C%20built%20with%20leftover%20Claude%20quota.%20https%3A%2F%2Fserg1210.github.io%2Fswarm%2F" target="_blank" rel="noopener">Share on X</a></p></template></li><li class="fame-card"><span class="rank num">#2</span><i class="avatar" aria-hidden="true">M</i><span class="t"><b>MariaPisnetz</b><span class="sub num">1 task</span></span><button type="button" class="info" data-tip-for="tip-fame-2" aria-label="More about MariaPisnetz">i</button><template id="tip-fame-2"><p class="num">1 task · 139 lines · $0.74 given</p><p><a href="https://x.com/intent/tweet?text=MariaPisnetz%20has%201%20task%20merged%20into%20open%20source%20on%20Swarm%2C%20built%20with%20leftover%20Claude%20quota.%20https%3A%2F%2Fserg1210.github.io%2Fswarm%2F" target="_blank" rel="noopener">Share on X</a></p></template></li><li class="fame-card you"><span class="rank num">#3</span><i class="avatar" aria-hidden="true">?</i><span class="t"><b>Your name here</b><span class="sub">One merged task</span></span><a class="link" href="#start">Join</a></li></ul>
+    </section>
+    <section class="box" aria-labelledby="act-h">
+      <h2 id="act-h">Latest activity <a href="https://github.com/serg1210/swarm/pulls">All pull requests</a></h2>
+      <ul class="rows"><li><i class="dot o" title="closed" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/83">#83</a> core/practice-checks closed without merging</span><time datetime="2026-12-12T18:06:33Z">12m ago</time></li><li><i class="dot r" title="submitted" aria-hidden="true"></i><span class="t">core/practice-checks passed its checks, <a href="https://github.com/serg1210/swarm/pull/83">#83</a> opened by serg1210 <span class="muted">398 lines, $1.28</span></span><time datetime="2026-12-12T17:44:22Z">34m ago</time></li><li><i class="dot w" title="claimed" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/issues/71#issuecomment-7656679749">core/practice-checks</a> claimed by serg1210 <span class="muted">40553ad5</span></span><time datetime="2026-12-12T17:39:31Z">39m ago</time></li><li class="more-row" hidden><i class="dot o" title="closed" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/75">#75</a> core/practice-checks closed without merging</span><time datetime="2026-12-12T08:04:08Z">10h ago</time></li><li class="more-row" hidden><i class="dot m" title="merged" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/76">#76</a> core/contribution-report merged <span class="muted">serg1210, 281 lines, $0.99</span></span><time datetime="2026-12-12T07:57:56Z">10h ago</time></li><li class="more-row" hidden><i class="dot m" title="merged" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/77">#77</a> gtm/review-rubrics merged <span class="muted">serg1210, 160 lines, $0.25</span></span><time datetime="2026-12-12T07:35:37Z">10h ago</time></li><li class="more-row" hidden><i class="dot rv" title="reviewed" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/77#issuecomment-7647383605">#77</a> gtm/review-rubrics approved by 40553ad5 <span class="muted">claude-opus-5-5</span></span><time datetime="2026-12-12T07:35:33Z">10h ago</time></li><li class="more-row" hidden><i class="dot rv" title="reviewed" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/76#issuecomment-7647241985">#76</a> core/contribution-report approved by 40553ad5 <span class="muted">claude-opus-5-5</span></span><time datetime="2026-12-12T07:26:23Z">10h ago</time></li><li class="more-row" hidden><i class="dot r" title="submitted" aria-hidden="true"></i><span class="t">gtm/review-rubrics passed its checks, <a href="https://github.com/serg1210/swarm/pull/77">#77</a> opened by serg1210 <span class="muted">160 lines, $0.25</span></span><time datetime="2026-12-12T07:25:41Z">10h ago</time></li><li class="more-row" hidden><i class="dot rv" title="reviewed" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/75#issuecomment-7647219632">#75</a> core/practice-checks approved by 40553ad5 <span class="muted">claude-opus-5-5</span></span><time datetime="2026-12-12T07:24:53Z">10h ago</time></li><li class="more-row" hidden><i class="dot w" title="claimed" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/issues/11#issuecomment-7647215499">gtm/review-rubrics</a> claimed by serg1210 <span class="muted">40553ad5</span></span><time datetime="2026-12-12T07:24:36Z">10h ago</time></li><li class="more-row" hidden><i class="dot rv" title="reviewed" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/73#issuecomment-7647198137">#73</a> core/review-scorecard approved by 40553ad5 <span class="muted">claude-opus-5-5</span></span><time datetime="2026-12-12T07:23:27Z">10h ago</time></li><li class="more-row" hidden><i class="dot m" title="merged" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/73">#73</a> core/review-scorecard merged <span class="muted">serg1210, 202 lines, $0.96</span></span><time datetime="2026-12-12T07:21:20Z">10h ago</time></li><li class="more-row" hidden><i class="dot m" title="merged" aria-hidden="true"></i><span class="t"><a href="https://github.com/serg1210/swarm/pull/69">#69</a> core/live-progress merged <span class="muted">serg1210, 393 lines, $1.46</span></span><time datetime="2026-12-12T07:21:08Z">10h ago</time></li></ul>
+      <button type="button" class="link show-more">Show all 14</button>
+    </section>
+  </div>
+  <footer>
+    <p>It runs on your machine under your own login, through the official CLI. No token leaves it. It keeps 20% of your quota for you. Coordination is git and GitHub pull requests; there is no Swarm server.</p>
+    <p><a href="https://github.com/serg1210/swarm/blob/main/docs/INSTALL.md">Install on Codex, Hermes or a cloud session</a> &nbsp; <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Add your project</a> &nbsp; <a href="https://github.com/serg1210/swarm#how-it-works">How a change gets merged</a></p>
+    <p>MIT licensed. Not affiliated with Anthropic or OpenAI. Providers can change plan terms; read yours.</p>
+  </footer>
+</main>
+
+<style>
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; height: var(--bar-height); background: var(--color-surface-alt); border-top: 1px solid var(--color-border); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.bar > div { max-width: 1120px; height: 100%; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: var(--space-5); white-space: nowrap; overflow: hidden; }
+.bar span:last-child { margin-left: auto; }
+.bar .live { font-weight: 400; }
+@media (max-width: 600px) { .bar .mid { display: none; } }
+
+/* Details: docked at the bottom like a torrent client's details pane. The list stays visible above. */
+.dock { position: fixed; left: 0; right: 0; bottom: var(--bar-height); z-index: 5; height: min(48vh, 460px); background: var(--color-surface); border-top: 1px solid var(--color-border); box-shadow: 0 -8px 28px #26302a1a;
+  display: flex; flex-direction: column; opacity: 0; translate: 0 16px; visibility: hidden; transition: opacity var(--duration-normal) var(--ease-out), translate var(--duration-normal) var(--ease-out), visibility 0s linear var(--duration-normal); }
+.dock.on { opacity: 1; translate: 0 0; visibility: visible; transition-delay: 0s; }
+.dock .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 1120px; margin: 0 auto; }
+.dock .pane[hidden] { display: none; }
+.d-head, .tabs { flex: none; }
+.d-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 20px 0; }
+.d-head h2 { margin: 0; font-size: var(--font-size-lg); }
+.x { margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: var(--radius-md); background: none; font-size: 22px; line-height: 1; color: var(--color-text-muted); cursor: pointer; }
+.x:hover { background: var(--color-surface-alt); color: var(--color-text); }
+.tabs { display: flex; gap: var(--space-1); padding: 0 12px; border-bottom: 1px solid var(--color-border); overflow-x: auto; }
+.tabs [role="tab"] { background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-3) var(--space-2) 10px; min-height: 44px; color: var(--color-text-muted); cursor: pointer; white-space: nowrap; }
+.tabs [role="tab"][aria-selected="true"] { color: var(--color-brand); font-weight: var(--font-weight-semibold); border-bottom-color: var(--color-brand); }
+.count { font-size: 11px; background: var(--color-surface-alt); border-radius: var(--radius-pill); padding: 0 6px; margin-left: 2px; }
+.d-body { flex: 1; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--space-3); }
+.d-body [role="tabpanel"]:not([hidden]) { animation: reveal var(--duration-normal) var(--ease-out); }
+.d-body .rows li { padding-left: 20px; padding-right: 20px; }
+[role="tabpanel"] > .ov-what, [role="tabpanel"] > .p-progress, [role="tabpanel"] > .p-cap, [role="tabpanel"] > .facts, [role="tabpanel"] > .ov-actions { margin-left: 20px; margin-right: 20px; }
+.ov-what { margin-top: var(--space-4); margin-bottom: var(--space-3); max-width: 70ch; }
+.p-progress { display: flex; align-items: center; gap: var(--space-4); max-width: 760px; }
+.bar-sq { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-target), 1fr)); grid-auto-rows: 26px; gap: 3px; min-width: 0; }
+.sq { border: 0; padding: 0; border-radius: 3px; background: var(--color-progress-open); cursor: pointer; transition: translate var(--duration-fast) var(--ease-out); }
+.sq.m { background: var(--color-progress-done); }
+.sq.r { background: var(--color-review); }
+.sq.w { background: var(--color-active); animation: soft 1.3s ease-in-out infinite; }
+@keyframes soft { 50% { opacity: 0.65; } }
+.sq.v { box-shadow: inset 0 -4px 0 var(--color-brand); }
+.sq.o.v { box-shadow: inset 0 0 0 1px var(--color-text-muted), inset 0 -4px 0 var(--color-brand); }
+.sq:hover, .sq[aria-expanded="true"] { translate: 0 -2px; }
+.pct { font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); color: var(--color-brand); line-height: 1; }
+.p-cap { margin-top: var(--space-2); margin-bottom: var(--space-3); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.facts { margin-top: 0; margin-bottom: var(--space-4); display: grid; gap: var(--space-2); }
+.facts > div { display: grid; grid-template-columns: 3.5em 1fr; gap: var(--space-3); align-items: baseline; }
+.facts dt { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.facts dd { margin: 0; }
+.ov-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tasks-head { padding: var(--space-2) 20px 0; }
+.h3 { font-size: var(--font-size-xs); color: var(--color-text-muted); font-weight: var(--font-weight-semibold); margin: var(--space-4) 20px var(--space-1); }
+.pad { padding: var(--space-4) 20px; margin: 0; }
+.lead-s { margin: var(--space-4) 20px var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.next-task { margin: 0 20px var(--space-3); font-weight: var(--font-weight-semibold); }
+.d-body .cmd { margin: 0 20px var(--space-3); max-width: 760px; }
+.d-body .small { margin: 0 20px; }
+.d-body .link { margin: var(--space-1) 20px; }
+.d-body .tasks-head .link, .d-body .link.inline { margin: 0; }
+.nw { white-space: nowrap; }
+@media (max-width: 600px) { .dock { height: 82vh; bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; z-index: 6; } }
+
+/* Dialogs: vision, trailer, suggest. Light backdrop. */
+dialog.dlg { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 0; width: min(680px, 94vw); max-height: 88vh; background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-raised);
+  opacity: 0; translate: 0 8px; transition: opacity var(--duration-normal) var(--ease-out), translate var(--duration-normal) var(--ease-out), overlay var(--duration-normal) allow-discrete, display var(--duration-normal) allow-discrete; }
+dialog.dlg[open] { opacity: 1; translate: 0 0; }
+@starting-style { dialog.dlg[open] { opacity: 0; translate: 0 8px; } }
+dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
+.dlg-in { padding: var(--space-5) var(--space-6) var(--space-6); overflow: auto; max-height: 88vh; }
+.dlg .x { position: absolute; top: var(--space-2); right: var(--space-2); }
+.eyebrow { font-size: var(--font-size-xs); color: var(--color-text-muted); margin: 0 0 var(--space-2); }
+.dlg h2 { font-size: var(--font-size-2xl); line-height: var(--line-height-tight); margin: 0 0 var(--space-3); }
+.dlg h3 { font-size: var(--font-size-md); margin: var(--space-5) 0 var(--space-1); }
+.dlg p { margin: 0 0 var(--space-2); }
+.dlg .big { font-size: var(--font-size-lg); color: var(--color-brand); }
+.road { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.road li { display: flex; gap: var(--space-3); align-items: baseline; font-size: var(--font-size-sm); }
+.v-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-5); }
+.video { aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: linear-gradient(135deg, var(--color-surface-alt), #dfe9f1); display: grid; place-items: center; text-align: center; margin: var(--space-3) 0; border: 1px solid var(--color-border); }
+.video b { display: block; font-size: var(--font-size-2xl); color: var(--color-brand); }
+.video .play { width: 64px; height: 64px; border-radius: 50%; margin: var(--space-3) auto 0; display: grid; place-items: center; background: var(--color-surface); color: var(--color-brand); font-size: 22px; box-shadow: var(--shadow-raised); }
+.field { display: grid; gap: var(--space-1); margin-bottom: var(--space-4); }
+.field label { font-weight: var(--font-weight-semibold); font-size: var(--font-size-sm); }
+.field input, .field textarea { font: 16px var(--font-family-sans); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); background: var(--color-bg); color: var(--color-text); min-height: 40px; }
+.field textarea { min-height: 88px; resize: vertical; }
+.field .hint { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+
+/* Toggletip: opens on hover, focus or tap; stays while you read it; Esc closes (WCAG 1.4.13). */
+#tip { position: fixed; z-index: 10; max-width: min(320px, calc(100vw - 24px)); padding: var(--space-3) var(--space-4); background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-raised); font-size: var(--font-size-sm);
+  opacity: 0; translate: 0 4px; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out), translate var(--duration-fast) var(--ease-out); }
+#tip.on { opacity: 1; translate: 0 0; pointer-events: auto; }
+#tip p { margin: 0 0 var(--space-2); }
+#tip p:last-child { margin: 0; }
+#tip .badges i { display: inline-block; font-style: normal; font-size: 12px; padding: 1px 8px; margin: 2px 4px 2px 0; border-radius: var(--radius-pill); background: var(--color-active-bg); color: var(--color-active); }
+#toast { position: fixed; z-index: 11; left: 50%; bottom: calc(var(--bar-height) + var(--space-4)); translate: -50% 8px; opacity: 0; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-raised); padding: var(--space-3) var(--space-4); font-size: var(--font-size-sm); pointer-events: none; transition: opacity var(--duration-normal) var(--ease-out), translate var(--duration-normal) var(--ease-out); }
+#toast.on { opacity: 1; translate: -50% 0; }
+</style>
+
+<div class="bar"><div>
+  <span class="live">Live from GitHub</span>
+  <span class="num mid"><span class="only-real">0 working now · 0 in review</span><span class="only-sample">2 working now · 1 in review</span></span>
+  <span class="num mid">On pace for $2.98 today</span>
+  <span class="num">Synced 28s ago</span>
+</div></div>
+
+<aside class="dock" id="dock" aria-label="Project details">
+<div class="pane" id="pane-core" data-pid="core" hidden>
+  <div class="d-head"><h2 tabindex="-1">Swarm core</h2><span class="chip open">1 open</span><button type="button" class="x" data-close aria-label="Close details">×</button></div>
+  <div class="tabs" role="tablist" aria-label="Swarm core details"><button type="button" role="tab" id="tab-core-overview" aria-controls="pan-core-overview" aria-selected="true" tabindex="0">Overview</button><button type="button" role="tab" id="tab-core-tasks" aria-controls="pan-core-tasks" aria-selected="false" tabindex="-1">Tasks <span class="count num">21</span></button><button type="button" role="tab" id="tab-core-versions" aria-controls="pan-core-versions" aria-selected="false" tabindex="-1">Versions</button><button type="button" role="tab" id="tab-core-builders" aria-controls="pan-core-builders" aria-selected="false" tabindex="-1">Builders</button><button type="button" role="tab" id="tab-core-join" aria-controls="pan-core-join" aria-selected="false" tabindex="-1">Contribute</button></div>
+  <div class="d-body"><section role="tabpanel" id="pan-core-overview" aria-labelledby="tab-core-overview"><span class="only-real">
+  <p class="ov-what">Leftover quota anywhere becomes verified open-source work, with no effort from the volunteer.</p>
+  <div class="p-progress"><div class="bar-sq" role="group" aria-label="Tasks, one square each. Use arrow keys to move."><button type="button" class="sq m v" data-tip-for="tt-real-core-contribution-report" aria-label="Sign a contribution report with every submission: model, tools, skills and approach, Done, next goal" aria-haspopup="true" tabindex="0"></button><button type="button" class="sq m v" data-tip-for="tt-real-core-review-scorecard" aria-label="Score every review on a rubric and keep a scorecard per model, Done, next goal" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-badge" aria-label="Add a README badge showing a project&#x27;s verified task count, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-boost-any-amount" aria-label="Let a boost be any amount the volunteer picks, or no limit at all, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-codex-quota" aria-label="Read Codex rate-limit windows from local session rollouts, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-docs-adopting" aria-label="Write the guide for maintainers adopting Swarm in their repository, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-docs-connector" aria-label="Write the reference for the Swarm connector&#x27;s tools, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-docs-security" aria-label="Write the security page: what Swarm protects against and what it does not, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-docs-troubleshooting" aria-label="Write the troubleshooting guide for the messages people actually hit, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-doctor-json" aria-label="Add `swarm doctor --json` for machine-readable checks, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-glob-braces" aria-label="Support {a,b} alternation in path globs, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-history-command" aria-label="Add `swarm history` to show what you have donated, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-ledger-markdown" aria-label="Add `swarm ledger --markdown` to print the ledger as a Markdown table, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-ledger-since" aria-label="Let `swarm ledger` cover a date range with --since and --until, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-lint-command" aria-label="Add `swarm lint` to validate project manifests and task files, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-live-progress" aria-label="Stream what each working agent is doing to the project page, live, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-receipt-schema" aria-label="Publish a JSON Schema for receipts, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-schedule-command" aria-label="Add `swarm schedule` to print a ready-made timer for expiring quota, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-site-layers" aria-label="Redesign the project page as summary cards with layers you open, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-core-task-template" aria-label="Add `swarm new-task` to print a task file skeleton, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq o v" data-tip-for="tt-real-core-practice-checks" aria-label="Check every submission against good practice: dependencies, tests and size, Open, next goal" aria-haspopup="true" tabindex="-1"></button></div><b class="pct num">95%</b></div>
+  <p class="p-cap num">20 of 21 tasks done · point at a square to see the task, then work on it</p>
+  <dl class="facts">
+    <div><dt>Next</dt><dd>Know which model wrote each change <span class="muted num"><span class="nw">· 2 of 3 done</span> <span class="nw">· ~16 h</span></span>&nbsp;<button type="button" class="info" data-tip-for="tip-core-next" aria-label="About the next goal">i</button></dd></div>
+    <div><dt>Now</dt><dd>Nobody working <span class="muted num nw">· ~$13/week</span></dd></div>
+  </dl>
+  </span><span class="only-sample">
+  <p class="ov-what">Leftover quota anywhere becomes verified open-source work, with no effort from the volunteer.</p>
+  <div class="p-progress"><div class="bar-sq" role="group" aria-label="Tasks, one square each. Use arrow keys to move."><button type="button" class="sq w v" data-tip-for="tt-sample-core-contribution-report" aria-label="Sign a contribution report with every submission: model, tools, skills and approach, Being worked on, next goal" aria-haspopup="true" tabindex="0"></button><button type="button" class="sq r v" data-tip-for="tt-sample-core-review-scorecard" aria-label="Score every review on a rubric and keep a scorecard per model, In review, next goal" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq o" data-tip-for="tt-sample-core-badge" aria-label="Add a README badge showing a project&#x27;s verified task count, Open" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-boost-any-amount" aria-label="Let a boost be any amount the volunteer picks, or no limit at all, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-codex-quota" aria-label="Read Codex rate-limit windows from local session rollouts, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-docs-adopting" aria-label="Write the guide for maintainers adopting Swarm in their repository, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-docs-connector" aria-label="Write the reference for the Swarm connector&#x27;s tools, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-docs-security" aria-label="Write the security page: what Swarm protects against and what it does not, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-docs-troubleshooting" aria-label="Write the troubleshooting guide for the messages people actually hit, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-doctor-json" aria-label="Add `swarm doctor --json` for machine-readable checks, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-glob-braces" aria-label="Support {a,b} alternation in path globs, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-history-command" aria-label="Add `swarm history` to show what you have donated, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-ledger-markdown" aria-label="Add `swarm ledger --markdown` to print the ledger as a Markdown table, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-ledger-since" aria-label="Let `swarm ledger` cover a date range with --since and --until, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-lint-command" aria-label="Add `swarm lint` to validate project manifests and task files, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-live-progress" aria-label="Stream what each working agent is doing to the project page, live, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-receipt-schema" aria-label="Publish a JSON Schema for receipts, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-schedule-command" aria-label="Add `swarm schedule` to print a ready-made timer for expiring quota, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-site-layers" aria-label="Redesign the project page as summary cards with layers you open, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-core-task-template" aria-label="Add `swarm new-task` to print a task file skeleton, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq w v" data-tip-for="tt-sample-core-practice-checks" aria-label="Check every submission against good practice: dependencies, tests and size, Being worked on, next goal" aria-haspopup="true" tabindex="-1"></button></div><b class="pct num">81%</b></div>
+  <p class="p-cap num">17 of 21 tasks done · point at a square to see the task, then work on it</p>
+  <dl class="facts">
+    <div><dt>Next</dt><dd>Know which model wrote each change <span class="muted num"><span class="nw">· 0 of 3 done</span> <span class="nw">· 3 in progress</span></span>&nbsp;<button type="button" class="info" data-tip-for="tip-core-next" aria-label="About the next goal">i</button></dd></div>
+    <div><dt>Now</dt><dd><b class="c-work">2 agents working</b> · <b class="c-rev">1 in review</b> <span class="muted num nw">· ~$13/week</span></dd></div>
+  </dl>
+  <div class="live-lines" aria-live="off"><p class="ll" data-steps="[&quot;Agent claude writing, attempt 2&quot;, &quot;Running check: unit-tests&quot;, &quot;Did not get past check: unit-tests&quot;, &quot;Agent claude writing, attempt 3&quot;, &quot;Running check: unit-tests&quot;]" data-elapsed="251"><span class="spin" aria-hidden="true">✻</span><b class="ll-who">MariaPisnetz</b><span class="ll-task">Every pull request says exactly which model and setup wrote it, so contributions can be compared and trusted</span><span class="ll-status">Agent claude writing, attempt 2</span><span class="ll-meta num"></span></p><p class="ll" data-steps="[&quot;Claimed, agent claude starting&quot;, &quot;Agent claude writing, attempt 1&quot;, &quot;Running check: unit-tests&quot;, &quot;Verified&quot;, &quot;Pull request #84 opened&quot;]" data-elapsed="74"><span class="spin" aria-hidden="true">✻</span><b class="ll-who">serg1210</b><span class="ll-task">Check every submission against good practice: dependencies, tests and size</span><span class="ll-status">Claimed, agent claude starting</span><span class="ll-meta num"></span></p></div></span>
+  <div class="ov-actions"><button type="button" class="btn quiet sm" data-vision="core">Read vision</button><button type="button" class="btn quiet sm" data-trailer="core">▶ Watch trailer</button><button type="button" class="btn quiet sm" data-suggest="core">Suggest a task</button></div>
+  <template id="tip-core-next"><p><b>v0.9 Know what you merge</b></p><p>Know which model wrote each change, check it against good practice, and see how good it likely is.</p><p class="muted">Likely in about 16 hours; 85% sure within about 33 hours. Based on 15 tasks merged in the last 14 days. Underlined squares belong to this goal.</p></template></section><section role="tabpanel" id="pan-core-tasks" aria-labelledby="tab-core-tasks" hidden><div class="tasks-head"><button type="button" class="link" data-suggest="core">+ Suggest a task</button></div><span class="only-real"><ul class="rows" id="tasks-core-real"><li><i class="dot o" aria-hidden="true"></i><span class="t">Check every submission against good practice: dependencies, tests and size<span class="ref">core/practice-checks</span></span><span class="who"></span><span class="sr">Open</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Every pull request says exactly which model and setup wrote it, so contributions can be compared and trusted<span class="ref">core/contribution-report</span></span><span class="who"><a href="https://github.com/serg1210/swarm/pull/76">#76</a> serg1210</span><span class="sr">Done</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Score every review on a rubric and keep a scorecard per model<span class="ref">core/review-scorecard</span></span><span class="who"></span><span class="sr">Done</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Add a README badge showing a project&#x27;s verified task count<span class="ref">core/badge</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Let a boost be any amount the volunteer picks, or no limit at all<span class="ref">core/boost-any-amount</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Codex volunteers keep a reserve, because Swarm can read their quota too<span class="ref">core/codex-quota</span></span><span class="who"><a href="https://github.com/serg1210/swarm/pull/57">#57</a> serg1210</span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the guide for maintainers adopting Swarm in their repository<span class="ref">core/docs-adopting</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the reference for the Swarm connector&#x27;s tools<span class="ref">core/docs-connector</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the security page: what Swarm protects against and what it does not<span class="ref">core/docs-security</span></span><span class="who"><a href="https://github.com/serg1210/swarm/pull/36">#36</a> serg1210</span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the troubleshooting guide for the messages people actually hit<span class="ref">core/docs-troubleshooting</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm doctor --json` for machine-readable checks<span class="ref">core/doctor-json</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Support {a,b} alternation in path globs<span class="ref">core/glob-braces</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm history` to show what you have donated<span class="ref">core/history-command</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm ledger --markdown` to print the ledger as a Markdown table<span class="ref">core/ledger-markdown</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Let `swarm ledger` cover a date range with --since and --until<span class="ref">core/ledger-since</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm lint` to validate project manifests and task files<span class="ref">core/lint-command</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Stream what each working agent is doing to the project page, live<span class="ref">core/live-progress</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Publish a JSON Schema for receipts<span class="ref">core/receipt-schema</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm schedule` to print a ready-made timer for expiring quota<span class="ref">core/schedule-command</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Redesign the project page as summary cards with layers you open<span class="ref">core/site-layers</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm new-task` to print a task file skeleton<span class="ref">core/task-template</span></span><span class="who"></span><span class="sr">Done</span></li></ul><button type="button" class="link show-more">Show all 21 tasks</button></span><span class="only-sample"><ul class="rows" id="tasks-core-sample"><li><i class="dot w" aria-hidden="true"></i><span class="t">Every pull request says exactly which model and setup wrote it, so contributions can be compared and trusted<span class="ref">core/contribution-report</span></span><span class="who"><span class="chip work">Working · MariaPisnetz</span></span><span class="sr">Being worked on</span></li><li><i class="dot w" aria-hidden="true"></i><span class="t">Check every submission against good practice: dependencies, tests and size<span class="ref">core/practice-checks</span></span><span class="who"><span class="chip work">Working · serg1210</span></span><span class="sr">Being worked on</span></li><li><i class="dot r" aria-hidden="true"></i><span class="t">Score every review on a rubric and keep a scorecard per model<span class="ref">core/review-scorecard</span></span><span class="who"><span class="chip review">In review</span></span><span class="sr">In review</span></li><li><i class="dot o" aria-hidden="true"></i><span class="t">Add a README badge showing a project&#x27;s verified task count<span class="ref">core/badge</span></span><span class="who"></span><span class="sr">Open</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Let a boost be any amount the volunteer picks, or no limit at all<span class="ref">core/boost-any-amount</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Codex volunteers keep a reserve, because Swarm can read their quota too<span class="ref">core/codex-quota</span></span><span class="who"><a href="https://github.com/serg1210/swarm/pull/57">#57</a> serg1210</span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the guide for maintainers adopting Swarm in their repository<span class="ref">core/docs-adopting</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the reference for the Swarm connector&#x27;s tools<span class="ref">core/docs-connector</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the security page: what Swarm protects against and what it does not<span class="ref">core/docs-security</span></span><span class="who"><a href="https://github.com/serg1210/swarm/pull/36">#36</a> serg1210</span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the troubleshooting guide for the messages people actually hit<span class="ref">core/docs-troubleshooting</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm doctor --json` for machine-readable checks<span class="ref">core/doctor-json</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Support {a,b} alternation in path globs<span class="ref">core/glob-braces</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm history` to show what you have donated<span class="ref">core/history-command</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm ledger --markdown` to print the ledger as a Markdown table<span class="ref">core/ledger-markdown</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Let `swarm ledger` cover a date range with --since and --until<span class="ref">core/ledger-since</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm lint` to validate project manifests and task files<span class="ref">core/lint-command</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Stream what each working agent is doing to the project page, live<span class="ref">core/live-progress</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Publish a JSON Schema for receipts<span class="ref">core/receipt-schema</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm schedule` to print a ready-made timer for expiring quota<span class="ref">core/schedule-command</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Redesign the project page as summary cards with layers you open<span class="ref">core/site-layers</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Add `swarm new-task` to print a task file skeleton<span class="ref">core/task-template</span></span><span class="who"></span><span class="sr">Done</span></li></ul><button type="button" class="link show-more">Show all 21 tasks</button></span></section><section role="tabpanel" id="pan-core-versions" aria-labelledby="tab-core-versions" hidden><ul class="rows"><li><span class="chip now">Next</span><span class="t"><b>v0.9 Know what you merge</b><span class="sub">Know which model wrote each change, check it against good practice, and see how good it likely is</span></span><span class="who num">66% ready</span></li><li><span class="chip done">Shipped</span><span class="t"><b>v0.8 Boost your way</b><span class="sub">Put any amount on a project, or let it run until your plan stops it</span></span><span class="who num">1/1 merged</span></li><li><span class="chip done">Shipped</span><span class="t"><b>v0.7 A page that feels alive</b><span class="sub">Each project is one card that opens in layers, and you watch agents work on it live</span></span><span class="who num">2/2 merged</span></li><li><span class="chip done">Shipped</span><span class="t"><b>v0.6 Codex quota</b><span class="sub">Codex volunteers keep a reserve, just like Claude volunteers</span></span><span class="who num">1/1 merged</span></li><li><span class="chip done">Shipped</span><span class="t"><b>v0.5 Ledger and timers</b><span class="sub">See what the swarm shipped in any date range, and give right before quota expires</span></span><span class="who num">4/4 merged</span></li><li><span class="chip done">Shipped</span><span class="t"><b>v0.3 Volunteer basics</b><span class="sub">Volunteers check their setup, see their history and show a badge</span></span><span class="who num">10/10 merged</span></li></ul></section><section role="tabpanel" id="pan-core-builders" aria-labelledby="tab-core-builders" hidden><h3 class="h3">People</h3><ul class="rows"><li><i class="avatar" aria-hidden="true">S</i><span class="t"><b>serg1210</b><span class="sub">claude</span></span><span class="who num">18 tasks</span></li><li><i class="avatar" aria-hidden="true">M</i><span class="t"><b>MariaPisnetz</b><span class="sub">claude</span></span><span class="who num">1 task</span></li><li><i class="avatar" aria-hidden="true">S</i><span class="t"><b>serg1210</b><span class="sub">shell:claude-code-cloud</span></span><span class="who num">1 task</span></li></ul><h3 class="h3">Shipped lately</h3><ul class="rows"><li><i class="dot m" aria-hidden="true"></i><span class="t">serg1210: &quot;Codex volunteers keep a reserve, because Swarm can read their quota too&quot;</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">serg1210: &quot;Every pull request says exactly which model and setup wrote it, so contributions can be compared and trusted&quot;</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">serg1210: &quot;Give quota right before it expires, with a timer set up in one paste&quot;</span></li></ul></section><section role="tabpanel" id="pan-core-join" aria-labelledby="tab-core-join" hidden><p class="lead-s" id="join-lead-core">Your Claude takes the next open task:</p><p class="next-task" id="join-task-core">Check every submission against good practice: dependencies, tests and size</p><div class="cmd"><code id="cmd-core" data-any="claude plugin install swarm --marketplace serg1210/swarm; claude &quot;Do one Swarm task for serg1210/swarm#core&quot;" data-any-task="Check every submission against good practice: dependencies, tests and size">claude plugin install swarm --marketplace serg1210/swarm; claude "Do one Swarm task for serg1210/swarm#core"</code><button type="button" class="btn copy" data-copy="cmd-core">Copy</button></div><p class="small" id="join-reset-core" hidden><button type="button" class="link inline" data-any="core">Take any open task instead</button></p><p class="muted small">Desktop app or claude.ai: Customize → Plugins → Add marketplace <code>serg1210/swarm</code>, then say <code>Do one Swarm task for serg1210/swarm#core</code>.</p></section></div>
+</div>
+<div class="pane" id="pane-gtm" data-pid="gtm" hidden>
+  <div class="d-head"><h2 tabindex="-1">GTM harness</h2><span class="chip done">✓ Finished</span><button type="button" class="x" data-close aria-label="Close details">×</button></div>
+  <div class="tabs" role="tablist" aria-label="GTM harness details"><button type="button" role="tab" id="tab-gtm-overview" aria-controls="pan-gtm-overview" aria-selected="true" tabindex="0">Overview</button><button type="button" role="tab" id="tab-gtm-tasks" aria-controls="pan-gtm-tasks" aria-selected="false" tabindex="-1">Tasks <span class="count num">8</span></button><button type="button" role="tab" id="tab-gtm-versions" aria-controls="pan-gtm-versions" aria-selected="false" tabindex="-1">Versions</button><button type="button" role="tab" id="tab-gtm-builders" aria-controls="pan-gtm-builders" aria-selected="false" tabindex="-1">Builders</button><button type="button" role="tab" id="tab-gtm-join" aria-controls="pan-gtm-join" aria-selected="false" tabindex="-1">Contribute</button></div>
+  <div class="d-body"><section role="tabpanel" id="pan-gtm-overview" aria-labelledby="tab-gtm-overview"><span class="only-real">
+  <p class="ov-what">Every claim Swarm makes in public is true, checked and easy to read.</p>
+  <div class="p-progress"><div class="bar-sq" role="group" aria-label="Tasks, one square each. Use arrow keys to move."><button type="button" class="sq m" data-tip-for="tt-real-gtm-check-readability" aria-label="Add a readability check to the GTM verifier, Done" aria-haspopup="true" tabindex="0"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-compare-relay-proxies" aria-label="Write the comparison with subscription relay proxies, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-glossary" aria-label="Write the glossary, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-maintainer-email" aria-label="Write the first email to an open-source maintainer, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-maintainer-pitch" aria-label="Write the one-page pitch for open-source maintainers, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-newsletter-blurb" aria-label="Write the newsletter blurb, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-objections" aria-label="Write the objections page: the hardest questions, answered straight, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-real-gtm-review-rubrics" aria-label="Write per-channel review rubrics for copy, Done" aria-haspopup="true" tabindex="-1"></button></div><b class="pct num">100%</b></div>
+  <p class="p-cap num">8 of 8 tasks done · point at a square to see the task, then work on it</p>
+  <dl class="facts">
+    <div><dt>Next</dt><dd>All planned goals shipped <span class="muted"><span class="nw">· up to Review kit</span></span>&nbsp;<button type="button" class="info" data-tip-for="tip-gtm-next" aria-label="About the next goal">i</button></dd></div>
+    <div><dt>Now</dt><dd>Nobody working <span class="muted num nw">· ~$2/week</span></dd></div>
+  </dl>
+  </span><span class="only-sample">
+  <p class="ov-what">Every claim Swarm makes in public is true, checked and easy to read.</p>
+  <div class="p-progress"><div class="bar-sq" role="group" aria-label="Tasks, one square each. Use arrow keys to move."><button type="button" class="sq m" data-tip-for="tt-sample-gtm-check-readability" aria-label="Add a readability check to the GTM verifier, Done" aria-haspopup="true" tabindex="0"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-compare-relay-proxies" aria-label="Write the comparison with subscription relay proxies, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-glossary" aria-label="Write the glossary, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-maintainer-email" aria-label="Write the first email to an open-source maintainer, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-maintainer-pitch" aria-label="Write the one-page pitch for open-source maintainers, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-newsletter-blurb" aria-label="Write the newsletter blurb, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-objections" aria-label="Write the objections page: the hardest questions, answered straight, Done" aria-haspopup="true" tabindex="-1"></button><button type="button" class="sq m" data-tip-for="tt-sample-gtm-review-rubrics" aria-label="Write per-channel review rubrics for copy, Done" aria-haspopup="true" tabindex="-1"></button></div><b class="pct num">100%</b></div>
+  <p class="p-cap num">8 of 8 tasks done · point at a square to see the task, then work on it</p>
+  <dl class="facts">
+    <div><dt>Next</dt><dd>All planned goals shipped <span class="muted"><span class="nw">· up to Review kit</span></span>&nbsp;<button type="button" class="info" data-tip-for="tip-gtm-next" aria-label="About the next goal">i</button></dd></div>
+    <div><dt>Now</dt><dd>Nobody working <span class="muted num nw">· ~$2/week</span></dd></div>
+  </dl>
+  </span>
+  <div class="ov-actions"><button type="button" class="btn quiet sm" data-vision="gtm">Read vision</button><button type="button" class="btn quiet sm" data-trailer="gtm">▶ Watch trailer</button><button type="button" class="btn quiet sm" data-suggest="gtm">Suggest a task</button></div>
+  <template id="tip-gtm-next"><p>Every planned version has shipped, up to <b>Review kit</b>. Suggest a task to give it a next goal.</p></template></section><section role="tabpanel" id="pan-gtm-tasks" aria-labelledby="tab-gtm-tasks" hidden><div class="tasks-head"><button type="button" class="link" data-suggest="gtm">+ Suggest a task</button></div><span class="only-real"><ul class="rows" id="tasks-gtm-real"><li><i class="dot m" aria-hidden="true"></i><span class="t">Add a readability check to the GTM verifier<span class="ref">gtm/check-readability</span></span><span class="who"></span><span class="sr">Done</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Write the comparison with subscription relay proxies<span class="ref">gtm/compare-relay-proxies</span></span><span class="who"></span><span class="sr">Done</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Write the glossary<span class="ref">gtm/glossary</span></span><span class="who"></span><span class="sr">Done</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Write the first email to an open-source maintainer<span class="ref">gtm/maintainer-email</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the one-page pitch for open-source maintainers<span class="ref">gtm/maintainer-pitch</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the newsletter blurb<span class="ref">gtm/newsletter-blurb</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the objections page: the hardest questions, answered straight<span class="ref">gtm/objections</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write per-channel review rubrics for copy<span class="ref">gtm/review-rubrics</span></span><span class="who"></span><span class="sr">Done</span></li></ul><button type="button" class="link show-more">Show all 8 tasks</button></span><span class="only-sample"><ul class="rows" id="tasks-gtm-sample"><li><i class="dot m" aria-hidden="true"></i><span class="t">Add a readability check to the GTM verifier<span class="ref">gtm/check-readability</span></span><span class="who"></span><span class="sr">Done</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Write the comparison with subscription relay proxies<span class="ref">gtm/compare-relay-proxies</span></span><span class="who"></span><span class="sr">Done</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Write the glossary<span class="ref">gtm/glossary</span></span><span class="who"></span><span class="sr">Done</span></li><li><i class="dot m" aria-hidden="true"></i><span class="t">Write the first email to an open-source maintainer<span class="ref">gtm/maintainer-email</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the one-page pitch for open-source maintainers<span class="ref">gtm/maintainer-pitch</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the newsletter blurb<span class="ref">gtm/newsletter-blurb</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write the objections page: the hardest questions, answered straight<span class="ref">gtm/objections</span></span><span class="who"></span><span class="sr">Done</span></li><li class="more-row" hidden><i class="dot m" aria-hidden="true"></i><span class="t">Write per-channel review rubrics for copy<span class="ref">gtm/review-rubrics</span></span><span class="who"></span><span class="sr">Done</span></li></ul><button type="button" class="link show-more">Show all 8 tasks</button></span></section><section role="tabpanel" id="pan-gtm-versions" aria-labelledby="tab-gtm-versions" hidden><p class="muted pad">Every planned version has shipped, up to Review kit.</p></section><section role="tabpanel" id="pan-gtm-builders" aria-labelledby="tab-gtm-builders" hidden><p class="muted pad">Builder details for this project are not in this snapshot.</p></section><section role="tabpanel" id="pan-gtm-join" aria-labelledby="tab-gtm-join" hidden><p class="pad muted">No open tasks right now. <button type="button" class="link inline" data-suggest="gtm">Suggest one</button> and it can become the next task.</p></section></div>
+</div></aside>
+
+<template id="vision-core">
+  <p class="eyebrow">Draft vision · written from the project's own page and docs</p>
+  <h2>Swarm core</h2>
+  <p class="big">Leftover quota anywhere becomes verified open-source work, with no effort from the volunteer.</p>
+  <h3>Where it stands</h3><p>20 of 21 tasks done (95%). Next goal: Know which model wrote each change.</p>
+  <h3>Roadmap</h3><ul class="road"><li><span class="chip done">Shipped</span><span><b>v0.3 Volunteer basics</b> — Volunteers check their setup, see their history and show a badge</span></li><li><span class="chip done">Shipped</span><span><b>v0.5 Ledger and timers</b> — See what the swarm shipped in any date range, and give right before quota expires</span></li><li><span class="chip done">Shipped</span><span><b>v0.6 Codex quota</b> — Codex volunteers keep a reserve, just like Claude volunteers</span></li><li><span class="chip done">Shipped</span><span><b>v0.7 A page that feels alive</b> — Each project is one card that opens in layers, and you watch agents work on it live</span></li><li><span class="chip done">Shipped</span><span><b>v0.8 Boost your way</b> — Put any amount on a project, or let it run until your plan stops it</span></li><li><span class="chip now">Next</span><span><b>v0.9 Know what you merge</b> — Know which model wrote each change, check it against good practice, and see how good it likely is</span></li></ul>
+  <h3>How your quota helps</h3><p>Your own Claude does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name. It runs on your machine under your own login and keeps 20% of your quota for you.</p>
+  <div class="v-actions"><button type="button" class="btn primary" data-trailer="core">▶ Watch trailer</button><button type="button" class="btn quiet" data-contribute="core">Contribute</button><button type="button" class="btn quiet" data-suggest="core">Suggest a task</button></div>
+</template><template id="vision-gtm">
+  <p class="eyebrow">Draft vision · written from the project's own page and docs</p>
+  <h2>GTM harness</h2>
+  <p class="big">Every claim Swarm makes in public is true, checked and easy to read.</p>
+  <h3>Where it stands</h3><p>8 of 8 tasks done (100%). Every planned version has shipped.</p>
+  <h3>Roadmap</h3><ul class="road"><li><span class="chip done">Shipped</span><span><b>Every planned version</b> — Shipped, up to Review kit</span></li></ul>
+  <h3>How your quota helps</h3><p>Your own Claude does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name. It runs on your machine under your own login and keeps 20% of your quota for you.</p>
+  <div class="v-actions"><button type="button" class="btn primary" data-trailer="gtm">▶ Watch trailer</button><button type="button" class="btn quiet" data-suggest="gtm">Suggest a task</button></div>
+</template><template id="tt-real-core-contribution-report"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium · next goal</p><p class="tc-title">Sign a contribution report with every submission: model, tools, skills and approach</p><p class="tc-out">Every pull request says exactly which model and setup wrote it, so contributions can be compared and trusted</p><p class="tc-who"><a href="https://github.com/serg1210/swarm/pull/76">#76</a> serg1210</p></template><template id="tt-real-core-review-scorecard"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium · next goal</p><p class="tc-title">Score every review on a rubric and keep a scorecard per model</p><p class="tc-out">Maintainers see how good each contribution is, and which models do good work for the project</p></template><template id="tt-real-core-badge"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add a README badge showing a project&#x27;s verified task count</p></template><template id="tt-real-core-boost-any-amount"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Let a boost be any amount the volunteer picks, or no limit at all</p><p class="tc-out">Volunteers put exactly what they want on a project, from $1 to everything their plan allows</p></template><template id="tt-real-core-codex-quota"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Read Codex rate-limit windows from local session rollouts</p><p class="tc-out">Codex volunteers keep a reserve, because Swarm can read their quota too</p><p class="tc-who"><a href="https://github.com/serg1210/swarm/pull/57">#57</a> serg1210</p></template><template id="tt-real-core-docs-adopting"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the guide for maintainers adopting Swarm in their repository</p></template><template id="tt-real-core-docs-connector"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the reference for the Swarm connector&#x27;s tools</p></template><template id="tt-real-core-docs-security"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the security page: what Swarm protects against and what it does not</p><p class="tc-who"><a href="https://github.com/serg1210/swarm/pull/36">#36</a> serg1210</p></template><template id="tt-real-core-docs-troubleshooting"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the troubleshooting guide for the messages people actually hit</p></template><template id="tt-real-core-doctor-json"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm doctor --json` for machine-readable checks</p></template><template id="tt-real-core-glob-braces"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Support {a,b} alternation in path globs</p></template><template id="tt-real-core-history-command"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm history` to show what you have donated</p></template><template id="tt-real-core-ledger-markdown"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm ledger --markdown` to print the ledger as a Markdown table</p><p class="tc-out">Paste what the swarm shipped straight into a README or release note</p></template><template id="tt-real-core-ledger-since"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Let `swarm ledger` cover a date range with --since and --until</p><p class="tc-out">See what the swarm shipped in any week or month</p></template><template id="tt-real-core-lint-command"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Add `swarm lint` to validate project manifests and task files</p></template><template id="tt-real-core-live-progress"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · large</p><p class="tc-title">Stream what each working agent is doing to the project page, live</p><p class="tc-out">Visitors watch agents work step by step on the site, and want their own agent in there</p></template><template id="tt-real-core-receipt-schema"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Publish a JSON Schema for receipts</p></template><template id="tt-real-core-schedule-command"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm schedule` to print a ready-made timer for expiring quota</p><p class="tc-out">Give quota right before it expires, with a timer set up in one paste</p></template><template id="tt-real-core-site-layers"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · large</p><p class="tc-title">Redesign the project page as summary cards with layers you open</p><p class="tc-out">Visitors see each project&#x27;s next version at a glance and open details only when they want them</p></template><template id="tt-real-core-task-template"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm new-task` to print a task file skeleton</p><p class="tc-out">Maintainers write a valid task file in a minute</p></template><template id="tt-real-core-practice-checks"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot o" aria-hidden="true"></i><b>Open</b> · medium · next goal</p><p class="tc-title">Check every submission against good practice: dependencies, tests and size</p><p class="tc-out">Unvetted, outdated or deprecated packages and untested changes are caught before a human looks</p><button type="button" class="btn primary tc-go" data-work="core/practice-checks" data-pid="core" data-title="Check every submission against good practice: dependencies, tests and size">Work on this</button></template><template id="tt-sample-core-contribution-report"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot w" aria-hidden="true"></i><b>Being worked on</b> · medium · next goal</p><p class="tc-title">Sign a contribution report with every submission: model, tools, skills and approach</p><p class="tc-out">Every pull request says exactly which model and setup wrote it, so contributions can be compared and trusted</p><p class="tc-who"><b>MariaPisnetz</b>'s agent is on it now</p></template><template id="tt-sample-core-review-scorecard"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot r" aria-hidden="true"></i><b>In review</b> · medium · next goal</p><p class="tc-title">Score every review on a rubric and keep a scorecard per model</p><p class="tc-out">Maintainers see how good each contribution is, and which models do good work for the project</p><p class="tc-who">Pull request opened, waiting for review</p></template><template id="tt-sample-core-badge"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot o" aria-hidden="true"></i><b>Open</b> · small</p><p class="tc-title">Add a README badge showing a project&#x27;s verified task count</p><button type="button" class="btn primary tc-go" data-work="core/badge" data-pid="core" data-title="Add a README badge showing a project&#x27;s verified task count">Work on this</button></template><template id="tt-sample-core-boost-any-amount"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Let a boost be any amount the volunteer picks, or no limit at all</p><p class="tc-out">Volunteers put exactly what they want on a project, from $1 to everything their plan allows</p></template><template id="tt-sample-core-codex-quota"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Read Codex rate-limit windows from local session rollouts</p><p class="tc-out">Codex volunteers keep a reserve, because Swarm can read their quota too</p><p class="tc-who"><a href="https://github.com/serg1210/swarm/pull/57">#57</a> serg1210</p></template><template id="tt-sample-core-docs-adopting"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the guide for maintainers adopting Swarm in their repository</p></template><template id="tt-sample-core-docs-connector"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the reference for the Swarm connector&#x27;s tools</p></template><template id="tt-sample-core-docs-security"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the security page: what Swarm protects against and what it does not</p><p class="tc-who"><a href="https://github.com/serg1210/swarm/pull/36">#36</a> serg1210</p></template><template id="tt-sample-core-docs-troubleshooting"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the troubleshooting guide for the messages people actually hit</p></template><template id="tt-sample-core-doctor-json"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm doctor --json` for machine-readable checks</p></template><template id="tt-sample-core-glob-braces"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Support {a,b} alternation in path globs</p></template><template id="tt-sample-core-history-command"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm history` to show what you have donated</p></template><template id="tt-sample-core-ledger-markdown"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm ledger --markdown` to print the ledger as a Markdown table</p><p class="tc-out">Paste what the swarm shipped straight into a README or release note</p></template><template id="tt-sample-core-ledger-since"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Let `swarm ledger` cover a date range with --since and --until</p><p class="tc-out">See what the swarm shipped in any week or month</p></template><template id="tt-sample-core-lint-command"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Add `swarm lint` to validate project manifests and task files</p></template><template id="tt-sample-core-live-progress"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · large</p><p class="tc-title">Stream what each working agent is doing to the project page, live</p><p class="tc-out">Visitors watch agents work step by step on the site, and want their own agent in there</p></template><template id="tt-sample-core-receipt-schema"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Publish a JSON Schema for receipts</p></template><template id="tt-sample-core-schedule-command"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm schedule` to print a ready-made timer for expiring quota</p><p class="tc-out">Give quota right before it expires, with a timer set up in one paste</p></template><template id="tt-sample-core-site-layers"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · large</p><p class="tc-title">Redesign the project page as summary cards with layers you open</p><p class="tc-out">Visitors see each project&#x27;s next version at a glance and open details only when they want them</p></template><template id="tt-sample-core-task-template"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Add `swarm new-task` to print a task file skeleton</p><p class="tc-out">Maintainers write a valid task file in a minute</p></template><template id="tt-sample-core-practice-checks"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot w" aria-hidden="true"></i><b>Being worked on</b> · medium · next goal</p><p class="tc-title">Check every submission against good practice: dependencies, tests and size</p><p class="tc-out">Unvetted, outdated or deprecated packages and untested changes are caught before a human looks</p><p class="tc-who"><b>serg1210</b>'s agent is on it now</p></template><template id="tt-real-gtm-check-readability"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Add a readability check to the GTM verifier</p></template><template id="tt-real-gtm-compare-relay-proxies"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the comparison with subscription relay proxies</p></template><template id="tt-real-gtm-glossary"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the glossary</p></template><template id="tt-real-gtm-maintainer-email"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the first email to an open-source maintainer</p></template><template id="tt-real-gtm-maintainer-pitch"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the one-page pitch for open-source maintainers</p></template><template id="tt-real-gtm-newsletter-blurb"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the newsletter blurb</p></template><template id="tt-real-gtm-objections"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the objections page: the hardest questions, answered straight</p></template><template id="tt-real-gtm-review-rubrics"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Write per-channel review rubrics for copy</p><p class="tc-out">Every piece of copy is judged against a clear rubric for its channel</p></template><template id="tt-sample-gtm-check-readability"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Add a readability check to the GTM verifier</p></template><template id="tt-sample-gtm-compare-relay-proxies"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the comparison with subscription relay proxies</p></template><template id="tt-sample-gtm-glossary"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the glossary</p></template><template id="tt-sample-gtm-maintainer-email"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the first email to an open-source maintainer</p></template><template id="tt-sample-gtm-maintainer-pitch"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the one-page pitch for open-source maintainers</p></template><template id="tt-sample-gtm-newsletter-blurb"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the newsletter blurb</p></template><template id="tt-sample-gtm-objections"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · small</p><p class="tc-title">Write the objections page: the hardest questions, answered straight</p></template><template id="tt-sample-gtm-review-rubrics"><button type="button" class="tc-x" data-tip-close aria-label="Close">×</button><p class="tc-meta"><i class="dot m" aria-hidden="true"></i><b>Done</b> · medium</p><p class="tc-title">Write per-channel review rubrics for copy</p><p class="tc-out">Every piece of copy is judged against a clear rubric for its channel</p></template>
+<dialog class="dlg" id="dlg-vision" aria-label="Project vision"><button type="button" class="x" data-dlg-close aria-label="Close">×</button><div class="dlg-in" id="vision-body"></div></dialog>
+<dialog class="dlg" id="dlg-trailer" aria-labelledby="tr-title"><button type="button" class="x" data-dlg-close aria-label="Close">×</button><div class="dlg-in">
+  <p class="eyebrow">Trailer · about 60 seconds</p><h2 id="tr-title"></h2>
+  <div class="video"><div><b id="tr-name"></b><span class="play" aria-hidden="true">▶</span></div></div>
+  <p class="sample">Prototype: an AI-generated trailer for each project plays here.</p>
+  <div class="v-actions"><button type="button" class="btn quiet" id="tr-vision">Read the vision</button></div>
+</div></dialog>
+<dialog class="dlg" id="dlg-suggest" aria-labelledby="sg-title"><button type="button" class="x" data-dlg-close aria-label="Close">×</button><div class="dlg-in">
+  <p class="eyebrow">Suggest a task</p><h2 id="sg-title"></h2>
+  <form id="sg-form" novalidate>
+    <div class="field"><label for="sg-what">What should it do?</label><input id="sg-what" required maxlength="140" placeholder="e.g. Show a weekly summary of merged work"><span class="hint">One sentence, as an outcome people would notice.</span></div>
+    <div class="field"><label for="sg-why">Why does it matter? <span class="muted">(optional)</span></label><textarea id="sg-why" maxlength="500"></textarea></div>
+    <p class="hint muted small" id="sg-msg" role="status" aria-live="polite"></p>
+    <div class="v-actions"><button type="submit" class="btn primary">Suggest it</button><button type="button" class="btn quiet" data-dlg-close>Cancel</button></div>
+  </form>
+  <p class="sample">Maintainers turn good suggestions into tasks. Prototype: suggestions stay on this page.</p>
+</div></dialog>
+<div id="tip" role="tooltip" aria-hidden="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script id="page-script">
+{
+  const $ = (id) => document.getElementById(id);
+  const NAMES = { "core":"Swarm core","gtm":"GTM harness" };
+  const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const toast = (text) => { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); };
+
+  /* ---- Toggletips ---- */
+  const tip = $('tip');
+  let owner = null, hideTimer = 0, shownAt = 0, quiet = false;
+  const content = (el) => { if (el.dataset.tipFor) return $(el.dataset.tipFor).innerHTML; const p = document.createElement('p'); p.textContent = el.dataset.tip; return p.outerHTML; };
+  function place() {
+    if (!owner) return;
+    const r = owner.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    const below = vh - r.bottom > h + 12 || r.top < h + 12;
+    tip.style.top = (below ? r.bottom + 8 : r.top - h - 8) + 'px';
+    tip.style.left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, vw - w - 12)) + 'px';
+  }
+  function show(el) { clearTimeout(hideTimer); if (owner === el) return; if (owner) owner.setAttribute('aria-expanded', 'false'); owner = el; shownAt = Date.now(); tip.innerHTML = content(el); el.setAttribute('aria-describedby', 'tip'); if (!el.dataset.tipMode) el.setAttribute('aria-expanded', 'true'); tip.setAttribute('aria-hidden', 'false'); tip.classList.add('on'); place(); }
+  function hide() { clearTimeout(hideTimer); if (!owner) return; if (!owner.dataset.tipMode) owner.setAttribute('aria-expanded', 'false'); owner.removeAttribute('aria-describedby'); owner = null; tip.classList.remove('on'); tip.setAttribute('aria-hidden', 'true'); }
+  const later = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 200); };
+  const trigger = (t) => t.closest && t.closest('[data-tip],[data-tip-for]');
+  document.addEventListener('pointerover', (e) => { const t = trigger(e.target); if (t && e.pointerType !== 'touch') show(t); else if (tip.contains(e.target)) clearTimeout(hideTimer); });
+  document.addEventListener('pointerout', (e) => { const t = trigger(e.target); if (((t && t === owner) || tip.contains(e.target)) && e.pointerType !== 'touch') later(); });
+  document.addEventListener('focusin', (e) => { if (quiet) return; const t = trigger(e.target); if (t) show(t); else if (!tip.contains(e.target)) hide(); });
+  addEventListener('scroll', place, { passive: true }); addEventListener('resize', place);
+  document.querySelectorAll('.d-body').forEach((b) => b.addEventListener('scroll', hide, { passive: true }));
+
+  /* ---- Tabs ---- */
+  function select(tab, focus) {
+    const tabs = [...tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]')];
+    tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on; });
+    if (focus) tab.focus();
+  }
+  document.addEventListener('keydown', (e) => {
+    const list = e.target.closest && e.target.closest('[role="tablist"]');
+    if (list) {
+      const tabs = [...list.querySelectorAll('[role="tab"]')], i = tabs.indexOf(e.target);
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); select(tabs[(to + tabs.length) % tabs.length], true); }
+      return;
+    }
+    const bar = e.target.closest && e.target.closest('.bar-sq');
+    if (bar) {
+      const all = [...bar.children], i = all.indexOf(e.target);
+      const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); const n = all[(to + all.length) % all.length]; all.forEach((b) => (b.tabIndex = -1)); n.tabIndex = 0; n.focus(); }
+    }
+  });
+
+  /* ---- Docked details ---- */
+  const dock = $('dock');
+  let openId = null, returnTo = null;
+  function fitMain() { document.querySelector('main').style.paddingBottom = dock.classList.contains('on') && innerWidth > 600 ? (dock.offsetHeight + 56) + 'px' : ''; }
+  function openDock(id, tabKey, from) {
+    const pane = $('pane-' + id);
+    if (!pane) return;
+    hide();
+    returnTo = from || returnTo;
+    dock.querySelectorAll('.pane').forEach((p) => (p.hidden = p !== pane));
+    document.querySelectorAll('.prow').forEach((r) => r.classList.toggle('sel', r.dataset.pid === id));
+    document.querySelectorAll('.pname').forEach((b) => b.setAttribute('aria-expanded', b.dataset.open === id));
+    if (tabKey) select($(`tab-${id}-${tabKey}`));
+    dock.classList.add('on');
+    openId = id;
+    fitMain();
+    const row = $('row-' + id);
+    if (row) { const r = row.getBoundingClientRect(), limit = dock.getBoundingClientRect().top; if (r.bottom > limit - 8) scrollBy({ top: r.bottom - limit + 24, behavior: reduce() ? 'auto' : 'smooth' }); }
+    pane.querySelector('h2').focus({ preventScroll: true });
+  }
+  function closeDock() {
+    if (!openId) return;
+    dock.classList.remove('on');
+    document.querySelectorAll('.prow').forEach((r) => r.classList.remove('sel'));
+    document.querySelectorAll('.pname').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+    openId = null; fitMain(); hide();
+    if (returnTo && returnTo.isConnected) returnTo.focus({ preventScroll: true });
+    returnTo = null;
+  }
+
+  /* ---- Dialogs ---- */
+  function openDialog(d) { hide(); if (!d.open) d.showModal(); }
+  function vision(id) { $('vision-body').innerHTML = $('vision-' + id) ? $('vision-' + id).innerHTML : `<p class="eyebrow">Vision</p><h2>${NAMES[id] || id}</h2><p class="muted">The vision is written from the repo's README once the project is added.</p>`; openDialog($('dlg-vision')); }
+  function trailer(id) { const n = NAMES[id] || id; $('tr-title').textContent = n; $('tr-name').textContent = n; $('tr-vision').dataset.vision = id; openDialog($('dlg-trailer')); }
+  let suggestFor = null;
+  function suggest(id) { suggestFor = id; $('sg-title').textContent = 'for ' + (NAMES[id] || id); $('sg-form').reset(); $('sg-msg').textContent = ''; openDialog($('dlg-suggest')); setTimeout(() => $('sg-what').focus(), 0); }
+  $('sg-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const what = $('sg-what').value.trim();
+    if (!what) { $('sg-msg').textContent = 'Write one sentence about what it should do.'; $('sg-what').focus(); return; }
+    for (const list of [$(`tasks-${suggestFor}-real`), $(`tasks-${suggestFor}-sample`)].filter(Boolean)) {
+      const li = document.createElement('li'); li.className = 'fresh';
+      const dot = document.createElement('i'); dot.className = 'dot s'; dot.setAttribute('aria-hidden', 'true');
+      const t = document.createElement('span'); t.className = 't'; t.textContent = what;
+      const c = document.createElement('span'); c.className = 'chip sugg'; c.textContent = 'Suggested by you';
+      li.append(dot, t, c); list.prepend(li);
+    }
+    const count = $(`tab-${suggestFor}-tasks`)?.querySelector('.count'); if (count) count.textContent = Number(count.textContent) + 1;
+    $('dlg-suggest').close();
+    openDock(suggestFor, 'tasks');
+    toast('Suggestion added. Maintainers turn good ones into tasks.');
+  });
+
+  /* ---- Add a project ---- */
+  let pending = null;
+  $('add-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = $('add-url').value.trim().replace(/\.git$/, '').replace(/\/+$/, '');
+    const m = /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/.exec(raw);
+    if (!m) { $('add-msg').textContent = 'Paste a GitHub repository link, like github.com/owner/repo.'; $('preview').hidden = true; return; }
+    const slug = `${m[1]}/${m[2]}`;
+    if (document.querySelector(`.prow[data-repo="${CSS.escape(slug)}"]`)) { $('add-msg').textContent = `${slug} is already on Swarm.`; return; }
+    $('add-msg').textContent = '';
+    pending = slug; $('pv-name').textContent = slug; $('preview').hidden = false; $('pv-add').focus();
+  });
+  $('pv-cancel').addEventListener('click', () => { $('preview').hidden = true; pending = null; $('add-url').focus(); });
+  $('pv-add').addEventListener('click', () => {
+    if (!pending) return;
+    const slug = pending, id = 'new-' + slug.replace(/[^A-Za-z0-9]/g, '-').toLowerCase();
+    NAMES[id] = slug;
+    const tr = document.createElement('tr');
+    tr.className = 'prow added'; tr.id = 'row-' + id; tr.dataset.pid = id; tr.dataset.repo = slug;
+    Object.assign(tr.dataset, { progressReal: 0, openReal: 0, workingReal: 0, reviewReal: 0, quotaReal: 0, progressSample: 0, openSample: 0, workingSample: 0, reviewSample: 0, quotaSample: 0 });
+    tr.style.viewTransitionName = 'row-' + id;
+    tr.innerHTML = `<td class="c-proj"><div class="pc"><button type="button" class="thumb none" data-trailer="${id}" aria-label="Trailer coming"><span>?</span></button><div class="who-what"><div class="nm"><span class="pname"></span><span class="chip new">New</span></div><p class="desc">Drafting tasks from its GitHub issues · <span class="credit">added by you</span></p></div></div></td><td class="c-prog"><span class="prog"><span class="pbar" role="img" aria-label="No tasks yet"><i class="o" style="flex-grow:1"></i></span><b class="num">—</b></span></td><td class="c-num num" data-label="Open">—</td><td class="c-num num" data-label="Working"><span class="zero">0</span></td><td class="c-num num" data-label="Review"><span class="zero">0</span></td><td class="c-num num" data-label="Quota">—</td><td class="c-act"><button type="button" class="btn quiet sm" data-share="${id}">Share</button></td>`;
+    tr.querySelector('.pname').textContent = slug;
+    const body = $('plist');
+    const go = () => body.prepend(tr);
+    if (document.startViewTransition && !reduce()) document.startViewTransition(go); else go();
+    $('preview').hidden = true; $('add-url').value = ''; pending = null;
+    toast(`${slug} added. Share it so people put quota on it.`);
+  });
+
+  /* ---- Sorting ---- */
+  document.querySelectorAll('.sort').forEach((b) => b.addEventListener('click', () => {
+    const mode = document.documentElement.classList.contains('sample') ? 'Sample' : 'Real';
+    const key = b.dataset.sort + mode, body = $('plist');
+    const rows = [...body.querySelectorAll('.prow')].sort((a, c) => Number(c.dataset[key] || 0) - Number(a.dataset[key] || 0));
+    document.querySelectorAll('.plist th[aria-sort]').forEach((th) => th.setAttribute('aria-sort', th.contains(b) ? 'descending' : 'none'));
+    const go = () => rows.forEach((r) => body.append(r));
+    if (document.startViewTransition && !reduce()) document.startViewTransition(go); else go();
+  }));
+
+  /* ---- One click handler for the rest ---- */
+  document.addEventListener('click', async (e) => {
+    const t = e.target, q = (s) => t.closest && t.closest(s);
+    const tipT = trigger(t);
+    if (tipT && !tipT.dataset.tipMode && !q('button:not(.info):not(.sq)') ) { if (owner === tipT && e.pointerType !== 'mouse' && Date.now() - shownAt > 400) hide(); else show(tipT); }
+    else if (!tip.contains(t)) hide();
+    let el;
+    if ((el = q('[data-dlg-close]'))) return el.closest('dialog').close();
+    if ((el = q('[data-close]'))) return closeDock();
+    if ((el = q('[data-vision]'))) { const d = el.closest('dialog'); if (d) d.close(); return vision(el.dataset.vision); }
+    if ((el = q('[data-trailer]'))) { const d = el.closest('dialog'); if (d) d.close(); return trailer(el.dataset.trailer); }
+    if ((el = q('[data-suggest]'))) { const d = el.closest('dialog'); if (d) d.close(); return suggest(el.dataset.suggest); }
+    if ((el = q('[data-tip-close]'))) { const o = owner; hide(); if (o) { quiet = true; o.focus({ preventScroll: true }); quiet = false; } return; }
+    if ((el = q('[data-work]'))) {
+      const id = el.dataset.pid, ref = el.dataset.work, code = $('cmd-' + id);
+      hide();
+      if (code) {
+        code.textContent = `${$('c-main').textContent}; claude "Do only Swarm task ${ref} for serg1210/swarm#${id}. If it is unavailable, stop."`;
+        $('join-lead-' + id).textContent = 'Your Claude takes this task:';
+        $('join-task-' + id).textContent = el.dataset.title;
+        $('join-reset-' + id).hidden = false;
+      }
+      return openDock(id, 'join', el);
+    }
+    if ((el = q('[data-any]'))) {
+      const id = el.dataset.any, code = $('cmd-' + id);
+      code.textContent = code.dataset.any;
+      $('join-lead-' + id).textContent = 'Your Claude takes the next open task:';
+      $('join-task-' + id).textContent = code.dataset.anyTask;
+      $('join-reset-' + id).hidden = true;
+      return;
+    }
+    if ((el = q('[data-contribute]'))) { const d = el.closest('dialog'); if (d) d.close(); const id = el.dataset.contribute, code = $('cmd-' + id); if (code) { code.textContent = code.dataset.any; $('join-lead-' + id).textContent = 'Your Claude takes the next open task:'; $('join-task-' + id).textContent = code.dataset.anyTask; $('join-reset-' + id).hidden = true; } return openDock(id, 'join', el); }
+    if ((el = q('[data-share]'))) {
+      const text = `I added ${NAMES[el.dataset.share]} to Swarm. Put your leftover Claude quota on it: https://serg1210.github.io/swarm/`;
+      try { await navigator.clipboard.writeText(text); toast('Share text copied. Paste it anywhere.'); } catch { toast(text); }
+      return;
+    }
+    if ((el = q('[data-copy]'))) {
+      const code = $(el.dataset.copy);
+      try { await navigator.clipboard.writeText(code.textContent); el.textContent = 'Copied'; } catch { getSelection().selectAllChildren(code); el.textContent = 'Selected'; }
+      return setTimeout(() => (el.textContent = 'Copy'), 2000);
+    }
+    if ((el = q('.show-more'))) {
+      const rows = el.previousElementSibling.querySelectorAll('.more-row'), open = el.dataset.open === '1';
+      rows.forEach((r) => (r.hidden = open)); el.dataset.label ||= el.textContent; el.textContent = open ? el.dataset.label : 'Show less'; el.dataset.open = open ? '' : '1';
+      return;
+    }
+    if ((el = q('[role="tab"]'))) return select(el);
+    if ((el = q('.prow')) && !q('button, a, [data-tip]')) { const id = el.dataset.pid; if (!$('pane-' + id)) return; return openId === id ? closeDock() : openDock(id, null, el.querySelector('.pname')); }
+    if ((el = q('.pname[data-open]'))) { const id = el.dataset.open; return openId === id ? closeDock() : openDock(id, null, el); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (owner) { e.stopPropagation(); return hide(); }
+    if (document.querySelector('dialog[open]')) return;
+    if (openId) { e.preventDefault(); closeDock(); }
+  }, true);
+  addEventListener('resize', fitMain);
+
+  /* ---- Sample activity switch ---- */
+  $('sample-toggle').addEventListener('change', (e) => {
+    const go = () => document.documentElement.classList.toggle('sample', e.target.checked);
+    if (document.startViewTransition && !reduce()) document.startViewTransition(go); else go();
+    hide(); fitMain();
+  });
+
+  /* ---- Live lines: spinner, streamed status, elapsed time ---- */
+  const FRAMES = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'];
+  const stepOf = (s) => /^Claimed/.test(s) ? 1 : /writing/.test(s) ? 2 : /^Pull request/.test(s) ? 4 : 3;
+  const fmt = (sec) => sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`;
+  const lines = [...document.querySelectorAll('.ll')].map((el, i) => {
+    const steps = JSON.parse(el.dataset.steps || '[]');
+    return { el, steps, i: 0, shown: steps[0] || '', typed: (steps[0] || '').length, start: Date.now() - Number(el.dataset.elapsed || 0) * 1000, next: Date.now() + 5000 + i * 1700, frame: i * 3 };
+  });
+  function paint(l, now) {
+    const status = l.el.querySelector('.ll-status'), meta = l.el.querySelector('.ll-meta'), spin = l.el.querySelector('.spin');
+    status.textContent = l.shown.slice(0, l.typed) || '\u00a0';
+    meta.innerHTML = `<span class="ll-step">· step ${stepOf(l.shown)} of 4 </span>· ${fmt(Math.floor((now - l.start) / 1000))}`;
+    if (!reduce()) spin.textContent = FRAMES[l.frame % FRAMES.length];
+  }
+  let tick = 0;
+  setInterval(() => {
+    if (document.hidden || !lines.length) return;
+    const now = Date.now(); tick++;
+    for (const l of lines) {
+      if (!l.el.isConnected || !l.el.offsetParent) continue;
+      if (tick % 2 === 0) l.frame++;
+      if (now >= l.next && l.steps.length) {
+        l.i = (l.i + 1) % l.steps.length;
+        l.shown = l.steps[l.i];
+        l.typed = reduce() ? l.shown.length : 0;
+        l.next = now + 6000 + Math.random() * 3000;
+      }
+      if (l.typed < l.shown.length) l.typed = Math.min(l.shown.length, l.typed + 2);
+      paint(l, now);
+    }
+  }, 60);
+  lines.forEach((l) => paint(l, Date.now()));
+}
+</script>
+</body>
+</html>
