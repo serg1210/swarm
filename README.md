@@ -133,6 +133,15 @@ to submit. `swarm review` verifies someone else's submission instead of writing 
    independent approval. It cannot approve its own worker's submissions. No person has to be in
    the loop; a maintainer can step in at any point.
 
+## It keeps itself up to date
+
+Apps install a plugin once and do not refresh it. Swarm does: every run already syncs this
+repository, and when it holds a newer release than the one installed (the copy of the CLI a
+maintainer cuts with each release, under `plugin/skills/swarm/scripts/swarm`), Swarm saves it in
+`~/.swarm/releases` and runs it from then on, the connector included, and follows that release's
+skill instructions. Nothing to reinstall. To stay on the installed version, set
+`"autoUpdate": false` in `~/.swarm/config.json` or `SWARM_NO_AUTO_UPDATE=1`.
+
 ## You choose where your quota goes
 
 ```bash

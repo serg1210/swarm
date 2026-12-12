@@ -75,6 +75,13 @@ machines. This page says what stands between each of them and harm, and where th
   limits; the other two set none.
 - **Self-reported fields.** The model named in a receipt is whatever the worker says.
 
+**Updates come from this repository.** The plugin runs the newest release it finds in its synced
+mirror of `serg1210/swarm` (the release snapshot under `plugin/skills/swarm/scripts/swarm` on the
+default branch), so it trusts that repository's maintainers the same way installing the plugin from
+its marketplace does. Releases are cut on purpose, not on every merge, and contributions can never
+change them: every project in this repository protects `plugin/**`. To pin the installed version, set
+`"autoUpdate": false` in `~/.swarm/config.json`.
+
 ## Reporting a vulnerability
 
 Open a private security advisory on the GitHub repository (Security > Advisories > Report a
