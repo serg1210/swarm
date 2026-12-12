@@ -1,5 +1,13 @@
 # Running a first-contribution pilot
 
+## Keep work moving
+
+Every ready task is immediately eligible for automatic selection. Pilot links are
+suggestions. Recheck availability when someone starts. If the queue empties, offer
+to review an open change or find one small fix, missing test or refactor. Check for
+duplicates first and include evidence and a test. A draft can become a task through
+the normal maintainer process. An unattended run never invents work.
+
 ## Design
 
 A pilot starts with a maintainer and five separate small tasks. The board is the
