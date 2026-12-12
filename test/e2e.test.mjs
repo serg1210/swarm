@@ -72,6 +72,15 @@ test('a change that breaks the path policy is never submitted', () => {
   assert.deepEqual(branches(), []);
 });
 
+test('an agent that changes nothing is not asked again, and its reason is shown', () => {
+  const r = run('alice', 'demo/add-greeting', "echo 'Cannot be done: the spec contradicts itself.'");
+  assert.match(r.out, /Agent changed nothing/);
+  assert.match(r.out, /spec contradicts itself/);
+  assert.doesNotMatch(r.out, /attempt 2\//);
+  assert.match(r.out, /0 submitted, 1 failed/);
+  assert.deepEqual(branches(), []);
+});
+
 test('a change that fails verification is never submitted, and the claim is released', () => {
   const r = run('alice', 'demo/add-greeting', "echo 'export const x = 1;' > src/greet.mjs");
   assert.match(r.out, /Verification failed at "check"/);
