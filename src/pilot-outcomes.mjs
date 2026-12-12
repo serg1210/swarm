@@ -55,6 +55,23 @@ function adoptionStatus(row, end) {
   return end < deadline ? 'pending' : 'expired';
 }
 
+// Who brought whom, by pilot slot only. Every referrer must be another participant in this
+// log, and following referrers must never come back to where it started.
+function referrals(attempts) {
+  const by = new Map(attempts.map(row => [row.slot, row.invitedBySlot]));
+  for (const [slot, from] of by) {
+    if (from === undefined) continue;
+    if (from === slot || !by.has(from)) throw new Error('Invalid referral.');
+    let at = from;
+    for (let steps = 0; at !== undefined; steps++) {
+      if (at === slot || steps > by.size) throw new Error('Invalid referral.');
+      at = by.get(at);
+    }
+  }
+  const referred = attempts.filter(row => row.invitedBySlot !== undefined);
+  return { joined: referred.length, verifiedPrs: referred.filter(row => row.verifiedPR != null).length };
+}
+
 // Manually confirmed events only. A volunteer's attempt and a repository's
 // first outside merge belong to separate cohorts, with separate denominators.
 export function pilotOutcomes(log, asOf) {
@@ -64,7 +81,9 @@ export function pilotOutcomes(log, asOf) {
   }
   const { attempts, adoptions } = log;
   // Preserve duplicate slot and PR checks when reusing the five-person pilot log.
-  if (attempts.some(row => row?.slot !== undefined || row?.verifiedPR !== undefined || row?.minutes !== undefined)) {
+  const referred = attempts.some(row => row?.invitedBySlot !== undefined);
+  // Referrals point at pilot slots, so every attempt then needs a valid one.
+  if (referred || attempts.some(row => row?.slot !== undefined || row?.verifiedPR !== undefined || row?.minutes !== undefined)) {
     pilotScore(log);
   }
   const counts = {
@@ -82,7 +101,7 @@ export function pilotOutcomes(log, asOf) {
     counts.setupMinutes += row.setupMinutes;
     if (!Number.isFinite(counts.setupMinutes)) throw new Error('Total setup minutes out of range.');
   }
-  return counts;
+  return referred ? { ...counts, referrals: referrals(attempts) } : counts;
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
