@@ -385,3 +385,27 @@ test('swarm_invite provides steps and drafts, never an unattended action', async
   assert.ok(mail.subject);
   c.close();
 });
+
+test('a change of chosen projects invalidates the previous invite briefing', async () => {
+  const other = path.join(tmp, 'second-project');
+  sh('git', ['clone', '-q', remote, other], tmp);
+  const manifest = path.join(other, '.swarm/projects/demo/project.json');
+  write(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, 'utf8')), name: 'Second project' }));
+  sh('git', ['commit', '-qam', 'Give the second project a distinct name'], other);
+
+  const c = connect('invite-switch', { SWARM_REPO: '', GIT_ALLOW_PROTOCOL: 'file' });
+  try {
+    await c.call('swarm_choose', { repo: remote });
+    const before = await c.call('swarm_brief', { probe_quota: false });
+    assert.ok(before.projects.some(p => p.chosen && p.name === 'Demo'));
+    assert.match((await c.call('swarm_invite')).message.body, /Demo/);
+
+    await c.call('swarm_choose', { repo: other });
+    await c.call('swarm_choose', { repo: remote, remove: true });
+    const draft = await c.call('swarm_invite', { name: 'Kai', channel: 'text' });
+    assert.match(draft.body, /Second project/);
+    assert.doesNotMatch(draft.body, /Demo/);
+  } finally {
+    c.close();
+  }
+});

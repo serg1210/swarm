@@ -87,3 +87,10 @@ test('invites keep the contact lookup optional and fit long names on a phone', a
   assert.equal(text.subject, undefined);
   assert.throws(() => inviteMessage({ channel: 'fax' }), RangeError);
 });
+
+test('source permission labels preserve the full name even when only the end differs', async () => {
+  const { inviteFlow } = await import('../src/invite.mjs');
+  const sources = ['Seattle', 'Austin'].map(city => 'Chat logs from the weekly team standup with my colleagues in ' + city);
+  const options = inviteFlow({ sources }).steps.find(step => step.id === 'permission').options;
+  assert.deepEqual(options.map(o => o.label), [...sources, 'None of these']);
+});

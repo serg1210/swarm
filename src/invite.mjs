@@ -31,7 +31,8 @@ export function inviteMessage({ name, channel = 'other', stats, briefing, site =
 export function inviteFlow({ sources = [], scheduled = false, stats = null, briefing = null, site = SITE } = {}) {
   if (scheduled) return null;
   if (!Array.isArray(sources) || sources.some(s => typeof s !== 'string' || !s.trim())) throw new TypeError('Expected source names.');
-  const choices = sources.map(s => ({ label: compact(s, 60) }));
+  // Permission choices must stay distinguishable even when only a suffix differs.
+  const choices = sources.map(label => ({ label }));
   const options = [{ label: "I'll name them" }, { label: 'Just give me the text' }];
   if (choices.length) options.unshift({ label: 'Suggest people for me' });
   const steps = [{ id: 'who', say: 'Who would you like to invite?', options }];
