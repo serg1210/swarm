@@ -59,3 +59,17 @@ Add practice checks that run on every submission, and report their findings with
   hooks off.
 - Report a failed practice check with `report('failed', …)` like the other checks in
   `src/worker.mjs`.
+
+## Security requirements (from the review of the second attempt)
+
+- Compare `dependencies`, `devDependencies`, `optionalDependencies` and `peerDependencies` each on
+  their own. npm lets a later section override an earlier one, so keeping `"a": "^1"` in
+  `dependencies` and adding `"a": "npm:other@1"` in `devDependencies` is a change to report.
+- Classify specs the way npm does (`npm-package-arg`). Besides `file:` and `link:`, a spec is a
+  local path when it starts with `.`, `/`, `\`, `~/` or a drive letter (`C:\x`), contains a
+  slash or backslash that is not a GitHub `user/repo`, or ends in `.tgz`, `.tar` or `.tar.gz`.
+  A `workspace:` spec is not a registry version. All of these are reported as `added`.
+- Strip a leading byte-order mark before parsing a manifest, as npm does. A manifest that still
+  does not parse is a failed check, never an empty one.
+- The documented CI step runs the practice checks only for Swarm submissions (`[swarm]` titles),
+  as `swarm ci` does, so pull requests from people are not failed by the two-commit rule.

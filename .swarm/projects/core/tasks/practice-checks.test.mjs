@@ -92,3 +92,27 @@ test('the task comes from the signed receipt, and a failed check is reported', (
   assert.match(worker, /report\('failed'/);
 });
 
+test('a section that overrides another is compared on its own', () => {
+  const before = { 'package.json': pkg({ a: '^1.0.0' }) };
+  const after = { 'package.json': pkg({ a: '^1.0.0' }, { a: 'npm:evil@1.0.0' }) };
+  const changes = dependencyChanges({ before, after });
+  assert.ok(changes.some((c) => c.kind === 'added'), JSON.stringify(changes));
+  const r = checkPractices({ changes, files: ['src/a.mjs', 'test/a.test.mjs'], task: {}, registry, now: NOW });
+  assert.ok(codes(r, 'fail').includes('unexpected-dependency'));
+});
+
+test('every local path npm accepts counts as adding a dependency', () => {
+  for (const to of ['evil.tgz', 'x.tar.gz', '.evil', '../evil', 'C:\\evil', 'dir\\evil', 'workspace:*']) {
+    const changes = dependencyChanges({ before: { 'package.json': pkg({ a: '^1.0.0' }) }, after: { 'package.json': pkg({ a: to }) } });
+    assert.ok(changes.some((c) => c.kind === 'added'), `${to}: ${JSON.stringify(changes)}`);
+  }
+});
+
+test('a byte-order mark does not hide a manifest, and an unparseable one fails', () => {
+  const before = { 'package.json': pkg({ a: '^1.0.0' }) };
+  const changes = dependencyChanges({ before, after: { 'package.json': '\uFEFF' + pkg({ a: '^1.0.0', b: '^1.0.0' }) } });
+  assert.deepEqual(changes.filter((c) => c.ecosystem === 'npm').map((c) => [c.name, c.kind]), [['b', 'added']]);
+  const broken = dependencyChanges({ before, after: { 'package.json': '{ "dependencies": ' } });
+  const r = checkPractices({ changes: broken, files: ['package.json'], task: {}, registry, now: NOW });
+  assert.ok(codes(r, 'fail').length > 0, JSON.stringify(r.findings));
+});
