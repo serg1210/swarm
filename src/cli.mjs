@@ -23,7 +23,7 @@ import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
-import { leaderboard, renderLeaderboard } from './ledger.mjs';
+import { leaderboard, renderLeaderboard, receiptImpact } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
@@ -1244,7 +1244,7 @@ const commands = {
     const root = path.resolve(args.cwd || '.');
     const receipts = readLedger(root);
     const board = leaderboard(receipts);
-    const data = { ...board, projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
+    const data = { ...board, impact: receiptImpact(receipts), projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
     if (args.out) {
       writeJson(path.resolve(args.out), data);
       return ok(`Wrote ${args.out}`);
