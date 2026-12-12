@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "contribution-report",
+  "base": "3237f98f66d212a54a5cb09543c7e39670bee74b",
+  "work": "5b71d0b2b0de27463681e0460ceab33866afff3f",
+  "tree": "b2cfccd8ffe4565e9b3025a670821dc617f0e230",
+  "diffSha256": "dcc026fb7cf85b79c5ac9d36a820e3c1e36396a834502c7e0dbd0a38a141a6ba",
+  "filesChanged": 10,
+  "linesChanged": 281,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 822895,
+    "outputTokens": 19363,
+    "costUsd": 0.9917239999999999,
+    "turns": 44,
+    "durationMs": 153254
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 63481,
+      "outputSha256": "e8a4e42a149e23c189072ca78f6642a82849cf2244be32fd1b151484c567aa2b"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/contribution-report.test.mjs",
+      "exit": 0,
+      "ms": 107,
+      "outputSha256": "ff300aac134cc39bb61e7925797ee8d6b05871fecc74bfa30cc98f9ba3d02345"
+    }
+  ],
+  "ts": "2026-12-12T07:20:37.583Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "BWtBiJPuEOyA6ZnEWnO5UVTLFDjDjTCQdyh0KnCAMevsBfVu96PJDYWTHYnIVKOj3qjkZ1OP2PwkIurlh+TFCQ=="
+}
