@@ -47,6 +47,9 @@ test('PR and review events only notify, trusted workflows fetch main independent
     assert.match(job, /ref: refs\/heads\/main\s+persist-credentials: false/);
     assert.doesNotMatch(job, /pull_request_target|download-artifact|github\.event\.workflow_run\.head/);
   }
+  // Only runs that pass the job filter may take the deploy slot.
+  assert.match(workflow('pages'), /jobs:\s+deploy:\s+(?:#[^\n]*\s+)*concurrency:\s+group: pages\s+cancel-in-progress: false/);
+  assert.doesNotMatch(workflow('pages').split(/^jobs:/m)[0], /concurrency:/);
   assert.match(workflow('pages'), /github\.event\.repository\.private == false/);
   assert.match(workflow('pages'), /github\.event\.issue\.number == 120/);
   assert.match(workflow('pages'), /node scripts\/pages-activity\.mjs/);

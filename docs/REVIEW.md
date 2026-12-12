@@ -59,3 +59,7 @@ on `main` from the Actions tab to refresh open PRs. Editing or deleting a review
 comment also triggers a refresh. An error reading evidence blocks approval.
 
 The permission-free **swarm-review-event** workflow notifies the policy on PR changes and native review events. The policy runs from main, reads current evidence from GitHub and writes the result to the current head. Leave GitHub's default restriction on `pull_request_target` in place. If an event from a fork needs a maintainer to allow a workflow first, the required check stays pending.
+
+A fork's notification names no PR, so the policy refreshes only the open PR whose head matches the notifying run. A run with no match changes nothing.
+
+Known limit: the ruleset requires a `swarm-review` status from GitHub Actions. It cannot tell which workflow posted it. Anyone with write access can push a branch workflow that posts this status. Grant write access only to people trusted to merge.

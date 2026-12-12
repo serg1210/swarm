@@ -21,13 +21,14 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  # Coalesce bursts. Let an in-flight deploy finish while the last refresh waits.
-  cancel-in-progress: false
-
 jobs:
   deploy:
+    # On the job, not the workflow: a run whose filter skips this job (an ordinary comment)
+    # never enters the group, so it cannot replace a waiting deploy. Bursts coalesce: an
+    # in-flight deploy finishes while the newest refresh waits.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     # Read only the public upstream and only from main. No PR artifacts or code.
     if: >-
       github.repository == 'serg1210/swarm' && github.event.repository.private == false &&
