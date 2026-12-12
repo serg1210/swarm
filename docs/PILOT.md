@@ -1,11 +1,76 @@
 # Pilot test
 
-For the current five-person CLI pilot, start with the [preview and reporting
-guide](LAUNCH.md). The scenarios below cover the broader plugin test.
+Start with the [five-person preview and reporting guide](LAUNCH.md). The
+[plugin scenarios](#for-testers) below are optional.
 
-A first test with people other than the author. So far everything has been run from one GitHub
-account with push access to the repository, which means the path every outside volunteer takes
-has never been exercised. That is what this pilot is for.
+## Count first contributions and repeat requests
+
+Use the [pilot decision criteria](ISSUE-TO-REPEAT.md) to decide whether to
+invite another group. Ask volunteers and maintainers for permission before
+recording outcomes. Respect declines. Keep the log outside Git, share only
+totals and delete the log when the study ends. Leave out names, credentials,
+prompts and session output. The offline command reads only the supplied file.
+The organizer must confirm the events, including independent review and the
+maintainer's request.
+
+Save this synthetic example as `$HOME/pilot.json`.
+
+```json
+{
+  "attempts": [
+    {
+      "slot": 1, "unaided": true,
+      "startedAt": "2026-12-01T09:06:00Z",
+      "verifiedPrAt": "2026-12-01T09:14:00Z",
+      "verifiedPR": "https://github.com/example/demo/pull/1",
+      "minutes": 14,
+      "mergedAt": "2026-12-02T08:00:00Z", "independent": true
+    },
+    {"slot": 2, "unaided": false}
+  ],
+  "adoptions": [
+    {
+      "repo": "example/demo", "issue": 7,
+      "mergedAt": "2026-12-02T08:00:00Z", "setupMinutes": 4,
+      "next": {"issue": 9, "requestedAt": "2026-12-08T15:00:00Z"}
+    }
+  ]
+}
+```
+
+From a Swarm source checkout, run
+
+```sh
+node src/pilot-outcomes.mjs "$HOME/pilot.json" 2026-12-09T08:00:00Z
+```
+
+The example produces these aggregate counts.
+
+```json
+{"invited":2,"unaided":1,"started":1,"verifiedPrs":1,"independentMerges24h":1,"repeated":1,"pending":0,"expired":0,"setupMinutes":4}
+```
+
+- **Attempts** — Keep one anonymous row per invitation, including failed
+  previews and declines. Set `unaided` to true only for an unassisted preview.
+  Add `startedAt` when the volunteer starts and `verifiedPrAt` when the PR's
+  check passes. On merge, add `mergedAt` and set `independent` to true only
+  after confirming independent review. An independent merge within 24 hours
+  of verification counts, including the exact boundary. Omit fields for steps
+  the volunteer never reached. For a standalone log you can omit `slot`,
+  `verifiedPR` and `minutes` throughout. When reusing a five-person log, keep
+  the [original slot, PR link and timing rules](LAUNCH.md).
+- **Adoptions** — Use one row per external public `repo` (owner/name) after
+  its first independently verified outside contribution merges. Record the
+  positive `issue` number, `mergedAt` and active maintainer `setupMinutes`.
+  The report sums those minutes across repositories. Add `next` only for a
+  confirmed maintainer request with an issue number and `requestedAt`.
+  A different issue requested after the merge and within 168 hours counts
+  as repeated. Without a qualifying request, the window stays pending until
+  it expires at 168 hours.
+- **Reporting time** — Use UTC timestamps ending in Z. The command ignores
+  requests after the supplied cutoff. A cutoff before any recorded attempt
+  event or first merge is invalid. In the example, moving the cutoff to
+  `2026-12-07T08:00:00Z` changes the result from repeated to pending.
 
 ## For testers
 
@@ -75,9 +140,8 @@ never been run for real, so a failure there is expected information.
 
 ### Report
 
-One report each, whatever happened:
-[open a pilot report](https://github.com/serg1210/swarm/issues/new?template=pilot-report.yml).
-It asks what you tried, where it stopped, and for Swarm's output.
+If you choose to [open a public pilot report](https://github.com/serg1210/swarm/issues/new?template=pilot-report.yml),
+describe what you tried and where you stopped. Leave out private data and raw logs.
 
 ## For the person running the pilot
 
@@ -113,7 +177,7 @@ npx -y github:serg1210/swarm maintain
 | Do two people racing for a task both end well? | One claims, the other is told and gets a different task |
 | Does an independent review work? | A signed review comment from a different person than the submitter |
 | Does it work on Linux and on Windows with WSL? | Operating system field; only macOS is tested so far |
-| What does it cost people on their default model? | The "Session:" line in pasted output |
+| What does it cost people on their default model? | An optional reported API-equivalent amount |
 | Does a cloud run work at all? | Step 6 reports |
 
 **Known gaps going in**
