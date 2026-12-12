@@ -37,7 +37,7 @@ export function parseRollout(text, { now } = {}) {
       if (!(age >= 0 && age <= MAX_AGE)) { found = null; continue; }
     }
     const wins = [window(rl.primary), window(rl.secondary)].filter(Boolean);
-    if (wins.length) found = wins;
+    if (wins.length || now !== undefined) found = wins;
   }
   if (!found) return null;
   if (now !== undefined) {

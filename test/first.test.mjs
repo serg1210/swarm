@@ -16,6 +16,9 @@ const row = (ref, size, state = 'open') => ({
 
 test('recommend small verified work, keep other states out, never substitute a command for an empty queue', () => {
   const list = [row('p/l', 'L'), row('p/m', 'M'), row('p/b', 'S'), row('p/a', 'S', 'claimed')];
+  const tied = [...list, row('p/c', 'S')];
+  assert.equal(firstPreview(tied, () => 0).task, 'p/b');
+  assert.equal(firstPreview(tied, () => 0.99).task, 'p/c');
   const p = firstPreview(list);
   assert.equal(p.task, 'p/b');
   assert.deepEqual(p.checks, ['unit', 'feature']);

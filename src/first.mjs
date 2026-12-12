@@ -1,7 +1,7 @@
 // Preview one task without selecting a runner or claiming anything.
 import { verifySteps } from './project.mjs';
 
-const rank = (size) => ({ S: 0, M: 1, L: 2 })[size] ?? 3;
+const rank = (size) => size === 'S' ? 0 : size === 'M' ? 1 : 2;
 const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
 const shaPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const safeText = (value) => String(value).replace(/\p{C}/gu, ' ');
@@ -19,9 +19,12 @@ export function validateFirst(args) {
   }
 }
 
-export function firstPreview(rows) {
+export function firstPreview(rows, random = Math.random) {
   const open = rows.filter(r => r.state === 'open' && r.task.paths?.length && verifySteps(r.project, r.task).length);
-  const row = open.sort((a, b) => rank(a.task.size) - rank(b.task.size) || a.task.ref.localeCompare(b.task.ref))[0];
+  // Spread simultaneous visitors across the smallest available tasks.
+  const best = open.reduce((n, r) => Math.min(n, rank(r.task.size)), Infinity);
+  const pool = open.filter(r => rank(r.task.size) === best);
+  const row = pool[Math.floor(random() * pool.length)];
   if (!row) {
     const reason = rows.some(r => r.state === 'claimed') ? 'Work is already claimed or in review. Check back after the next review.'
       : rows.some(r => r.state === 'unpublished') ? 'Waiting for a maintainer to run swarm sync.'

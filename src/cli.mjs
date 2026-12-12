@@ -691,7 +691,7 @@ const commands = {
     const limits = await runner.probeQuota();
     const decision = quotaDecision(limits, { reserve, pace: paceOn(args, ctx.config) });
     if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
-    if (![limits?.weekly, limits?.fiveHour].every(w => Number.isFinite(w?.utilization) && Date.parse(w.resetsAt) > Date.now())) {
+    if (![limits?.weekly, limits?.fiveHour].every(w => Number.isFinite(w?.utilization) && w.utilization >= 0 && w.status !== 'rejected' && Date.parse(w.resetsAt) > Date.now())) {
       throw new Error('Need both current quota windows. Use swarm quota to check your runner.');
     }
     ctx.identity ??= createIdentity({ handle: await defaultHandle() });
