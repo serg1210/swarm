@@ -1,0 +1,71 @@
+name: swarm-review-policy
+
+# Never check out a PR, download artifacts, or execute contributor input in this workflow.
+# Only the final step can publish statuses, always on the current head read from GitHub.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_run:
+    workflows: [swarm-review-event]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/swarm-review*.yml'
+      - '.swarm/projects/*/project.json'
+      - 'scripts/review-*.mjs'
+      - 'src/quorum.mjs'
+      - 'src/util.mjs'
+      - 'src/identity.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  select:
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      numbers: ${{ steps.targets.outputs.numbers }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - id: targets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/review-status.mjs targets
+
+  evaluate:
+    needs: select
+    if: needs.select.outputs.numbers != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        number: ${{ fromJSON(needs.select.outputs.numbers) }}
+    concurrency:
+      group: swarm-review-pr-${{ matrix.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Evaluate current approvals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ matrix.number }}
+        run: node scripts/review-status.mjs "$NUMBER"

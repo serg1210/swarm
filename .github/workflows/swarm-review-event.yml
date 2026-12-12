@@ -1,0 +1,16 @@
+name: swarm-review-event
+
+# Native GitHub reviews can originate on forks. The unprivileged notification carries
+# no evidence. The default-branch workflow independently fetches the current reviews.
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Refresh the default branch review policy"

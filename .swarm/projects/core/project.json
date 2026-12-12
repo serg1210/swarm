@@ -32,6 +32,12 @@
     "tiers": [
       {
         "paths": [
+          ".github/**",
+          ".swarm/projects/*/project.json",
+          "scripts/**",
+          "package.json",
+          "bin/**",
+          "src/cli.mjs",
           "src/sandbox.mjs",
           "src/verify.mjs",
           "src/identity.mjs",
