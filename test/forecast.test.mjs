@@ -186,9 +186,9 @@ test('online forecasts match Pages timestamps and tolerate an unavailable board'
     { ...pr('c', ago(10), null), closed_at: ago(3) }, { head: { ref: 'unrelated' } },
   ] };
   const times = await src.pullTimes(board);
-  assert.equal(times.get('a').openedAt, ago(1));
-  assert.equal(times.get('b').mergedAt, ago(4));
-  assert.equal(times.get('c')?.openedAt, undefined);
+  assert.equal(times.get('core/a').openedAt, ago(1));
+  assert.equal(times.get('core/b').mergedAt, ago(4));
+  assert.equal(times.get('core/c')?.openedAt, undefined);
   assert.equal(times.has('unrelated'), false);
   assert.equal((await src.pullTimes({ ...board, api: async () => { throw new Error('offline'); } })).size, 0);
 });
