@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Swarm: leftover Claude quota for open-source projects you choose</title>
-<meta name="description" content="See which open-source projects agents are working on right now, pick one, and your own Claude does one task its maintainers wrote. Checks run before a pull request is opened.">
+<title>Swarm · Help build open source together</title>
+<meta name="description" content="Test Swarm on your phone or let Claude or Codex tackle one small task. Share a working link with a friend.">
 <link rel="canonical" href="https://serg1210.github.io/swarm/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='6' width='4' height='4' fill='%236aab6e'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%236aab6e'/%3E%3Crect x='11' y='6' width='4' height='4' fill='%232a6898'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://serg1210.github.io/swarm/">
-<meta property="og:title" content="Swarm: leftover Claude quota for open-source projects you choose">
-<meta property="og:description" content="See which open-source projects agents are working on right now, pick one, and your own Claude does one task its maintainers wrote. Checks run before a pull request is opened.">
+<meta property="og:title" content="Swarm · Help build open source together">
+<meta property="og:description" content="Test Swarm on your phone or let Claude or Codex tackle one small task. Share a working link with a friend.">
 <meta property="og:image" content="https://serg1210.github.io/swarm/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -334,6 +334,38 @@
     .feed li { grid-template-columns: 64px 1fr; padding: 6px 16px; }
     .feed .what { grid-column: 1 / -1; }
   }
+  /* The browser check stays outside the live board's refresh cycle. */
+  .welcome { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; margin-bottom:14px; align-items:start }
+  #help, #first-task { min-width:0; padding:22px; background:var(--panel); border:1px solid var(--rule); border-radius:12px; overflow-wrap:anywhere }
+  #help { background:var(--sage); scroll-margin-top:20px }
+  #help h2, #first-task h2 { margin:9px 0; font-size:21px; line-height:1.22; letter-spacing:-.015em }
+  #help p, #first-task p { margin:6px 0; font-size:14px; color:var(--muted) }
+  .welcome .first-meta { font-weight:600; font-size:13px; gap:6px 12px }
+  .actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:15px }
+  .welcome .actions button { box-sizing:border-box; font-weight:600; cursor:pointer; min-height:46px; padding:10px 16px; font-size:15px; max-width:100%; white-space:normal; border:1px solid var(--moss); border-radius:7px; background:var(--panel); color:var(--moss) }
+  .welcome .actions button.primary { color:var(--on-moss); background:var(--moss) }
+  .welcome .actions button:hover { box-shadow:0 0 0 2px var(--moss) }
+  .welcome summary { cursor:pointer; color:var(--moss); font-size:14px; margin-top:12px }
+  .welcome a { text-decoration:underline }
+  .welcome .first-meta a { font-weight:400 }
+  .welcome textarea { display:block; width:100%; box-sizing:border-box; font:14px/1.45 var(--sans); color:var(--ink); background:var(--panel); border:1px solid var(--rule); padding:10px; resize:vertical }
+  .welcome [hidden] { display:none }
+  .welcome [role=status]:empty { display:none }
+  #check-result { margin-top:18px; padding-top:14px; border-top:1px solid var(--rule) }
+  #check-list { margin:7px 0; font-size:14px; list-style:none; padding:0 }
+  #check-list li { margin:4px 0 }
+  #check-list .passed { color:var(--moss) }
+  #check-list .failed { color:#a42e19; font-weight:600 }
+  #help pre { white-space:pre-wrap; font:14px/1.45 var(--sans) }
+  #adopt { border-top:1px solid var(--rule); border-radius:6px }
+  @media(max-width:780px) {
+    .welcome { grid-template-columns:1fr; gap:12px }
+    #help, #first-task { padding:16px }
+    .welcome .actions button { flex:auto; padding:10px 12px }
+    .welcome .cmd { flex-wrap:wrap }
+    .welcome .cmd code { min-width:130px }
+    .lead { margin-bottom:16px }
+  }
 </style>
 </head>
 <body>
@@ -345,12 +377,40 @@
 </div></header>
 
 <main>
-  <h1>Put spare Claude or Codex quota to work on a project you choose.</h1>
-  <p class="lead">Your agent does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name.</p>
-
-  <section id="first-task" aria-label="Preview a first contribution" aria-live="polite">
-    <p>Loading a task… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></p>
-  </section>
+  <h1>Help build Swarm. No coding needed.</h1>
+  <p class="lead">Swarm brings people together to improve open-source software. Test the board here or give your AI one task.</p>
+  <div class="welcome">
+    <section id="help" aria-labelledby="device-title">
+      <div class="first-meta">On your phone or computer · No sign-in</div>
+      <h2 id="device-title">Does Swarm work on your screen?</h2>
+      <p>Check task links, availability and layout in your browser. No installation. Results stay here unless you share them.</p>
+      <div class="actions" id="help-actions">
+        <button class="primary" id="device-check" type="button" aria-controls="check-result" disabled>Test on my device</button>
+        <button id="share-help" type="button" disabled>Invite a friend</button>
+      </div>
+      <noscript>Enable JavaScript to run these checks. <a href="https://github.com/serg1210/swarm/issues">Browse issues</a></noscript>
+      <p role="status" id="share-status"></p>
+      <textarea rows="3" readonly hidden aria-label="Invitation to copy" id="manual-invite"></textarea>
+      <div id="check-result" hidden>
+        <strong id="check-summary" role="status"></strong>
+        <ul id="check-list"></ul>
+        <p id="device-success" hidden>Everything passed here. Invite a friend to try a different device.</p>
+        <div class="actions"><button id="send-result" type="button">Share my result</button></div>
+        <p role="status" id="result-status"></p>
+        <textarea rows="4" readonly hidden aria-label="Result to copy" id="manual-result"></textarea>
+        <div id="report-help" hidden>
+          <p>Try again. If the same check fails, <a id="report-existing">look for an existing report</a> first.</p>
+          <details><summary>View or copy the report</summary><pre id="report-body"></pre></details>
+          <p><a id="report-draft">Review a draft on GitHub</a>. Sign-in required. Only you can publish it.</p>
+        </div>
+      </div>
+    </section>
+    <section id="first-task" aria-label="Preview a first contribution" aria-live="polite">
+      <div class="first-meta">With Claude Code or Codex</div>
+      <h2>Finding a small task…</h2>
+      <p><a href="#start">How to set up your AI</a></p>
+    </section>
+  </div>
   <details id="adopt">
     <summary>Add my repository</summary>
     <div class="adopt-body">
@@ -383,7 +443,7 @@
   </section>
 
   <section class="box" id="start" aria-labelledby="start-h">
-    <h2 id="start-h">Join in one minute</h2>
+    <h2 id="start-h">Set up your AI for Swarm</h2>
     <div class="start">
       <div class="cmd primary-cmd" data-install="primary"><code id="c-main">claude plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-main">Copy</button></div>
       <ol class="steps">
@@ -455,8 +515,9 @@
   "imports": {
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=4f903349896c",
-    "./first.mjs": "./first.mjs?v=1d6827637938",
+    "./first.mjs": "./first.mjs?v=1b649ae2ddeb",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
+    "./help.mjs": "./help.mjs?v=dc47dfd2d173",
     "./impact.mjs": "./impact.mjs?v=ce769af3f2d2",
     "./live.mjs": "./live.mjs?v=ea89dae1d433",
     "./story.mjs": "./story.mjs?v=b342751c1039"
@@ -467,6 +528,7 @@
   import { adoptCommand } from './adopt.mjs';
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { liveProject, projectCard, projectLayers, selectedTask, pieceTip } from './cards.mjs';
+  import { setupHelp } from './help.mjs';
   import { firstCard } from './first.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
@@ -489,6 +551,8 @@
   // selected: the open project; undefined until the first render opens the first one, null once closed. layer: its one open section.
   const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: undefined, pickedRef: null, layer: 'tasks', all: false, joining: false, seen: {} };
   const firstDraw = Math.random();
+  if (new URLSearchParams(location.search).has('task')) $('first-task').parentNode.prepend($('first-task'));
+  setupHelp(document, navigator);
 
   /** A signed Swarm comment carries its document as base64 inside an HTML comment. */
   function marker(body, kind) {
@@ -715,7 +779,10 @@
     const focused = document.activeElement;
     const first = $('first-task');
     const activeFirst = first.contains(focused);
-    put('first-task', firstCard(m.projects, location.search, firstDraw));
+    // Once a request has been copied, keep that choice on refresh, even if it is now taken.
+    const chosen = first.querySelector('#ai-note:not([hidden])') && first.querySelector('[data-preview]')?.dataset.preview;
+    if (chosen) S.previewRef = chosen;
+    put('first-task', firstCard(m.projects, S.previewRef ? '?task=' + S.previewRef : location.search, firstDraw));
     const activePiece = focused.matches(square);
     const activeToggle = focused.matches('.c-name[data-id]');
     const activeLayer = focused.closest('details[data-layer]')?.dataset.layer;
@@ -743,7 +810,7 @@
     if (!focused.isConnected) {
       let replacement;
       if (activeFirst) {
-        const selector = focused.matches('button') ? 'button' : focused.hash === '#requirements' ? 'a[href="#requirements"]' : 'a';
+        const selector = focused.id === 'ask-ai' ? '#ask-ai' : focused.matches('button') ? 'button[data-copy]' : focused.hash === '#requirements' ? 'a[href="#requirements"]' : 'a';
         replacement = first.querySelector(selector) || first.querySelector('a');
       } else if (activePiece) replacement = sameSquare(focused);
       else if (activeToggle) replacement = cardButton(focused.dataset.id);
@@ -865,7 +932,7 @@
     };
     put('fame', people.map(card).join('') + `<li class="fcard you">
         <span class="noav">?</span>
-        <div><span class="who">Your name here</span><span class="num">One merged task puts you on this board.</span><a class="share" href="#start">Join in one minute</a></div>
+        <div><span class="who">Your name here</span><span class="num">One merged task puts you on this board.</span><a class="share" href="#start">Set up your AI for Swarm</a></div>
         <span class="rank">#${people.length + 1}</span>
       </li>`);
   }

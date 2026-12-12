@@ -1,7 +1,11 @@
 # Swarm
 
-Install the plugin, choose an open-source project, and the Claude or Codex quota you were not
-going to use is spent doing tasks that project's maintainers wrote.
+[Test Swarm on your device](https://serg1210.github.io/swarm/#help). No coding,
+account or installation needed. Run four checks, send the result back to whoever
+invited you, or invite a friend to try a different screen.
+
+With Claude Code or Codex you can also give spare AI quota to an open-source
+project. Choose a task, preview it, then decide whether to start.
 
 ## See a real task before spending quota
 

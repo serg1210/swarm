@@ -1,5 +1,22 @@
 # A first contribution
 
+## Help from a phone or laptop
+
+Open [Test on my device](https://serg1210.github.io/swarm/#help). Three examples exercise
+task links, claims and releases using sample data. The fourth checks the join buttons
+on your screen. The board reads public GitHub information. Check results stay on your
+device until you choose to share. A passing check adds no points or submissions.
+
+If a check fails twice, look for an existing report before opening the suggested
+GitHub draft. Only you can submit it. Without an account, send the result to the
+person who invited you. For another volunteer use **Invite a friend** or **Copy invite**.
+The invitation always goes to the general board check, even when a task is taken.
+
+**Copy request for my AI** gives Claude Code or Codex a request to preview one named
+task. The preview command checks the live queue. Pasting a request uses your assistant
+and may download Swarm. The request asks your assistant to wait for approval. Read
+the plan before allowing any work. The start step can spend quota and post publicly.
+
 ## Launch decision
 
 Give a new volunteer one small, verifiable change to consider and a separate action to
