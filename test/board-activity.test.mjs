@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accept, freshness, openPulls, projectRows, readActivity, retryAt } from '../site/activity.mjs';
+import { accept, freshness, openPulls, pageForReuse, projectRows, readActivity, retryAt } from '../site/activity.mjs';
 import { activeClaims, checkIns, workingNow, taskActivity } from '../site/live.mjs';
 import { liveProject, projectCard } from '../site/cards.mjs';
 import { impactSummary } from '../site/impact.mjs';
@@ -88,4 +88,18 @@ test('cache and shared snapshot project only public activity and regenerate trus
   assert.doesNotMatch(JSON.stringify({ comments, pulls }), /copy notes|javascript:/);
   assert.deepEqual(projectRows('comments', comments), comments);
   assert.deepEqual(projectRows('pulls', pulls), pulls);
+});
+
+test('reused pages keep pagination boundaries while discarding unrelated GitHub content', async () => {
+  const noise = Array.from({ length: 100 }, (_, i) => signal(i + 1, 'Private notes'));
+  const page = pageForReuse('comments', noise);
+  assert.equal(page.length, 100);
+  assert.equal(page.at(-1).updated_at, noise.at(-1).updated_at);
+  assert.doesNotMatch(JSON.stringify(page), /Private notes|alex/);
+  const result = await readActivity('comments', async url =>
+    url.endsWith('page=1') ? page : pageForReuse('comments', [signal(101)]), now);
+  assert.deepEqual(result, projectRows('comments', [signal(101)]));
+  const pulls = pageForReuse('pulls', [{ ...pr(42), body: 'Discard descriptions' }]);
+  assert.doesNotMatch(JSON.stringify(pulls), /Discard/);
+  assert.deepEqual(projectRows('pulls', pulls), projectRows('pulls', [pr(42)]));
 });

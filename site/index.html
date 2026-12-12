@@ -724,7 +724,7 @@ input, textarea { min-width: 0; }
 <script type="importmap">
 {
   "imports": {
-    "./activity.mjs": "./activity.mjs?v=210c690f5eb3",
+    "./activity.mjs": "./activity.mjs?v=08af2976f33f",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=ac5b19f72ee1",
     "./first.mjs": "./first.mjs?v=c740bd402ff7",
@@ -746,7 +746,7 @@ input, textarea { min-width: 0; }
   import { firstCard } from './first.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
-  import { feeds, interval, freshFor, accept, readActivity, retryAt, freshness, openPulls } from './activity.mjs';
+  import { feeds, interval, freshFor, accept, readActivity, pageForReuse, retryAt, freshness, openPulls } from './activity.mjs';
   import { liveFeed, workingNow, activeClaims, taskActivity, checkIns, otherPulls } from './live.mjs';
 
   const REPO = 'serg1210/swarm';
@@ -1489,12 +1489,22 @@ input, textarea { min-width: 0; }
   function save() {
     try { localStorage.setItem(cacheKey, JSON.stringify({ samples, until: holdUntil })); } catch {}
   }
-  async function get(path) {
+  // Each sort=updated page has its own validator, including older open PRs.
+  const pages = new Map();
+  async function get(kind, path) {
     if (Date.now() < holdUntil) throw Error('Waiting for GitHub');
-    const r = await fetch(API + path, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(12000) });
+    const cached = pages.get(path);
+    const headers = { Accept: 'application/vnd.github+json' };
+    if (cached) headers['If-None-Match'] = cached.etag;
+    const r = await fetch(API + path, { cache: 'no-store', headers, signal: AbortSignal.timeout(12000) });
     holdUntil = Math.max(holdUntil, retryAt(r.headers, r.status));
+    if (r.status === 304 && cached) return cached.rows;
     if (!r.ok) throw Error(String(r.status));
-    return r.json();
+    const rows = pageForReuse(kind, await r.json());
+    const etag = r.headers.get('etag');
+    if (etag) pages.set(path, { etag, rows });
+    else pages.delete(path);
+    return rows;
   }
   async function refresh() {
     if (restore()) render();
@@ -1503,7 +1513,7 @@ input, textarea { min-width: 0; }
       if (now < holdUntil || now < nextTry[kind] || now - (samples[kind]?.at || 0) < interval[kind]) continue;
       nextTry[kind] = now + 30000;
       try {
-        const rows = await readActivity(kind, get, now);
+        const rows = await readActivity(kind, path => get(kind, path), now);
         accept(samples, { [kind]: { at: now, rows } });
       } catch {
         if (samples[kind] && samples[kind].at <= now) samples[kind].failed = true;
