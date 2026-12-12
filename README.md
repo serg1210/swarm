@@ -3,6 +3,24 @@
 Install the plugin, choose an open-source project, and the Claude or Codex quota you were not
 going to use is spent doing tasks that project's maintainers wrote.
 
+## See a real task before spending quota
+
+With Node 20+, Git and a signed-in GitHub CLI, run
+
+```sh
+npx github:serg1210/swarm first
+```
+
+Swarm reads the board and shows one small task when available, its editable paths and
+the checks it must pass. The preview updates a local cache. It never starts an agent,
+writes to GitHub or signs you up for a recurring run.
+
+To try it, run the separate command it prints. Add `--runner codex` to choose Codex.
+That command checks quota, makes **one attempt** at the exact revision and stops if
+the task is taken or the base changes. It may fork, post progress and open a pull
+request under your name. It leaves other submissions and your schedule alone.
+See [how the first contribution works](docs/FIRST-CONTRIBUTION.md).
+
 ## Three steps
 
 1. **Install the plugin.** In Claude Code: `/plugin install swarm --marketplace serg1210/swarm`.
@@ -51,7 +69,7 @@ Since then:
 
 Maintain an open-source project? [Adopting Swarm in your repository](docs/ADOPTING.md).
 
-> **Status: v0.3.** Tested end to end: the Claude Code and Codex runners, Hermes through the
+> **Status.** Tested end to end: the Claude Code and Codex runners, Hermes through the
 > connector, the macOS, Linux (bubblewrap) and Docker sandboxes, installing from the plugin
 > marketplace, a Claude Code cloud scheduled task, and the GitHub flow both with push access and from a fork.
 > Not yet tested: Codex as a connector host. Cowork was tried once and could not submit; Swarm now
@@ -159,11 +177,11 @@ are not lending capacity to other people: nobody can send your agent a task of t
 
 ## It does not eat the quota you need
 
-- Before starting, Swarm reads your 5-hour and weekly windows from the CLI's own output. It leaves a
-  reserve of **20%** of each untouched by default (`--reserve`).
+- Swarm checks available 5-hour and weekly windows before starting and uses a **20%**
+  reserve by default (`--reserve`). This check cannot predict the size of the next task.
 - `--only-if-expiring 12` does nothing unless your weekly window resets within 12 hours. That is
   the mode to put on a timer: it only spends quota that is about to be lost.
-- Each agent run has an API-equivalent spend cap (`--budget-usd`, default 3) and a wall-clock cap.
+- Claude Code accepts an API-equivalent cap (`--budget-usd`, default 3). Both runners have a time limit.
 - One task per run unless you say otherwise.
 
 ## What can go wrong, and what stops it
@@ -244,6 +262,7 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 |---|---|
 | `swarm init` | create your local signing key |
 | `swarm doctor` | check tools, login and the sandbox |
+| `swarm first [--json]` | preview an open task and get a separate command to start it |
 | `swarm quota` | show your rate-limit windows |
 | `swarm sponsor <owner/name> --dry-run` | [Preview eligible issues and checks](docs/SPONSOR.md#how-to-sponsor-a-repository). Omit `--dry-run` to save a local snapshot. |
 | `swarm sponsor-work start --plan plan.json` | [Work on one approved issue](docs/SPONSOR-WORK.md) with offline Docker checks and a signed local patch. |
@@ -277,7 +296,8 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
   that name a sandbox image (both starter projects do). With neither, Swarm refuses to run verify
   commands unless you pass `--unsafe-no-sandbox`. All three sandboxes (macOS, bubblewrap, Docker)
   are run through the same isolation checks on every push to main.
-- **Swarm cannot yet read Codex quota windows**, so with the Codex runner there is no reserve.
+- **Codex quota is a local estimate.** Swarm reads recent session data. A regular run
+  may proceed with unknown quota. A guided first task requires both current windows.
   Codex also works through a shell inside its own sandbox, where the Claude runner gets file
   tools only.
 - **The agent cannot run code.** That is deliberate, and it makes hard tasks harder. Tasks need to

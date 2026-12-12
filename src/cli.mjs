@@ -11,6 +11,7 @@ import { getRunner, detectRunners } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
+import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
@@ -45,6 +46,8 @@ const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
+  swarm first [--repo <repo>] [--task <project/task>] [--json]
+                                                 preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
   swarm doctor [--json]                          check tools, login, sandbox and that a finished task can be submitted
   swarm quota                                    show your current rate-limit windows
@@ -116,6 +119,7 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
+    if (out._[0] === 'first' && Object.hasOwn(out, key)) throw new Error('Duplicate option --' + key);
     // Boolean switches normally ignore their value. Discarding "false" here would
     // turn an explicit opt-out into permission to spend without a dollar limit.
     if (key === 'unlimited' && inline !== undefined && inline !== 'true') {
@@ -255,8 +259,9 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   const reserve = Number(args.reserve ?? config.reserve ?? 0.2);
   let rateLimit = null;
   // A cloud session has no quota windows to read, and asking would itself spend quota there.
-  if (probeQuota && !cloud && (await detectRunners()).includes('claude')) {
-    rateLimit = await getRunner('claude').probeQuota().catch(() => null);
+  if (probeQuota && !cloud) {
+    const name = args.runner || config.runner || (await detectRunners())[0];
+    if (name) rateLimit = await getRunner(name).probeQuota().catch(() => null);
   }
   const decision = rateLimit ? quotaDecision(rateLimit, { reserve, pace: paceOn(args, config) }) : null;
   const { projects: registry } = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
@@ -574,7 +579,7 @@ const commands = {
 
   async quota(args) {
     const runner = await pickRunner(args, loadConfig());
-    step(`Asking ${runner.name} for your rate-limit windows (one tiny request)`);
+    step(runner.name === 'codex' ? 'Reading local Codex quota windows' : `Asking ${runner.name} for your rate-limit windows (one tiny request)`);
     const rl = await runner.probeQuota();
     if (!rl) return warn(`${runner.name} does not report quota windows here.`);
     if (args.json) return log(JSON.stringify({ ...rl, decision: quotaDecision(rl, { reserve: Number(args.reserve ?? 0.2), pace: paceOn(args, loadConfig()) }) }, null, 2));
@@ -653,6 +658,48 @@ const commands = {
     if (!chosen.size) return log(`No projects chosen yet. Your quota goes to ${c.bold(PKG.swarm.defaultRepo)} by default.\nAdd one with: swarm choose <owner/name>[#project]`);
     log(c.bold('Your quota goes to:'));
     for (const x of chosen) log(`  ${x}`);
+  },
+
+  async first(args) {
+    validateFirst(args);
+    const starting = args.start !== undefined;
+    const rows = [];
+    let ctx;
+    for (const target of targets(args, loadConfig())) {
+      ctx = await context(args, { needsIdentity: false, repoSpec: target.repo });
+      const { mirror, board, repo } = ctx;
+      if (starting && mirror.base !== args.start) throw new Error('The repository changed. Run swarm first again.');
+      const claims = await board.claims(mirror.projects);
+      const available = openTasks(mirror.projects, mirror.dir, claims, {
+        projectId: target.project, taskRef: args.task, unpublished: board.unpublished, rejected: board.rejected,
+      });
+      for (const row of available) rows.push({ ...row, repo: repo.github || repo.url, github: repo.github, base: mirror.base });
+    }
+    const preview = firstPreview(rows);
+    if (!starting) return log(args.json ? JSON.stringify(preview, null, 2) : renderFirst(preview));
+
+    // Starting always requires one explicit repo, task and revision. Skip maintenance,
+    // reviews and pending outbox entries, even when the volunteer owns the project.
+    if (!preview.task || rows.length !== 1 || preview.task !== args.task) throw new Error('Task unavailable. Run swarm first again.');
+    const { project, task } = rows[0];
+    const opts = await runOptions({ attempts: 1 }, ctx.config, project);
+    if (!['seatbelt', 'bwrap', 'docker'].includes(opts.sandbox)) throw new Error('A local sandbox is required for a first contribution.');
+    const runner = await pickRunner(args, ctx.config);
+    const reserve = Number(ctx.config.reserve ?? 0.2);
+    if (!(reserve >= 0 && reserve <= 1)) throw new Error('Invalid quota reserve.');
+    step('Checking your quota');
+    const limits = await runner.probeQuota();
+    const decision = quotaDecision(limits, { reserve, pace: paceOn(args, ctx.config) });
+    if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
+    if (![limits?.weekly, limits?.fiveHour].every(w => Number.isFinite(w?.utilization) && Date.parse(w.resetsAt) > Date.now())) {
+      throw new Error('Need both current quota windows. Use swarm quota to check your runner.');
+    }
+    ctx.identity ??= createIdentity({ handle: await defaultHandle() });
+    ctx.board.identity = ctx.identity;
+    const access = await ctx.board.access({ prepare: true });
+    if (!access.ok) throw new Error('Cannot submit from here: ' + access.reason);
+    const result = await workOn({ ...ctx, runner, project, task, opts });
+    if (result.status === 'lost-claim' || result.status === 'failed') process.exitCode = 1;
   },
 
   async tasks(args) {

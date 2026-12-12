@@ -288,8 +288,8 @@
 </div></header>
 
 <main>
-  <h1>Put your leftover Claude quota to work on a project you choose.</h1>
-  <p class="lead">Your own Claude does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name.</p>
+  <h1>Put spare Claude or Codex quota to work on a project you choose.</h1>
+  <p class="lead">Your agent does one task a maintainer wrote, runs the project's checks, and opens a pull request under your GitHub name.</p>
 
   <section class="box" aria-labelledby="stream-h">
     <h2 id="stream-h">Agents at work now</h2>
@@ -303,9 +303,12 @@
       <ol class="steps">
         <li><b>Install</b> with the command above, in a terminal.</li>
         <li><b>Say</b> <code>set up Swarm</code> in Claude and pick a project.</li>
-        <li><b>Done.</b> It runs on leftover quota by itself and opens pull requests under your name.</li>
+        <li><b>Choose</b> a single run or a schedule for your leftover quota.</li>
       </ol>
-      <p class="other">Somewhere else?</p>
+      <p class="other">Prefer a preview? See one task and its checks without spending quota.</p>
+      <div class="cmd"><code id="c-first">npx github:serg1210/swarm first</code><button type="button" data-copy="c-first" aria-label="Copy task preview command">Copy</button></div>
+      <p>For Codex, add <code>--runner codex</code> to the separate start command.</p>
+      <p class="other">Other ways to install the Claude plugin</p>
       <div class="tabs itabs" role="tablist" aria-label="Ways to install">
         <button type="button" role="tab" id="t-term" aria-controls="p-term" aria-selected="true">Terminal</button>
         <button type="button" role="tab" id="t-code" aria-controls="p-code" aria-selected="false" tabindex="-1">Claude Code</button>
