@@ -177,6 +177,10 @@ test('board claims affect both the briefing and stats without leaking across pro
     assert.ok(text.includes(milestone.forecast.likelyText));
     assert.ok(text.includes(milestone.forecast.conservativeText));
   }
+  // The pace comes from the same history the forecast uses, in the shared wording.
+  assert.equal(stats.projects[0].pace.text, 'last merge 1 h ago, 1 in 24 hours');
+  assert.deepEqual(stats.pace, stats.projects[0].pace);
+  for (const text of [renderStats(stats), statsHtml(stats)]) assert.ok(text.includes('Pace: last merge 1 h ago, 1 in 24 hours'));
 });
 
 test('online forecasts match Pages timestamps and tolerate an unavailable board', async () => {

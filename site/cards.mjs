@@ -107,7 +107,9 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
     const receipt = history.get(t.ref);
     // A confirmed merge can be later than the signed receipt. Replace that time, never add a
     // second completion. Only a pull matching a known project task contributes to the rate.
-    if (merged || receipt) history.set(t.ref, { ...receipt, ref: t.ref, size: t.size ?? receipt?.size, mergedAt: merged?.merged ?? receipt.mergedAt });
+    // The author comes from the pull request or the signed receipt, when either has one.
+    const who = merged?.who || receipt?.who || receipts.get(t.ref)?.handle;
+    if (merged || receipt) history.set(t.ref, { ...receipt, ref: t.ref, size: t.size ?? receipt?.size, mergedAt: merged?.merged ?? receipt.mergedAt, ...(who ? { who } : {}) });
     const state = t.state === 'done' || merged || receipt ? 'm' : open ? 'r' : claim?.quiet ? 'q' : claim ? 'w' : 'o';
     // Age is a reason to check this PR, never evidence that a reviewer has not replied.
     const checkPR = state === 'r' && checkWindow(t, open.created, now);
@@ -139,7 +141,7 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
   const backlog = p.tasks.filter((t) => !scoped.has(t.ref) && t.state !== 'done' && !history.has(t.ref)).length;
   return {
     tasks, merged: count('m'), review: count('r'), working: count('w'), open: count('o'),
-    milestones, current, backlog, forecast: estimate(remaining),
+    milestones, current, backlog, forecast: estimate(remaining), merges: completed,
   };
 }
 
@@ -217,6 +219,29 @@ function liveLines(p, live) {
   return `<span class="c-live">${rows}</span>`;
 }
 
+/**
+ * The development pace as counts, the way `pace()` words its text. lastAt, when the page knows
+ * it, lets the page keep the last merge time counting up between refreshes.
+ */
+function paceParts(pc, lastAt) {
+  if (!pc?.total) return [];
+  const when = lastAt ? `<time data-merged="${esc(lastAt)}" datetime="${esc(lastAt)}">${esc(pc.lastText)}</time>` : esc(pc.lastText);
+  return [
+    pc.hour ? `<b>${pc.hour}</b> merged in the last hour` : `last merge <b>${when}</b>`,
+    pc.day > pc.hour ? `<b>${pc.day}</b> in 24 hours` : '',
+    pc.total > pc.day ? `<b>${pc.total}</b> since launch` : '',
+    pc.streakHours >= 3 ? `<b>${pc.streakHours}</b> hours in a row` : '',
+  ].filter(Boolean);
+}
+
+/** One bar per hour for the last 24 hours, oldest first, scaled to the busiest hour. */
+export function paceStrip(hours = []) {
+  const counts = Array.from({ length: 24 }, (_, i) => Math.max(0, Number(hours[i]) || 0));
+  const top = Math.max(1, ...counts);
+  const bars = counts.map((n) => `<i style="height:${Math.round((n / top) * 100)}%"${n ? '' : ' class="z"'}></i>`).join('');
+  return `<span class="pace-strip" role="img" aria-label="Tasks merged each hour, last 24 hours, oldest first: ${counts.join(', ')}">${bars}</span>`;
+}
+
 /** The project toggle and task controls are siblings so each has its own keyboard action. */
 export function projectCard(p, { expanded = false, moved = false, live = [] } = {}) {
   const tasks = p.tasks || [];
@@ -241,8 +266,8 @@ export function projectCard(p, { expanded = false, moved = false, live = [] } = 
   const overall = outside && p.forecast ? `<span class="c-overall">Whole project, ${timing(p.forecast)}${cur ? '' : reason(p.forecast)}</span>` : '';
   const stats = [
     p.offline ? 'Activity unavailable' : `<b>${(p.working || 0) + (p.sessions?.length || 0)}</b> working now`,
-    `<b>${usd(p.pace?.dayPace)}</b> on pace today`,
-    `<b>${usd(p.pace?.weekPace)}</b> on pace this week`,
+    ...paceParts(p.pace, p.lastMergeAt),
+    `<b>${usd(p.spend?.day)}</b> quota used today`,
   ].map((s) => `<span>${s}</span>`).join('');
   return `<div class="card${expanded ? ' on' : ''}${moved ? ' moved' : ''}">
     <button type="button" class="c-name" data-id="${esc(p.id)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="layers-${esc(p.id)}">${esc(p.name)}<span class="c-open" aria-hidden="true">${expanded ? 'Close' : 'Open'}</span></button>
@@ -287,6 +312,17 @@ function tasksLayer(p, open, showAll) {
     tasks.length ? `<ul class="list">${items}</ul>${more}` : '<p class="empty">No tasks yet.</p>');
 }
 
+function paceLayer(p, open) {
+  const pc = p.pace;
+  if (!pc?.hours) return '';
+  const lines = [
+    `Best hour: ${pc.bestHour} merged`,
+    pc.agentsToday > 0 ? `${plural(pc.agentsToday, 'agent')} merged work in 24 hours` : '',
+    pc.leadHours != null ? `Claim to merge: about ${pc.leadHours} hours` : '',
+  ].filter(Boolean).map((s) => `<p>${esc(s)}</p>`).join('');
+  return layer('pace', open, `Pace: ${pc.text}`, `${paceStrip(pc.hours)}${lines}`);
+}
+
 function peopleLayer(p, open) {
   const workers = p.stats?.workers || [];
   const body = workers.length
@@ -323,7 +359,7 @@ function joinLayer(p, open, repo, joinStatus, pickedRef, next) {
 
 /**
  * The details of one project, under its card: the next open task and the "Work on" button, then
- * one closed layer each for versions, who builds what, tasks, people and how to join.
+ * one closed layer each for versions, who builds what, tasks, pace, people and how to join.
  * story: { line, html } from the page, which has the live claims and pull requests.
  */
 export function projectLayers(p, { open = null, showAll = false, story = null, cta = null, joinStatus = '', repo = 'serg1210/swarm', pickedRef = null } = {}) {
@@ -340,6 +376,7 @@ export function projectLayers(p, { open = null, showAll = false, story = null, c
     versionsLayer(p, open),
     story ? layer('story', open, story.line, story.html) : '',
     tasksLayer(p, open, showAll),
+    paceLayer(p, open),
     peopleLayer(p, open),
     joinLayer(p, open, repo, joinStatus, pickedRef, next),
   ].join('');

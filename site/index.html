@@ -148,6 +148,10 @@
   details.layer > summary:hover { background: var(--stripe); }
   details.layer[open] > summary { background: var(--sage); }
   .lbody { padding: 4px 0 12px; }
+  .pace-strip { display: flex; align-items: flex-end; gap: 2px; height: 40px; margin: 4px 22px 8px; }
+  .pace-strip i { flex: 1; min-height: 2px; background: var(--moss); border-radius: 1px; }
+  .pace-strip i.z { background: var(--line, currentColor); opacity: .25; }
+  .lbody > .pace-strip ~ p { margin: 2px 22px; font-size: 13.5px; }
   .lbody > .vlist, .lbody > .backlog { margin-left: 22px; margin-right: 22px; }
 
   /* One segment per task: merged, in review, being worked on, open. */
@@ -419,7 +423,7 @@
   </section>
 
   <div class="projects" id="rows" aria-label="Projects"><p class="muted">Loading projects… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></p></div>
-  <p class="note">Select a square to see its task and pick an open one. Underlined squares belong to the next version. Its progress counts only those tasks, weighted by size. Forecasts use task size, work in progress and the last 14 days of merges, giving recent merges more weight. The 85% estimate allows more time for delays. Spending is quota agents use here, priced at API rates and projected from the pace so far. Codex and cloud runs report no cost.</p>
+  <p class="note">Select a square to see its task and pick an open one. Underlined squares belong to the next version. Its progress counts only those tasks, weighted by size. Forecasts use task size, work in progress and the last 14 days of merges, giving recent merges more weight. The 85% estimate allows more time for delays. Pace counts tasks merged in the last hour, in the last 24 hours and since launch, in rolling windows that are the same for every reader. Quota used is what agents spent here today, priced at API rates; Codex and cloud runs report no cost.</p>
 
   <section class="box" aria-labelledby="fame-h">
     <h2 id="fame-h">Hall of fame <a href="#start">Get your name here</a></h2>
@@ -459,9 +463,10 @@
 {
   "imports": {
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
-    "./cards.mjs": "./cards.mjs?v=ac5b19f72ee1",
+    "./cards.mjs": "./cards.mjs?v=9241c983102c",
     "./first.mjs": "./first.mjs?v=1d6827637938",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
+    "./pace.mjs": "./pace.mjs?v=18951571a163",
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
     "./activity.mjs": "./activity.mjs?v=210c690f5eb3",
     "./live.mjs": "./live.mjs?v=f57e54eed824",
@@ -476,6 +481,7 @@
   import { firstCard } from './first.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
+  import { pace, ago } from './pace.mjs';
   import { feeds, interval, freshFor, accept, readActivity, retryAt, freshness, openPulls } from './activity.mjs';
   import { liveFeed, workingNow, activeClaims, taskActivity, checkIns, otherPulls } from './live.mjs';
 
@@ -486,7 +492,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   const usd = (n) => '$' + (n || 0).toFixed(2);
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const ago = (iso) => {
+  const feedAgo = (iso) => {
     const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
     return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
   };
@@ -509,7 +515,7 @@
 
   // What comes from GitHub is written by anyone with an account, so it is treated that way:
   // names are GitHub logins, not what a comment says about itself; a pull request adds dollars
-  // to the pace only once it is merged or its author already has standing in the repository;
+  // to the spend only once it is merged or its author already has standing in the repository;
   // and no run counts for more than Swarm's default cap on one run.
   const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR']);
   const RUN_CAP = 3;
@@ -575,8 +581,8 @@
     const working = workingNow(claimed, updates, now);
     if (!S.signals) for (const claim of working.values()) claim.quiet = true;
 
-    // Pace. Spend is counted when an agent ran, merged or not: live from the pull requests, or
-    // from the merged receipts in the snapshot when that is all there is.
+    // Spend, which is not pace: counted when an agent ran, merged or not, live from the pull
+    // requests, or from the merged receipts in the snapshot when that is all there is.
     const DAY = 86400000;
     const day0 = new Date(); day0.setHours(0, 0, 0, 0);
     const week0 = new Date(day0); week0.setDate(day0.getDate() - ((day0.getDay() + 6) % 7));
@@ -585,11 +591,7 @@
       const snap = Object.entries(d.byProject?.[pid]?.hours || {}).filter(([h]) => new Date(h + ':59:59Z') >= t0).reduce((n, [, b]) => n + b.costUsd, 0);
       return Math.max(live, snap);
     };
-    const pace = (pid) => {
-      const day = spent(pid, day0), week = spent(pid, week0);
-      // The floors keep one early run from projecting a wild total.
-      return { day, week, dayPace: (day / Math.max((now - day0) / 3600000, 3)) * 24, weekPace: (week / Math.max((now - week0) / DAY, 1)) * 7 };
-    };
+    const spend = (pid) => ({ day: spent(pid, day0), week: spent(pid, week0) });
 
     const sessions = S.signals ? checkIns(S.comments, now) : [];
     const projects = d.projects.map((p) => {
@@ -599,15 +601,19 @@
       const recent = new Set(events.filter((e) => String(e.ref).startsWith(p.id + '/') && e.key && Date.parse(e.t) > since).map((e) => key8(e.key)));
       for (const x of pulls) if (x.project === p.id && Date.parse(x.created) > since) recent.add(key8(x.key));
       for (const id of stats.weekAgents || []) recent.add(key8(id));
-      return { ...p, ...board, offline: !S.signals, sessions: sessions.filter(s => s.project === p.id), vision: p.vision || p.description, stats, pace: pace(p.id), weekAgents: recent.size };
+      // Development pace: counts of merged tasks in windows ending at this render's one clock.
+      const last = Math.max(...board.merges.map((h) => Date.parse(h.mergedAt)).filter((t) => t <= now));
+      const lastMergeAt = Number.isFinite(last) ? new Date(last).toISOString() : null;
+      return { ...p, ...board, offline: !S.signals, sessions: sessions.filter(s => s.project === p.id), vision: p.vision || p.description, stats, spend: spend(p.id), pace: pace({ history: board.merges, now }), lastMergeAt, weekAgents: recent.size };
     });
+    const overall = pace({ history: projects.flatMap((p) => p.merges), now });
     const tasks = projects.flatMap((p) => p.tasks);
     for (const task of tasks) if (task.state !== 'w') working.delete(task.ref);
     const direct = projects.flatMap(p => p.sessions);
     const live = [...taskActivity(tasks, updates).filter(e => working.has(e.ref)), ...direct].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const active = projects.reduce((n, p) => n + p.working + p.sessions.length, 0);
     const repoPulls = openPulls(S.pulls);
-    return { projects, events, pulls, working, live, active, repoPulls };
+    return { projects, events, pulls, working, live, active, repoPulls, pace: overall };
   }
 
   const shown = {};
@@ -778,21 +784,20 @@
         merged: `${pr || `<a href="${esc(e.url)}">receipt</a>`} ${ref} merged${r ? ` <span class="muted">${esc(r.handle)}, ${plural(r.linesChanged || 0, 'line')}, ${r.costEstimated ? `~${usd(r.costUsd)} estimated` : usd(r.costUsd)}</span>` : ''}`,
         closed: `${pr} ${ref} closed without merging`,
       }[e.kind];
-      return `<li><time datetime="${esc(e.t)}" title="${esc(new Date(e.t).toLocaleString())}">${ago(e.t)}</time><span class="k ${esc(e.kind)}">${esc(e.kind)}</span><span class="what">${what}</span></li>`;
+      return `<li><time datetime="${esc(e.t)}" title="${esc(new Date(e.t).toLocaleString())}">${feedAgo(e.t)}</time><span class="k ${esc(e.kind)}">${esc(e.kind)}</span><span class="what">${what}</span></li>`;
     }).join('') || '<li class="muted">Nothing yet.</li>');
 
     const working = m.active;
     const review = S.pulls ? plural(m.repoPulls.length, 'open PR') + (S.prs ? '' : ' last seen') : 'PRs unavailable';
-    const sum = (f) => m.projects.reduce((n, p) => n + f(p), 0);
-    const countLabel = !S.signals ? 'Agent status unavailable' : !working ? 'No active signals' : plural(working, 'agent') + ' working now';
-    $('counts').textContent = `${countLabel} · on pace for ${usd(sum((p) => p.pace.weekPace))} this week`;
+    const countLabel = !S.signals ? 'Agent status unavailable' : `${working} working now`;
+    $('counts').textContent = `${countLabel} · ${m.pace.text}`;
     for (const el of [$('live'), $('bar-live')]) el.classList.toggle('off', !S.live);
     $('live').textContent = S.live ? 'Live' : S.syncedAt ? 'Partial' : 'Snapshot';
     $('bar-live').textContent = S.live ? 'Live from GitHub' : S.syncedAt ? 'Partial data' : 'Snapshot';
     const lights = '<i aria-hidden="true" class="piece w"></i>'.repeat(Math.min(working, 5));
     const agents = !S.signals ? 'Agents unknown' : lights + (working ? working + ' active' : 'No active signals');
     put('bar-work', agents + ' · ' + review);
-    $('bar-pace').textContent = `On pace for ${usd(sum((p) => p.pace.dayPace))} today`;
+    $('bar-pace').textContent = m.pace.streakHours >= 3 ? `${m.pace.streakHours} hours in a row` : `Best hour: ${m.pace.bestHour} merged`;
     tick(false);
   }
 
@@ -1048,6 +1053,10 @@
     for (const t of document.querySelectorAll('#stream time[data-at]')) {
       const s = Math.max(0, Math.round((Date.now() - Date.parse(t.dataset.at)) / 1000));
       t.textContent = s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';
+    }
+    // A card's last merge keeps counting up between refreshes, in the shared pace wording.
+    for (const t of document.querySelectorAll('#rows time[data-merged]')) {
+      t.textContent = ago(Math.max(0, Math.floor((Date.now() - Date.parse(t.dataset.merged)) / 60000)));
     }
     const s = Math.max(0, Math.round((Date.now() - S.syncedAt) / 1000));
     const age = s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';

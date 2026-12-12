@@ -176,6 +176,9 @@ changes, recompute on refresh and replace the reason with the new evidence. Show
 “no pace yet” for a cold start, and “shipped” once the version is complete.
 Keep the weighted completion percentage independent of the timing model.
 
+The forecast answers "when". How fast a project is moving right now is a separate,
+simpler measure of counts in rolling windows, described in [PACE.md](PACE.md).
+
 ## Plan
 
 1. **core/forecast-live** adds the shared estimator in `site/forecast.mjs` and

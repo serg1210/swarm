@@ -114,6 +114,8 @@ test('site-data and stats carry the milestones', () => {
   const text = execFileSync(process.execPath, [path.join(root, 'bin', 'swarm.mjs'), 'stats', '--cwd', dir], { encoding: 'utf8', env: { ...process.env, SWARM_HOME: home } });
   assert.match(text, /░{20}  0% v1\.0/);
   assert.match(text, /no pace yet\. At 100%: Drive/);
+  assert.match(text, /This week: \d+ tasks merged\nPace: No merges yet\n/);
+  assert.match(text, /At 100%: Drive\n(?: {6}.*\n)* {6}Pace: No merges yet/, 'the project pace sits under its bar');
 });
 
 test("Swarm's own milestones are valid", () => {
