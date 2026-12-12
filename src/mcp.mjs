@@ -83,7 +83,12 @@ function jobStatus(id) {
 
 // Keep just the public project context from this host session. Never cache invite inputs.
 let inviteProjects;
-function rememberProjects(briefing) {
+let selectionVersion = 0;
+async function projectBriefing(args, probeQuota) {
+  const version = selectionVersion;
+  const briefing = await gatherBriefing({ args, probeQuota, identity: await identity() });
+  // A choice made while gathering the briefing must also invalidate this result.
+  if (version !== selectionVersion) return briefing;
   const { next, projects } = briefing;
   inviteProjects = {
     next: next && { projectName: next.projectName, project: next.project },
@@ -94,9 +99,9 @@ function rememberProjects(briefing) {
 
 /** Offers for the end of a run: from a fresh briefing (one small quota probe) and the current stats. */
 async function afterRun() {
-  const briefing = await gatherBriefing({ args: {}, probeQuota: true, identity: await identity() });
+  const briefing = await projectBriefing({}, true);
   const stats = await gatherStats().catch(() => null);
-  return nextOffers({ briefing: rememberProjects(briefing), stats });
+  return nextOffers({ briefing, stats });
 }
 
 function runningJob() {
@@ -221,7 +226,7 @@ export const TOOLS = [
     inputSchema: S({ probe_quota: { type: 'boolean', description: 'Read the 5-hour and weekly quota windows (default true).' }, repo: REPO, project: str('Only this project id.') }),
     readOnly: true,
     async run(a) {
-      return rememberProjects(await gatherBriefing({ args: { repo: a.repo, project: a.project }, probeQuota: a.probe_quota !== false, identity: await identity() }));
+      return projectBriefing({ repo: a.repo, project: a.project }, a.probe_quota !== false);
     },
   },
   {
@@ -294,6 +299,8 @@ export const TOOLS = [
         if (a.remove) chosen.delete(a.repo);
         else chosen.add(a.repo);
         saveConfig({ ...config, chosen: [...chosen] });
+        selectionVersion++;
+        inviteProjects = undefined;
       }
       return { chosenProjects: [...chosen], default: chosen.size ? null : PKG.swarm.defaultRepo };
     },
