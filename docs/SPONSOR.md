@@ -1,14 +1,42 @@
 # Sponsoring a public GitHub repository
 
-**Proposal.** A sponsor picks a repository and offers work on issues its maintainers have already
+**Design and rollout.** A sponsor picks a repository and offers work on issues its maintainers have already
 identified. A volunteer chooses whether to spend quota. A separate decision controls whether any
-change reaches the maintainers. The commands below describe the proposed interface.
+change reaches the maintainers. Discovery and signed local snapshots are available in the source checkout.
+Selection, verification and publication for sponsored work remain planned.
 
 The design keeps Git as the coordination store. A local overlay lets anyone evaluate a project
 without asking maintainers to install Swarm. A shared, reviewed coordinator is required for
 publication because two isolated sponsors cannot reliably enforce one limit. This costs a
 review step and can delay submissions when the coordinator is unavailable. Discovery and local
 verification still work during that outage.
+
+## How to sponsor a repository
+
+Sign in to GitHub with `gh auth login`. From a Swarm checkout, replace `owner/name` with
+a public GitHub repository and preview it first.
+
+```sh
+node bin/swarm.mjs sponsor owner/name --dry-run
+node bin/swarm.mjs sponsor owner/name --dry-run --json
+node bin/swarm.mjs sponsor owner/name
+```
+
+The first two commands only read GitHub. The last command repeats discovery and saves or
+refreshes a signed local snapshot in `$SWARM_HOME/sponsored/<repository-id>/project.json`.
+It uses your Swarm signing key and creates a local identity if you have none. The connector
+tool `swarm_sponsor` takes `{"repo":"owner/name"}` for a preview. Set `"dry_run":false`
+to save it. Use `swarm tasks --repo owner/name` for repositories with native Swarm tasks.
+
+Review the policy file names, issue authors, titles and proposed checks. Discovery looks at up
+to 500 open issues, newest first, stopping after the page containing the twentieth eligible
+issue. The output identifies partial scans. It skips assignments, linked pull requests and
+incomplete issue data. Missing or truncated repository data stops discovery. The policy scan
+is a heuristic and can miss restrictions. Read upstream's current contribution rules yourself.
+
+**A snapshot spends no quota.** It grants no file access, never runs tests, and cannot start
+a worker or publish a pull request. The remaining sections describe how those steps must
+work before they can be enabled.
 
 ## Two cases
 
