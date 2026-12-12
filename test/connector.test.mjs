@@ -369,3 +369,19 @@ test('path confinement survives symlinks', () => {
   assert.throws(() => resolveInside(root, 'a/.git/hooks/pre-commit'), /\.git/);
   assert.throws(() => resolveInside(root, ''), /required/);
 });
+
+test('swarm_invite provides steps and drafts, never an unattended action', async () => {
+  const c = connect('invite', { SWARM_REPO: remote });
+  const tools = (await c.request('tools/list')).result.tools;
+  assert.equal(tools.find(t => t.name === 'swarm_invite').annotations.readOnlyHint, true);
+  assert.equal(await c.call('swarm_invite', { scheduled: true }), null);
+  const flow = await c.call('swarm_invite', { sources: ['Mail'] });
+  assert.equal(flow.steps[1].id, 'permission');
+  assert.equal(flow.steps[1].options.at(-1).label, 'None of these');
+  assert.match(flow.instructions, /approval of the exact message/);
+  assert.match(flow.message.body, /Demo/);
+  const mail = await c.call('swarm_invite', { name: 'Kai', channel: 'email' });
+  assert.match(mail.body, /^Hi Kai,/);
+  assert.ok(mail.subject);
+  c.close();
+});

@@ -30,6 +30,7 @@ import { sponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 import { renderStats } from './stats.mjs';
 import { nextOffers } from './offers.mjs';
+import { inviteFlow, inviteMessage, INVITE_CHANNELS } from './invite.mjs';
 import * as sessions from './session.mjs';
 import { held } from './outbox.mjs';
 
@@ -80,11 +81,22 @@ function jobStatus(id) {
   return { ...status, log: tail(log, 40) };
 }
 
+// Keep just the public project context from this host session. Never cache invite inputs.
+let inviteProjects;
+function rememberProjects(briefing) {
+  const { next, projects } = briefing;
+  inviteProjects = {
+    next: next && { projectName: next.projectName, project: next.project },
+    projects: projects.map(({ id, name, openTasks, chosen }) => ({ id, name, openTasks, chosen })),
+  };
+  return briefing;
+}
+
 /** Offers for the end of a run: from a fresh briefing (one small quota probe) and the current stats. */
 async function afterRun() {
   const briefing = await gatherBriefing({ args: {}, probeQuota: true, identity: await identity() });
   const stats = await gatherStats().catch(() => null);
-  return nextOffers({ briefing, stats });
+  return nextOffers({ briefing: rememberProjects(briefing), stats });
 }
 
 function runningJob() {
@@ -209,7 +221,30 @@ export const TOOLS = [
     inputSchema: S({ probe_quota: { type: 'boolean', description: 'Read the 5-hour and weekly quota windows (default true).' }, repo: REPO, project: str('Only this project id.') }),
     readOnly: true,
     async run(a) {
-      return gatherBriefing({ args: { repo: a.repo, project: a.project }, probeQuota: a.probe_quota !== false, identity: await identity() });
+      return rememberProjects(await gatherBriefing({ args: { repo: a.repo, project: a.project }, probeQuota: a.probe_quota !== false, identity: await identity() }));
+    },
+  },
+  {
+    name: 'swarm_invite',
+    description: 'Only when a volunteer chooses to invite someone. Give source names for a guide, or a greeting name and channel for one draft. Never send contacts or messages to this tool. Never use on unattended runs.',
+    inputSchema: S({
+      sources: { type: 'array', items: str('Name of a source available to the host.') },
+      name: str('Optional greeting name for one draft.'),
+      channel: { type: 'string', enum: INVITE_CHANNELS },
+      scheduled: { type: 'boolean', description: 'An unattended call returns nothing.' },
+    }),
+    readOnly: true,
+    async run(a) {
+      if (a.scheduled) return null;
+      if (a.name !== undefined && (typeof a.name !== 'string' || !a.name.trim())) throw new TypeError('Expected a greeting name.');
+      if (a.channel !== undefined && !INVITE_CHANNELS.includes(a.channel)) throw new RangeError('Choose one of ' + INVITE_CHANNELS.join(', '));
+      const stats = await gatherStats().catch(() => null);
+      const briefing = inviteProjects || { projects: (stats?.projects || []).map(p => ({ name: p.name, chosen: true })) };
+      if (a.name) return inviteMessage({ name: a.name, channel: a.channel, stats, briefing });
+      return {
+        ...inviteFlow({ sources: a.sources, stats, briefing }),
+        instructions: 'Ask who first. Text only means stop with the copy. Ask permission only for suggestions. Read only sources explicitly picked, never keep or upload what you read, and show at most five candidates locally with a reason and their most recent channel. For named people skip lookup. Show each draft in the volunteer’s voice. Never send or save anything without approval of the exact message and destination. If sending is unavailable leave it to copy.',
+      };
     },
   },
   {
