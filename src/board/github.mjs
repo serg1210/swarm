@@ -224,7 +224,7 @@ export class GitHubBoard {
       if (!m || !isTrusted(n)) continue;
       const ref = `${m[1]}/${m[2]}`;
       if (issues.has(ref)) continue; // the oldest issue for a task is the log
-      issues.set(ref, { number: n.number, url: n.html_url, comments: n.comments ? await this.#log(n.number) : [] });
+      issues.set(ref, { number: n.number, url: n.html_url, createdAt: n.created_at, comments: n.comments ? await this.#log(n.number) : [] });
     }
     return issues;
   }
@@ -302,6 +302,13 @@ export class GitHubBoard {
       live.set(pr.taskRef, list);
     }
     return live;
+  }
+
+  // Only the original trusted issue can start the clock. Comments and retries cannot reset it.
+  reservedForFirst(task, now = Date.now()) {
+    if (!task.starterHours) return false;
+    const start = Date.parse(this.issues?.get(task.ref)?.createdAt);
+    return start <= now && now < start + task.starterHours * 3_600_000;
   }
 
   /** How often each verify step failed for earlier workers on this task. */

@@ -101,7 +101,7 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
  * A task whose submissions were rejected in review `review.maxRejections` times is "stuck": more
  * attempts would likely spend quota the same way, so it waits for a maintainer (`swarm reopen`).
  */
-export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unpublished = new Set(), rejected = new Map() } = {}) {
+export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, automaticBoard, unpublished = new Set(), rejected = new Map() } = {}) {
   const open = [];
   for (const project of projects) {
     if (projectId && project.id !== projectId) continue;
@@ -110,7 +110,9 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
       if (taskRef && task.ref !== taskRef && task.id !== taskRef) continue;
       const live = claims.get(task.ref) || [];
       const stuck = (rejected.get(task.ref) || 0) >= maxRejections(project);
-      const state = done.has(task.id) ? 'done' : task.status !== 'ready' ? task.status : unpublished.has(task.ref) ? 'unpublished' : stuck ? 'stuck' : live.length >= project.replication ? 'claimed' : 'open';
+      let state = done.has(task.id) ? 'done' : task.status !== 'ready' ? task.status : unpublished.has(task.ref) ? 'unpublished' : stuck ? 'stuck' : live.length >= project.replication ? 'claimed' : 'open';
+      // Manual previews and explicit choices stay available. Never mask a claim or rejection.
+      if (state === 'open' && automaticBoard?.reservedForFirst?.(task)) state = 'starter';
       open.push({ project, task, state, claims: live });
     }
   }

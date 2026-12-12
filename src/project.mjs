@@ -69,6 +69,15 @@ export function reviewTarget(meta, report) {
   return loginOK && hoursOK ? { reviewer, reviewHours } : null;
 }
 
+/** Opt in small tasks to a short head start for people choosing their first task. */
+export function starterWindow(meta, report) {
+  if (!Object.hasOwn(meta, 'starterHours')) return null;
+  const { starterHours } = meta;
+  if (meta.size === 'S' && Number.isInteger(starterHours) && starterHours >= 1 && starterHours <= 48) return { starterHours };
+  report?.('starterHours must be an integer from 1 to 48 on a size S task');
+  return null;
+}
+
 function loadTasks(root, project) {
   const dir = path.join(root, SWARM_DIR, 'projects', project.id, 'tasks');
   if (!fs.existsSync(dir)) return [];
@@ -92,6 +101,7 @@ function loadTasks(root, project) {
         outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
         feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
         ...reviewTarget(meta),
+        ...starterWindow(meta),
         // New dependencies the task allows: true for any, else a list of package names (none by default).
         dependencies: meta.dependencies === true ? true : Array.isArray(meta.dependencies) ? meta.dependencies.filter((d) => typeof d === 'string') : [],
         body,

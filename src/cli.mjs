@@ -312,7 +312,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       for (const p of projectSummaries(mirror.dir, readLedger(mirror.dir), { claims, times: await pullTimes(board) })) {
         if (p.milestone) milestones[`${spec}#${p.id}`] = p.milestone;
       }
-      tasksByRepo[spec] = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }).map((r) => ({
+      tasksByRepo[spec] = openTasks(mirror.projects, mirror.dir, claims, { automaticBoard: board, unpublished: board.unpublished, rejected: board.rejected }).map((r) => ({
         project: r.project.id,
         projectName: r.project.name,
         projectDescription: r.project.description,
@@ -425,6 +425,7 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       vision: p.vision ?? null,
       history,
       tasks: tasks.map((t) => ({
+        ...(t.starterHours ? { starterHours: t.starterHours } : {}),
         ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null,
         ...(t.reviewer ? { reviewer: t.reviewer, reviewHours: t.reviewHours } : {}),
         state: t.state === 'open' && t.status !== 'ready' ? t.status : t.state,
@@ -932,10 +933,15 @@ const commands = {
         if (!first) Object.assign(here.mirror, await syncMirror(here.repo).catch(() => ({}))); // a failed sync keeps the last view
         first = false;
         const claims = await here.board.claims(here.mirror.projects);
-        const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
+        const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, automaticBoard: args.task ? undefined : here.board, unpublished: here.board.unpublished, rejected: here.board.rejected });
         const candidates = rows.filter((r) => r.state === 'open' && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
-          warn(args.task ? (total.submitted + total.failed + total.held ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
+          if (args.task) {
+            const triedBefore = total.submitted + total.failed + total.held;
+            warn(triedBefore ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`);
+          } else if (rows.some(r => r.state === 'starter')) {
+            warn(`Small tasks are set aside for volunteers. Try swarm first --repo ${target.repo}.`);
+          } else warn(`No open tasks in ${target.repo} right now.`);
           break;
         }
         // Finish what others have started: the feature already moving first, then the smallest task.
@@ -1035,7 +1041,7 @@ const commands = {
         }
       }
       const claims = await here.board.claims(here.mirror.projects);
-      const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
+      const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, automaticBoard: args.task ? undefined : here.board, unpublished: here.board.unpublished, rejected: here.board.rejected });
       const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
       if (!candidates.length) {
         warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);

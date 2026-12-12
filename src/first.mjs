@@ -1,7 +1,7 @@
 // Preview one task without selecting a runner or claiming anything.
 import { reviewTarget, verifySteps } from './project.mjs';
 
-const rank = (size) => size === 'S' ? 0 : size === 'M' ? 1 : 2;
+const rank = task => task.size === 'S' ? (task.starterHours ? 0 : 1) : task.size === 'M' ? 2 : 3;
 const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
 const shaPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const safeText = (value) => String(value).replace(/\p{C}/gu, ' ');
@@ -27,8 +27,8 @@ export function previewCommand(repo, task) {
 export function firstPreview(rows, random = Math.random) {
   const open = rows.filter(r => r.state === 'open' && r.task.paths?.length && verifySteps(r.project, r.task).length);
   // Spread simultaneous visitors across the smallest available tasks.
-  const best = open.reduce((n, r) => Math.min(n, rank(r.task.size)), Infinity);
-  const pool = open.filter(r => rank(r.task.size) === best);
+  const best = open.reduce((n, r) => Math.min(n, rank(r.task)), Infinity);
+  const pool = open.filter(r => rank(r.task) === best);
   const row = pool[Math.floor(random() * pool.length)];
   if (!row) {
     const reason = rows.some(r => r.state === 'claimed') ? 'Work is already claimed or in review. Check back after the next review.'
