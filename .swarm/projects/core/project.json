@@ -74,9 +74,6 @@
       "tasks": ["contribution-report", "practice-checks", "review-scorecard"] },
     { "id": "first-contribution", "title": "First contribution",
       "benefit": "Find useful work, understand the limits and help another volunteer finish",
-      "tasks": ["queue-next-step", "lint-empty-paths", "task-outcome-fields", "schedule-task-limit", "review-in-brief"] },
-    { "id": "outside-fix", "title": "Review the first outside fix",
-      "benefit": "Prepare one setup proposal and show volunteers who plans to review their work",
-      "tasks": ["adopt-kit", "adopt-page", "review-due"] }
+      "tasks": ["queue-next-step", "lint-empty-paths", "task-outcome-fields", "schedule-task-limit", "review-in-brief"] }
   ]
 }

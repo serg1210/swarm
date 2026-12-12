@@ -235,6 +235,18 @@ plus reproduced benchmarks), and Lean proofs (a trusted statement file, no `sorr
 
 ## For maintainers
 
+Choose **Add my repository** on the [project page](https://serg1210.github.io/swarm/)
+or preview public issues and suggested checks in a terminal with a signed-in GitHub CLI.
+
+```sh
+npx github:serg1210/swarm adopt owner/name
+```
+
+An administrator of a JavaScript project whose only detected check is `npm test`
+can [prepare one draft setup proposal](docs/ADOPTING.md#prepare-a-setup-proposal).
+Supply the scope, an offline test and an agreed reviewer. Swarm prints the files
+for you to review and apply. Publication stays under your control.
+
 Add `.swarm/projects/<id>/project.json` and task files to your repository:
 
 ```json
@@ -270,6 +282,8 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 | `swarm doctor` | check tools, login and the sandbox |
 | `swarm first [--json]` | preview an open task and get a separate command to start it |
 | `swarm quota` | show your rate-limit windows |
+| `swarm adopt <owner/name> [--json]` | [Preview public issues and checks](docs/ADOPTING.md#preview-a-public-repository) without saving changes |
+| `swarm adopt <owner/name> --plan FILE --json` | Generate a draft project, task, protected test and review checklist |
 | `swarm sponsor <owner/name> --dry-run` | [Preview eligible issues and checks](docs/SPONSOR.md#how-to-sponsor-a-repository). Omit `--dry-run` to save a local snapshot. |
 | `swarm sponsor-work start --plan plan.json` | [Work on one approved issue](docs/SPONSOR-WORK.md) with offline Docker checks and a signed local patch. |
 | `swarm choose <repo>[#project]` | pick the projects your quota goes to |

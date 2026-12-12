@@ -6,7 +6,7 @@ Test whether a maintainer outside this repository asks for more work within seve
 days of accepting a first verified contribution from an outside volunteer. Start
 with one public repository, a small bug with a reproducible offline check and a
 reviewer who has opted in. Ask the maintainer for permission before preparing a PR.
-Help them scope the first task by hand while the tooling is being built.
+Help them scope the first task and reproduce its acceptance test offline.
 
 Swarm already discovers eligible issues, previews a specific task, checks claims
 again at start, verifies changes and records merged receipts. Keep GitHub and the
@@ -52,17 +52,20 @@ and supply no pilot results.
 | [#106 Listing readiness](https://github.com/serg1210/swarm/issues/106) | adopt-preview and adopt-kit help a new owner prepare one pilot fix. The three-task check, offline run, consent and fork trial apply before public listing. |
 | [#107 Public dashboard](https://github.com/serg1210/swarm/issues/107) | Keep first-on-page and its exact task links when adding dashboard totals and freshness. The return-after-merge task only changes a volunteer's local ledger view. |
 
-## Order of integration
+## Follow-up delivery
 
-The prerequisites below landed in #119. The protected examples use the merged
-draft format, review target and homepage interfaces. The following tasks can
-now proceed independently. Run their protected tests alongside the unit tests.
+[Setup proposals](ADOPTING.md#prepare-a-setup-proposal), local discovery from the
+[homepage](https://serg1210.github.io/swarm/) and [review targets](ADOPTING.md#offer-a-response-target)
+build on the first delivery. These three maintainer changes follow the same
+archiving and testing rules. See [#122](https://github.com/serg1210/swarm/issues/122),
+[#123](https://github.com/serg1210/swarm/issues/123) and
+[#124](https://github.com/serg1210/swarm/issues/124) for the task logs.
 
 | Follow-up | Prerequisites | Delivered outcome |
 | --- | --- | --- |
-| [adopt-kit](../.swarm/projects/core/tasks/adopt-kit.md) | adopt-preview, issue-draft, review-target | One reviewable setup proposal for a maintainer to submit in their repository. |
-| [adopt-page](../.swarm/projects/core/tasks/adopt-page.md) | first-on-page, adopt-preview | An Add my repository entry point copies the local discovery command. |
-| [review-due](../.swarm/projects/core/tasks/review-due.md) | review-target, first-on-page | The page shows the review target before work and flags waiting submissions locally. |
+| [adopt-kit](../.swarm/projects/core/tasks/delivered/adopt-kit.md) | adopt-preview, issue-draft, review-target | One reviewable setup proposal for a maintainer to submit in their repository. |
+| [adopt-page](../.swarm/projects/core/tasks/delivered/adopt-page.md) | first-on-page, adopt-preview | An Add my repository entry point copies the local discovery command. |
+| [review-due](../.swarm/projects/core/tasks/delivered/review-due.md) | review-target, first-on-page | The page shows the target before work and links to open PRs that have reached it. |
 
 ## Boundaries and release checks
 
@@ -85,9 +88,10 @@ now proceed independently. Run their protected tests alongside the unit tests.
 
 ## Decision after the pilot
 
-Use the [first five volunteers](FIRST-CONTRIBUTION.md) to diagnose setup and
+Use the [five-person pilot](LAUNCH.md) to diagnose setup and
 verification. Give each a distinct open task and a reviewer. Aim for four unaided
-previews, three verified PRs and two independent merges within 24 hours of the first passing PR check.
+previews, three verified PRs and two independent merges within 24 hours of
+the first passing PR check.
 Respect declines. Record active maintainer minutes separately from elapsed wait.
 Aim for less than five minutes of maintainer time reviewing the proposed setup.
 
