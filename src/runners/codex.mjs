@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { run } from '../util.mjs';
+import { run, keepTail } from '../util.mjs';
 import { readCodexQuota } from '../quota-codex.mjs';
 import { codexModel } from '../report.mjs';
 
@@ -26,7 +26,7 @@ export function buildArgs({ cwd, model, readOnly = false }) {
 }
 
 export function parseStream(stdout) {
-  const out = { ok: false, started: false, model: null, modelSource: 'unknown', version: null, summary: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
+  const out = { ok: false, started: false, model: null, modelSource: 'unknown', version: null, summary: '', transcript: '', rateLimit: null, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('{')) continue;
     let ev;
@@ -48,9 +48,11 @@ export function parseStream(stdout) {
       out.usage.outputTokens += ev.usage.output_tokens || 0;
     } else if (type === 'item.completed' && ev.item?.type === 'agent_message') {
       out.summary = ev.item.text || out.summary;
+      out.transcript = keepTail(`${out.transcript}\n${ev.item.text || ''}`);
     } else if (type === 'turn.failed' || type === 'error') {
       out.ok = false;
       out.error = ev.error?.message || ev.message || 'codex reported an error';
+      out.transcript = keepTail(`${out.transcript}\n${out.error}`);
     }
   }
   return out;
@@ -60,6 +62,7 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   const started = Date.now();
   const res = await run('codex', buildArgs({ cwd, model, readOnly }), { cwd, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
   const parsed = parseStream(res.stdout);
+  parsed.transcript = keepTail(`${parsed.transcript}\n${res.stderr}`);
   parsed.rateLimit = await probeQuota();
   parsed.usage.durationMs = Date.now() - started;
   if (res.timedOut) return { ...parsed, ok: false, started: undefined, error: 'agent timed out', runner: name };

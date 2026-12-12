@@ -8,6 +8,7 @@ import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceRepo
 import { withPractices, dependencyRule } from './practices.mjs';
 import { buildReceipt } from './receipt.mjs';
 import { buildReport } from './report.mjs';
+import { saveTail } from './history.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { requiredQuorum, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
@@ -158,6 +159,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
   let practices = null;
   let diff = null;
   let summary = '';
+  let transcript = ''; // the end of the agent's output, saved locally if the run fails
   let prompt = '';
   const events = []; // every attempt's, for the contribution report
   let rateLimit = null;
@@ -194,6 +196,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       if (res.modelSource) agentInfo.modelSource = res.modelSource;
       events.push(...(res.events || []));
       summary = res.summary || summary;
+      transcript = res.transcript || transcript;
       if (!res.ok) {
         fail(`Agent stopped: ${res.error}`);
         error = res.error;
@@ -250,9 +253,16 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     if (!verify?.ok) {
       report('released');
       if (!opts.dryRun) await board.release(claim, { failedStep });
-      record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(error ? { error } : {}), ...(setup ? { setup: true } : {}), ...(opts.boost ? { boost: true } : {}) });
+      let tailFile = null;
+      try {
+        tailFile = saveTail(path.join(SWARM_HOME, 'transcripts'), { task: task.ref, text: transcript });
+      } catch {
+        /* a diagnostic only; never fails the run */
+      }
+      record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(error ? { error } : {}), ...(setup ? { setup: true } : {}), ...(tailFile ? { transcript: tailFile } : {}), ...(opts.boost ? { boost: true } : {}) });
       keep();
-      return { status: 'failed', usage, rateLimit, workDir, ...(setup ? { setupError: error } : {}) };
+      if (tailFile) warn(`End of the agent's output saved on this machine: ${tailFile}`);
+      return { status: 'failed', usage, rateLimit, workDir, ...(tailFile ? { transcript: tailFile } : {}), ...(setup ? { setupError: error } : {}) };
     }
 
     ok(`Verified: ${verify.results.map((r) => r.name).join(', ')} (${diff.files.length} files, ${diff.lines} lines)`);

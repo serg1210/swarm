@@ -35,3 +35,57 @@ test('lastProblem reports only a latest run that failed and said why', () => {
   assert.equal(lastProblem([{ status: 'failed' }]), null);
   assert.equal(lastProblem([]), null);
 });
+
+test('saveTail keeps a bounded, scrubbed tail and only the newest files', async () => {
+  const { saveTail, cleanTail } = await import('../src/history.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tail-'));
+  const home = '/opt/people/vol';
+  const text = Array.from({ length: 200 }, (_, i) => `\x1b[31mline ${i}\x1b[0m at ${home}/proj and /Users/alice/x\x07\r`).join('\n') + '\n' + 'y'.repeat(9000);
+  const file = saveTail(dir, { task: 'demo/a b', text, home });
+  const saved = fs.readFileSync(file, 'utf8');
+  assert.ok(Buffer.byteLength(saved) <= 4097 && saved.trim().split('\n').length <= 40);
+  assert.match(saved, /y{100}/);
+  assert.doesNotMatch(saved, /[\x00-\x08\x0b-\x1f\x7f]/);
+  assert.equal((fs.statSync(file).mode & 0o777).toString(8), '600');
+  assert.equal(cleanTail(`\x1b]0;title\x07ok ${home}/p ${home}x /Users/alice/x /home/bob`, home), 'ok ~/p /opt/people/volx ~/x ~');
+  for (let i = 0; i < 12; i++) saveTail(dir, { task: `t${i}`, text: `run ${i}`, home });
+  const kept = fs.readdirSync(dir).sort();
+  assert.equal(kept.length, 10);
+  assert.ok(kept.some((f) => f.endsWith('-t11.txt')));
+  assert.equal(saveTail(dir, { text: '  \n\x1b[0m', home }), null);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('lastProblem points to the saved tail without quoting it, also when no error was given', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tail-'));
+  const file = path.join(dir, 'x.txt');
+  fs.writeFileSync(file, Array.from({ length: 30 }, (_, i) => `l${i}`).join('\n'));
+  const p = lastProblem([{ ts: 't', task: 'p/a', status: 'failed', transcript: file }]);
+  assert.deepEqual(p, { ts: 't', task: 'p/a', error: null, setup: false, transcript: file });
+  fs.rmSync(dir, { recursive: true, force: true });
+  // Rotated away and no error: nothing to report.
+  assert.equal(lastProblem([{ ts: 't', task: 'p/a', status: 'failed', transcript: file }]), null);
+  assert.deepEqual(lastProblem([{ ts: 't', task: 'p/a', status: 'failed', error: 'e', transcript: file }]), { ts: 't', task: 'p/a', error: 'e', setup: false });
+});
+
+test('the runners keep only the end of what the agent said', async () => {
+  const claude = await import('../src/runners/claude.mjs');
+  const codex = await import('../src/runners/codex.mjs');
+  const said = (i) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: `step ${i}` }, { type: 'tool_use', name: 'Edit', input: { secret: 'x' } }] } });
+  const stream = [...Array.from({ length: 100 }, (_, i) => said(i)), JSON.stringify({ type: 'result', is_error: true, result: 'gave up' })].join('\n');
+  const t = claude.parseStream(stream).transcript;
+  assert.equal(t.split('\n').length, 40);
+  assert.match(t, /step 99\n→ Edit\ngave up$/);
+  assert.doesNotMatch(t, /secret/);
+  const cx = [...Array.from({ length: 60 }, (_, i) => JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: `msg ${i}` } })), JSON.stringify({ type: 'turn.failed', error: { message: 'boom' } })].join('\n');
+  const ct = codex.parseStream(cx).transcript;
+  assert.equal(ct.split('\n').length, 40);
+  assert.match(ct, /msg 59\nboom$/);
+});
+
+test('the saved tail drops bidi controls and home paths in any case or JSON escaping', async () => {
+  const { cleanTail } = await import('../src/history.mjs');
+  const out = cleanTail('a\u202eb at /USERS/bob/x and "C:\\\\Users\\\\Bob\\\\repo" and C:\\Users\\Bob\\repo', '/nowhere');
+  assert.ok(!/\u202e/.test(out));
+  assert.ok(!/bob/i.test(out), out);
+});

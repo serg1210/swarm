@@ -8,7 +8,7 @@
 //   disableAllHooks         a repository cannot make the CLI run hook commands
 //   --max-budget-usd        hard cap per task
 // Swarm, not the agent, runs the project's verify commands, inside the sandbox.
-import { run } from '../util.mjs';
+import { run, keepTail } from '../util.mjs';
 
 export const name = 'claude';
 const EDIT_TOOLS = 'Read,Edit,Write,Glob,Grep';
@@ -39,7 +39,8 @@ export function parseStream(stdout) {
   // only a "<synthetic>" message of its own, so this stays false.
   // `events`: what the contribution report needs (src/report.mjs), kept small: the init event and
   // the tool names the agent called, not their inputs.
-  const out = { ok: false, started: false, model: null, version: null, summary: '', rateLimit: null, events: [], usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
+  // `transcript`: the end of what the agent said and which tools it called, kept locally on failure.
+  const out = { ok: false, started: false, model: null, version: null, summary: '', transcript: '', rateLimit: null, events: [], usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: 0 } };
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('{')) continue;
     let ev;
@@ -49,6 +50,10 @@ export function parseStream(stdout) {
       continue;
     }
     if (ev.type === 'assistant' && Array.isArray(ev.message?.content)) {
+      for (const b of ev.message.content) {
+        const said = b?.type === 'text' ? b.text : b?.type === 'tool_use' ? `→ ${b.name}` : '';
+        if (said) out.transcript = keepTail(`${out.transcript}\n${said}`);
+      }
       const content = ev.message.content.filter((b) => b?.type === 'tool_use').map((b) => ({ type: 'tool_use', name: b.name }));
       if (content.length) out.events.push({ type: 'assistant', message: { content } });
     }
@@ -68,6 +73,7 @@ export function parseStream(stdout) {
       const said = ev.is_error && typeof ev.result === 'string' ? ev.result.trim().split('\n')[0].slice(0, 300) : '';
       out.error = out.ok ? undefined : said || ev.subtype || ev.terminal_reason || 'agent reported an error';
       out.summary = typeof ev.result === 'string' ? ev.result : '';
+      if (out.summary) out.transcript = keepTail(`${out.transcript}\n${out.summary}`);
       out.usage = {
         inputTokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0),
         outputTokens: u.output_tokens || 0,
@@ -92,6 +98,7 @@ export function normalizeRateLimit(info) {
 export async function runAgent({ cwd, prompt, model, budgetUsd, effort, timeoutMs, readOnly }) {
   const res = await run('claude', buildArgs({ model, budgetUsd, effort, readOnly }), { cwd, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
   const parsed = parseStream(res.stdout);
+  parsed.transcript = keepTail(`${parsed.transcript}\n${res.stderr}`);
   if (res.timedOut) return { ...parsed, ok: false, started: undefined, error: 'agent timed out' }; // a timeout is never a setup problem
   if (!parsed.ok && !parsed.error) parsed.error = (res.stderr || res.stdout).trim().split('\n').slice(-3).join(' ') || `claude exited ${res.code}`;
   return { ...parsed, runner: name };
