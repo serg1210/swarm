@@ -2,7 +2,7 @@
 title: Check every submission against good practice: dependencies, tests and size
 outcome: Unvetted, outdated or deprecated packages and untested changes are caught before a human looks
 size: M
-paths: ["src/practices.mjs", "src/verify.mjs", "src/worker.mjs", "src/project.mjs", "src/cli.mjs", ".github/workflows/swarm-verify.yml", "docs/**", "test/**"]
+paths: ["src/practices.mjs", "src/verify.mjs", "src/worker.mjs", "src/project.mjs", "src/cli.mjs", "docs/**", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/practice-checks.test.mjs"]
 ---
 ## Goal
@@ -38,7 +38,10 @@ Add practice checks that run on every submission, and report their findings with
     `registry` is plain data, `{ npm: { <name>: { latest, deprecated: { <version>: message },
     published: { <version>: ISO date } } } }`, so the function makes no network calls.
 - Swarm runs the checks after verification; a `fail` finding fails the submission like a failed
-  verify step, with the message shown to the agent for its next attempt. The `swarm-verify`
-  workflow fetches the npm registry data for changed packages and runs the same checks, and the
-  findings are added to the pull request as a short section.
+  verify step, with the message shown to the agent for its next attempt; the findings are added
+  to the pull request as a short section.
+- New command `swarm practices --base <sha> [--head <sha>] [--json]` runs the checks on a range of
+  commits, fetching npm registry data for the changed packages (with no network, it reports them
+  as `registry-unchecked`). It exits non-zero on any `fail` finding. A maintainer adds it to the
+  `swarm-verify` workflow, which runs on GitHub with network; agents cannot change workflows.
 - The worker prompt tells the agent the dependency rule for this task.

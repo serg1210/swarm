@@ -62,8 +62,8 @@ test('code without tests is a warning', () => {
 });
 
 test('the checks are wired in', () => {
-  const wf = fs.readFileSync(new URL('.github/workflows/swarm-verify.yml', root), 'utf8');
-  assert.match(wf, /practice/i);
+  const cli = fs.readFileSync(new URL('src/cli.mjs', root), 'utf8');
+  assert.match(cli, /practices/);
   const worker = fs.readFileSync(new URL('src/worker.mjs', root), 'utf8');
   assert.match(worker, /practices\.mjs/);
 });
