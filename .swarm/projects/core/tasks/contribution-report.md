@@ -25,9 +25,11 @@ Add a contribution report to every receipt, signed with it, and show it on the p
       `"self-reported"` for connector runs that passed one, else `model: "unknown"` with
       `modelSource: "unknown"`. Never a placeholder such as `codex-default` or `unreported`.
     - `tools`: how often the agent called each tool, from the `tool_use` blocks of `assistant`
-      events (`{ Read: 12, Edit: 3 }`), sorted by name.
-    - `loaded`: `{ skills, plugins, mcpServers }`, the names listed in the `init` event (each an
-      array, empty when the event has none). MCP servers keep only their `name`.
+      events (`{ Read: 12, Edit: 3 }`), sorted by name. MCP tools (`mcp__…`) count together
+      under `mcp`, since their names carry the server's name.
+    - `loaded`: `{ skills, plugins, mcpServers }`, how many of each the `init` event lists (0
+      when it has none). Only counts: a volunteer's extras can be private, and the report is
+      public and signed for good.
     - `promptSha256`: SHA-256 of the prompt Swarm gave the agent, so results can be grouped by
       prompt version.
     - `approach`: the text under a `## Approach` heading in the agent's final summary, up to the
@@ -40,4 +42,4 @@ Add a contribution report to every receipt, signed with it, and show it on the p
 - Receipts carry the report as `report`; `docs/receipt.schema.json` describes it. The connector's
   `swarm_begin` asks for `model` and records it as self-reported.
 - The pull request body has a short "Contribution report" section: model and its source, CLI
-  version, attempts, the top tools used, loaded skills and plugins, and the approach.
+  version, attempts, the top tools used, how many skills, plugins and MCP servers were loaded, and the approach.

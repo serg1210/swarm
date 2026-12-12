@@ -17,7 +17,8 @@ test('the Claude stream keeps what the report needs: init and tool names, not to
   assert.equal(JSON.stringify(r.events).includes('file_path'), false);
   const report = buildReport({ agent: { runner: 'claude' }, events: r.events, prompt: 'p', summary: r.summary });
   assert.deepEqual(report.tools, { Grep: 1, Read: 1 });
-  assert.deepEqual(report.loaded, { skills: ['xlsx'], plugins: ['swarm'], mcpServers: ['github'] });
+  assert.deepEqual(report.loaded, { skills: 1, plugins: 1, mcpServers: 1 }, 'only counts: extras can be private');
+  assert.ok(!JSON.stringify(report).includes('xlsx') && !JSON.stringify(report).includes('github'));
   assert.equal(report.modelSource, 'cli');
   assert.equal(report.approach, 'Read first.');
 });
@@ -39,7 +40,7 @@ test('the approach stops at the next heading and is absent without one', () => {
   assert.equal(approachOf('## Approach\n\n## Next'), null);
 });
 
-test('the pull request section names model, source, version, attempts, tools, skills and approach', () => {
+test('the pull request section names model, source, version, attempts, tools and approach, and counts extras', () => {
   const report = buildReport({
     agent: { runner: 'claude', effort: 'high' },
     events: [{ type: 'system', subtype: 'init', model: 'claude-opus-5-5', claude_code_version: '2.1.330', skills: ['xlsx'], plugins: ['swarm'] }, { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit' }, { type: 'tool_use', name: 'Read' }, { type: 'tool_use', name: 'Read' }] } }],
@@ -52,8 +53,24 @@ test('the pull request section names model, source, version, attempts, tools, sk
   assert.match(md, /2\.1\.330/);
   assert.match(md, /2 attempt\(s\)/);
   assert.match(md, /`Read` ×2, `Edit` ×1/);
-  assert.match(md, /`xlsx`/);
-  assert.match(md, /`swarm`/);
+  assert.match(md, /1 skills, 1 plugins, 0 MCP servers/);
+  assert.doesNotMatch(md, /xlsx/);
   assert.match(md, /Small edit\./);
   assert.deepEqual(reportMarkdown(null), []);
 });
+
+test('nothing private reaches the public report: MCP tool names, cloud ARNs, home paths', () => {
+  const report = buildReport({
+    agent: { runner: 'claude' },
+    events: [
+      { type: 'system', subtype: 'init', model: 'arn:aws:bedrock:us-east-1:123456789012:inference-profile/claude-opus-5-5' },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__acme-internal__lookup' }, { type: 'tool_use', name: 'mcp__plugin_secret_srv__x' }, { type: 'tool_use', name: 'Read' }] } },
+    ],
+    summary: '## Approach\nEdited /Users/jane/work/x.mjs and C:\\Users\\bob\\y.js.',
+  });
+  const out = JSON.stringify(report);
+  assert.deepEqual(report.tools, { Read: 1, mcp: 2 });
+  assert.equal(report.model, 'claude-opus-5-5');
+  for (const s of ['acme-internal', 'secret', '123456789012', 'jane', 'bob']) assert.ok(!out.includes(s), s);
+});
+
