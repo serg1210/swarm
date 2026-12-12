@@ -63,6 +63,13 @@ under it that keeps changing. Nothing else: no greeting, no explanation of Swarm
 paragraphs, no adjectives. Seven words a line is the limit.
 
 1. **Get the briefing.** Call `swarm_brief` (connector) or run `SWARM brief --json` (shell).
+   Read its `agenda` before anything else, in this order: `waiting` (submissions waiting for
+   review or merge), `otherPullRequests` (for a maintainer: a release or other pull request),
+   then `tasks` (every unfinished task with its state). On a run the user started, show it as
+   two short lines above the checklist, such as "Waiting: 2 submissions, release #52" and
+   "Tasks: 4 open (site-layers, live-progress, ...)". Never say nothing is open while
+   `agenda.tasks` has an open task, and take the briefing again at the end of a run that took
+   several tasks, since tasks can be added while it works.
 2. **Put `steps` on screen as the checklist**, wording unchanged and in order, with this app's
    task-list tool (the to-do or plan list in Claude Code, the desktop app and Cowork). If the
    app has none, print them as a plain list. The first three lines are the pitch, with real
@@ -106,7 +113,10 @@ Pick the first way that this session supports.
 
 1. Call `swarm_status`. Stop and report in one line if `sandbox` starts with "unavailable" or
    `canSubmit.ok` is false. The briefing above has already settled whether there is quota to
-   spend: keeping the reserve is the point.
+   spend: keeping the reserve is the point. If `lastRunProblem` is set, the previous run failed
+   while nobody watched: add one short clause to your report line, "last run could not start
+   its agent" when `lastRunProblem.setup` is true, else "last run failed". No steps, no quoted
+   error text.
 2. If `agentCLIs` is not empty: call `swarm_donate` with the task from the briefing and
    `max_tasks: 1`, then `swarm_job` about every 30 seconds until `state` is "finished" (give up
    waiting after 40 minutes).

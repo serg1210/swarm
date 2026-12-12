@@ -97,7 +97,22 @@ test('claude stream parsing: usage, model, rate limits', () => {
   assert.equal(r.rateLimit.weekly.resetsAt, new Date(1795291200 * 1000).toISOString());
   const bad = parseStream(JSON.stringify({ type: 'result', subtype: 'error_max_budget_usd', is_error: true }));
   assert.equal(bad.ok, false);
+  assert.equal(bad.error, 'error_max_budget_usd');
   assert.equal(parseStream('').ok, false);
+  // What the CLI prints when it is not logged in: subtype "success", the reason in `result`.
+  const noLogin = parseStream(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, result: 'Not logged in · Please run /login', terminal_reason: 'api_error', usage: {} }));
+  assert.equal(noLogin.ok, false);
+  assert.equal(noLogin.error, 'Not logged in · Please run /login');
+  assert.equal(noLogin.started, false);
+  // The CLI's own "<synthetic>" message is not the model starting; a real one is.
+  const assistant = (model) => JSON.stringify({ type: 'assistant', message: { model, content: [] } });
+  assert.equal(parseStream(assistant('<synthetic>')).started, false);
+  assert.equal(parseStream(assistant('claude-opus-5-5')).started, true);
+});
+
+test('codex parse: started once an item or a completed turn arrives', () => {
+  assert.equal(parseCodex(JSON.stringify({ type: 'error', message: 'not logged in' })).started, false);
+  assert.equal(parseCodex(JSON.stringify({ type: 'item.started', item: { type: 'reasoning' } })).started, true);
 });
 
 test('codex stream parsing', () => {

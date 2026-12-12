@@ -24,6 +24,7 @@ import { openTasks } from './worker.mjs';
 import { jobProgress, statusLine } from './briefing.mjs';
 import { parseBoostUsd } from './boost.mjs';
 import { skillUpdate } from './update.mjs';
+import { readHistory, lastProblem } from './history.mjs';
 import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherStats, paceOn } from './cli.mjs';
 import { renderStats } from './stats.mjs';
 import { nextOffers } from './offers.mjs';
@@ -173,6 +174,9 @@ export const TOOLS = [
         unfinishedSession: sessions.activeSession()?.id || null,
         runningJob: runningJob(),
       };
+      // A failure nobody watched (a scheduled run) is reported here until a run gets through.
+      const problem = lastProblem(readHistory(path.join(SWARM_HOME, 'history.jsonl')));
+      if (problem) out.lastRunProblem = problem;
       if (a.probe_quota && runners.includes('claude')) {
         const rl = await getRunner('claude').probeQuota();
         out.quota = rl;
