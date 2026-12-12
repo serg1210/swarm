@@ -41,20 +41,27 @@ open a public PR. I’d like to hear where you get stuck, even if you stop early
 Ask for one [public pilot report](https://github.com/serg1210/swarm/issues/new?template=pilot-report.yml)
 per volunteer. Do not collect names, conversation logs or credentials. Verify
 each public pull request's author, task and passing Swarm check at the submitted
-commit. Keep a local JSON array outside the repository. For example, these two
+commit. Keep a local JSON file outside the repository. For example, these two
 illustrative rows show the format for a verified run and a blocked participant.
 
 ```json
-[
-  {"slot": 1, "unaided": true, "verifiedPR": "https://github.com/example/demo/pull/1", "minutes": 14},
-  {"slot": 2, "unaided": false}
-]
+{
+  "attempts": [
+    {"slot": 1, "unaided": true, "startedAt": "2026-12-01T09:06:00Z",
+     "verifiedPrAt": "2026-12-01T09:14:00Z", "minutes": 14,
+     "verifiedPR": "https://github.com/example/demo/pull/1"},
+    {"slot": 2, "unaided": false}
+  ],
+  "adoptions": []
+}
 ```
 
 Use slots 1–5, one per volunteer. Mark unaided only for a successful unassisted
-preview. Omit unknown timings and unverified links. Measure from the first
+preview. For a confirmed PR record its canonical URL, start time and passing check
+time in UTC. Omit the link and check time if unverified. The optional
+`minutes` field measures the longer journey from the first
 visit through the first passing check, including queue time. Run
 `swarm pilot --reports /path/to/reports.json` to summarize confirmed results
-locally. This trusts the organizer's checks and performs no network lookup.
+locally. The same attempts can feed [the repeat-request study](ISSUE-TO-REPEAT.md). This trusts the organizer's checks and performs no network lookup.
 Continue when all five report, four preview unaided and three reach verified
 PRs. Otherwise address the most common blocker before inviting more people.

@@ -20,7 +20,8 @@ export function starterTasks(rows) {
 }
 
 export function pilotPlan(repo, rows) {
-  const tasks = starterTasks(rows).slice(0, PILOT_SIZE).map(task => ({
+  const preferred = t => t.feature === 'First contribution' ? 1 : 0;
+  const tasks = starterTasks(rows).sort((a, b) => preferred(b) - preferred(a)).slice(0, PILOT_SIZE).map(task => ({
     task: task.ref, title: task.title, preview: previewCommand(repo, task.ref),
   }));
   return { repo, tasks, shortage: PILOT_SIZE - tasks.length };
@@ -35,8 +36,15 @@ export function renderPilot(plan) {
   return lines.join('\n');
 }
 
+function isTimestamp(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return false;
+  return Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === (value.includes('.') ? value : value.slice(0, -1) + '.000Z');
+}
+
 // Operator-confirmed CI results, one anonymous row per invitee. Never read names or logs.
-export function pilotScore(reports) {
+export function pilotScore(log) {
+  // The offline repeat-request study can reuse these attempts.
+  const reports = log?.attempts;
   if (!Array.isArray(reports) || reports.length > PILOT_SIZE) throw new Error('Supply up to five pilot reports.');
   const slots = new Set(), links = new Set(), minutes = [];
   let unaided = 0;
@@ -47,7 +55,10 @@ export function pilotScore(reports) {
     slots.add(row.slot);
     if (typeof row.unaided !== 'boolean') throw new Error('Mark unaided true or false.');
     if (row.unaided) unaided++;
+    if ((row.verifiedPR != null) !== (row.verifiedPrAt != null)) throw new Error('Include both the verified PR URL and check time.');
+    if (row.startedAt != null && !isTimestamp(row.startedAt)) throw new Error('Use a UTC start time.');
     if (row.verifiedPR != null) {
+      if (![row.startedAt, row.verifiedPrAt].every(isTimestamp) || Date.parse(row.verifiedPrAt) < Date.parse(row.startedAt)) throw new Error('Use ordered UTC start and verification times.');
       const url = row.verifiedPR;
       if (typeof url !== 'string' || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(url) || links.has(url.toLowerCase())) {
         throw new Error('Use a different canonical GitHub pull request URL for each verified result.');

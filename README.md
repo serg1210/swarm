@@ -21,6 +21,12 @@ the task is taken or the base changes. It may fork, post progress and open a pul
 request under your name. It leaves other submissions and your schedule alone.
 See [how the first contribution works](docs/FIRST-CONTRIBUTION.md).
 
+**Running a volunteer pilot?** Use `swarm pilot --repo serg1210/swarm --project core`
+for five distinct preview commands when the queue has enough work. Follow the
+[pilot guide](docs/LAUNCH.md) to measure first contributions. Maintainers can
+[import an issue as a draft](docs/ADOPTING.md#draft-a-task-from-one-issue) or
+[check a repository before listing](docs/ADOPTING.md#before-a-public-listing).
+
 ## Three steps
 
 1. **Install the plugin.** In Claude Code: `/plugin install swarm --marketplace serg1210/swarm`.

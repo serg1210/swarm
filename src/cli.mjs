@@ -739,7 +739,9 @@ const commands = {
     const allowed = scoring ? ['_', 'reports', 'json'] : ['_', 'repo', 'project', 'json'];
     if (args._.length || Object.keys(args).some(k => !allowed.includes(k))) throw new Error('Use swarm pilot [--repo <repo>] [--project <id>] or swarm pilot --reports <file>.');
     if (scoring) {
-      const r = pilotScore(readJson(args.reports));
+      let reports;
+      try { reports = readJson(args.reports); } catch { throw new Error('Cannot read pilot results. Use a local JSON file.'); }
+      const r = pilotScore(reports);
       return log(args.json ? JSON.stringify(r, null, 2) : [
         r.reports + '/5 reports, ' + r.unaided + ' unaided previews, ' + r.verified + ' verified PRs confirmed by the organizer.',
         r.timed ? 'Median time to verification across ' + r.timed + ' timed reports was ' + r.medianMinutes + ' minutes.' : 'No verification times recorded.',
