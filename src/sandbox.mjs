@@ -148,10 +148,18 @@ export async function runSandboxed(command, { workDir, mode, project, timeoutMs 
       const image = project?.sandbox?.image;
       if (!image) throw new Error(`Project ${project?.id} has no sandbox.image; docker sandbox needs one`);
       const args = ['run', '--rm', '--network', network ? 'bridge' : 'none', '--cap-drop', 'ALL'];
+      if (project.sandbox.localOnly) {
+        if (network || !/^sha256:[a-f0-9]{64}$/.test(image) || workDir.includes(':')) {
+          throw new Error('Local verification requires an offline image ID and an unambiguous mount.');
+        }
+        args.push('--pull=never', '--entrypoint', '/bin/sh');
+      }
       args.push('--security-opt', 'no-new-privileges', '--pids-limit', '512', '--memory', '4g');
       args.push('-v', `${workDir}:/work`, '-w', '/work', '-e', 'CI=1', '-e', 'NO_COLOR=1', '-e', 'HOME=/tmp', '-e', 'SWARM_SANDBOX=1');
       if (typeof process.getuid === 'function') args.push('--user', `${process.getuid()}:${process.getgid()}`);
-      res = await run('docker', [...args, image, '/bin/sh', '-c', command], { timeoutMs });
+      args.push(image);
+      if (!project.sandbox.localOnly) args.push('/bin/sh');
+      res = await run('docker', [...args, '-c', command], { timeoutMs });
     } else if (mode === 'none' || mode === 'cloud-vm') {
       res = await run('/bin/sh', ['-c', command], { cwd: workDir, env, timeoutMs });
     } else {
