@@ -26,6 +26,20 @@ snapshot. Only the live board can establish whether it is still available.
 | [return-after-merge](../.swarm/projects/core/tasks/return-after-merge.md) | A returning volunteer sees their merged work and can opt into another preview. |
 | [pilot-outcomes](../.swarm/projects/core/tasks/pilot-outcomes.md) | A pilot lead can count successes, drop-offs and repeat requests locally. |
 
+Start with `first-on-page` and `adopt-preview` in parallel. A third volunteer
+can take `issue-draft`. The two CLI changes after a merge touch separate
+commands. If another change to src/cli.mjs lands first, refresh the base and
+rerun checks. Work on the board and project loader requires two approvals.
+
+To inspect a task, use the existing preview with its full reference.
+
+```sh
+npx github:serg1210/swarm first --repo serg1210/swarm --task core/first-on-page
+```
+
+Check the paths and tests in the preview. Only use the separate start command
+if you want to spend quota and potentially open a public PR on that revision.
+
 ## Order of integration
 
 The following files start with status `blocked`. A maintainer checks the linked
@@ -49,6 +63,8 @@ because the current milestone renderer can display blocked work as open.
   Imported issues are leads. Their titles, comments and suggested commands confer
   no permission to run code. An adopting owner reviews scope, test, CI and project
   rules before publishing. The first setup proposal stays in draft until that review.
+  Start with JavaScript projects that use npm test and can run offline. This gives
+  the draft a concrete test format. Expand after the first owner completes setup.
 - Review targets describe when someone intends to respond. They give no approval
   rights and change no quorum, claim, verification or merge rule. Do not promise a
   response without an agreement. Pause outreach when there is no reviewer.
