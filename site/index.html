@@ -70,9 +70,21 @@
   .c-sure { color: var(--muted); font-size: 13.5px; }
   .c-benefit { margin: 2px 0 12px; font-size: 15px; }
   .c-benefit span { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 6px; }
-  .card .pieces { display: flex; height: 14px; margin: 0 0 8px; }
+  .map { display: flex !important; align-items: center; gap: 12px; margin: 4px 0 8px; }
+  .pieces.big { height: 22px; gap: 3px; }
+  @media (max-width: 480px) { .pieces.big { gap: 1px; } }
+  .pieces.big i { border-radius: 2px; }
+  .pieces.big i.v { box-shadow: 0 4px 0 -1px var(--moss); }
+  .map-pct { font-size: 20px; color: var(--moss); min-width: 3.2em; text-align: right; }
+  .map-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+  .map-legend b { color: var(--ink); font-weight: 600; }
+  .ms-legend .piece.v, .piece.v { background: none; border-bottom: 3px solid var(--moss); height: 7px; }
+  .c-version { border-left: 3px solid var(--leaf); padding: 2px 0 2px 14px; }
+  .c-version > span { display: block; }
+  .c-pct { font-size: 22px !important; }
   .card .ms-legend { display: flex; }
-  .c-now { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .c-now { display: flex !important; flex-wrap: wrap; gap: 4px 22px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .c-now b { color: var(--ink); font-size: 15px; font-weight: 600; margin-right: 2px; }
   .note { font-size: 13px; color: var(--muted); margin: -14px 0 28px; }
 
   .layers { animation: open 0.2s ease-out; }
@@ -94,9 +106,6 @@
 
   .phead { display: flex; gap: 28px; padding: 16px 22px; align-items: center; }
   .phead > div:first-child { flex: 1; min-width: 0; }
-  .facts { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 0; margin: 0; font-size: 13.5px; color: var(--muted); }
-  .facts b { font-size: 16px; font-weight: 600; color: var(--ink); margin-right: 4px; }
-  .facts b.on { color: var(--blue); }
   .next { margin: 10px 0 0; font-size: 14px; }
   .next span { color: var(--muted); margin-right: 8px; }
   .primary { background: var(--moss); color: var(--on-moss); border: 0; border-radius: 5px; padding: 13px 22px; font-size: 16px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -278,7 +287,7 @@
   </section>
 
   <div class="projects" id="rows" aria-label="Projects"><p class="muted">Loading projects</p></div>
-  <p class="note">The bar is the next version: only its tasks count, weighted by size, so new work in the backlog never moves it. Spending is quota agents use here, priced at API rates and projected from the pace so far; Codex and cloud runs report no cost. Forecasts use the merge rate of the last 7 days.</p>
+  <p class="note">Each piece is one task. The underlined pieces are the next version; its percent counts only its tasks, weighted by size, so new work in the backlog never moves it. Spending is quota agents use here, priced at API rates and projected from the pace so far; Codex and cloud runs report no cost. Forecasts use the merge rate of the last 7 days.</p>
 
   <section class="box" aria-labelledby="fame-h">
     <h2 id="fame-h">Hall of fame <a href="#start">Get your name here</a></h2>
@@ -322,8 +331,8 @@
   const key8 = (id) => String(id || '').slice(0, 8);
 
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
-  // selected: the one open project, or null. layer: its one open section, or null.
-  const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, layer: null, all: false, joining: false, seen: {} };
+  // selected: the open project; undefined until the first render opens the first one, null once closed. layer: its one open section.
+  const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: undefined, layer: 'tasks', all: false, joining: false, seen: {} };
 
   /** A signed Swarm comment carries its document as base64 inside an HTML comment. */
   function marker(body, kind) {
@@ -466,7 +475,8 @@
   function render() {
     if (!S.data) return;
     const m = model();
-    if (!m.projects.some((p) => p.id === S.selected)) S.selected = null;
+    // The first project starts open, so its task list and button are on screen; closing it is remembered.
+    if (S.selected !== null && !m.projects.some((p) => p.id === S.selected)) S.selected = m.projects[0]?.id ?? null;
 
     // One card per project; the open one carries its layers directly under it.
     put('rows', m.projects.map((p) => {
@@ -616,7 +626,7 @@
     if (card) {
       const id = card.dataset.id;
       S.selected = id === S.selected ? null : id;
-      S.layer = null;
+      S.layer = 'tasks';
       S.all = false;
       if (S.joining) S.joinStatus = '';
       render();

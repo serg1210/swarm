@@ -32,8 +32,29 @@ export function pieces(list) {
   return `<span class="pieces" role="img" aria-label="${title}" title="${title}">${sorted.map((t) => `<i class="${t.state}"></i>`).join('')}</span>`;
 }
 
-const legend = (x) =>
-  `<span class="ms-legend num"><span><i class="piece m"></i>${x.done} of ${plural(x.total, 'task')} merged</span>${x.review ? `<span><i class="piece r"></i>${x.review} in review</span>` : ''}${x.working ? `<span><i class="piece w"></i>${x.working} being worked on</span>` : ''}</span>`;
+/**
+ * The project as a torrent's piece map: one piece per task, merged first, the next version's
+ * pieces underlined. It fills in as agents finish work, wherever they are.
+ */
+export function swarmMap(tasks, nextRefs = new Set()) {
+  const key = (t) => 'mrwo'.indexOf(t.state) * 2 + (nextRefs.has(t.ref) ? 0 : 1);
+  const sorted = [...tasks].sort((a, b) => key(a) - key(b));
+  const n = (s) => tasks.filter((t) => t.state === s).length;
+  const pct = tasks.length ? Math.round((n('m') / tasks.length) * 100) : 0;
+  const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('o')} open`;
+  const parts = [
+    `<span><b>${n('m')}</b> of ${plural(tasks.length, 'task')} merged</span>`,
+    n('r') ? `<span><i class="piece r"></i>${n('r')} in review</span>` : '',
+    n('w') ? `<span><i class="piece w"></i>${n('w')} being worked on</span>` : '',
+    n('o') ? `<span><i class="piece o"></i>${n('o')} open</span>` : '',
+    nextRefs.size ? '<span><i class="piece v"></i>next version</span>' : '',
+  ].join('');
+  return `<span class="map"><span class="pieces big" role="img" aria-label="${title}" title="${title}">${sorted.map((t) => `<i class="${t.state}${nextRefs.has(t.ref) ? ' v' : ''}"></i>`).join('')}</span><b class="map-pct num">${pct}%</b></span>
+    <span class="ms-legend map-legend num">${parts}</span>`;
+}
+
+const legend = (x, where = '') =>
+  `<span class="ms-legend num"><span><i class="piece m"></i>${x.done} of ${plural(x.total, 'task')} merged${where}</span>${x.review ? `<span><i class="piece r"></i>${x.review} in review</span>` : ''}${x.working ? `<span><i class="piece w"></i>${x.working} being worked on</span>` : ''}</span>`;
 
 /** The open task a visitor's quota would take: from the next version first. */
 export function nextTask(p) {
@@ -53,23 +74,29 @@ export function projectCard(p, { expanded = false, moved = false } = {}) {
   let body;
   if (cur) {
     const f = cur.forecast;
-    body = `<span class="c-head"><b class="c-pct num">${cur.percent}% ready</b> <span class="c-when">${esc(cur.title)}, ${esc(forecastText(f))}</span>${f && f.conservative > f.likely ? ` <span class="c-sure">(85% sure: ${esc(f.conservativeText)})</span>` : ''}</span>
+    body = `<span class="c-version">
+      <span class="c-head"><b class="c-pct num">${cur.percent}% ready</b> <span class="c-when">${esc(cur.title)}, ${esc(forecastText(f))}</span>${f && f.conservative > f.likely ? ` <span class="c-sure">(85% sure: ${esc(f.conservativeText)})</span>` : ''}</span>
       <span class="c-benefit"><span>At 100%</span> ${esc(cur.benefit)}</span>
-      ${pieces(cur.tasks || [])}${legend(cur)}`;
+      ${legend(cur, ' in this version')}</span>`;
   } else if (milestones.length) {
     const last = milestones[milestones.length - 1];
-    body = `<span class="c-head"><b class="c-pct">Shipped</b> <span class="c-when">every planned version, up to ${esc(last.title)}</span></span>
-      ${pieces(last.tasks || [])}${legend(last)}`;
+    body = `<span class="c-version"><span class="c-head"><b class="c-pct">Shipped</b> <span class="c-when">every planned version, up to ${esc(last.title)}</span></span></span>`;
   } else {
-    const pct = tasks.length ? Math.round(((p.merged || 0) / tasks.length) * 100) : 0;
-    body = `<span class="c-head"><b class="c-pct num">${pct}%</b> <span class="c-when">of all tasks merged. No version planned yet</span></span>
-      ${pieces(tasks)}${legend({ done: p.merged || 0, total: tasks.length, review: p.review || 0, working: p.working || 0 })}`;
+    body = `<span class="c-version"><span class="c-head"><span class="c-when">No version planned yet. Every task counts toward the project as a whole.</span></span></span>`;
   }
+  const nextRefs = new Set(cur ? (cur.tasks || []).map((t) => t.ref) : []);
+  const stats = [
+    `<b>${p.working || 0}</b> working now`,
+    `<b>${usd(p.pace?.dayPace)}</b> on pace today`,
+    `<b>${usd(p.pace?.weekPace)}</b> on pace this week`,
+    p.eta > 0 ? `<b>${etaText(p.eta)}</b> to merge the rest` : '',
+  ].filter(Boolean).map((s) => `<span>${s}</span>`).join('');
   return `<button type="button" class="card${expanded ? ' on' : ''}${moved ? ' moved' : ''}" data-id="${esc(p.id)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="layers-${esc(p.id)}">
     <span class="c-name">${esc(p.name)}<span class="c-open" aria-hidden="true">${expanded ? 'Close' : 'Open'}</span></span>
     <span class="c-vision">${esc(p.vision || p.description)}</span>
+    ${swarmMap(tasks, nextRefs)}
     ${body}
-    <span class="c-now num">${plural(p.working || 0, 'agent')} working now · ${usd(p.pace?.weekPace)} on pace this week</span>
+    <span class="c-now num">${stats}</span>
   </button>`;
 }
 
@@ -137,12 +164,6 @@ export function projectLayers(p, { open = null, showAll = false, story = null, c
   const label = cta || (next ? `Work on "${clip(String(next.outcome || next.title).replace(/`/g, ''), 36)}" →` : 'Nothing open');
   const head = `<div class="phead">
     <div>
-      <ul class="facts num">
-        <li><b class="${p.working ? 'on' : ''}">${p.working || 0}</b>working now, ${p.weekAgents || 0} this week</li>
-        <li><b>${usd(p.pace?.dayPace)}</b>on pace today</li>
-        <li><b>${p.merged || 0}</b>of ${(p.tasks || []).length} tasks merged</li>
-        ${p.eta > 0 ? `<li><b>${etaText(p.eta)}</b>to merge the rest</li>` : ''}
-      </ul>
       <p class="next"><span>Open now</span> ${next ? esc(String(next.outcome || next.title).replace(/`/g, '')) : 'Nothing. Every task is merged or in review.'}</p>
     </div>
     <button type="button" class="primary" id="work" ${next ? '' : 'disabled'}>${esc(label)}</button>
