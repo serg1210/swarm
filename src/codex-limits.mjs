@@ -13,10 +13,12 @@ export function accountQuota(result) {
   const buckets = result?.rateLimitsByLimitId;
   const limits = buckets == null ? result?.rateLimits : buckets.codex;
   if (!limits || (limits.limitId != null && limits.limitId !== 'codex')) return null;
-  if (result.status === 'rejected' || limits.status === 'rejected' || result.ordinaryUsageAllowed === false || limits.spendControlReached === true ||
+  const states = [result, limits, limits.primary, limits.secondary].map(x => x?.status);
+  if (states.includes('rejected') || result.ordinaryUsageAllowed === false || limits.spendControlReached === true ||
       limits.rateLimitReachedType != null || limits.individualLimit?.remainingPercent <= 0) {
     return { status: 'rejected', fiveHour: null, weekly: null };
   }
+  if (states.some(s => s != null && s !== 'allowed')) return null;
   // A newer server can explicitly report unknown permission. Older versions lack the field.
   if ('ordinaryUsageAllowed' in result && result.ordinaryUsageAllowed !== true) return null;
   return normalizeCodexLimits({

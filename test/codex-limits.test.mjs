@@ -18,6 +18,9 @@ test('use the Codex bucket and honor account refusals even with low utilization'
   assert.equal(accountQuota({ ...old, rateLimitsByLimitId: { other } }), null);
   assert.equal(accountQuota({ rateLimits: other }), null);
   assert.equal(accountQuota({ ...account, ordinaryUsageAllowed: null }), null);
+  assert.equal(accountQuota({ ...account, status: 'unknown' }), null);
+  assert.equal(accountQuota({ rateLimitsByLimitId: { codex: { ...lite, status: 'unknown' } } }), null);
+  assert.equal(accountQuota({ rateLimits: { ...lite, secondary: { ...window(300), status: 'unknown' } } }), null);
   assert.equal(accountQuota({ ...account, ordinaryUsageAllowed: false }).status, 'rejected');
   for (const refusal of [{ status: 'rejected' }, { primary: { ...lite.primary, status: 'rejected' } },
     { rateLimitReachedType: 'reached' }, { spendControlReached: true },
