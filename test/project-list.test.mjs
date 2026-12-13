@@ -7,10 +7,10 @@ import { sortProjects, projectCard, projectLayers, tabs, taskRequest, projectPro
 const tasks = ['m','r','w','o','o'].map((state, i) => ({ ref: 'core/t' + i, title: 'Task ' + i, state }));
 const p = {
   id: 'core', name: 'Swarm core', vision: 'Help build things', tasks, merged: 1, working: 1, review: 1, open: 2,
-  current: { id: 'v2', tasks: [tasks[4]], benefit: 'Next release' }, pace: { weekPace: 3.5 },
+  current: { id: 'v2', tasks: [tasks[4]], benefit: 'Next release' }, spend: { day: 1, week: 3.5 },
 };
 const finished = { ...p, id: 'end', name: 'Finished', open: 0, merged: 1, working: 0, review: 0,
-  tasks: [{ ...tasks[0], ref: 'end/t' }], current: null, pace: { weekPace: 9 } };
+  tasks: [{ ...tasks[0], ref: 'end/t' }], current: null, spend: { day: 0, week: 9 } };
 
 test('every sortable column supports both directions, leaves the original order alone and counts direct sessions', () => {
   const list = [finished, p];

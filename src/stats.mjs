@@ -3,6 +3,7 @@
 // project files, so every number is one a reader can check in the repository.
 
 import { hallOfFame } from './fame.mjs';
+import { pace } from './pace.mjs';
 
 const usd = (n) => '$' + (Number(n) || 0).toFixed(2);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -17,7 +18,7 @@ export function bar(fraction, width = 20) {
 
 /**
  * board:    leaderboard() from src/ledger.mjs
- * projects: [{ id, name, tasks: [{ state }], milestone? }] as `swarm site-data` writes them
+ * projects: [{ id, name, tasks: [{ state }], milestone?, history? }] as `swarm site-data` writes them
  * me:       this machine's worker id, or null
  * models:   modelScorecard() rows from src/scorecard.mjs
  */
@@ -33,10 +34,11 @@ export function buildStats({ board, projects = [], me = null, models = [], now =
   return {
     totals: { tasks: board.totals?.tasks || 0, workers: board.totals?.workers || 0, costUsd: board.totals?.costUsd || 0 },
     week: { tasks: week },
+    pace: pace({ history: projects.flatMap((p) => p.history || []), now }),
     projects: projects.map((p) => {
       const done = p.tasks.filter((t) => t.state === 'done').length;
       const total = p.tasks.length;
-      return { id: p.id, name: p.name, done, total, fraction: total ? done / total : 0, milestone: p.milestone || null };
+      return { id: p.id, name: p.name, done, total, fraction: total ? done / total : 0, milestone: p.milestone || null, pace: pace({ history: p.history || [], now }) };
     }),
     me: me == null ? null : mine ? { id: me, handle: mine.handle, rank: mine.rank, tasks: mine.tasks, costUsd: mine.costUsd, linesChanged: mine.linesChanged } : { id: me, handle: null, rank: null, tasks: 0, costUsd: 0, linesChanged: 0 },
     people: people.length,
@@ -47,6 +49,7 @@ export function buildStats({ board, projects = [], me = null, models = [], now =
 /** The stats as plain text, for a terminal or a code block. */
 export function renderStats(stats) {
   const lines = [`Swarm: ${stats.totals.tasks} tasks merged by ${stats.totals.workers} workers, ${usd(stats.totals.costUsd)} donated`, `This week: ${stats.week.tasks} tasks merged`];
+  if (stats.pace) lines.push(`Pace: ${stats.pace.text}`);
   if (stats.projects.length) lines.push('');
   const width = Math.max(0, ...stats.projects.map((p) => p.name.length));
   for (const p of stats.projects) {
@@ -58,6 +61,7 @@ export function renderStats(stats) {
       lines.push(`${' '.repeat(width)}  ${m.eta || 'no pace yet'}${m.benefit ? `. At 100%: ${m.benefit}` : ''}`);
       if (m.forecast?.basis?.[0]) lines.push(`${' '.repeat(width)}  ${m.forecast.basis[0]}`);
     }
+    if (p.pace) lines.push(`${' '.repeat(width)}  Pace: ${p.pace.text}`);
   }
   if (stats.me) {
     lines.push('');
@@ -79,7 +83,7 @@ ${
 ${m.forecast?.basis?.[0] ? `<p class="m">${esc(m.forecast.basis[0])}</p>` : ''}
 <p><span>${p.done} of ${p.total} tasks merged in the whole project</span></p>`
           : `<p><progress value="${p.done}" max="${p.total}">${p.done} of ${p.total}</progress> <span>${p.done} of ${p.total} tasks merged</span></p>`
-      }</section>`;
+      }${p.pace ? `\n<p class="m">Pace: ${esc(p.pace.text)}</p>` : ''}</section>`;
     })
     .join('\n');
   const me = stats.me
