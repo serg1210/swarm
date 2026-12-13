@@ -23,12 +23,13 @@ function optionalLine(value, name, max) {
   return s;
 }
 
-export function taskTemplate({ title, size = 'S', paths = [], verify = [], outcome, feature } = {}) {
+export function taskTemplate({ title, size = 'S', paths = [], verify = [], outcome, feature, scope } = {}) {
   if (typeof title !== 'string') throw new TypeError('title is required');
   const t = title.trim();
   if (!t) throw new TypeError('title must not be empty');
   if (/[\r\n]/.test(t)) throw new TypeError('title must be a single line');
   if (!SIZES.includes(size)) throw new RangeError(`size must be one of ${SIZES.join(', ')}, got ${JSON.stringify(size)}`);
+  if (scope !== undefined && !['must', 'cut'].includes(scope)) throw new RangeError('scope must be must or cut');
   const p = stringList(paths, 'paths');
   const v = stringList(verify, 'verify');
   const o = optionalLine(outcome, 'outcome', 120);
@@ -38,6 +39,7 @@ export function taskTemplate({ title, size = 'S', paths = [], verify = [], outco
   if (v.length) lines.push(`verify: ${JSON.stringify(v)}`);
   if (o !== undefined) lines.push(`outcome: ${JSON.stringify(o)}`);
   if (f !== undefined) lines.push(`feature: ${JSON.stringify(f)}`);
+  if (scope !== undefined) lines.push(`scope: ${JSON.stringify(scope)}`);
   lines.push(
     '---',
     '',

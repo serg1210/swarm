@@ -1,6 +1,5 @@
-// Which open task a run takes. Quota does the most when agents pile onto the feature that is
-// already moving, so it ships, instead of leaving ten features a third done each. A task's
-// momentum is how many of its feature's siblings are merged or being worked on.
+// Runs favour the current version, then the next. Small tasks and features already moving
+// also get more weight. Momentum counts merged or claimed siblings of the same feature.
 
 const SIZE_ORDER = { S: 0, M: 1, L: 2 };
 const sizeRank = (row) => SIZE_ORDER[row.task?.size] ?? 3;
@@ -16,9 +15,10 @@ export function momentum(row, siblings = []) {
 /** Size preference: small tasks finish features sooner, so they weigh more. */
 const SIZE_WEIGHT = [3, 2, 1, 1];
 
-/** How strongly a run is drawn to a task: momentum counts most, then a small size. */
-export function pickWeight(row, siblings = []) {
-  return (1 + 2 * momentum(row, siblings)) * SIZE_WEIGHT[sizeRank(row)];
+/** The version multiplier preserves the relative weights within a release. */
+export function pickWeight(row, siblings = [], { focus } = {}) {
+  const version = focus?.current.has(row.task.ref) ? 3 : focus?.next.has(row.task.ref) ? 1.5 : 1;
+  return (1 + 2 * momentum(row, siblings)) * SIZE_WEIGHT[sizeRank(row)] * version;
 }
 
 /**
@@ -26,9 +26,9 @@ export function pickWeight(row, siblings = []) {
  * tasks win most draws while volunteers running at the same time still spread over the open tasks
  * instead of racing for one claim. Rows have the shape openTasks() returns.
  */
-export function pickTask(candidates, { siblings = [], random = Math.random } = {}) {
+export function pickTask(candidates, { siblings = [], random = Math.random, focus } = {}) {
   if (!candidates?.length) return null;
-  const weights = candidates.map((row) => pickWeight(row, siblings));
+  const weights = candidates.map((row) => pickWeight(row, siblings, { focus }));
   let at = random() * weights.reduce((n, w) => n + w, 0);
   for (let i = 0; i < candidates.length; i++) {
     at -= weights[i];

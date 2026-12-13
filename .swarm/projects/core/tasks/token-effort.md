@@ -2,6 +2,8 @@
 title: Estimate how much AI quota a release needs
 outcome: Every version can say how much leftover quota it needs, even before it has any merges
 feature: "Promises"
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["src/effort.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/token-effort.test.mjs"]

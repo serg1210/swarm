@@ -3,11 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter, matchesAny } from './util.mjs';
 import { ALWAYS_PROTECTED, reviewTarget, loadProjects, completedTasks } from './project.mjs';
+import { deliveryProblem } from './delivery.mjs';
 import { isoDate, validMove } from './promise.mjs';
 
 const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
 const SIZES = new Set(['S', 'M', 'L']);
+const STAGES = ['playable', 'vertical-slice', 'alpha', 'beta', '1.0'];
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Returns [{ file, problem }] for everything wrong under <root>/.swarm/projects. Never throws. */
@@ -58,6 +60,17 @@ function lintProject(root, id, problems) {
   }
 }
 
+/** Require a public HTTPS link the project page can display without embedded credentials. */
+function validDemo(value) {
+  if (typeof value !== 'string' || !/^https:\/\/[^/\\\s]/i.test(value) || /[\\\s\x00-\x1f\x7f]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 /** A milestone is a fixed set of existing tasks with one line on what it gives users. */
 function lintMilestones(milestones, taskIds, file, problems) {
   if (milestones === undefined) return;
@@ -72,7 +85,11 @@ function lintMilestones(milestones, taskIds, file, problems) {
     else if (seen.has(name)) problems.push({ file, problem: `milestone "${name}" is listed twice` });
     else seen.add(name);
     const label = name ? `milestone "${name}"` : at;
+    const issue = deliveryProblem(m);
+    if (issue) problems.push({ file, problem: `${label}: ${issue}` });
     if (m.title !== undefined && typeof m.title !== 'string') problems.push({ file, problem: `${label}: title must be a string` });
+    if (m.stage !== undefined && !STAGES.includes(m.stage)) problems.push({ file, problem: `${label}: stage must be one of ${STAGES.join(', ')}` });
+    if (m.demo !== undefined && !validDemo(m.demo)) problems.push({ file, problem: `${label}: demo must be an https:// address` });
     if (typeof m.benefit !== 'string' || !m.benefit.trim()) problems.push({ file, problem: `${label} needs a "benefit": one line on what reaching it gives users` });
     else if (m.benefit.trim().length > 120) problems.push({ file, problem: `${label}: benefit is longer than 120 characters` });
     if (m.target !== undefined && (typeof m.target !== 'string' || Number.isNaN(Date.parse(m.target)))) problems.push({ file, problem: `${label}: target must be a date such as 2026-12-31` });
@@ -80,6 +97,7 @@ function lintMilestones(milestones, taskIds, file, problems) {
     const move = m.promise;
     if (move !== undefined && !validMove(move)) problems.push({ file, problem: `${label}: promise needs promiseAt, at and a reason` });
     if (!Array.isArray(m.tasks) || !m.tasks.length) return problems.push({ file, problem: `${label} needs "tasks": the task ids it is made of` });
+    if (m.tasks.length > 10) problems.push({ file, problem: `${label} has ${m.tasks.length} tasks; split it so each version ships within about a week (10 at most)` });
     for (const id of m.tasks) {
       if (!taskIds.has(id)) problems.push({ file, problem: `${label} lists task "${id}", which does not exist` });
       else if (owner.has(id)) problems.push({ file, problem: `task "${id}" is in both milestone "${owner.get(id)}" and ${label}` });
@@ -128,6 +146,11 @@ function lintTask(root, file, abs, problems, protect = []) {
   const id = meta.id || path.basename(file, '.md');
   if (typeof id !== 'string' || !ID_RE.test(id)) problems.push({ file, problem: `id "${id}" must be lowercase letters, digits and dashes` });
   if (meta.status !== undefined && !STATUSES.has(meta.status)) problems.push({ file, problem: `status "${meta.status}" must be ready, blocked or draft` });
+  if (meta.deliveredBy !== undefined && (meta.deliveredBy !== 'maintainer' || meta.status !== 'blocked' ||
+      !ID_RE.test(id) || !fs.existsSync(path.join(path.dirname(abs), id + '.test.mjs')))) {
+    problems.push({ file, problem: 'maintainer delivery requires deliveredBy: maintainer, status: blocked and a pinned task test' });
+  }
+  if (meta.scope !== undefined && !['must', 'cut'].includes(meta.scope)) problems.push({ file, problem: `scope "${meta.scope}" must be must or cut` });
   if (typeof meta.outcome === 'string' && meta.outcome.trim().length > 120) problems.push({ file, problem: 'outcome is longer than 120 characters' });
   if (typeof meta.feature === 'string' && meta.feature.trim().length > 60) problems.push({ file, problem: 'feature is longer than 60 characters' });
   if (!body.trim()) problems.push({ file, problem: 'empty body' });

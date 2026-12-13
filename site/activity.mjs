@@ -9,9 +9,10 @@ const pick = (s, regex) => regex.exec(s)?.[0] || '';
 function comment(c, scope) {
   const issue = 'https://api.github.com/repos/' + scope + '/issues/';
   const web = 'https://github.com/' + scope;
-  if (!id(c?.id) || !timestamp(c.updated_at) || !timestamp(c.created_at) || !c.issue_url?.startsWith(issue)) return;
+  if (!id(c?.id) || !timestamp(c.updated_at) || !timestamp(c.created_at) || typeof c.issue_url !== 'string') return;
   const n = Number(c.issue_url.slice(issue.length));
-  if (!id(n) || c.issue_url !== issue + n) return;
+  // GitHub preserves owner and repository case, while the registry lowercases both.
+  if (!id(n) || c.issue_url.toLowerCase() !== issue.toLowerCase() + n) return;
   const text = String(c.body || '').trim();
   // Ignore arbitrary discussion, review notes and stopped sessions. This is a full
   // replacement on each successful read, so a stop or deletion removes the old row.
@@ -33,6 +34,9 @@ function comment(c, scope) {
 function pull(p, scope) {
   const web = 'https://github.com/' + scope;
   if (!id(p?.number) || !timestamp(p.created_at) || !['open', 'closed'].includes(p.state)) throw Error('Invalid PR');
+  // A fork's head may be anywhere, but the PR must target the selected repository.
+  const destination = p.base?.repo?.full_name;
+  if (destination !== undefined && (typeof destination !== 'string' || destination.toLowerCase() !== scope.toLowerCase())) throw Error('Unexpected PR destination');
   const head = { ref: String(p.head?.ref || '') };
   const body = pick(p.body, /API-equivalent cost \$\d+(\.\d+)?/) + ' ' + pick(p.body, /\d+ line\(s\) changed/);
   return { number: p.number, state: p.state, head, body, user: login(p), title: String(p.title || '').slice(0, 256),
