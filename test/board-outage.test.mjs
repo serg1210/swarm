@@ -233,3 +233,28 @@ test('a linked task waits for its own repository and disappears again on expiry'
   assert.match(preview(), /Checking task availability/);
   assert.doesNotMatch(preview(), /data-preview/);
 });
+
+test('the expiry timer cannot turn a recently active tab into an idle tab before the next poll', async t => {
+  const env = simulation(t);
+  env.comments = [env.checkIn()];
+  const tab = env.tab();
+  await flush();
+  assert.match(tab.bar(), /1 active/);
+  assert.equal(env.reads.length, 3);
+  env.now += 121000;
+  tab.tick();
+  assert.doesNotMatch(tab.bar(), /1 active/);
+  await tab.poll();
+  assert.equal(env.reads.length, 4);
+  assert.match(tab.bar(), /1 active/);
+  env.comments = [];
+  env.now += 121000;
+  tab.tick();
+  await tab.poll();
+  assert.match(tab.bar(), /No active signals/);
+  const reads = env.reads.length;
+  env.now += 121000;
+  tab.tick();
+  await tab.poll();
+  assert.equal(env.reads.length, reads, 'a confirmed stop returns the tab to idle pacing');
+});

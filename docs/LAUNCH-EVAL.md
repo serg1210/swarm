@@ -12,15 +12,17 @@
 | GitHub previews | 5 of 5 returned the named task, size S, editable paths, checks `unit-tests` and `task-1`, network off, and an exact start command bound to `3730b399f91a875ce0c934050a5a5890e4f8ab3a`. | Read-only previews. No claims, paid agent runs, fork writes, or human results. |
 | Local launch | Both runner choices passed HTTP loopback. Two concurrent clicks produced one callback. Wrong origin, credential, repository, task, runner, replay and expired link did not start work. | Real local HTTP, inert callback. Browser permission prompts, actual CLI sign-in and agent completion remain untested. |
 | Board integration | The actual page module handled an edited progress message, release, check-in removal, conditional refresh, stale comments with fresh PRs, consent, and same-number PRs in two repositories. | Scripted DOM and GitHub fixtures. External credit was isolated from the local receipt. No external pilot repository is in the registry. |
+| Board recovery | Two idle tabs used nine GitHub pages in 45 simulated minutes. A manual refresh used the final three pages, found three check-ins under one login and replaced the PR list. Both tabs dropped unconfirmed activity. The shared feed still updated during backoff. | Local page module with a simulated clock, storage, lock and GitHub responses. Live deployment and real browser behavior still need verification. |
 | Human pilot | [Recruitment issue](https://github.com/serg1210/swarm/issues/127) had zero comments at inspection. No verified trial results were available. | Do not count automated tests or earlier project receipts as pilot users. |
 
 Live previews covered [phone invite](https://github.com/serg1210/swarm/issues/157), [pilot links](https://github.com/serg1210/swarm/issues/158), [pilot referrals](https://github.com/serg1210/swarm/issues/159), [proposal guide](https://github.com/serg1210/swarm/issues/160) and [setup fallback](https://github.com/serg1210/swarm/issues/161). On the second read, [a PR for the proposal guide](https://github.com/serg1210/swarm/pull/165) and [a claim on setup fallback](https://github.com/serg1210/swarm/issues/161#issuecomment-7661965909) had removed two offers. This left three ready tasks and a shortfall of 17. Neither event establishes a new volunteer conversion.
 
 ## Reproduce
 
-Run from the repository root with Node 22. The first two commands use local fixtures and loopback. The final three require GitHub access. Substitute any currently available task if the example has been taken.
+Run from the repository root with Node 22. The board tests use local fixtures. The pairing check needs loopback. The final three commands require GitHub access. Substitute any currently available task if the example has been taken.
 
 ```sh
+node --test test/board-outage.test.mjs test/presence.test.mjs
 node scripts/eval-board.mjs
 node scripts/eval-pairing.mjs
 node --test test/*.test.mjs gtm/test/*.test.mjs

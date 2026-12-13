@@ -905,6 +905,11 @@ input, textarea { min-width: 0; }
     const updates = S.comments ? liveFeed(S.comments, { now, claims: held }) : [];
 
     const working = workingNow(claimed, updates, now);
+    // The freshness timer may run just before the network poll. Remember which
+    // signals still deserve a prompt recheck, without displaying them as live.
+    const recentSessions = checkIns(S.comments, now);
+    const watchUntil = Math.max(0, ...recentSessions.map(e => e.expires),
+      ...[...working.values()].filter(c => !c.quiet).map(c => c.expires));
     if (!S.signals) for (const claim of working.values()) claim.quiet = true;
 
     // Pace. Spend is counted when an agent ran, merged or not: live from the pull requests, or
@@ -923,7 +928,7 @@ input, textarea { min-width: 0; }
       return { day, week, dayPace: (day / Math.max((now - day0) / 3600000, 3)) * 24, weekPace: (week / Math.max((now - week0) / DAY, 1)) * 7 };
     };
 
-    const sessions = S.signals ? checkIns(S.comments, now) : [];
+    const sessions = S.signals ? recentSessions : [];
     const projects = d.projects.map((p) => {
       const stats = d.byProject?.[p.id] || { agents: [], weekAgents: [], workers: [], first: null };
       const board = liveProject(p, { forecast, now, receipts, pulls, working, live: S.live, prsFresh: S.prs });
@@ -942,7 +947,7 @@ input, textarea { min-width: 0; }
     const active = projects.reduce((n, p) => n + p.working + p.sessions.length, 0);
     const repoPulls = openPulls(S.pulls);
     for (const row of [...events, ...pulls, ...live, ...working.values()]) row.repo = scope;
-    return { repo: scope, status, projects, events, pulls, working, live, active, repoPulls };
+    return { repo: scope, status, watchUntil, projects, events, pulls, working, live, active, repoPulls };
   }
 
   // Never join by task ref, worker key or PR number across repository boundaries.
@@ -1711,7 +1716,8 @@ input, textarea { min-width: 0; }
         let requests;
         try { requests = JSON.parse(localStorage.getItem(budgetKey) || '[]'); } catch { continue; }
         const policy = { now, hidden: document.hidden, until: holdUntil, requests, automatic: !manual,
-          urgent: Boolean(S.pending || currentModel?.active || state[kind]?.failed || (repo !== REPO && !state[kind])) };
+          urgent: S.pending?.repo === repo || currentModel?.groups.get(repo)?.watchUntil > now ||
+            state[kind]?.failed === true || (repo !== REPO && !state[kind]) };
         if (state[kind]?.at > now) delete state[kind];
         if (now < nextTry[key] || !nextRead(manual ? [] : [state[kind]], policy, freshFor[kind]).poll) continue;
         checks++;
@@ -1798,8 +1804,9 @@ input, textarea { min-width: 0; }
   // Watch for a shared feed between GitHub reads. Keep idle tabs at the normal cadence.
   let nextIdle = Date.now() + 20000;
   setInterval(() => {
-    if (!currentModel?.active && Date.now() < nextIdle) return;
-    nextIdle = Date.now() + 20000;
+    const now = Date.now();
+    if (!S.pending && !currentModel?.coverage.tracked.some(g => g.watchUntil > now) && now < nextIdle) return;
+    nextIdle = now + 20000;
     poll();
   }, 10000);
   setInterval(tick, 1000);
