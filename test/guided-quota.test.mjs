@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { guidedQuotaDecision } from '../src/cli.mjs';
+import { guidedQuotaDecision, quotaDecision } from '../src/cli.mjs';
 
 const now = new Date('2026-12-10T12:00:00Z');
 const windowAt = (utilization = 0.1, hours = 1) => ({
@@ -39,16 +39,23 @@ test('missing, expired, invalid and rejected windows stop a guided contribution'
   }
 });
 
-test('the guided gate keeps the configured reserve and pacing even for weekly-only plans', () => {
+test('the guided gate always keeps the configured reserve', () => {
   for (const limits of [single, both]) {
     assert.match(decide({ ...limits, weekly: windowAt(0.8) }).reason, /reserve/);
     assert.match(decide(limits, { reserve: 0.95 }).reason, /reserve/);
     assert.throws(() => decide(limits, { reserve: -1 }), /Invalid quota reserve/);
-    const early = { ...limits, weekly: windowAt(0.5, 160) };
-    assert.equal(decide(early).paced, true);
-    assert.equal(decide(early, { pace: false }).go, true);
   }
   assert.match(decide({ ...both, fiveHour: windowAt(0.8) }).reason, /reserve/);
+});
+
+test('only a guided attempt can proceed when the forecast says wait but the reserve has room', () => {
+  for (const [runner, sample] of [['codex', single], ['codex', both], ['claude', both]]) {
+    const limits = { ...sample, weekly: windowAt(0.32, 160) };
+    assert.equal(quotaDecision(limits, { reserve: 0.2, pace: true, now }).paced, true);
+    assert.equal(decide(limits, { pace: true }, runner).go, true);
+    assert.equal(decide(limits, { reserve: 0.7 }, runner).go, false);
+    assert.equal(decide({ ...limits, weekly: windowAt(0.8) }, {}, runner).go, false);
+  }
 });
 
 test('connect checks sign-in privately, checks Codex quota and never starts a model', t => {

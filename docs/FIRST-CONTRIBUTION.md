@@ -50,5 +50,7 @@ local estimate. After switching accounts, refresh your local session first.
 Claude's quota probe may spend quota, so it waits for your start approval.
 
 The guided start needs current five-hour and weekly windows unless Codex explicitly
-reports the supported weekly-only plan. Your reserve and pacing still apply.
+reports the supported weekly-only plan. Your reserve still applies.
+A usage forecast can delay automatic donations. It does not block one explicitly
+approved first attempt. Codex cannot guarantee a dollar cap.
 Neither runner can promise that one task fits in the quota you have left.

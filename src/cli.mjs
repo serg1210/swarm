@@ -294,21 +294,28 @@ export function guidedQuotaDecision(runnerName, limits, config = {}, now = new D
       : 'Need both current quota windows. Check your login and run `swarm quota --runner claude` before retrying.';
     return { go: false, reason };
   }
-  return quotaDecision(limits, { reserve: guidedReserve(config), pace: paceOn({}, config), now });
+  // One explicitly approved attempt can use available quota above the reserve.
+  // Forecast pacing still governs ordinary runs, including automated donations.
+  return quotaDecision(limits, { reserve: guidedReserve(config), pace: false, now });
 }
+
+// Sign-in and probe capabilities are shared by connect and first --start.
+const guidedRunners = new Map([
+  ['codex', { status: ['login', 'status'], login: 'codex login', freeProbe: true }],
+  ['claude', { status: ['auth', 'status'], login: 'claude auth login', freeProbe: false }],
+]);
 
 async function guidedPreflight(runner, config, { connecting = false } = {}) {
   const { name } = runner;
-  if (!['codex', 'claude'].includes(name)) throw new Error('Choose Codex or Claude Code for a first contribution.');
+  const profile = guidedRunners.get(name);
+  if (!profile) throw new Error('Choose a supported runner for a first contribution.');
   if (!(await which(name))) throw Error('Install and sign in to ' + name + ' first.');
-  const args = name === 'codex' ? ['login', 'status'] : ['auth', 'status'];
-  const auth = await run(name, args, { timeoutMs: 10_000, maxBuffer: 0 }).catch(() => null);
+  const auth = await run(name, profile.status, { timeoutMs: 10_000, maxBuffer: 0 }).catch(() => null);
   if (auth?.code !== 0 || auth.timedOut) {
-    const login = name === 'codex' ? 'codex login' : 'claude auth login';
-    throw new Error('Could not confirm sign-in. Run `' + login + '`, then retry.');
+    throw new Error('Could not confirm sign-in. Run `' + profile.login + '`, then retry.');
   }
   guidedReserve(config); // Reject bad configuration before a paid Claude probe.
-  if (connecting && name === 'claude') return; // Only Start authorizes the Claude request.
+  if (connecting && !profile.freeProbe) return; // Only Start authorizes a paid request.
   step('Checking your quota');
   let limits;
   try {
@@ -626,7 +633,7 @@ const commands = {
   async connect(args) {
     const { repo, task, runner } = args;
     const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
-    if (!entry || !['codex','claude'].includes(runner)) {
+    if (!entry || !guidedRunners.has(runner)) {
       throw Error('Choose a listed project, a task and an installed runner from the project page.');
     }
     await guidedPreflight(getRunner(runner), loadConfig(), { connecting: true });

@@ -112,7 +112,10 @@ small to try. The [original pilot](PILOT.md) needs enough ready tasks for each p
    steps. Check the latest fresh local sample and request account limits without
    starting a turn. Respect a refusal from either source. Only an explicit
    unsupported-method response permits a fresh local sample alone. Wait for start approval before
-   making Claude's potentially billable quota probe. Keep reserve and pacing.
+   making Claude's potentially billable quota probe. For one approved first task,
+   enforce the reserve and current limits even if forecast pacing is disabled.
+   The forecast alone can defer ordinary donations but cannot block this attempt.
+   Codex estimates cost and cannot enforce a dollar cap.
    Require both current windows unless the Codex bucket explicitly reports
    `self_serve_business_prolite`, a live weekly window and a null companion.
    Missing data, rejection and expired windows cannot establish that exception.
