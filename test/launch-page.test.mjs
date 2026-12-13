@@ -140,6 +140,46 @@ test('a failed read blocks new drafts, retry preserves input, edits discard late
   assert.equal(a.get('check-project').disabled, false);
 });
 
+test('proposal lookups share GitHub cooldowns and still recognize the host catalog', async () => {
+  const data = base(), storage = new Map();
+  data.projects[0].repoId = 1461940868;
+  const reset = Math.ceil(Date.now() / 1000) + 600;
+  let reads = 0;
+  const limited = async () => {
+    reads++;
+    return response(null, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) });
+  };
+  const a = await client(data, limited, { storage });
+  a.get('add-url').value = 'org/app';
+  a.get('project-goal').value = 'Fix links';
+  a.submit();
+  await settle();
+  const retry = new Date(reset * 1000 + 1000).toLocaleTimeString();
+  assert.ok(a.get('add-msg').textContent.includes(retry));
+  assert.equal(a.get('project-goal').value, 'Fix links');
+  assert.equal(a.get('project-draft').href, undefined);
+  const b = await client(data, limited, { storage, url: home + '?project=serg1210%2Fswarm' });
+  assert.equal(b.get('project-draft').href, 'https://github.com/serg1210/swarm');
+  assert.match(b.get('proposal-status').textContent, /listed/);
+  b.get('add-url').value = 'other/app';
+  b.submit();
+  await settle();
+  assert.ok(b.get('add-msg').textContent.includes(retry));
+  assert.equal(b.get('project-draft').href, undefined);
+  assert.equal(reads, 1);
+});
+
+test('rate limiting during the issue lookup hides the draft and shows the retry time', async () => {
+  const a = await client(base(), async url => url === api + 'org/app' ?
+    response(meta) : response(null, 429, { 'retry-after': '90' }));
+  a.get('add-url').value = 'org/app';
+  a.get('project-goal').value = 'Improve setup';
+  a.submit();
+  await settle();
+  assert.match(a.get('proposal-status').textContent, /Retry after/);
+  assert.equal(a.get('project-draft').href, undefined);
+});
+
 test('two tabs respect a shared throttle and recover a stopped agent through Pages', async () => {
   for (const code of [403, 429]) {
     const data = base(), storage = new Map();
