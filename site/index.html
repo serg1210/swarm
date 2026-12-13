@@ -745,8 +745,8 @@ input, textarea { min-width: 0; }
 {
   "imports": {
     "./activity-budget.mjs": "./activity-budget.mjs?v=d5a8d7329df1",
-    "./activity-source.mjs": "./activity-source.mjs?v=d34e68543071",
-    "./activity.mjs": "./activity.mjs?v=5a3f865550d6",
+    "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
+    "./activity.mjs": "./activity.mjs?v=20386659d8a0",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=d8d674dc28d5",
     "./first.mjs": "./first.mjs?v=f698280fb9e1",
@@ -962,7 +962,8 @@ input, textarea { min-width: 0; }
       groups.set(repo, external);
     }
     const all = [...groups.values()];
-    return { ...m, groups, projects: all.flatMap(g => g.projects), live: all.flatMap(g => g.live),
+    return { ...m, groups, active: all.reduce((n, g) => n + g.active, 0),
+      projects: all.flatMap(g => g.projects), live: all.flatMap(g => g.live),
       events: all.flatMap(g => g.events).sort((a,b) => Date.parse(b.t) - Date.parse(a.t)) };
   }
 
@@ -1193,7 +1194,7 @@ input, textarea { min-width: 0; }
   function renderStream(m) {
     const now = Date.now();
     const deadlines = [...m.live.filter(e => e.direct).map(e => e.expires),
-      ...[...m.working.values()].map(c => c.expires),
+      ...[...m.groups.values()].flatMap(g => [...g.working.values()].map(c => c.expires)),
       ...m.projects.flatMap(p => p.tasks.filter(t => t.claim).map(t => Date.parse(t.claim.t) + t.claim.ttl * 60000)),
       ...[...m.groups.keys()].flatMap(repo => feeds.map(k => source(repo)[k]?.at + freshFor[k]))];
     S.expires = Math.min(...deadlines.filter(t => t > now));
@@ -1685,6 +1686,7 @@ input, textarea { min-width: 0; }
   $('check-now').addEventListener('click', async () => {
     const now = Date.now();
     if (syncing || document.hidden || now < holdUntil || now < manualAfter) return;
+    if (!S.data) return poll();
     manualAfter = now + 30000;
     $('check-now').disabled = true;
     await sync(true);
@@ -1756,7 +1758,12 @@ input, textarea { min-width: 0; }
     try {
       let locks;
       try { locks = navigator.locks; } catch { /* Some private browsing modes disable locks. */ }
-      if (locks) await locks.request(cacheKey, () => refresh(manual));
+      if (locks) {
+        try { await locks.request(cacheKey, () => refresh(manual)); }
+        catch (error) {
+          if (!['SecurityError', 'NotAllowedError'].includes(error.name)) throw error;
+        }
+      }
       // Without a cross-tab lock rely on the shared snapshot alone.
     } finally { syncing = false; }
   }

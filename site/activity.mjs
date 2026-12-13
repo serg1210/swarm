@@ -92,9 +92,18 @@ export function accept(state, data, now = Date.now(), scope = repo) {
   let changed = false;
   for (const kind of feeds) {
     const sample = data?.[kind];
-    if (!Number.isSafeInteger(sample?.at) || sample.at < (state[kind]?.at || 0) ||
-        (sample.at === state[kind]?.at && (sample.source !== 'pages' || state[kind].source === 'pages')) ||
+    const previous = state[kind];
+    if (!Number.isSafeInteger(sample?.at) || sample.at < (previous?.at || 0) ||
         sample.at > now || now - sample.at >= 86400000) continue;
+    if (previous?.at === sample.at) {
+      // Another open tab may have failed to refresh this exact sample. Keep the
+      // original timestamp and rows, and require a newer read to lift the failure.
+      if (sample.failed === true && !previous.failed && Array.isArray(sample.rows)) {
+        previous.failed = true;
+        changed = true;
+      }
+      if (previous.failed || sample.source !== 'pages' || previous.source === 'pages') continue;
+    }
     try {
       state[kind] = { at: sample.at, rows: projectRows(kind, sample.rows, scope), ...(sample.source ? { source: sample.source } : {}) };
       if (sample.failed === true) state[kind].failed = true;

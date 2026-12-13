@@ -144,6 +144,7 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
   for (const code of [403, 429]) {
     const data = base(), storage = new Map();
     const ts = new Date(Date.now() - 5000).toISOString();
+    data.activity.comments.at -= 5000;
     data.activity.comments.rows = [{ id: 9, user: { login: 'example' }, body: 'Swarm active core codex testing',
       issue_url: api + 'serg1210/swarm/issues/120', updated_at: ts, created_at: ts }];
     let calls = 0;
@@ -152,12 +153,12 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
       return response(null, code, { 'retry-after': '60' });
     };
     const a = await client(data, request, { storage });
+    const b = await client(data, request, { storage });
     assert.equal(calls, 0);
     assert.match(a.get('project-rows').innerHTML, /Codex · testing/);
     await a.sync(true);
     assert.equal(calls, 1);
     assert.doesNotMatch(a.get('project-rows').innerHTML, /Codex · testing/);
-    const b = await client(data, request, { storage });
     await b.sync(true);
     assert.equal(calls, 1);
     assert.doesNotMatch(b.get('project-rows').innerHTML, /Codex · testing/);
