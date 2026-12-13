@@ -49,6 +49,9 @@ export function parseMarker(body, taskRef) {
   }
 }
 
+// Review notes carried in a reject note: enough to say why, short enough to stay a hint.
+const REASON_MAX = 1500;
+
 /**
  * Replay a task issue's comments, oldest first.
  * Returns the live claims in winning order, how often each verify step failed before, and how
@@ -61,6 +64,7 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
   let live = [];
   const failures = {};
   let rejected = new Set(); // work commits, so one submission is never counted twice
+  let reason = null; // the latest trusted rejection's review notes, shown to the next worker
   const steps = new Set([...knownSteps, 'policy', 'practices', 'agent']);
   for (const c of comments) {
     const doc = parseMarker(c.body, taskRef);
@@ -76,16 +80,18 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
       if (steps.has(doc.failedStep)) failures[doc.failedStep] = (failures[doc.failedStep] || 0) + 1;
     } else if (doc.kind === 'reject' && c.trusted) {
       if (typeof doc.work === 'string') rejected.add(doc.work);
+      if (typeof doc.reason === 'string' && doc.reason.trim()) reason = doc.reason.trim().slice(0, REASON_MAX);
       // A worker's claim is not released when it submits, so it would otherwise hold the task
       // until it lapsed, long after the submission it stood for was closed.
       live = live.filter((x) => x.worker !== doc.worker);
     } else if (doc.kind === 'reopen' && c.trusted) {
       rejected = new Set();
+      reason = null;
     }
     // `progress` only tells the site what a worker is doing; it changes no claim.
   }
   if (rejected.size) failures.review = rejected.size;
-  return { live, failures, rejections: rejected.size };
+  return { live, failures, rejections: rejected.size, reason };
 }
 
 const CLOUD = process.env.CLAUDE_CODE_REMOTE === 'true';
@@ -276,6 +282,7 @@ export class GitHubBoard {
     this.unpublished = new Set();
     this.failures = new Map();
     this.rejected = new Map();
+    this.reasons = new Map();
     const live = new Map();
     // shortcut: only the 100 most recently updated closed pull requests; an older one's claim simply runs out.
     const closed = await this.#closedPrs().catch(() => []);
@@ -289,6 +296,7 @@ export class GitHubBoard {
         const r = this.#resolve(project, task, issue, closed);
         this.failures.set(task.ref, r.failures);
         if (r.rejections) this.rejected.set(task.ref, r.rejections);
+        if (r.reason) this.reasons.set(task.ref, r.reason);
         if (r.live.length) live.set(task.ref, r.live.map((c) => ({ ...c, mine: c.worker === this.identity?.id })));
       }
     }
@@ -300,9 +308,10 @@ export class GitHubBoard {
     return live;
   }
 
-  /** How often each verify step failed for earlier workers on this task. */
+  /** How often each verify step failed for earlier workers on this task, and why review last rejected it. */
   hints(taskRef) {
-    return { failures: this.failures?.get(taskRef) || {} };
+    const review = this.reasons?.get(taskRef);
+    return { failures: this.failures?.get(taskRef) || {}, ...(review ? { review } : {}) };
   }
 
   branchFor(task) {
@@ -456,12 +465,12 @@ export class GitHubBoard {
    * `worker` and `work` are the submitter and the work commit, as the signed receipt has them.
    * Returns how many submissions for the task have been rejected since it was last reopened.
    */
-  async withdraw(sub, { worker = sub.worker, work = sub.head } = {}) {
+  async withdraw(sub, { worker = sub.worker, work = sub.head, reason } = {}) {
     if (!(await this.canPush())) return null;
     const issue = (await this.#taskIssues()).get(sub.taskRef);
     let rejections = 0;
     if (issue) {
-      const fields = { task: sub.taskRef, work, submission: sub.id, worker };
+      const fields = { task: sub.taskRef, work, submission: sub.id, worker, ...(typeof reason === 'string' && reason.trim() ? { reason: reason.trim().slice(0, REASON_MAX) } : {}) };
       await this.#comment(issue, 'reject', fields, `Submission #${sub.id} from worker \`${worker}\` was rejected in review and closed. The task is open for another attempt.`);
       rejections = resolveClaims(await this.#log(issue.number), { taskRef: sub.taskRef, ttlMinutes: 0 }).rejections;
     }

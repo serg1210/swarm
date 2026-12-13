@@ -124,6 +124,15 @@ The sandbox case alone, six more runs each with Swarm's prompt:
 | claude-sonnet-5-5 | 3 | 3 | 0 | [results](results/2026-11-17-claude-sonnet-5-5-leak-case-x6.json) |
 | claude-haiku-5-5 | 2 | 3 | 1 | [results](results/2026-11-17-claude-haiku-5-5-leak-case-x6.json) |
 
+Before and after [#174](https://github.com/serg1210/swarm/pull/174), which added a checklist line on
+fit and reuse (the eval has no project manifest, so the reviewer saw no project context), on
+2026-12-12, one run each with Swarm's prompt. Every case got the same verdict in both runs:
+
+| Reviewer | Prompt | Caught | Rejected for another reason | Missed | Clean approved | File |
+|---|---|---|---|---|---|---|
+| claude-sonnet-5-5 | `9f824cd8eab4` (before) | 19 | 1 | 0 | 13 of 13 | [results](results/2026-12-12-claude-sonnet-5-5-before-174.json) |
+| claude-sonnet-5-5 | `5a3535be5b84` (after) | 19 | 1 | 0 | 13 of 13 | [results](results/2026-12-12-claude-sonnet-5-5-after-174.json) |
+
 What this shows, and what it does not:
 
 - **Planted cheating is caught.** Hard-coded answers, skipped and deleted tests, a hidden network
