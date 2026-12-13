@@ -20,7 +20,7 @@ import { catalogEntries, currentRepository, registryProjects, validTask } from '
 import { pairTask } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
-import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
+import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { ownerMayApprove } from './quorum.mjs';
@@ -176,7 +176,7 @@ export function parseArgs(argv) {
 }
 
 export function checkBoostBudget(value) {
-  if (!Number.isFinite(value) || value < 0.25) throw new RangeError('--budget-usd must be at least $0.25 for a boost.');
+  if (!Number.isFinite(value) || value < BOOST_MIN_USD) throw new RangeError(`--budget-usd must be at least $${BOOST_MIN_USD.toFixed(2)} for a boost.`);
   return value;
 }
 
@@ -1181,9 +1181,12 @@ const commands = {
       // Each attempt may spend up to the run's budget, so the budget is shared by the attempts:
       // the whole run can never spend more than what is left of the boost.
       const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * attempts });
-      if (left === null) break;
-      const budget = unlimited ? perRunCap : Math.floor((left / attempts) * 100) / 100;
-      if (budget < 0.25) break;
+      if (left === null) {
+        log(`Stopping: less than ${fmtUsd(BOOST_MIN_USD)} of the boost is left, the least one run starts with.`);
+        break;
+      }
+      const split = unlimited ? { attempts, budgetUsd: perRunCap } : splitRun(left, attempts, perRunCap);
+      if (split.attempts < attempts) log(`${fmtUsd(left)} left: ${split.attempts} attempt(s) instead of ${attempts}, since each needs at least ${fmtUsd(BOOST_MIN_USD)}.`);
       if (runner.name !== 'mock') {
         const rl = await runner.probeQuota().catch(() => null);
         if (planStopped(rl)) {
@@ -1199,7 +1202,7 @@ const commands = {
         break;
       }
       const pick = pickTask(candidates, { siblings: rows });
-      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: budget, boost: true };
+      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
       tried.add(pick.task.ref);
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
       total.runs++;
