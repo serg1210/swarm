@@ -16,6 +16,19 @@ owner exception applies only to the owner's GitHub account and only where
 `review.ownerMayApprove` is true. Each account counts once. A second worker key
 under the same account does not count as a second reviewer.
 
+## One-time exception for PR #166
+
+Only [PR #166 at cac06fb](https://github.com/serg1210/swarm/pull/166/commits/cac06fb02b0508e380f57a2fa0e76fd120263f08)
+qualifies for a single explicit owner decision instead of the usual two approvals.
+It must be open, ready for review, and submitted by the owner from the original
+branch in this repository to `main`. The owner must approve the full commit ID.
+An earlier approval does not carry over. A rejection still blocks the change.
+
+This exception concerns `swarm-review` only. GitHub must still pass `verify`.
+A new commit or another PR must follow the ordinary rules. The exception
+does not apply to the PR that proposes this policy. Remove the exception and
+its tests once #166 closes.
+
 ## Recording the decision
 
 - **Owner** — Open the details of the pending check and copy the command into

@@ -41,6 +41,16 @@ function signedVote(body, receipt) {
   return { verdict: doc.verdict, key: doc.signer.id };
 }
 
+// Delete after #166 closes. Match GitHub's immutable identities as well as the exact
+// revision. Neither a fork nor a different PR pointing at this commit qualifies.
+function launchException(pr, owner) {
+  return pr.number === 166 && pr.id === 5798325937 && pr.state === 'open' && pr.draft === false &&
+    owner === 18102652 && pr.base?.repo?.owner?.id === owner && pr.user.id === owner &&
+    pr.base.repo.id === 1461940868 && pr.base.ref === 'main' &&
+    pr.head?.repo?.id === pr.base.repo.id && pr.head.ref === 'feat/launch-contribution-flow' &&
+    pr.head.sha === 'cac06fb02b0508e380f57a2fa0e76fd120263f08';
+}
+
 export function decide({ pr, owner, trusted, policy, receipt, comments, reviews }) {
   const author = pr.user.id;
   const self = policy.allowOwner && author === owner;
@@ -83,6 +93,11 @@ export function decide({ pr, owner, trusted, policy, receipt, comments, reviews 
     (independent ? 'Independently reviewed' : 'Awaiting review');
   const count = `${accounts.size}/${policy.need}`;
   if (accounts.size >= policy.need) return { state: 'success', description: label + ' (' + count + ')' };
+  // Only after rejection checks and normal quorum. Never synthesize a reviewer.
+  if (policy.need === 2 && self && !receipt && manual.get(owner)?.verdict === 'approve' &&
+      launchException(pr, owner)) {
+    return { state: 'success', description: 'Owner-approved (1/1) under the one-time #166 exception' };
+  }
   const hint = self && !own ? 'owner or independent approval needed' : 'independent approval needed';
   return { state: 'pending', description: `${label} (${count}) - ${hint}` };
 }

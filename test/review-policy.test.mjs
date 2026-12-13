@@ -167,3 +167,54 @@ test('JSON in reviewer notes cannot hide a rejection from the GitHub board', asy
   }, other));
   assert.equal(review({ receipt, comments }).state, 'failure');
 });
+
+const launchOwner = 18102652;
+const launchRepo = { id: 1461940868, owner: user(launchOwner), html_url: 'https://github.com/serg1210/swarm' };
+const launch = {
+  ...pr, number: 166, id: 5798325937, draft: false, user: user(launchOwner),
+  head: { repo: launchRepo, ref: 'feat/launch-contribution-flow', sha: 'cac06fb02b0508e380f57a2fa0e76fd120263f08' },
+  base: { ...pr.base, repo: launchRepo },
+};
+const approveLaunch = command(launchOwner, 'approve', launch.head.sha);
+const exception = (opts = {}) => review({ owner: launchOwner, policy: sensitive, pr: launch, comments: [approveLaunch], ...opts });
+
+test('only the explicit owner decision on the one #166 revision qualifies', () => {
+  assert.deepEqual(exception(), { state: 'success', description: 'Owner-approved (1/1) under the one-time #166 exception' });
+  for (const comments of [[], [command(launchOwner, 'approve', 'af94c2d336c6249692e9fef27190cde628cc6522')],
+    [command(2, 'approve', launch.head.sha)], [{ ...approveLaunch, updated_at: '2026-12-13T00:00:00Z' }]]) {
+    assert.equal(exception({ comments }).state, 'pending');
+  }
+  assert.equal(exception({ receipt, comments: [vote(launchOwner, submitter)] }).state, 'pending');
+  assert.equal(exception({ policy: { need: 3, allowOwner: true } }).state, 'pending');
+  assert.equal(exception({ policy: { need: 2, allowOwner: false } }).state, 'pending');
+  assert.equal(exception({ comments: [approveLaunch, command(launchOwner, 'reject', launch.head.sha)] }).state, 'failure');
+  assert.equal(exception({ reviews: [opinion(2, 'CHANGES_REQUESTED', launch.head.sha)] }).state, 'failure');
+  assert.match(exception({ reviews: [opinion(2, 'APPROVED', launch.head.sha)] }).description, /independent review \(2\/2\)/);
+});
+
+test('approval cannot transfer to another author, repository, branch, PR or head, even with a fresh vote', () => {
+  for (const patch of [
+    { number: 167 }, { id: launch.id + 1 }, { state: 'closed' }, { draft: true }, { user: user(2) },
+    { base: { ...launch.base, ref: 'other' } }, { base: { ...launch.base, repo: { ...launchRepo, id: 88 } } },
+    { head: { ...launch.head, ref: 'other' } }, { head: { ...launch.head, repo: { ...launchRepo, id: 88 } } },
+    { head: { ...launch.head, sha: work } },
+  ]) {
+    const changed = { ...launch, ...patch };
+    const comments = [command(launchOwner, 'approve', changed.head.sha)];
+    assert.equal(exception({ pr: changed, comments }).state, 'pending', JSON.stringify(patch));
+  }
+});
+
+test('the exception only evaluates swarm-review, leaving verify to GitHub CI', async () => {
+  const writes = [];
+  const api = async (route, body) => {
+    if (body) { writes.push({ route, body }); return; }
+    if (route === 'pulls/166') return launch;
+    if (route.startsWith('pulls/166/files?')) return [{ filename: 'src/cli.mjs' }];
+    if (route.startsWith('issues/166/comments?')) return [approveLaunch];
+    if (route.startsWith('pulls/166/reviews?')) return [];
+    throw Error(route);
+  };
+  assert.equal((await publish(166, api)).state, 'success');
+  assert.deepEqual(writes.map(w => [w.route, w.body.context]), [['statuses/' + launch.head.sha, 'swarm-review']]);
+});
