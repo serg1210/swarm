@@ -40,9 +40,21 @@ resyncs and stops if any of them changed, the task is taken, the quota check fai
 the sandbox is missing or GitHub access fails. Otherwise it makes one normal attempt
 with the usual verification, signing and review.
 
-The start needs both current quota windows and keeps your reserve. With Codex, Swarm
-reads them from your newest local Codex session, so use Codex in the last 15 minutes
-first. `swarm quota --runner codex` shows what it found. No runner can promise
-that one task fits in the quota you have left. Hermes Agent and OpenCode bill your
-provider and report no quota, so Swarm says it cannot check and starts anyway:
-OpenCode stops at the per-attempt budget ($3.00), Hermes after 30 minutes.
+Swarm checks sign-in before pairing and again at start. It checks Codex limits
+both times. It checks recent local limits and asks the Codex CLI for current
+account limits without starting a turn. A refusal from either stops the start.
+Only a CLI reporting that the method is unsupported can rely on local data alone.
+If the check fails, check `codex login status`, use
+Codex and retry within 15 minutes. `swarm quota --runner codex` shows only the
+local estimate. After switching accounts, refresh your local session first.
+Claude's quota probe may spend quota, so it waits for your start approval.
+
+The guided start needs current five-hour and weekly windows unless Codex explicitly
+reports the supported weekly-only plan. Your reserve still applies.
+A usage forecast can delay automatic donations. It does not block one explicitly
+approved first attempt. Codex cannot guarantee a dollar cap.
+No runner can promise that one task fits in the quota you have left.
+
+Hermes Agent and OpenCode bill your provider and report no quota or sign-in
+status, so Swarm says it cannot check and starts anyway. OpenCode stops at the
+per-attempt budget ($3.00), Hermes after 30 minutes.

@@ -277,6 +277,65 @@ const MIN_PACED_SHARE = 0.02;
 /** Pacing is on unless the config says `"pace": false` or the command line says --no-pace. */
 export const paceOn = (args = {}, config = {}) => config.pace !== false && !args['no-pace'];
 
+function guidedReserve(config) {
+  const value = config.reserve ?? 0.2;
+  const reserve = typeof value === 'string' && value.trim() ? Number(value) : value;
+  if (!Number.isFinite(reserve) || reserve < 0 || reserve > 1) throw new Error('Invalid quota reserve. Set reserve between 0 and 1 in config.json.');
+  return reserve;
+}
+
+// Guided starts require evidence for every applicable window. Only the guided Codex
+// reader can distinguish an explicitly weekly-only plan from an incomplete reading.
+export function guidedQuotaDecision(runnerName, limits, config = {}, now = new Date()) {
+  const { weekly, fiveHour, weeklyOnly, status } = limits ?? {};
+  if ([status, weekly?.status, fiveHour?.status].includes('rejected')) {
+    return { go: false, reason: 'You are currently rate limited. Wait for your quota to reset and retry.' };
+  }
+  const single = runnerName === 'codex' && weeklyOnly === true && fiveHour == null;
+  const current = w => Number.isFinite(w?.utilization) && w.utilization >= 0 && w.utilization <= 1 &&
+    typeof w.resetsAt === 'string' && Date.parse(w.resetsAt) > now;
+  if (!current(weekly) || (!single && !current(fiveHour))) {
+    const reason = runnerName === 'codex'
+      ? 'Need both current quota windows or a confirmed weekly-only Codex plan. Check `codex login status` and your connection, then retry. After using Codex, `swarm quota --runner codex` shows the local estimate for 15 minutes.'
+      : 'Need both current quota windows. Check your login and run `swarm quota --runner claude` before retrying.';
+    return { go: false, reason };
+  }
+  // One explicitly approved attempt can use available quota above the reserve.
+  // Forecast pacing still governs ordinary runs, including automated donations.
+  return quotaDecision(limits, { reserve: guidedReserve(config), pace: false, now });
+}
+
+// Sign-in and probe capabilities are shared by connect and first --start.
+const guidedRunners = new Map([
+  ['codex', { status: ['login', 'status'], login: 'codex login', freeProbe: true }],
+  ['claude', { status: ['auth', 'status'], login: 'claude auth login', freeProbe: false }],
+]);
+
+async function guidedPreflight(runner, config, { connecting = false } = {}) {
+  const { name } = runner;
+  const profile = guidedRunners.get(name);
+  if (!profile && runner.quota !== 'none') throw new Error('Choose a supported runner for a first contribution.');
+  if (!(await which(name))) throw Error('Install and sign in to ' + name + ' first.');
+  // No sign-in status or quota to read: a bad key or provider fails the run before it starts.
+  if (runner.quota === 'none') return;
+  const auth = await run(name, profile.status, { timeoutMs: 10_000, maxBuffer: 0 }).catch(() => null);
+  if (auth?.code !== 0 || auth.timedOut) {
+    throw new Error('Could not confirm sign-in. Run `' + profile.login + '`, then retry.');
+  }
+  guidedReserve(config); // Reject bad configuration before a paid Claude probe.
+  if (connecting && !profile.freeProbe) return; // Only Start authorizes a paid request.
+  step('Checking your quota');
+  let limits;
+  try {
+    limits = await runner.probeQuota({
+      guided: true, checkLocal: sample => guidedQuotaDecision(name, sample, config).go,
+    });
+  }
+  catch { limits = null; } // Give the same recovery steps without echoing private runner output.
+  const decision = guidedQuotaDecision(name, limits, config);
+  if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
+}
+
 function flatDecision(rateLimit, { reserve, onlyIfExpiringHours, now }) {
   if (!rateLimit) return { go: true, reason: 'quota windows unknown for this runner' };
   if (rateLimit.status === 'rejected') return { go: false, reason: 'you are currently rate limited' };
@@ -585,7 +644,7 @@ const commands = {
     if (!entry || !agentNames.includes(runner)) {
       throw Error('Choose a listed project, a task and an installed runner from the project page.');
     }
-    if (!(await which(runner))) throw Error('Install and sign in to ' + runner + ' first.');
+    await guidedPreflight(getRunner(runner), loadConfig(), { connecting: true });
     const { mirror, board, available } = await inspectBoard(repo);
     const checkTarget = async () => {
       const meta = await board.api('GET', board.repoPath);
@@ -914,20 +973,9 @@ const commands = {
     const opts = await runOptions({ attempts: 1 }, ctx.config, project);
     if (!['seatbelt', 'bwrap', 'docker'].includes(opts.sandbox)) throw new Error('A local sandbox is required for a first contribution.');
     const runner = await pickRunner(args, ctx.config);
-    const reserve = Number(ctx.config.reserve ?? 0.2);
-    if (!(reserve >= 0 && reserve <= 1)) throw new Error('Invalid quota reserve.');
-    // A runner that cannot report quota (API key or provider billing) is told so plainly; the
-    // others must show both current windows.
+    // A runner billed by API key or provider has no quota to read: say so plainly instead.
     if (runner.quota === 'none') warn(quotaUnknown(runner, opts));
-    else {
-      step('Checking your quota');
-      const limits = await runner.probeQuota();
-      const decision = quotaDecision(limits, { reserve, pace: paceOn(args, ctx.config) });
-      if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
-      if (![limits?.weekly, limits?.fiveHour].every(w => Number.isFinite(w?.utilization) && w.utilization >= 0 && w.status !== 'rejected' && Date.parse(w.resetsAt) > Date.now())) {
-        throw new Error('Need both current quota windows. Use swarm quota to check your runner.');
-      }
-    }
+    await guidedPreflight(runner, ctx.config);
     ctx.identity ??= createIdentity({ handle: await defaultHandle() });
     ctx.board.identity = ctx.identity;
     const access = await ctx.board.access({ prepare: true });
