@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "join-same-second",
+  "base": "f341e714d40fe98c03c0208a9c4d44dcd681613e",
+  "work": "b23ed8440591c53ee5fefd4b001d2d2d0415d032",
+  "tree": "a6f1d1f76ac7a0fb912fe59ac66a69bd4190e8b8",
+  "diffSha256": "e6c286da42d586397c4651f0c7601f5a780bb92302026a6ee3de6f93ebf2ca8a",
+  "filesChanged": 3,
+  "linesChanged": 29,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 96117,
+    "outputTokens": 4755,
+    "costUsd": 0.2396052,
+    "turns": 16,
+    "durationMs": 44556
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 58397,
+      "outputSha256": "894ac4933af7f22af077bdff288f5ed844af23b276cba3b16334fea3e76c9e82"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/join-same-second.test.mjs",
+      "exit": 0,
+      "ms": 97,
+      "outputSha256": "32b36e9e94530ce8b74809efe97d8b8a2135aa952f7fbdbd009946192277dd8f"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 3,
+      "Grep": 2,
+      "Read": 8,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "83c151e8b5b762ad29bee691f931491462226e4b347692d6f58cb848d905cb33",
+    "approach": "- The fix is a small rank table (`claimed`/`progress` 0, `released` 1, `submitted` 2) used inside the existing filter loop. It compares the timestamp first and uses the rank only on a tie. There are no new dependencies, and the code follows the module's existing style.\n- The import-map hash is the first 12 hex characters of the SHA-256 of the module file, the same way `test/site-modules.test.mjs` works it out.\n- The tests use `node:test` and `node:assert/strict`, like the rest of the suite. I read them against the pinned check in `.swarm/projects/core/tasks/join-same-second.test.mjs` and the import-map test, but I couldn't run them because commands aren't available here."
+  },
+  "ts": "2026-12-13T22:31:21.168Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "P9lPKiz6iDCJBSfM3XvEsi9kHbcVCfUCXouNxj7lAjzMI3VJCxFw1D7Spd8/P6nkfMxUAotwtaH0OzaIgFjtCg=="
+}
