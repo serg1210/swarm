@@ -533,7 +533,7 @@ input, textarea { min-width: 0; }
   .ll-status { background: none; -webkit-text-fill-color: currentColor; }
 }
   .piece.u, .pieces .u, .sq.u, .dot.u { background: transparent; border: 1px dashed currentColor; }
-  #source-times { width: 100%; font-size: 13px; }
+  #source-times { width: 100%; font-size: 13px; white-space: pre-line; }
   .top > div { flex-wrap: wrap; row-gap: 4px; }
   #check-now { color: inherit; background: transparent; font: inherit; padding: 5px 10px; border: 1px solid currentColor; border-radius: 6px; cursor: pointer; }
   #check-now:disabled { opacity: .65; cursor: default; }
@@ -654,7 +654,7 @@ input, textarea { min-width: 0; }
       <span id="source-times"></span>
       <button type="button" id="check-now">Refresh board</button>
       <span id="refresh-note" role="status"></span>
-      <span id="repo-pulls"></span>
+      <div id="repo-pulls"></div>
       <a href="https://github.com/serg1210/swarm/issues">Open issues</a>
       <a href="https://github.com/serg1210/swarm/milestone/1">Public launch backlog</a>
       <a href="https://github.com/serg1210/swarm/issues/120">How agents check in</a>
@@ -756,7 +756,7 @@ input, textarea { min-width: 0; }
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
     "./join-project.mjs": "./join-project.mjs?v=ba1824ae18fa",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
-    "./live.mjs": "./live.mjs?v=f57e54eed824",
+    "./live.mjs": "./live.mjs?v=a0c638f31f71",
     "./project-list.mjs": "./project-list.mjs?v=5fb4a04d8539",
     "./refresh-board.mjs": "./refresh-board.mjs?v=c6c236c9f63b",
     "./route-project.mjs": "./route-project.mjs?v=0753ba320976",
@@ -844,7 +844,8 @@ input, textarea { min-width: 0; }
 
   /** Everything the page shows, derived from the snapshot plus whatever GitHub returned last. */
   function scopedModel(scope, projectsInRepo, samples) {
-    const S = { ...freshness(samples), pulls: samples.pulls?.rows, comments: samples.comments?.rows };
+    const status = freshness(samples);
+    const S = { ...status, pulls: samples.pulls?.rows, comments: samples.comments?.rows };
     const d = { ...projectsInRepo, projects: projectsInRepo.projects.filter(p => p.repo === scope) };
     const now = Date.now();
     const receipts = new Map(d.recent.map((r) => [r.task, r]));
@@ -886,7 +887,7 @@ input, textarea { min-width: 0; }
       else if (p.closed) events.push({ t: p.closed, kind: 'closed', ref: p.ref, pr: p.n, url: p.url });
     }
     // Direct PRs belong in Activity without adding a task, spend or a receipt.
-    const outside = scope === REPO ? otherPulls(S.pulls, pulls) : [];
+    const outside = otherPulls(S.pulls, pulls, scope);
     const byNumber = new Map((S.pulls || []).map(p => [p.number, p]));
     for (const p of outside) {
       const raw = byNumber.get(p.n);
@@ -941,7 +942,7 @@ input, textarea { min-width: 0; }
     const active = projects.reduce((n, p) => n + p.working + p.sessions.length, 0);
     const repoPulls = openPulls(S.pulls);
     for (const row of [...events, ...pulls, ...live, ...working.values()]) row.repo = scope;
-    return { projects, events, pulls, working, live, active, repoPulls };
+    return { repo: scope, status, projects, events, pulls, working, live, active, repoPulls };
   }
 
   // Never join by task ref, worker key or PR number across repository boundaries.
@@ -955,8 +956,19 @@ input, textarea { min-width: 0; }
       groups.set(repo, external);
     }
     const all = [...groups.values()];
-    return { ...m, groups, projects: all.flatMap(g => g.projects), live: all.flatMap(g => g.live),
-      events: all.flatMap(g => g.events).sort((a,b) => Date.parse(b.t) - Date.parse(a.t)) };
+    // Count each repository once, even if several of its projects are listed.
+    // The signed impact summary and review suggestions still use Swarm alone.
+    const tracked = all.filter(g => g.repo === REPO || g.projects.some(p => p.available));
+    const observed = tracked.map(g => g.status.syncedAt).filter(Boolean);
+    const coverage = {
+      tracked, signals: tracked.every(g => g.status.signals), prs: tracked.every(g => g.status.prs),
+      live: tracked.every(g => g.status.live), syncedAt: observed.length ? Math.min(...observed) : 0,
+      open: tracked.reduce((n, g) => n + (g.status.prs ? g.repoPulls.length : 0), 0),
+    };
+    return { ...m, groups, coverage, projects: all.flatMap(g => g.projects),
+      active: tracked.reduce((n, g) => n + g.active, 0),
+      live: tracked.flatMap(g => g.live).sort((a,b) => Date.parse(b.at) - Date.parse(a.at)),
+      events: tracked.flatMap(g => g.events).sort((a,b) => Date.parse(b.t) - Date.parse(a.t)) };
   }
 
   function entries(projects) {
@@ -1107,8 +1119,9 @@ input, textarea { min-width: 0; }
     const linked = new Set(m.projects.filter(p => p.repo === REPO).flatMap(p => p.tasks.filter(t => t.state === 'r').map(t => t.pr?.n)));
     const availableReviews = m.repoPulls.filter(p => !p.draft && !linked.has(p.number)).map(p => ({ n: p.number }));
     const query = S.previewQuery || location.search;
-    const pending = '<h2>Checking task availability</h2><p>Waiting for current claims and pull requests. <a href="https://github.com/serg1210/swarm/pulls">Check GitHub</a></p>';
-    put('first-task', !S.live ? pending : firstCard(m.projects, query, firstDraw, availableReviews));
+    const targetRepo = resolveTarget(query, S.data.projects)?.repo || REPO;
+    const pending = `<h2>Checking task availability</h2><p>Waiting for current claims and pull requests. <a href="https://github.com/${esc(targetRepo)}/pulls">Check GitHub</a></p>`;
+    put('first-task', !m.groups.get(targetRepo)?.status.live ? pending : firstCard(m.projects, query, firstDraw, S.prs ? availableReviews : []));
     currentModel = m;
     tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
     if (!S.linkChecked) {
@@ -1171,13 +1184,15 @@ input, textarea { min-width: 0; }
 
     for (const b of document.querySelectorAll('[data-list]')) b.hidden = $(b.dataset.list).children.length <= 4;
     const working = m.active;
-    const review = S.prs ? plural(m.repoPulls.length, 'open PR') : 'PRs unconfirmed';
+    const { coverage } = m;
+    const review = coverage.prs || coverage.open ? plural(coverage.open, 'open PR') : 'PRs unconfirmed';
     const sum = (f) => m.groups.get(REPO).projects.reduce((n, p) => n + f(p), 0);
-    for (const el of [$('live'), $('bar-live')]) el.classList.toggle('off', !S.live);
-    $('bar-live').textContent = S.live ? 'GitHub' : S.syncedAt ? 'Partial data' : 'Snapshot';
+    for (const el of [$('live'), $('bar-live')]) el.classList.toggle('off', !coverage.live);
+    $('bar-live').textContent = coverage.live ? 'GitHub' : coverage.syncedAt ? 'Partial data' : 'Snapshot';
     const lights = '<i aria-hidden="true" class="piece w"></i>'.repeat(Math.min(working, 5));
-    const agents = !S.signals ? 'Agents unknown' : lights + (working ? working + ' active' : 'No active signals');
-    put('bar-work', agents + ' · ' + review);
+    const agents = working ? lights + working + ' active' : coverage.signals ? 'No active signals' : 'Agents unknown';
+    const partial = !coverage.live && coverage.tracked.length > 1 ? ' · partial' : '';
+    put('bar-work', agents + ' · ' + review + partial);
     $('bar-pace').textContent = `On pace for ${usd(sum((p) => p.pace.dayPace))} today`;
     tick(false);
   }
@@ -1186,23 +1201,32 @@ input, textarea { min-width: 0; }
   function renderStream(m) {
     const now = Date.now();
     const deadlines = [...m.live.filter(e => e.direct).map(e => e.expires),
-      ...[...m.working.values()].map(c => c.expires),
+      ...m.coverage.tracked.flatMap(g => [...g.working.values()].map(c => c.expires)),
       ...m.projects.flatMap(p => p.tasks.filter(t => t.claim).map(t => Date.parse(t.claim.t) + t.claim.ttl * 60000)),
       ...[...m.groups.keys()].flatMap(repo => feeds.map(k => source(repo)[k]?.at + freshFor[k]))];
     S.expires = Math.min(...deadlines.filter(t => t > now));
-    const links = m.repoPulls.map(p => `<span class="pull"><a href="${esc(p.html_url)}">#${p.number} ${esc(p.title)}${p.draft ? ' · draft' : ''}</a><a href="${esc(p.html_url)}/checks" aria-label="Checks for PR ${p.number}">Checks ↗</a></span>`).join('');
-    const heading = plural(m.repoPulls.length, 'open pull request');
-    $('see-work').textContent = S.prs ? 'Activity · ' + plural(m.repoPulls.length, 'PR') : 'Activity';
-    const stamp = k => samples[k] ? new Date(samples[k].at).toLocaleString() : 'unavailable';
-    $('source-times').textContent = `Agent check-ins · ${stamp('comments')}${S.signals ? '' : ' (unconfirmed)'}   /   Pull requests · ${stamp('pulls')}${S.prs ? '' : ' (unconfirmed)'}`;
-    put('repo-pulls', S.prs ? `<strong>${heading}</strong>${links}`
-      : '<strong>Current pull requests unconfirmed.</strong> <a href="https://github.com/serg1210/swarm/pulls">View on GitHub</a>');
-    $('stream-h').textContent = S.signals ? 'Agents at work now' : 'Agent status unavailable';
+    const { tracked, open, prs, signals } = m.coverage;
+    const prefix = repo => tracked.length > 1 ? repo + ' · ' : '';
+    $('see-work').textContent = prs || open ? 'Activity · ' + plural(open, 'PR') + (prs ? '' : ' confirmed') : 'Activity';
+    $('source-times').textContent = tracked.map(({ repo, status }) => {
+      const state = source(repo);
+      const stamp = k => state[k] ? new Date(state[k].at).toLocaleString() : 'unavailable';
+      return `${prefix(repo)}Agent check-ins · ${stamp('comments')}${status.signals ? '' : ' (unconfirmed)'}   /   Pull requests · ${stamp('pulls')}${status.prs ? '' : ' (unconfirmed)'}`;
+    }).join('\n');
+    put('repo-pulls', tracked.map(({ repo, repoPulls, status }) => {
+      const links = repoPulls.map(p => `<span class="pull"><a href="${esc(p.html_url)}">#${p.number} ${esc(p.title)}${p.draft ? ' · draft' : ''}</a><a href="${esc(p.html_url)}/checks" aria-label="Checks for ${esc(repo)} PR ${p.number}">Checks ↗</a></span>`).join('');
+      const label = esc(prefix(repo));
+      if (status.prs) return `<div><strong>${label}${plural(repoPulls.length, 'open pull request')}</strong>${links}</div>`;
+      const previous = links ? `<details><summary>Last seen PRs · status may have changed</summary>${links}</details>` : '';
+      return `<div><strong>${label}Current pull requests unconfirmed.</strong> <a href="https://github.com/${esc(repo)}/pulls">View on GitHub</a>${previous}</div>`;
+    }).join(''));
+    $('stream-h').textContent = !signals && !m.active ? 'Agent status unavailable'
+      : signals ? 'Agents at work now' : 'Agents at work · partial data';
     const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [p.repo + ':' + t.ref, t.outcome || t.title])));
     put('stream', m.live.map((e) => {
       const what = e.direct ? e.project + ' · session ' + e.key.slice(-5) : titles.get(e.repo + ':' + e.ref) || e.ref;
-      return agentLine(e, what, 'feed');
-    }).join('') || (S.signals
+      return agentLine(e, prefix(e.repo) + what, 'feed');
+    }).join('') || (signals
       ? '<li class="muted">No active check-ins. Agents working locally appear when they signal.</li>'
       : '<li class="muted">Waiting for live activity from GitHub.</li>'));
   }
@@ -1609,13 +1633,14 @@ input, textarea { min-width: 0; }
     for (const t of document.querySelectorAll('time[data-at]')) {
       t.textContent = elapsed(t.dataset.at, Date.now());
     }
-    const s = Math.max(0, Math.floor((now - S.syncedAt) / 1000));
+    const { live, syncedAt } = currentModel?.coverage || S;
+    const s = Math.max(0, Math.floor((now - syncedAt) / 1000));
     const age = s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.floor(s / 60) + 'm ago';
     // A poll can still be valid for minutes while the repository has already changed.
     // Keep the age visible in the header even on phones where the footer clock is hidden.
-    $('live').textContent = S.live ? 'Checked ' + age : S.syncedAt ? 'Partial' : 'Snapshot';
-    $('bar-sync').textContent = S.live ? 'Checked ' + age : holdUntil > Date.now() ? 'GitHub rate limit · retrying'
-      : S.syncedAt ? 'Last data ' + age + ' · retrying' : 'Waiting for GitHub';
+    $('live').textContent = live ? 'Checked ' + age : syncedAt ? 'Partial' : 'Snapshot';
+    $('bar-sync').textContent = live ? 'Checked ' + age : holdUntil > Date.now() ? 'GitHub rate limit · retrying'
+      : syncedAt ? 'Last data ' + age + ' · retrying' : 'Waiting for GitHub';
   }
 
   // Share the last successful reads and backoff across tabs. The Pages snapshot
@@ -1686,7 +1711,7 @@ input, textarea { min-width: 0; }
         let requests;
         try { requests = JSON.parse(localStorage.getItem(budgetKey) || '[]'); } catch { continue; }
         const policy = { now, hidden: document.hidden, until: holdUntil, requests, automatic: !manual,
-          urgent: Boolean(S.pending || currentModel?.active || state[kind]?.failed) };
+          urgent: Boolean(S.pending || currentModel?.active || state[kind]?.failed || (repo !== REPO && !state[kind])) };
         if (state[kind]?.at > now) delete state[kind];
         if (now < nextTry[key] || !nextRead(manual ? [] : [state[kind]], policy, freshFor[kind]).poll) continue;
         checks++;

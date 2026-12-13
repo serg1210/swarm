@@ -172,3 +172,42 @@ test('a GitHub backoff in one tab never blocks shared updates in the other', asy
   assert.match(a.bar(), /1 active/);
   assert.equal(env.reads.length, 1);
 });
+
+test('the stream, footer and PR links count observed work once per repository and flag partial coverage', async t => {
+  const env = simulation(t);
+  const repo = 'org/app';
+  env.data.projects.push({ ...env.data.projects[0], repo, name: 'External' },
+    { id: 'other', repo, name: 'Other', tasks: [] });
+  env.pulls = [env.pr(7)];
+  env.publish();
+  const tab = env.tab({ noLocks: true });
+  await flush();
+  assert.doesNotMatch(tab.bar(), /No active signals/);
+  const claim = { ...env.checkIn(82), issue_url: 'https://api.github.com/repos/org/app/issues/2' };
+  claim.body = '<!-- swarm:claim ' + Buffer.from(JSON.stringify({
+    kind: 'claim', task: 'core/one', signer: { id: 'agent-87' }
+  })).toString('base64') + ' -->';
+  env.now += 100000;
+  const remote = tab.source(repo);
+  imports.accept(remote, { comments: { at: env.now, rows: [claim] },
+    pulls: { at: env.now, rows: [env.pr(7)] } }, env.now, repo);
+  tab.render();
+  assert.match(tab.bar(), /1 active · 2 open PRs/);
+  assert.match(tab.get('stream').innerHTML, /org\/app/);
+  assert.match(tab.get('feed').innerHTML, /org\/app\/pull\/7/);
+  assert.match(tab.get('repo-pulls').innerHTML, /org\/app\/pull\/7/);
+  assert.match(tab.get('repo-pulls').innerHTML, /serg1210\/swarm\/pull\/7/);
+  assert.equal(tab.get('impact-review').textContent, '1', 'the signed project summary stays scoped to Swarm');
+  env.now += 111000;
+  tab.tick();
+  assert.match(tab.bar(), /1 active/);
+  assert.match(tab.bar(), /1 open PR/);
+  assert.match(tab.bar(), /partial/i);
+  assert.match(tab.get('stream-h').textContent, /Agents at work/);
+  assert.match(tab.get('repo-pulls').innerHTML, /unconfirmed/);
+  assert.match(tab.get('repo-pulls').innerHTML, /org\/app\/pull\/7/);
+  env.now += 10000;
+  tab.tick();
+  assert.doesNotMatch(tab.bar(), /1 active/);
+  assert.doesNotMatch(tab.get('stream').innerHTML, /agent-87/);
+});

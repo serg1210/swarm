@@ -159,11 +159,11 @@ export function checkIns(comments, now = Date.now()) {
 }
 
 // An ordinary PR is evidence of a change, never proof that an agent is running.
-export function otherPulls(pulls, mapped) {
+export function otherPulls(pulls, mapped, repo = 'serg1210/swarm') {
   const linked = new Set(mapped.map(p => p.n));
   return (pulls || []).filter(p => Number.isSafeInteger(p?.number) && p.number > 0 &&
     ((p.state === 'open' && !p.closed_at) || Number.isFinite(Date.parse(p.merged_at))) && !linked.has(p.number)).map(p => ({
-    n: p.number, title: line(p.title), merged: p.merged_at || null, url: 'https://github.com/serg1210/swarm/pull/' + p.number,
+    n: p.number, title: line(p.title), merged: p.merged_at || null, url: 'https://github.com/' + repo + '/pull/' + p.number,
   }));
 }
 
