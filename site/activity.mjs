@@ -17,7 +17,7 @@ function comment(c, scope) {
   // replacement on each successful read, so a stop or deletion removes the old row.
   let body;
   if (scope === repo && n === 120) {
-    if (!/^Swarm active (core|gtm) (codex|claude|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.test(text)) return;
+    if (!/^Swarm active (core|gtm) (codex|claude|hermes|opencode|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.test(text)) return;
     body = text;
   } else if (text.includes('<!-- swarm:review -->')) {
     body = '<!-- swarm:review --> ' + pick(text, /Swarm review: \w+\*\* by worker `[0-9a-f]+` using `[^`\n]{1,100}`(?: \/ `[^`\n]{1,100}`)?/);

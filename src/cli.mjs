@@ -7,7 +7,7 @@ import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
 import { loadProjects, findTask, completedTasks } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
-import { getRunner, detectRunners } from './runners/index.mjs';
+import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
@@ -55,11 +55,11 @@ import { scheduleSnippet } from './schedule.mjs';
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
 const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent']);
 
-const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
+const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
   swarm supply [--json]
-  swarm connect --repo owner/name --task project/task --runner claude|codex
+  swarm connect --repo owner/name --task project/task --runner ${guidedNames.join('|')}
   swarm first [--repo <repo>] [--task <project/task>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -89,7 +89,7 @@ ${c.bold('Volunteer')}
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
   swarm task begin [--task <project/task>] [--agent <name>]   claim a task, get a clone and instructions
   swarm task finish --session <id> --summary <text>            verify, sign, open the pull request
-  swarm presence start|watch [--agent codex|claude|other]      publicly check in on serg1210/swarm#120
+  swarm presence start|watch [--agent ${agentNames.join('|')}|other]      publicly check in on serg1210/swarm#120
   swarm presence pulse|stop --session <number>                 refresh or end your check-in
   swarm task abandon --session <id> [--reason <text>]          give the task back
 
@@ -125,7 +125,7 @@ ${c.bold('Maintainer')}
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
   --project <id>                     only tasks from this project
-  --runner <claude|codex|mock>       agent CLI to use (default: first one installed)
+  --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: first one installed)
   --model <name>                     model passed to the agent CLI
   --max-tasks <n>                    stop after n tasks (default 1)
   --budget-usd <n>                   API-equivalent spend cap per agent run (default 3)
@@ -237,10 +237,28 @@ async function runOptions(args, config, project) {
   };
 }
 
-async function pickRunner(args, config) {
+/**
+ * `use`: 'guided' (first --start), 'unattended' (run, review, maintain, lint) or 'info' (quota).
+ * Capabilities decide, not names: a runner held from guided starts is refused there, and one whose
+ * quota Swarm can neither read nor stop at a dollar amount never runs unattended.
+ */
+async function pickRunner(args, config, use = 'unattended') {
   const name = args.runner || config.runner || (await detectRunners())[0];
-  if (!name) throw new Error('No agent CLI found. Install Claude Code (`claude`) or Codex (`codex`) and log in.');
-  return getRunner(name);
+  if (!name) throw new Error(`No agent CLI found. Install one of ${agentNames.join(', ')} and sign in.`);
+  const runner = getRunner(name);
+  if (use === 'guided' && runner.guided === false) throw new Error(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.`);
+  if (use === 'unattended' && runner.quota === 'none') {
+    if (!runner.stopsAtBudget) throw new Error(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.`);
+    warn(`Swarm can't read ${name}'s quota, so it does not check it. Your provider bills each attempt, and Swarm stops each one at the --budget-usd cap.`);
+  }
+  return runner;
+}
+
+/** What a first contribution says instead of a quota check, for a runner billed by API key or provider. */
+export function quotaUnknown(runner, config = {}) {
+  // The same per-attempt limits `first --start` uses (runOptions with the config only).
+  const limit = runner.stopsAtBudget ? `Swarm stops it at ${fmtUsd(Number(config.budgetUsd ?? 3))}` : 'it is limited to 30 minutes, not a dollar amount';
+  return `Swarm can't read ${runner.name}'s quota, so it does not check it. Your provider bills this one attempt; ${limit}.`;
 }
 
 function describeWindow(label, w) {
@@ -308,8 +326,10 @@ const guidedRunners = new Map([
 async function guidedPreflight(runner, config, { connecting = false } = {}) {
   const { name } = runner;
   const profile = guidedRunners.get(name);
-  if (!profile) throw new Error('Choose a supported runner for a first contribution.');
+  if (!profile && runner.quota !== 'none') throw new Error('Choose a supported runner for a first contribution.');
   if (!(await which(name))) throw Error('Install and sign in to ' + name + ' first.');
+  // No sign-in status or quota to read: a bad key or provider fails the run before it starts.
+  if (runner.quota === 'none') return;
   const auth = await run(name, profile.status, { timeoutMs: 10_000, maxBuffer: 0 }).catch(() => null);
   if (auth?.code !== 0 || auth.timedOut) {
     throw new Error('Could not confirm sign-in. Run `' + profile.login + '`, then retry.');
@@ -633,7 +653,7 @@ const commands = {
   async connect(args) {
     const { repo, task, runner } = args;
     const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
-    if (!entry || !guidedRunners.has(runner)) {
+    if (!entry || !guidedNames.includes(runner)) {
       throw Error('Choose a listed project, a task and an installed runner from the project page.');
     }
     await guidedPreflight(getRunner(runner), loadConfig(), { connecting: true });
@@ -646,6 +666,7 @@ const commands = {
     const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
     log(renderFirst(preview));
     if (!preview.task) return;
+    if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
     const login = await board.login();
     const pair = await pairTask({ repo, ref: task, runner, login }, async () => {
       await checkTarget();
@@ -735,7 +756,7 @@ const commands = {
       check(gh && auth.code === 0, 'gh logged in', 'needed for GitHub-hosted projects');
     }
     const found = await detectRunners();
-    check(found.length > 0, `agent CLI: ${found.join(', ') || 'none'}`, 'claude or codex, logged in with your own plan');
+    check(found.length > 0, `agent CLI: ${found.join(', ') || 'none'}`, `${agentNames.join(', ')}, signed in with your own plan or key`);
     try {
       const mode = await pickSandbox({});
       // A cloud session's VM is the sandbox: there is nothing inside it to isolate from, so the
@@ -793,7 +814,8 @@ const commands = {
   },
 
   async quota(args) {
-    const runner = await pickRunner(args, loadConfig());
+    const runner = await pickRunner(args, loadConfig(), 'info');
+    if (runner.quota === 'none') return warn(`${runner.name} does not share its quota with Swarm.`);
     step(runner.name === 'codex' ? 'Reading local Codex quota windows' : `Asking ${runner.name} for your rate-limit windows (one tiny request)`);
     const rl = await runner.probeQuota();
     if (!rl) return warn(`${runner.name} does not report quota windows here.`);
@@ -955,7 +977,14 @@ const commands = {
       for (const row of available) rows.push({ ...row, repo: repo.github || repo.url, github: repo.github, base: mirror.base });
     }
     const preview = firstPreview(rows);
-    if (!starting) return log(args.json ? JSON.stringify(preview, null, 2) : renderFirst(preview));
+    if (!starting) {
+      const chosen = args.runner && getRunner(args.runner);
+      if (chosen && preview.start) preview.start += ' --runner ' + chosen.name;
+      if (chosen?.quota === 'none' && preview.task) preview.quota = quotaUnknown(chosen, loadConfig());
+      log(args.json ? JSON.stringify(preview, null, 2) : renderFirst(preview));
+      if (preview.quota && !args.json) warn(preview.quota);
+      return;
+    }
 
     // Starting always requires one explicit repo, task and revision. Skip maintenance,
     // reviews and pending outbox entries, even when the volunteer owns the project.
@@ -963,7 +992,9 @@ const commands = {
     const { project, task } = rows[0];
     const opts = await runOptions({ attempts: 1 }, ctx.config, project);
     if (!['seatbelt', 'bwrap', 'docker'].includes(opts.sandbox)) throw new Error('A local sandbox is required for a first contribution.');
-    const runner = await pickRunner(args, ctx.config);
+    const runner = await pickRunner(args, ctx.config, 'guided');
+    // A runner billed by API key or provider has no quota to read: say so plainly instead.
+    if (runner.quota === 'none') warn(quotaUnknown(runner, ctx.config));
     await guidedPreflight(runner, ctx.config);
     ctx.identity ??= createIdentity({ handle: await defaultHandle() });
     ctx.board.identity = ctx.identity;
@@ -1136,7 +1167,7 @@ const commands = {
       if (!access.ok) return warn(`Cannot submit from here: ${access.reason}. Nothing was spent.`);
     }
     // A boost promises a dollar amount, so every run must report what it cost.
-    if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex cost is only estimated from tokens, so boosts are Claude-only: use --runner claude.');
+    if (!['claude', 'mock'].includes(runner.name)) throw new Error(`A boost needs a runner that reports what each run costs. ${runner.name} cost is not measured by the plan, so boosts are Claude-only: use --runner claude.`);
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
     const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
     // A window at 100% stops a boost with no limit before the plan has to refuse a run.

@@ -1,5 +1,5 @@
 import { taskLink } from './target-links.mjs';
-import { validRepo } from './target-command.mjs';
+import { validRepo, runnerLabels } from './target-command.mjs';
 // Live implementation of the project list in design #130. All labels from GitHub are text.
 import { selectedTask, forecastText } from './cards.mjs';
 import { adoptCommand } from './adopt.mjs';
@@ -181,12 +181,12 @@ function join(p, picked, runner, paired) {
   }
   const command = `npx github:${repo} connect --repo ${destination} --task ${next.ref} --runner ${runner}`;
   const address = new URL(taskLink(destination, next.ref), 'https://serg1210.github.io/swarm/');
-  if (runner === 'codex') address.searchParams.set('runner', runner);
+  if (runner !== 'claude') address.searchParams.set('runner', runner);
   const link = address.href;
   return `<p class="lead-s">${esc(destination)} · ${esc(next.ref)}</p>
     <p class="next-task">${esc(next.title)}</p>
     ${next.outcome ? `<p class="small">${esc(next.outcome)}</p>` : ''}
-    <label>Use <select id="runner"><option value="claude">Claude Code</option><option value="codex"${runner === 'codex' ? ' selected' : ''}>Codex</option></select></label>
+    <label>Use <select id="runner">${Object.entries(runnerLabels).map(([k, label]) => `<option value="${k}"${runner === k ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
     <p class="small">Starting uses your AI quota and may publish a fork, updates and a public pull request under your GitHub account.</p>
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
     <details${paired ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>

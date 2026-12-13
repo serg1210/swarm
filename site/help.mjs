@@ -17,7 +17,7 @@ export function assistantNote(ref, repo = 'serg1210/swarm') {
     'npx github:serg1210/swarm first --repo ' + repo + ' --task ' + ref,
     'Explain the result, checks, quota use and public GitHub activity in everyday language.',
     'If setup is missing or this task is unavailable, stop and ask whether I want to review a change or find a small fix instead. Never substitute another task.',
-    'Wait for my explicit approval before starting. Only then use the exact start command from the preview, once. For Codex append --runner codex to the start command only. Do not schedule anything. Return the pull request link or explain where it stopped.',
+    'Wait for my explicit approval before starting. Only then use the exact start command from the preview, once. For Codex or OpenCode append --runner codex or --runner opencode to the start command only. Do not schedule anything. Return the pull request link or explain where it stopped.',
   ].join('\n');
 }
 
@@ -120,10 +120,10 @@ export function setupHelp(doc, nav) {
     try {
       await nav.clipboard.writeText(text);
       status.textContent = preview
-        ? 'Copied. Paste this into Claude Code or Codex. Check its preview before starting.'
-        : 'Copied. Paste this into Claude Code or Codex for a private draft. Nothing gets posted automatically.';
+        ? 'Copied. Paste this into Claude Code, Codex or OpenCode. Check its preview before starting.'
+        : 'Copied. Paste this into Claude Code, Codex or OpenCode for a private draft. Nothing gets posted automatically.';
     } catch {
-      status.textContent = 'Copy the selected text and paste it into Claude Code or Codex.';
+      status.textContent = 'Copy the selected text and paste it into Claude Code, Codex or OpenCode.';
       note.focus();
       note.select();
     }
