@@ -1,22 +1,217 @@
-name: Compare Docker test results for PR 221
+name: Swarm 221 verification
 on:
   push:
     branches: [codex/verify-221-docker]
 permissions:
   contents: read
 jobs:
-  docker:
+  verify:
+    name: Retest ${{ matrix.tool }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        revision: [53d26f638a32b2fc86f02b8ffd57fd3d62e34f7a, 0c7ad0b760f3adf4570833956183314f18ba04f7]
+        tool: [browser, inspector, receipts, repomix, osv, semver]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c7ad0b760f3adf4570833956183314f18ba04f7
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Build the exact assets served by Pages and exercise both viewports
+        if: matrix.tool == 'browser'
+        run: |
+          npm ci --prefix tools/web --ignore-scripts --no-audit --no-fund
+          npm run --prefix tools/web build
+          node scripts/eval-board.mjs
+          node scripts/eval-pairing.mjs
+          cd tools/browser
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/playwright install --with-deps chromium
+          npm test -- --repeat-each=2
+      - name: Verify deployed UI and compare asset hashes
+        if: matrix.tool == 'browser'
+        working-directory: tools/browser
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium, expect} from 'playwright/test';
+          import {createHash} from 'node:crypto';
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const site='https://serg1210.github.io/swarm/';
+          const browser=await chromium.launch();
+          fs.mkdirSync('proof',{recursive:true});
+          try {
+           for (const [width,height] of [[1280,900],[390,844]]) {
+            const page=await browser.newPage({viewport:{width,height},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'});
+            page.setDefaultTimeout(15000);
+            const errors=[],writes=[];
+            page.on('pageerror',err=>errors.push(err.message));
+            await page.route('**/*',route=> {
+              if (!['GET','HEAD','OPTIONS'].includes(route.request().method())) {
+                writes.push(route.request().method()); return route.abort();
+              }
+              return route.continue();
+            });
+            const el=s=>page.locator(s);
+            const shot=async name=>page.screenshot({path:'proof/'+width+'-'+name+'.png'});
+            try {
+              await page.goto(site,{waitUntil:'domcontentloaded'});
+              await expect(el('#ask-ai')).toBeVisible({timeout:25000});
+              const ref=await el('#ask-ai').getAttribute('data-preview');
+              assert.match(ref,/^core\//);
+              console.log(width, 'public site recommended',ref);
+              await shot('board');
+              await el('#tour').click();
+              for (const [i,title] of ['Choose a project','Preview a task','Follow the work'].entries()) {
+                await expect(el('.driver-popover-title')).toHaveText(title);
+                await shot('tour-'+(i+1));
+                await el('.driver-popover-next-btn').click();
+              }
+              await expect(el('.driver-popover')).toHaveCount(0);
+              await expect(el('#tour')).toBeFocused();
+              console.log(width,'tour complete and focus restored');
+              const q=el('#project-search');
+              await q.fill('excalidrw');
+              await expect(el('#project-matches')).toHaveText('1 project',{timeout:12000});
+              await expect(el('#community-list').getByText('excalidraw/excalidraw',{exact:true})).toBeVisible();
+              await shot('typo');
+              await q.fill('zzzzzzzzzzzzzzzzzzzzzz');
+              await expect(el('#project-matches')).toHaveText('No matching projects');
+              await q.fill('troubleshootng');
+              await expect(el('#project-matches')).toHaveText('1 project');
+              await expect(el('#project-rows [data-action="contribute"]')).toBeVisible();
+              await q.clear();
+              await expect(el('#project-matches')).toBeEmpty();
+              console.log(width,'project typo, absent query, task typo and reset passed');
+              await el('#legend-help').click();
+              const tip=el('#task-tip');
+              await expect(tip).toHaveAttribute('data-positioner','floating',{timeout:12000});
+              await expect(tip).toBeInViewport({ratio:0.99});
+              await shot('preview');
+              await page.keyboard.press('Escape');
+              await expect(tip).toBeHidden();
+              console.log(width,'Floating UI preview fits viewport and dismisses');
+              await el('#project-rows [data-action="contribute"]').click();
+              for(const runner of ['claude','codex']) {
+                await el('#runner').selectOption(runner);
+                await expect(el('#cmd')).toContainText('--task '+ref+' --runner '+runner);
+                await shot(runner);
+                console.log(width,runner,'kept',ref);
+              }
+              assert.deepEqual(errors,[]); assert.deepEqual(writes,[]);
+              console.log(width,'zero page errors, zero writes');
+            } catch(err) {await shot('failure');throw err}
+            finally {await page.close()}
+           }
+           const api=await browser.newContext();
+           for (const asset of ['driver.css','driver.mjs','floating.mjs','fuse.mjs']) {
+             const resp=await api.request.get(site+'vendor/'+asset);
+             assert.equal(resp.status(),200);
+             const bytes=await resp.body();
+             assert.deepEqual(bytes,fs.readFileSync('../../site/vendor/'+asset));
+             console.log(asset, 'matches rebuilt asset', createHash('sha256').update(bytes).digest('hex'));
+           }
+          } finally {await browser.close()}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.tool == 'browser'
+        with:
+          name: live-board-screenshots
+          path: tools/browser/proof/
+          retention-days: 14
+      - name: Check both MCP entry points with an independent client
+        if: matrix.tool == 'inspector'
+        working-directory: tools/inspector
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run smoke
+      - name: Validate the full ledger and reject malformed samples
+        if: matrix.tool == 'receipts'
+        working-directory: tools/receipts
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run smoke
+          node --input-type=module <<'JS'
+          import {checkReceipts} from './receipts.mjs';
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const ledger='../../.swarm/receipts';
+          const receipts=fs.readdirSync(ledger,{recursive:true}).filter(f=>f.endsWith('.json'));
+          assert.equal(checkReceipts('../..'),receipts.length);
+          const root=fs.mkdtempSync(process.env.RUNNER_TEMP+'/ajv-');
+          fs.mkdirSync(root+'/.swarm/receipts',{recursive:true});
+          let count=0;
+          for(const f of receipts) {
+           for(const mutate of [r=>delete r.signer,r=>r.ts='2026-02-31T12:00:00Z',r=>r.diffSha256='broken']) {
+             const r=JSON.parse(fs.readFileSync(ledger+'/'+f));mutate(r);
+             fs.writeFileSync(root+'/.swarm/receipts/sample.json',JSON.stringify(r));
+             assert.throws(()=>checkReceipts(root),/sample.json.*#/); count++;
+           }
+          }
+          console.log('Ajv accepted',receipts.length,'real receipts and rejected',count,'mutations');
+          JS
+      - name: Check the optional outline against real Repomix
+        if: matrix.tool == 'repomix'
+        run: |
+          npm ci --prefix tools/repomix --ignore-scripts --no-fund --no-audit
+          node --test test/context.test.mjs
+          node tools/repomix/smoke.mjs "$GITHUB_WORKSPACE/tools/repomix/node_modules/repomix/bin/repomix.cjs"
+          git clone --quiet --local . "$RUNNER_TEMP/real-sample"
+          node --input-type=module <<'JS'
+          import {taskContext} from './src/context.mjs';
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const cli=process.cwd()+'/tools/repomix/node_modules/repomix/bin/repomix.cjs';
+          const scope={base:'0c7ad0b760f3adf4570833956183314f18ba04f7',dir:process.env.RUNNER_TEMP+'/real-sample',project:{paths:['site/**'],protect:['site/search.mjs']},task:{size:'M',paths:['site/pace.mjs','site/search.mjs']}};
+          const result=await taskContext(scope,cli);
+          assert.match(result,/function pace/);
+          assert.doesNotMatch(result,/projectSearch|search\.mjs/);
+          assert.equal(await taskContext(scope,''),'');
+          scope.task.size='S';
+          assert.equal(await taskContext(scope,cli),'');
+          console.log('Real Swarm pace module bytes',fs.statSync('site/pace.mjs').size,'outline bytes',Buffer.byteLength(result),'protected file excluded, opt-out and small task skipped');
+          JS
+      - name: Confirm that a new finding fails and an unchanged one passes
+        if: matrix.tool == 'osv'
+        run: |
+          node tools/osv/smoke.mjs
+          docker run --rm -v "$PWD:/src:ro" -w /src ghcr.io/google/osv-scanner-action:v2.7.1 $'--allow-no-lockfiles\n-r\n./'
+      - name: Rebuild the checked-in npm range parser and compare bytes
+        if: matrix.tool == 'semver'
+        run: |
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP" semver@7.8.6
+          node tools/semver/build.mjs "$RUNNER_TEMP/semver-7.8.6.tgz"
+          git diff --exit-code src/vendor/semver.mjs
+          node --test test/practices*.test.mjs
+          ruby tools/release/check.rb
+
+  docker:
+    name: Check Docker failure and isolate test fixture
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.revision }}
+          ref: 0c7ad0b760f3adf4570833956183314f18ba04f7
           persist-credentials: false
-      - name: Run repository tests with full failure output
+      - name: Reproduce existing Docker failure without modifying source
         run: |
+          set -o pipefail
+          if docker run --rm --network none --cap-drop ALL -v "$PWD:/work" --security-opt no-new-privileges --pids-limit 512 --memory 4g -w /work -e CI=1 -e NO_COLOR=1 -e HOME=/tmp -e SWARM_SANDBOX=1 --user "$(id -u):$(id -g)" node:22-bookworm /bin/sh -c 'node --test test/maintain-conflicts.test.mjs' | tee "$RUNNER_TEMP/baseline"; then
+            echo 'Unexpected baseline success'
+            exit 1
+          fi
+          grep 'it went on to re-verify' "$RUNNER_TEMP/baseline"
+          grep '# fail 1' "$RUNNER_TEMP/baseline"
+      - name: Evaluate an explicit sandbox solely in the mocked test
+        run: |
+          sed -i '/const b = board({ conflicts });/,+1s/maintainPass(ctx(b), null, {})/maintainPass(ctx(b), null, { sandbox: "bwrap" })/' test/maintain-conflicts.test.mjs
+          git diff
+          git diff --exit-code -- src
           docker run --rm --network none --cap-drop ALL -v "$PWD:/work" --security-opt no-new-privileges --pids-limit 512 --memory 4g -w /work -e CI=1 -e NO_COLOR=1 -e HOME=/tmp -e SWARM_SANDBOX=1 --user "$(id -u):$(id -g)" node:22-bookworm /bin/sh -c 'node --test test/*.test.mjs'
