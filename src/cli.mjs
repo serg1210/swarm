@@ -750,6 +750,7 @@ const commands = {
     const briefing = await gatherBriefing({ args, probeQuota: !args['no-quota'], identity });
     if (args.json) return log(JSON.stringify(briefing, null, 2));
     for (const line of briefing.text) log(line);
+    if (briefing.blocked) log(`Reason: ${briefing.blocked.reason}`);
     log('');
     for (const p of briefing.projects) {
       const count = p.openTasks == null ? 'unreachable' : `${p.openTasks} open`;
