@@ -214,3 +214,126 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
     assert.equal(calls, 1);
   }
 });
+
+const openra = { ...meta, id: 959908, full_name: 'OpenRA/OpenRA', default_branch: 'bleed',
+  language: 'C#', description: 'A real-time strategy engine.' };
+const milestone = { number: 36, title: 'Next Release', state: 'open', open_issues: 4, closed_issues: 12 };
+const report = (number, fields = {}) => ({ number, title: 'Report ' + number, state: 'open', milestone,
+  assignees: [], locked: false, html_url: 'https://github.com/OpenRA/OpenRA/issues/' + number, ...fields });
+const suggestion = { number: 211, title: '[Project] openra/openra', state: 'open',
+  body: '<!-- swarm-project:v1 959908 openra/openra -->\nGoal', html_url: 'https://github.com/serg1210/swarm/issues/211' };
+
+test('organization to published suggestion to a different browser and the correct upstream issue', async () => {
+  const writes = [], urls = [];
+  let saved = false;
+  const request = async (url, opts) => {
+    urls.push(url);
+    if (opts.credentials !== 'omit' || (opts.method || 'GET') !== 'GET') writes.push(url);
+    if (url.startsWith('https://api.github.com/search/repositories?')) return response({ items: [
+      { ...openra, full_name: 'OpenRA/ra2', id: 47920913 }, { ...openra, full_name: 'Other/OpenRA' },
+      { ...openra, full_name: 'OpenRA/old', archived: true }, { ...openra, full_name: 'OpenRA/private', private: true }, openra,
+    ] });
+    if (url.startsWith(api + 'serg1210/swarm/issues?')) return response(saved ? [suggestion] : []);
+    const root = api + 'openra/openra';
+    if (url === root) return response(openra);
+    if (url.startsWith(root + '/milestones?')) return response([milestone]);
+    if (url.endsWith('&milestone=36')) return response([report(22689, {labels:[{name:'Crash'}]}), report(22651), report(22631)]);
+    if (url.startsWith(root + '/issues?')) return response(Array(100).fill(report(1000, { milestone: null })));
+    if (url.startsWith(root + '/pulls?')) return response([
+      { state: 'open', number: 22755, body: 'fixes #22651' },
+      { state: 'open', number: 22658, body: 'https://github.com/OpenRA/OpenRA/issues/22631' },
+      { state: 'open', number: 111, body: 'Other/Other#22689' }]);
+    if (url === root + '/community/profile') return response({files:{contributing:{
+      html_url:'https://github.com/OpenRA/OpenRA/blob/bleed/CONTRIBUTING.md'}}});
+    throw Error('Wrong URL ' + url);
+  };
+  const a = await client(base(), request);
+  a.get('add-url').value = 'https://github.com/OpenRA';
+  a.get('project-goal').value = 'Reproduce editor problems';
+  a.submit();
+  await settle();
+  const choices = a.get('owner-choices');
+  assert.equal(choices.hidden, false);
+  assert.match(choices.innerHTML, /data-repository="openra\/openra" data-repo-id="959908"/);
+  assert.ok(choices.innerHTML.indexOf('OpenRA/OpenRA') < choices.innerHTML.indexOf('OpenRA/ra2'));
+  assert.doesNotMatch(choices.innerHTML, /Other\/OpenRA|OpenRA\/old|OpenRA\/private/);
+  assert.equal(a.get('project-draft').href, undefined);
+  choices.closest = () => ({ dataset: { repository:'openra/openra', repoId:'959908' } });
+  choices.fire('click');
+  await settle();
+  const draft = new URL(a.get('project-draft').href);
+  assert.equal(draft.origin + draft.pathname, 'https://github.com/serg1210/swarm/issues/new');
+  assert.equal(draft.searchParams.get('title'), suggestion.title);
+  assert.match(draft.searchParams.get('body'), /^<!-- swarm-project:v1 959908 openra\/openra -->/);
+  assert.match(draft.searchParams.get('body'), /Reproduce editor problems/);
+  assert.equal(a.get('community-list').innerHTML, '');
+  a.get('project-draft').fire('click');
+  saved = true;
+  a.window.fire('focus');
+  await settle();
+  assert.equal(a.get('project-draft').href, suggestion.html_url);
+  assert.match(a.get('community-list').innerHTML, /Swarm suggestion #211/);
+  const b = await client(base(), request);
+  b.window.fire('load');
+  await settle();
+  const directory = b.get('community-list');
+  assert.match(directory.innerHTML, /project=openra%2Fopenra&amp;repositoryId=959908/);
+  directory.closest = choices.closest;
+  directory.fire('click');
+  await settle();
+  const profile = b.get('project-profile').innerHTML;
+  assert.match(profile, /Default branch · bleed/);
+  assert.match(profile, /milestone\/36.*Next Release/);
+  assert.match(profile, /4 open · 12 closed/);
+  assert.match(profile, /bleed\/CONTRIBUTING\.md/);
+  assert.match(profile, /https:\/\/github\.com\/openra\/openra\/issues\/22689/);
+  assert.doesNotMatch(profile, /22631|22651|swarm first|data-task|localhost/);
+  assert.equal(b.S.data.projects.length, 1);
+  assert.equal(b.get('project-draft').href, suggestion.html_url);
+  assert.deepEqual(writes, []);
+  assert.ok(urls.every(url => url.startsWith('https://api.github.com/')));
+  saved = false;
+  b.get('community-refresh').fire('click');
+  await settle();
+  assert.equal(b.get('community-projects').hidden, true);
+});
+
+test('closed, assigned, locked, blocked, foreign and malformed work stays out of recommendations', async () => {
+  const { opportunities, suggestions, githubOwner } = await import('../site/discovery.mjs');
+  for (const input of ['https://github.com@other.org/a', 'https://github.com/openra?token=1',
+    'https://github.com/openra/../other', 'https://github.com/%2f', 'https://github.com/--a']) assert.equal(githubOwner(input), null);
+  const rows = [{ state:'closed' }, { assignees:[{}] }, { locked:true }, { pull_request:{} },
+    { labels:[{name:'in progress'}] }, { html_url:'https://github.com/other/app/issues/6' }, { assignees:null }];
+  const result = opportunities('openra/openra', rows.map((r,i) => report(i+1,r)).concat([
+    report(9), report(10, { labels:[{name:'Good First Issue'}] }), report(9)]), [], null);
+  assert.deepEqual(result.map(r => r.number), [10,9]);
+  const invalid = [{...suggestion,state:'closed'},{...suggestion,pull_request:{}},{...suggestion,body:'ordinary issue'},
+    {...suggestion,html_url:'https://example.com'}];
+  assert.deepEqual(suggestions(invalid), []);
+  assert.equal(suggestions([suggestion,suggestion]).length, 1);
+  assert.deepEqual(suggestions([suggestion], [{repo:'OpenRA/OpenRA',repoId:959908}]), []);
+});
+
+test('unverified profiles, hostile text, failed reads and changed identities do not authorize work', async () => {
+  const { inspectProject } = await import('../site/discovery.mjs');
+  const { profileView } = await import('../site/discovery-view.mjs');
+  const unsafe = { ...openra, description:'<script>1</script>', default_branch:'"><img onerror=x>' };
+  const profile = await inspectProject(unsafe, async path => {
+    if (path.includes('/community/')) return {files:{contributing:{html_url:'https://other.org/guide'}}};
+    if (path.includes('/issues?')) return [report(33)];
+    throw Error('offline');
+  });
+  const markup = profileView(profile);
+  assert.doesNotMatch(markup, /<script>|<img|other\.org|\/issues\/33/);
+  assert.match(markup, /could not be verified/);
+  assert.match(markup, /Milestones are unavailable/);
+  const empty = profileView(await inspectProject(openra, async () => []));
+  assert.match(empty, /No open milestones/);
+  assert.match(empty, /No unassigned candidates/);
+  const c = await client(base(), async () => response({ ...openra,id:123 }),
+    { url:home + '?project=openra%2Fopenra&repositoryId=959908' });
+  assert.match(c.get('add-msg').textContent, /identity changed/);
+  assert.equal(c.get('project-preview').hidden, true);
+  assert.equal(c.get('project-profile').hidden, true);
+  assert.equal(c.get('project-draft').href, undefined);
+});
