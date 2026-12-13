@@ -65,11 +65,21 @@ jobs:
         working-directory: base
         run: node bin/swarm.mjs verify --unsafe-no-sandbox
 
+      # Submissions keep exactly two commits and cannot be rebased, so test what merging would leave,
+      # not the pull request's own (possibly older) copy of the delivered tests and their inputs.
+      - name: Check out the merge result
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}  # for pull_request, the merge commit at event time
+          path: merged
+          persist-credentials: false
+
       # Pinned tests of every delivered task, listed by the base's script, so a later change cannot
       # break a delivered task unnoticed. Skipped until the base has the script.
       - name: Delivered task tests
         if: hashFiles('base/scripts/delivered-tests.mjs') != ''
-        working-directory: ${{ github.event_name == 'pull_request' && 'pr' || 'base' }}
+        working-directory: ${{ github.event_name == 'pull_request' && 'merged' || 'base' }}
         run: node "$GITHUB_WORKSPACE/base/scripts/delivered-tests.mjs"
 
       - name: Plugin snapshot freshness (informational)
