@@ -91,7 +91,8 @@ jobs:
                 assert.equal(list.length,Number(counts[2]));
                 const ms=milestones.find(m=>m.title===titles[idx]);
                 assert.ok(ms && ms.benefit && text.includes(ms.benefit));
-                assert.deepEqual(list.map(line=>line.split(' ')[2]),ms.tasks.map(t=>t.ref));
+                const expected=ms.tasks.map(t=>'- ['+(t.state==='done'?'x':' ')+'] '+t.ref+' — '+(t.outcome?.trim()||t.title).replace(/\s+/gu,' ').trim());
+                assert.deepEqual(list,expected);
                 for(const [i,t] of ms.tasks.entries()){
                   assert.equal(list[i].startsWith('- [x]'),t.state==='done');
                 }
