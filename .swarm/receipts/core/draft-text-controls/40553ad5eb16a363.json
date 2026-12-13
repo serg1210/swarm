@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "draft-text-controls",
+  "base": "f341e714d40fe98c03c0208a9c4d44dcd681613e",
+  "work": "0a3db2c14350c9d8caf0a2bfd07d61a67edbc734",
+  "tree": "a8dc3f0464f6727f07118a527647b39c79a03325",
+  "diffSha256": "603bee45ede7c94b4aca568ae9de847a37df40dcb44f9826460e6ccf13f2e1c9",
+  "filesChanged": 2,
+  "linesChanged": 43,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 59425,
+    "outputTokens": 3614,
+    "costUsd": 0.1431864,
+    "turns": 8,
+    "durationMs": 30096
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 55041,
+      "outputSha256": "6fa73b8922bae42c19852e83c84f3ae61cf48ccbb2a79a8ccfe5ff275551acba"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/draft-text-controls.test.mjs",
+      "exit": 0,
+      "ms": 92,
+      "outputSha256": "1859037a6e4800c4127039e445586b67040ddf1991f7f1fef0872bc9845abc68"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 1,
+      "Glob": 1,
+      "Grep": 2,
+      "Read": 2,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "dd31ce734de1adea34d0350477948da1cf4e9686de7bf8122f91cbd2f536ce15",
+    "approach": "- I used Unicode property escapes (`/[\\p{Cc}\\p{Cf}]/u`), the same character classes `metadata()` already uses for titles. That keeps one definition of \"hidden characters\" in the file and adds no dependencies.\n- For the goal, I remove `\\r\\n`, `\\n` and `\\t` from a copy before running the check. Only those three are exempt, and the text written to the file is not changed.\n- Tests use `node:test` and `node:assert/strict`, like the rest of the suite. They check the error message so each input is confirmed to fail for the right reason.\n- What I checked by reading:\n  - The pinned check `.swarm/projects/core/tasks/draft-text-controls.test.mjs` should pass.\n  - The existing tests in `test/issue-draft.test.mjs` use only plain acceptance items and a goal with an LF, so they should still pass."
+  },
+  "ts": "2026-12-13T22:22:26.387Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "2hyh/6FtFv8NB2mvRtr86qSdSBgVgjdOxEjrr7E9bQK5RUdBSDQlmfybf8LfkxGI9POHN96Jdv7fKbaMVIYUCA=="
+}
