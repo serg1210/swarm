@@ -16,6 +16,10 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'plugin', 'skills', 'swarm', 'scripts', 'swarm');
 const check = process.argv.includes('--check');
 
+/** The site/ modules that src/ imports, by file name. */
+const siteImports = (files) => new Set([...files].flatMap(([rel, buf]) => rel.startsWith('src/')
+  ? [...String(buf).matchAll(/from '(?:\.\.\/)+site\/([\w-]+\.mjs)'/g)].map((m) => m[1]) : []));
+
 function plan() {
   const files = new Map();
   const walk = (dir, rel) => {
@@ -25,8 +29,8 @@ function plan() {
     }
   };
   walk(path.join(root, 'src'), 'src');
-  // The CLI and GitHub Pages share this one dependency-free module.
-  files.set('site/forecast.mjs', fs.readFileSync(path.join(root, 'site', 'forecast.mjs')));
+  // The CLI and GitHub Pages share dependency-free modules: ship every site/ file that src/ imports.
+  for (const name of siteImports(files)) files.set('site/' + name, fs.readFileSync(path.join(root, 'site', name)));
   // Not named bin/: claude.ai and Cowork refuse plugins that have a top-level bin directory.
   files.set('cli/swarm.mjs', fs.readFileSync(path.join(root, 'bin', 'swarm.mjs')));
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
