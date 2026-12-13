@@ -55,7 +55,7 @@ export function bwrapProblem() {
   return bwrapProbe;
 }
 
-const real = (p) => {
+export const real = (p) => {
   try {
     return fs.realpathSync(p);
   } catch {
@@ -64,7 +64,7 @@ const real = (p) => {
 };
 
 /** Directories under $HOME that hold the toolchain (nvm, volta, mise...) and must stay readable. */
-function toolchainDirs(home) {
+export function toolchainDirs(home) {
   const dirs = new Set();
   const nodePrefix = path.dirname(path.dirname(real(process.execPath)));
   if (nodePrefix.startsWith(home + path.sep)) dirs.add(nodePrefix);

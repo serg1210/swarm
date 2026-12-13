@@ -1,6 +1,7 @@
 // Runs the official OpenAI Codex CLI headlessly, under the volunteer's own login.
-// Codex applies its own OS sandbox, set by a permission profile (permissionProfile below): it reads
-// only system files and the work directory, writes only the work directory, and has no network.
+// Codex applies its own OS sandbox, set by a permission profile (permissionProfile below): outside
+// the home directory it reads like Swarm's verify sandbox; inside it, only the work directory, the
+// run's own temp directory and the toolchain. It writes only those two directories and has no network.
 //
 // Unlike the Claude runner, which gets file tools only, Codex reads and edits through a shell
 // inside that sandbox. The prompt tells it not to run the project's code; nothing but Codex's
@@ -12,24 +13,47 @@ import { run, keepTail } from '../util.mjs';
 import { readCodexQuota } from '../quota-codex.mjs';
 import { readAccountQuota } from '../codex-limits.mjs';
 import { codexModel } from '../report.mjs';
+import { real, toolchainDirs } from '../sandbox.mjs';
 
 export const name = 'codex';
 /** Tells the prompt builder this agent works through a shell rather than file tools. */
 export const hasShell = true;
 
 /**
- * Codex's permission profile, as a `-c` override. `:minimal` is the system files a shell needs, so
- * ~/.ssh, ~/.aws, ~/.swarm/identity.json and the rest of the home directory cannot be read. The
- * clone's .git stays read-only: Swarm runs git there afterwards, outside any sandbox.
- * The built-in `workspace-write` sandbox reads the whole disk, so it is not used.
+ * Codex's permission profile, as a `-c` override. The built-in sandboxes read the whole disk, so
+ * they are not used. Codex rules name whole subtrees, and denying the home directory itself breaks
+ * every lookup of a path under it (node's realpath, for one), so each entry beside the path down to
+ * the clone, `tmpDir` and the toolchain is denied by name: one created during the run stays
+ * readable. The clone's .git stays read-only: Swarm runs git there afterwards, outside any sandbox.
  */
-export function permissionProfile(readOnly = false) {
-  const clone = readOnly ? '"read"' : '{"."="write", ".git"="read", ".codex"="read", ".agents"="read"}';
-  return `permissions.swarm.filesystem={":minimal"="read", ":workspace_roots"=${clone}}`;
+export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.homedir(), readDirs = toolchainDirs(home) }) {
+  const keep = [cwd, tmpDir, ...readDirs].map(real);
+  const onPath = (p) => keep.some((k) => k === p || k.startsWith(p + path.sep));
+  const rules = { ':root': 'read' };
+  const denyBeside = (dir) => {
+    let names = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const n of names) {
+      const p = path.join(dir, n);
+      if (!onPath(p)) rules[p] = 'none';
+      else if (!keep.includes(p)) denyBeside(p);
+    }
+  };
+  const h = real(home);
+  if (onPath(h)) denyBeside(h);
+  else rules[h] = 'none';
+  rules[real(tmpDir)] = 'write';
+  rules[':workspace_roots'] = readOnly ? 'read' : { '.': 'write', '.git': 'read', '.codex': 'read', '.agents': 'read' };
+  const toml = (o) => `{${Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}=${typeof v === 'string' ? JSON.stringify(v) : toml(v)}`).join(', ')}}`;
+  return `permissions.swarm.filesystem=${toml(rules)}`;
 }
 
-export function buildArgs({ cwd, model, readOnly = false }) {
-  const args = ['exec', '--json', '-c', 'default_permissions="swarm"', '-c', permissionProfile(readOnly), '--skip-git-repo-check', '--ignore-user-config', '-C', cwd];
+export function buildArgs({ cwd, tmpDir, model, readOnly = false }) {
+  const args = ['exec', '--json', '-c', 'default_permissions="swarm"', '-c', permissionProfile({ cwd, tmpDir, readOnly }), '--skip-git-repo-check', '--ignore-user-config', '-C', cwd];
   // No web search and no ChatGPT apps: the task is done from the repository alone.
   args.push('-c', 'web_search="disabled"', '--disable', 'apps');
   if (model) args.push('--model', model);
@@ -112,7 +136,11 @@ export function parseStream(stdout) {
 
 export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   const started = Date.now();
-  const res = await run('codex', buildArgs({ cwd, model, readOnly }), { cwd, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
+  // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR. Git gets
+  // no global config, since the user's own is not readable in the sandbox.
+  const tmpDir = fs.mkdtempSync(`${cwd}-tmp-`);
+  const env = { ...process.env, TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir, GIT_CONFIG_GLOBAL: '/dev/null' };
+  const res = await run('codex', buildArgs({ cwd, tmpDir, model, readOnly }), { cwd, env, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
   const parsed = parseStream(res.stdout);
   parsed.transcript = keepTail(`${parsed.transcript}\n${res.stderr}`);
   parsed.rateLimit = await probeQuota();
