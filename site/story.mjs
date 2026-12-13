@@ -20,14 +20,6 @@ export function valueOf(task) {
   return `"${plain(task?.outcome) || plain(task?.title)}"`;
 }
 
-/** The button for a task: 'Work on "Cars grip at 200 km/h" →', cut at a word when long. */
-export function ctaText(task) {
-  if (!task) return 'Nothing open';
-  let text = 'Work on ' + valueOf(task);
-  if (text.length > 48) text = text.slice(0, text.slice(0, 49).lastIndexOf(' ')).replace(/[,:;]$/, '') + '…"';
-  return text + ' →';
-}
-
 const STATES = ['working', 'finishing', 'shipped'];
 const VERB = {
   working: ['is working on', 'are working on'],

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lowerFirst, ctaText, whoBuildsWhat } from '../site/story.mjs';
+import { lowerFirst, whoBuildsWhat } from '../site/story.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const now = new Date('2026-12-11T18:00:00Z');
@@ -16,18 +16,6 @@ test('lowerFirst', () => {
   assert.equal(lowerFirst('iOS build'), 'iOS build');
   assert.equal(lowerFirst('X'), 'x');
   assert.equal(lowerFirst(''), '');
-});
-
-test('ctaText', () => {
-  assert.equal(ctaText(null), 'Nothing open');
-  assert.equal(ctaText({ title: 'Tune tyre friction', outcome: 'Cars grip at 200 km/h' }), 'Work on "Cars grip at 200 km/h" →');
-  assert.equal(ctaText({ title: 'Write the glossary' }), 'Work on "Write the glossary" →');
-  assert.equal(ctaText({ title: 'x', outcome: '' }), 'Work on "x" →');
-  assert.equal(ctaText({ title: 'Let `swarm ledger` filter' }), 'Work on "Let swarm ledger filter" →');
-  const long = ctaText({ title: 'Write the objections page: the hardest questions, answered straight' });
-  assert.equal(long, 'Work on "Write the objections page: the hardest…" →');
-  assert.equal(ctaText({ title: 't', outcome: 'Every run ends with a clear next step instead of a dead end' }), 'Work on "Every run ends with a clear next step…" →');
-  assert.ok(!/accelerate/i.test(long));
 });
 
 test('whoBuildsWhat tells the story', () => {
@@ -73,7 +61,6 @@ test('the page uses it', () => {
   const html = fs.readFileSync(path.join(root, 'site', 'index.html'), 'utf8');
   assert.match(html, /story\.mjs/);
   assert.match(html, /id="story"/);
-  assert.match(html, /ctaText\(/);
   assert.match(html, /whoBuildsWhat\(/);
   assert.match(html, /\.vision\b/);
   assert.doesNotMatch(html, /Accelerate/);

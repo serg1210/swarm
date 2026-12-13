@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recommendedRef, setupTour } from '../site/tour.mjs';
-import { taskSummary } from '../site/first.mjs';
+import { firstCard } from '../site/first.mjs';
+import { projectLayers } from '../site/project-list.mjs';
+import { renderFirst } from '../src/first.mjs';
 import { selectedTask } from '../site/cards.mjs';
 
 test('Contribute follows the same project’s preview, keeping previous and stale choices', () => {
@@ -86,9 +88,17 @@ test('tour ends on the exact task, never a replacement or an unavailable task', 
   }
 });
 
-test('short task wording belongs only to the corresponding Swarm task', () => {
-  const task = { ref: 'core/stage-and-demo', outcome: 'Original project wording' };
-  assert.equal(taskSummary('serg1210/swarm', task), 'Show each release’s stage and where to try it');
-  assert.equal(taskSummary('someone/repo', task), task.outcome);
-  assert.equal(taskSummary('serg1210/swarm', { ...task, ref: 'core/new' }), task.outcome);
+test('the tour, panel, start button and terminal preview name a task by its title', () => {
+  const task = { ref: 'core/join-same-second', title: 'Keep submitted changes visible after a refresh',
+    outcome: 'A contributor sees the same result after a refresh', size: 'S', state: 'o' };
+  const project = { id: 'core', name: 'Swarm', repo: 'serg1210/swarm', tasks: [task] };
+  assert.match(firstCard([project]), /<h2>Keep submitted changes visible after a refresh<\/h2>/);
+  const panel = projectLayers(project, { active: 'Contribute', paired: true });
+  assert.match(panel, /class="next-task">Keep submitted changes visible after a refresh</);
+  assert.match(panel, /aria-label="Agree and start this task: Keep submitted changes visible after a refresh"/);
+  assert.match(firstCard([project]), /refresh<\/h2>\n\s*<p>A contributor sees the same result after a refresh<\/p>/);
+  assert.match(panel, /refresh<\/p>\n\s*<p class="small">A contributor sees the same result after a refresh<\/p>/);
+  const terminal = renderFirst({ repo: project.repo, task: task.ref, size: 'S', title: task.title, outcome: task.outcome,
+    paths: [], checks: [], publication: '', start: '' }).split('\n');
+  assert.equal(terminal[3], task.title);
 });

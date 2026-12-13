@@ -1,5 +1,5 @@
 ---
-title: Catch a misspelled task size or a verify that is not a list
+title: Catch mistakes in task sizes and checks
 outcome: swarm lint fails on task files the loader cannot use as written
 feature: First contribution
 size: S

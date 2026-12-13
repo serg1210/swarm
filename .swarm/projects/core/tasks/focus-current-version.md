@@ -1,5 +1,5 @@
 ---
-title: Pick tasks from the current version first, so agents finish one version at a time
+title: Finish the current release before starting the next one
 outcome: Agents finish the version that is closest to shipping instead of spreading over all of them
 feature: "Promises"
 size: S

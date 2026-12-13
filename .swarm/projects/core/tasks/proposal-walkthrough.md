@@ -1,5 +1,5 @@
 ---
-title: Show maintainers how to submit and reopen a project from the browser
+title: Show project owners how to reopen a saved proposal
 outcome: A maintainer can find their saved issue and understand what approval means
 feature: First contribution
 size: S
