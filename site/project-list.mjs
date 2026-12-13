@@ -105,6 +105,9 @@ export function paceStrip(hours = []) {
 export function projectCard(p, live = [], selected = false) {
   const id = esc(p.key || p.id);
   const quota = dollars(values.quota(p));
+  const slug = validRepo(p.repo) ? p.repo.toLowerCase() : '';
+  const upstream = slug && slug !== repo && Number.isSafeInteger(p.repoId) && p.repoId > 0
+    ? `<a class="desc" href="?project=${encodeURIComponent(slug)}&amp;repositoryId=${p.repoId}" data-repository="${esc(slug)}" data-repo-id="${p.repoId}">All GitHub work · ${esc(p.repo)}</a>` : '';
   return `<tr class="prow${selected ? ' sel' : ''}" data-pid="${id}" id="row-${id}">
     <td class="c-proj"><div class="pc">
       <button type="button" class="thumb" id="watch-${id}" data-action="trailer" data-pid="${id}" aria-label="Watch trailer for ${esc(p.name)}">
@@ -112,7 +115,7 @@ export function projectCard(p, live = [], selected = false) {
       </button>
       <div class="who-what">
         <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${selected}" aria-controls="dock">${esc(p.name)}</button>${chip(p)}</div>
-        <p class="desc">${esc(oneLine(p))} ${vision(p)}</p>${paceLine(p)}${liveLines(p, live, true)}
+        <p class="desc">${esc(oneLine(p))} ${vision(p)}</p>${upstream}${paceLine(p)}${liveLines(p, live, true)}
       </div></div></td>
     <td class="c-prog"><div class="prog">${squares(p, 'row')}<b class="num">${percent(p)}%</b></div></td>
     <td class="c-num num" data-label="Open">${p.availabilityKnown === false ? '—' : count(p.open, '')}</td>

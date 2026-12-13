@@ -105,6 +105,7 @@ test('a single draft handoff, cancellation, page two, empty storage and registry
   assert.match(c.get('proposal-status').textContent, /listed/);
   assert.equal(c.get('project-draft').href, 'https://github.com/org/app');
   assert.equal(c.get('project-draft').textContent, 'View repository on GitHub');
+  assert.match(c.get('project-rows').innerHTML, /project=org%2Fapp&amp;repositoryId=72.*All GitHub work/);
   c.get('cancel-project').fire('click');
   assert.equal(c.location.href, home);
   assert.equal(c.get('project-draft').href, undefined);
@@ -213,4 +214,291 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
     }
     assert.equal(calls, 1);
   }
+});
+
+const example = { ...meta, id: 930022, full_name: 'Example/Example', default_branch: 'bleed',
+  language: 'C#', description: 'A real-time strategy engine.' };
+const milestone = { number: 36, title: 'Next Release', state: 'open', open_issues: 4, closed_issues: 12 };
+const report = (number, fields = {}) => ({ number, title: 'Report ' + number, state: 'open', milestone,
+  assignees: [], locked: false, html_url: 'https://github.com/Example/Example/issues/' + number, ...fields });
+const suggestion = { number: 211, title: '[Project] example/example', state: 'open',
+  body: '<!-- swarm-project:v1 930022 example/example -->\nGoal', html_url: 'https://github.com/serg1210/swarm/issues/211' };
+
+test('organization to published suggestion to a different browser and the correct upstream issue', async () => {
+  const writes = [], urls = [];
+  let saved = false;
+  const request = async (url, opts) => {
+    urls.push(url);
+    if (opts.credentials !== 'omit' || (opts.method || 'GET') !== 'GET') writes.push(url);
+    if (url.startsWith('https://api.github.com/search/repositories?')) return response({ items: [
+      { ...example, full_name: 'Example/ra2', id: 47920913 }, { ...example, full_name: 'Other/Example' },
+      { ...example, full_name: 'Example/old', archived: true }, { ...example, full_name: 'Example/private', private: true }, example,
+    ] });
+    if (url.startsWith(api + 'serg1210/swarm/issues?')) return response(saved ? [suggestion] : []);
+    const root = api + 'example/example';
+    if (url === root) return response(example);
+    if (url.startsWith(root + '/milestones?')) return response([milestone]);
+    if (url.endsWith('&milestone=36')) return response([report(22689, {labels:[{name:'Crash'}]}), report(22651), report(22631)]);
+    if (url.startsWith(root + '/issues?')) return response(Array(100).fill(report(1000, { milestone: null })));
+    if (url.startsWith(root + '/pulls?')) return response([
+      { state: 'open', number: 22755, body: 'fixes #22651' },
+      { state: 'open', number: 22658, body: 'https://github.com/Example/Example/issues/22631' },
+      { state: 'open', number: 111, body: 'Other/Other#22689' }]);
+    if (url === root + '/community/profile') return response({files:{contributing:{
+      html_url:'https://github.com/Example/Example/blob/bleed/CONTRIBUTING.md'}}});
+    throw Error('Wrong URL ' + url);
+  };
+  const a = await client(base(), request);
+  a.get('add-url').value = 'https://github.com/Example';
+  a.get('project-goal').value = 'Reproduce editor problems';
+  a.submit();
+  await settle();
+  const choices = a.get('owner-choices');
+  assert.equal(choices.hidden, false);
+  assert.match(choices.innerHTML, /data-repository="example\/example" data-repo-id="930022"/);
+  assert.ok(choices.innerHTML.indexOf('Example/Example') < choices.innerHTML.indexOf('Example/ra2'));
+  assert.doesNotMatch(choices.innerHTML, /Other\/Example|Example\/old|Example\/private/);
+  assert.equal(a.get('project-draft').href, undefined);
+  choices.closest = () => ({ dataset: { repository:'example/example', repoId:'930022' } });
+  choices.fire('click');
+  await settle();
+  const draft = new URL(a.get('project-draft').href);
+  assert.equal(draft.origin + draft.pathname, 'https://github.com/serg1210/swarm/issues/new');
+  assert.equal(draft.searchParams.get('title'), suggestion.title);
+  assert.match(draft.searchParams.get('body'), /^<!-- swarm-project:v1 930022 example\/example -->/);
+  assert.match(draft.searchParams.get('body'), /Reproduce editor problems/);
+  assert.doesNotMatch(a.get('community-list').innerHTML, /example%2Fexample/);
+  a.get('project-draft').fire('click');
+  saved = true;
+  a.window.fire('focus');
+  await settle();
+  assert.equal(a.get('project-draft').href, suggestion.html_url);
+  assert.match(a.get('community-list').innerHTML, /Swarm suggestion #211/);
+  const b = await client(base(), request);
+  b.window.fire('load');
+  await settle();
+  const directory = b.get('community-list');
+  assert.match(directory.innerHTML, /project=example%2Fexample&amp;repositoryId=930022/);
+  directory.closest = choices.closest;
+  directory.fire('click');
+  await settle();
+  const profile = b.get('project-profile').innerHTML;
+  assert.match(profile, /Default branch · bleed/);
+  assert.match(profile, /milestone\/36.*Next Release/);
+  assert.match(profile, /4 open · 12 closed/);
+  assert.match(profile, /bleed\/CONTRIBUTING\.md/);
+  assert.match(profile, /https:\/\/github\.com\/example\/example\/issues\/22689/);
+  assert.doesNotMatch(profile, /22631|22651|swarm first|data-task|localhost/);
+  assert.match(profile, /data-copy="community-brief-22689"/);
+  assert.match(profile, /Start with a read-only plan/);
+  assert.match(profile, /Stop for my approval/);
+  assert.equal(b.S.data.projects.length, 1);
+  assert.equal(b.get('project-draft').href, suggestion.html_url);
+  assert.deepEqual(writes, []);
+  assert.ok(urls.every(url => url.startsWith('https://api.github.com/')));
+  saved = false;
+  b.get('community-refresh').fire('click');
+  await settle();
+  assert.doesNotMatch(b.get('community-list').innerHTML, /example%2Fexample/);
+  assert.match(b.get('community-list').innerHTML, /openra%2Fopenra/);
+});
+
+test('closed, assigned, locked, blocked, foreign and malformed work stays out of recommendations', async () => {
+  const { opportunities, suggestions, githubOwner } = await import('../site/discovery.mjs');
+  for (const input of ['https://github.com@other.org/a', 'https://github.com/example?token=1',
+    'https://github.com/example/../other', 'https://github.com/%2f', 'https://github.com/--a']) assert.equal(githubOwner(input), null);
+  const rows = [{ state:'closed' }, { assignees:[{}] }, { locked:true }, { pull_request:{} },
+    { labels:[{name:'in progress'}] }, { html_url:'https://github.com/other/app/issues/6' }, { assignees:null }];
+  const result = opportunities('example/example', rows.map((r,i) => report(i+1,r)).concat([
+    report(9), report(10, { labels:[{name:'Good First Issue'}] }), report(9)]), [], null);
+  assert.deepEqual(result.map(r => r.number), [10,9]);
+  const invalid = [{...suggestion,state:'closed'},{...suggestion,pull_request:{}},{...suggestion,body:'ordinary issue'},
+    {...suggestion,html_url:'https://example.com'}];
+  assert.deepEqual(suggestions(invalid), []);
+  assert.equal(suggestions([suggestion,suggestion]).length, 1);
+  assert.deepEqual(suggestions([suggestion], [{repo:'Example/Example',repoId:930022}]), []);
+});
+
+test('unverified profiles, hostile text, failed reads and changed identities do not authorize work', async () => {
+  const { inspectProject } = await import('../site/discovery.mjs');
+  const { profileView } = await import('../site/discovery-view.mjs');
+  const unsafe = { ...example, description:'<script>1</script>', default_branch:'"><img onerror=x>' };
+  const profile = await inspectProject(unsafe, async path => {
+    if (path.includes('/community/')) return {files:{contributing:{html_url:'https://other.org/guide'}}};
+    if (path.includes('/issues?')) return [report(33)];
+    throw Error('offline');
+  });
+  const markup = profileView(profile);
+  assert.doesNotMatch(markup, /<script>|<img|other\.org|\/issues\/33/);
+  assert.match(markup, /could not be verified/);
+  assert.match(markup, /Milestones are unavailable/);
+  const empty = profileView(await inspectProject(example, async () => []));
+  assert.match(empty, /No open milestones/);
+  assert.match(empty, /No unassigned candidates/);
+  const c = await client(base(), async () => response({ ...example,id:123 }),
+    { url:home + '?project=example%2Fexample&repositoryId=930022' });
+  assert.match(c.get('add-msg').textContent, /identity changed/);
+  assert.equal(c.get('project-preview').hidden, true);
+  assert.equal(c.get('project-profile').hidden, true);
+  assert.equal(c.get('project-draft').href, undefined);
+});
+
+test('a contribution brief includes only the verified destination and fixed planning steps', async () => {
+  const { inspectProject } = await import('../site/discovery.mjs');
+  const { profileView } = await import('../site/discovery-view.mjs');
+  const project = await inspectProject({ ...example, default_branch: 'untrusted-branch' }, async url => {
+    if (url.includes('/issues?')) return [report(33, { title:'untrusted-title', body:'untrusted-body' })];
+    return [];
+  });
+  const markup = profileView(project);
+  const brief = markup.match(/<pre id="community-brief-33">([\s\S]*?)<\/pre>/)?.[1];
+  assert.ok(brief);
+  assert.match(brief, /https:\/\/github\.com\/example\/example\/issues\/33/);
+  assert.doesNotMatch(brief, /untrusted-(branch|title|body)/);
+  assert.match(brief, /verify/);
+});
+
+const upstream = { ...example, id: 959908, full_name: 'OpenRA/OpenRA', owner: { type: 'Organization', login: 'OpenRA' } };
+const upstreamUrl = api + 'openra/openra';
+const upstreamLink = home + '?project=openra%2Fopenra&repositoryId=959908';
+const workItem = (n, fields) => report(n, { html_url: 'https://github.com/OpenRA/OpenRA/issues/' + n, ...fields });
+async function browse(tab, browse, number) {
+  const el = tab.get('upstream');
+  el.closest = () => ({ dataset: { browse, number } });
+  el.fire('click');
+  await settle();
+  return el.innerHTML;
+}
+
+test('a public listing is in Projects without per-project reads and opens the full upstream backlog', async () => {
+  const calls = [], writes = [];
+  assert.match(html, /<table class="plist" id="rows"[^>]*>[\s\S]*?<tbody id="project-rows">[^\n]*\n\s*<tbody id="community-list"[^>]*><\/tbody>\s*<\/table>/);
+  const request = async (url, opts) => {
+    calls.push(url);
+    if (opts.credentials !== 'omit' || (opts.method || 'GET') !== 'GET') writes.push(url);
+    // An untrusted suggestion cannot hijack a catalog entry with a different id.
+    if (url.startsWith(api + 'serg1210/swarm/issues?')) return response([{ ...suggestion,
+      title: '[Project] openra/openra', body: '<!-- swarm-project:v1 42 openra/openra -->' }]);
+    if (url === upstreamUrl) return response(upstream);
+    if (url.includes('/issues?state=all')) {
+      const query = new URL(url).searchParams;
+      if (query.has('milestone')) return response([workItem(77)]);
+      const page = Number(query.get('page'));
+      if (page < 3) return response(Array.from({length:50}, (_,i) => workItem(101 - (page - 1) * 50 - i)),
+        200, { Link: '<https://example.org/untrusted>; rel="next", <https://example.org/untrusted?page=3>; rel="last"' });
+      return response([workItem(1, { state:'closed', locked:true, assignees:[{login:'alex'}],
+        title:'<tag> finished', pull_request:{merged_at:'2026-01-01'}, html_url:'https://github.com/OpenRA/OpenRA/pull/1' })],
+        200, {Link:'<https://example.org/untrusted>; rel="prev"'});
+    }
+    if (url.includes('/milestones?state=all')) return response([{...milestone,state:'closed'}]);
+    return response([]);
+  };
+  const tab = await client(base(), request);
+  tab.window.fire('load');
+  await settle();
+  const list = tab.get('community-list');
+  assert.match(list.innerHTML, /OpenRA\/OpenRA/);
+  assert.match(list.innerHTML, /GitHub owner · <a href="https:\/\/github\.com\/OpenRA"/);
+  assert.equal(list.innerHTML.match(/<tr /g).length, 1);
+  assert.doesNotMatch(list.innerHTML, /repositoryId=42|data-action|data-task/);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].startsWith(api + 'serg1210/swarm/issues?'));
+  list.closest = () => ({dataset:{repository:'openra/openra',repoId:'959908'}});
+  list.fire('click');
+  await settle();
+  assert.equal(tab.location.href, upstreamLink);
+  assert.equal(tab.get('project-draft').href, 'https://github.com/openra/openra');
+  assert.match(tab.get('project-profile').innerHTML, /GitHub owner · <a href="https:\/\/github.com\/OpenRA"/);
+  assert.match(tab.get('upstream').innerHTML, /issues\/101/);
+  assert.equal(calls.filter(u => u.startsWith(api + 'serg1210/swarm/issues?')).length, 1);
+  assert.match(tab.get('upstream').innerHTML, /Page 1 of 3/);
+  assert.match(await browse(tab,'last'), /pull\/1/);
+  assert.match(await browse(tab,'first'), /issues\/101/);
+  assert.match(await browse(tab,'next'), /issues\/51/);
+  const last = await browse(tab,'next');
+  assert.match(last, /pull\/1/);
+  assert.match(last, /Pull request · merged · locked · Next Release · @alex/);
+  assert.match(last, /&lt;tag&gt; finished/);
+  assert.doesNotMatch(last, /data-browse="next"|<tag>|data-task/);
+  const count = calls.length;
+  assert.match(await browse(tab,'previous'), /issues\/51/);
+  assert.equal(calls.length, count);
+  assert.match(await browse(tab,'milestones'), /closed · 4 open · 12 closed/);
+  assert.match(await browse(tab,'milestone','36'), /issues\/77/);
+  assert.match(calls.at(-1), /state=all.*page=1&milestone=36/);
+  assert.equal(tab.S.data.projects.length, 1);
+  assert.ok(calls.every(u => u.startsWith(api)));
+  assert.deepEqual(writes, []);
+});
+
+test('owner boards retain cross-repository links, drafts and safe next cursors', async () => {
+  const calls = [];
+  const boards = 'https://api.github.com/orgs/openra/projectsV2';
+  const request = async url => {
+    calls.push(url);
+    if (url === upstreamUrl) return response(upstream);
+    if (url.startsWith(boards + '?')) return response([
+      { owner:upstream.owner, public:true, number:12, title:'Roadmap' },
+      { owner:{login:'elsewhere'}, public:true, number:7, title:'Wrong owner' },
+      { owner:upstream.owner, public:false, number:8, title:'Hidden' }]);
+    if (url.startsWith(boards + '/12/items?')) {
+      if (url.includes('after=')) return response([{id:3,content_type:'DraftIssue',content:{title:'<idea>'}}]);
+      return response([{id:1,content_type:'Issue',content:workItem(42)},
+        {id:2,content_type:'PullRequest',content:report(42,{html_url:'https://github.com/other/tools/pull/42'})}],
+        200,{Link:'<https://example.org/skip?after=a%2Bb%3D&token=secret>; rel="next"'});
+    }
+    return response([]);
+  };
+  const tab = await client(base(), request, {url:upstreamLink});
+  const choices = await browse(tab,'boards');
+  assert.match(choices, /Roadmap/);
+  assert.doesNotMatch(choices, /Wrong owner|Hidden/);
+  const items = await browse(tab,'board','12');
+  assert.match(items, /openra\/openra\/issues\/42/);
+  assert.match(items, /other\/tools\/pull\/42/);
+  const last = await browse(tab,'next');
+  assert.equal(calls.at(-1), boards + '/12/items?per_page=50&after=a%2Bb%3D');
+  assert.match(last, /&lt;idea&gt;/);
+  assert.match(last, /orgs\/openra\/projects\/12\?pane=issue&amp;itemId=3/);
+  assert.doesNotMatch(last, /data-browse="next"|<idea>/);
+  assert.match(await browse(tab,'previous'), /other\/tools\/pull\/42/);
+});
+
+test('a failed or superseded upstream read cannot silently erase work or cross projects', async () => {
+  let resolve, attempts = 0;
+  const tab = await client(base(), async url => {
+    if (url === upstreamUrl) return response(upstream);
+    if (url.includes('/issues?state=all')) return new Promise(done => { resolve = done; });
+    if (url.includes('/issues?state=closed')) return attempts++ === 0 ? response(null,503) : response([]);
+    return response([]);
+  }, {url:upstreamLink});
+  const bad = await browse(tab,'closed');
+  assert.match(bad, /Could not load GitHub items/);
+  assert.doesNotMatch(bad, /No public items/);
+  assert.match(await browse(tab,'refresh'), /No public items/);
+  resolve(response([workItem(102)]));
+  await settle();
+  assert.doesNotMatch(tab.get('upstream').innerHTML, /issues\/102/);
+  await browse(tab,'all');
+  tab.get('add-url').fire('input');
+  resolve(response([workItem(103)]));
+  await settle();
+  assert.equal(tab.get('upstream').hidden,true);
+  assert.doesNotMatch(tab.get('upstream').innerHTML, /issues\/103/);
+});
+
+test('older project proposals remain discoverable after the first 300 open Swarm items', async () => {
+  const tab = await client(base(), async url => {
+    const n = Number(new URL(url).searchParams.get('page'));
+    return response(n < 4 ? Array(100).fill({number:700}) : [suggestion]);
+  });
+  tab.window.fire('load');
+  await settle();
+  for (let i = 0; i < 3; i++) {
+    assert.equal(tab.get('community-more').hidden,false);
+    tab.get('community-more').fire('click');
+    await settle();
+  }
+  assert.match(tab.get('community-list').innerHTML, /example%2Fexample/);
+  assert.equal(tab.get('community-more').hidden,true);
 });
