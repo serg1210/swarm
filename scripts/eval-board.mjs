@@ -17,7 +17,10 @@ dom.set('work', fake());
 dom.set('join-status', fake());
 get('first-task').parentNode = { prepend(){} };
 get('add-form').before = () => {};
-location.search = '?task=core/ready&runner=codex';
+const pageEvents = new EventTarget();
+document.addEventListener = pageEvents.addEventListener.bind(pageEvents);
+location.href = 'https://serg1210.github.io/swarm/';
+location.search = '?task=core/ready&runner=codex&project=serg1210%2Fswarm';
 location.hash = '#pair=53001.' + 'b'.repeat(64);
 globalThis.history = { replaceState(){ location.hash=''; } };
 let launches=0;
@@ -29,7 +32,7 @@ Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null,setItem
 Object.defineProperty(globalThis,'navigator',{value:{locks:{request:(k,fn)=>fn()}}});
 const data={generatedAt:new Date().toISOString(), recent:[], byProject:{},
  fame:[{handle:'past-builder', rank:1, tasks:1, linesChanged:12, costUsd:0, badges:[]}],
- projects:[{id:'core',name:'Test',tasks:[{ref:'core/pace-metric',title:'Pace',state:'open',size:'S'},{ref:'core/ready',title:'Try',state:'open',size:'S'}]}]};
+ projects:[{id:'core',repoId:1461940868,name:'Test',tasks:[{ref:'core/pace-metric',title:'Pace',state:'open',size:'S'},{ref:'core/ready',title:'Try',state:'open',size:'S'}]}]};
 const now=new Date(Date.now()-3000).toISOString();
 const user={login:'example'};
 const comment={id:98765,issue_url:'https://api.github.com/repos/serg1210/swarm/issues/120',body:'Swarm active core codex testing',created_at:now,updated_at:now,user};
@@ -48,13 +51,32 @@ const updatedPulls = [
   { ...pr, number: 146, title: 'New draft', draft: true },
 ];
 let read304=0, phase='live';
+const proposals = [];
+const historyRequests = [];
 globalThis.fetch=async (url,opts)=>{
   if (url === 'http://127.0.0.1:53001/start') {
     assert.deepEqual(JSON.parse(opts.body), {repo:'serg1210/swarm',ref:'core/ready',runner:'codex'});
     launches++;
     return {status:202,json:async()=>({login:'example'})};
   }
-  if(url==='data.json')return {ok:true,json:async()=>structuredClone(data)};
+  if (url === 'data.json') {
+    // GitHub can answer a shared project lookup before Pages returns the catalog.
+    await new Promise(resolve => setImmediate(resolve));
+    return {ok:true, json:async()=>structuredClone(data)};
+  }
+  if (url === 'https://api.github.com/repos/serg1210/swarm') {
+    return Response.json({ full_name: 'serg1210/swarm', id: 1461940868, private: false, disabled: false });
+  }
+  if (url === 'https://api.github.com/repos/org/app') {
+    return Response.json({ full_name: 'Org/App', id: 71, private: false, disabled: false, archived: false });
+  }
+  if (url.includes('/issues?')) {
+    const endpoint = new URL(url);
+    historyRequests.push(endpoint.pathname);
+    if (endpoint.pathname !== '/repos/serg1210/swarm/issues') return new Response(null, { status: 404 });
+    const page = Number(endpoint.searchParams.get('page'));
+    return Response.json(page === 1 ? Array(100).fill({ pull_request: {} }) : proposals);
+  }
   const comments=url.includes('/issues/comments');
   if(phase==='304') {
     assert.equal(opts.headers['If-None-Match'],'test-'+comments);
@@ -76,6 +98,9 @@ const smoke=`
 `;
 try {
   await import('data:text/javascript;base64,'+Buffer.from(modules+smoke).toString('base64'));
+  assert.equal(get('project-draft').href, 'https://github.com/serg1210/swarm');
+  assert.equal(get('proposal-status').textContent, 'This project is listed.');
+  assert.deepEqual(historyRequests, []);
   assert.match(get('fame').innerHTML, /past-builder/);
   assert.doesNotMatch(get('project-rows').innerHTML, /past-builder/);
   assert.doesNotMatch(get('stream').innerHTML, /past-builder/);
@@ -126,6 +151,28 @@ try {
   await refreshTest();
   assert.doesNotMatch(get('project-rows').innerHTML,/data-line=|Codex · testing|Running check: unit-tests/);
   assert.match(get('bar-work').innerHTML,/No active signals/);
+  get('add-url').value = 'https://github.com/Org/App';
+  get('project-goal').value = 'Improve setup instructions';
+  get('add-form').submit({ preventDefault() {} });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(historyRequests, ['/repos/serg1210/swarm/issues', '/repos/serg1210/swarm/issues']);
+  const draft = new URL(get('project-draft').href);
+  assert.equal(draft.origin + draft.pathname, 'https://github.com/serg1210/swarm/issues/new');
+  assert.equal(draft.searchParams.get('title'), '[Project] org/app');
+  assert.match(draft.searchParams.get('body'), /Improve setup instructions/);
+  assert.equal(get('project-draft').hidden, false);
+  assert.match(get('proposal-status').textContent, /select Create/);
+
+  // Simulate GitHub saving the exact form contents while the visitor is away.
+  const receipt = 'https://github.com/serg1210/swarm/issues/205';
+  proposals.push({ number: 205, state: 'open', html_url: receipt,
+    title: draft.searchParams.get('title'), body: draft.searchParams.get('body') });
+  pageEvents.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get('project-draft').href, receipt);
+  assert.match(get('proposal-status').textContent, /awaiting maintainer review/);
+  assert.equal(get('share-project').textContent, 'https://serg1210.github.io/swarm/?project=org%2Fapp');
+  console.log('Project form read the second page of Swarm issues and recovered the saved proposal on return.');
   const repo = 'org/app', ref = 'core/pace-metric';
   const external = { ...S.data.projects[0], repo, key: repo + '#core', name: 'Away' };
   S.data.projects.push(external);
