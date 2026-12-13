@@ -60,8 +60,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/pages-activity.mjs
       - uses: actions/configure-pages@v5
+      # Artifacts from earlier attempts stay on the run, and deploy-pages refuses two with one name.
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+          name: github-pages-${{ github.run_attempt }}
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
