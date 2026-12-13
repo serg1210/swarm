@@ -70,8 +70,10 @@ way to spend leftover quota with your laptop closed.
      it leftover. If the limit is already reached, the run is simply rejected.
    - **Prompt:** `Run the swarm skill for the project owner/repo#project and do at most one
      task. Report the pull request link, or in one line why nothing was submitted.`
-3. Optional: set `SWARM_HANDLE` to your GitHub login, and `SWARM_IDENTITY` to the output of
-   `swarm identity export` on your computer, so every run signs as the same worker.
+3. Optional: set `SWARM_HANDLE` to your GitHub login, and `SWARM_IDENTITY` so every run
+   signs as the same worker. To get the value, run `npx github:serg1210/swarm identity export`
+   on the computer where you ran `swarm init` (the command is not listed in `swarm --help`).
+   It prints your private signing key, so store it as a secret.
 
 What is different in the cloud, and what is proven:
 
@@ -133,8 +135,9 @@ Three differences from the Claude runner:
 - Check `swarm quota --runner codex`. Swarm reads up to the last MiB of the newest
   rollout under `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Only timestamps
   and usage windows inform the estimate. Session text stays local. Samples older than
-  15 minutes and expired windows are ignored. A normal run can proceed with unknown
-  quota. For a first contribution run `swarm first` and add `--runner codex` to the
+  15 minutes and expired windows are ignored. Without a recent sample the command
+  prints `codex does not report quota windows here.`; use Codex once and try again.
+  A normal run can proceed with unknown quota. For a first contribution run `swarm first` and add `--runner codex` to the
   start command. This requires both current windows and makes one attempt.
 - Codex reports tokens, not cost. Swarm estimates the cost from OpenAI's list prices for
   known models and marks it `usage.costEstimated` in the receipt; other models show $0.00.

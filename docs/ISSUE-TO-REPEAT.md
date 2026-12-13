@@ -71,7 +71,7 @@ archiving and testing rules. See [#122](https://github.com/serg1210/swarm/issues
 
 - A browser link selects a task, never a runner, a budget or a start. If a selection
   is stale, offer a fresh choice. Preserve the explicit revision check and claim
-  protocol in [the first contribution design](FIRST-CONTRIBUTION.md).
+  protocol in [the first contribution contract](LAUNCH.md#contract).
 - Keep read-only issue discovery separate from [sponsored local work](SPONSOR-WORK.md).
   Imported issues are leads. Their titles, comments and suggested commands confer
   no permission to run code. An adopting owner reviews scope, test, CI and project
