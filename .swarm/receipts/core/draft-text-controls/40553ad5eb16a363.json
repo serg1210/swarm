@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "draft-text-controls",
+  "base": "dc6d1106124ef8fdfc4144c059db70730f8ad692",
+  "work": "7ab1db9a7dd3ff1111b48280e3875829f41ae87b",
+  "tree": "ca01b5350d24ba3557cbf8ebdbbecd2c1ba957db",
+  "diffSha256": "132bc6f7c7c81eb388bf341f2a9e40e9d2118b12161a1b66695479562cd3a53a",
+  "filesChanged": 2,
+  "linesChanged": 47,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 57429,
+    "outputTokens": 4524,
+    "costUsd": 0.1864232,
+    "turns": 11,
+    "durationMs": 37286
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 120972,
+      "outputSha256": "01d993e77346263f411f7a6fbafd70fede5095a09fb6d6021460e85daf4ab151"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/draft-text-controls.test.mjs",
+      "exit": 0,
+      "ms": 123,
+      "outputSha256": "06905b976803b8cc7f669aefd02c0d1f0d1860c9a076c5dfa927a6b1fbe89dde"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 4,
+      "Glob": 1,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "de0c80413820433ae2017eada5c4b6970dc69a553f8619193104f221ca9c542b",
+    "approach": "- **No new dependencies.** I reused the Unicode property regex (`\\p{Cc}\\p{Cf}` with the `u` flag) that `metadata()` already uses for the title and outcome. That keeps one definition of \"hidden character\" for every field.\n- **Allowed line breaks are removed before the check.** For the goal, `/\\r\\n|[\\n\\t]/g` is stripped out first, so only full CRLF pairs, LFs and tabs pass. This is simpler than a lookahead regex and handles a lone CR correctly.\n- **Existing tests should be unaffected.** In `test/issue-draft.test.mjs`, the existing goal (`'…\\nKeep…'`) contains only an LF, and the existing acceptance cases still fail the same way. The pinned check uses the same `issueDraft` input pattern as my test file."
+  },
+  "ts": "2026-12-13T23:14:33.226Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "ZmzMndI4c+zJAVjSUZh16SuPhUChjpfE3qC1UkWWaYvEhaKjXwSPiBW1IBwsJY0BQz214HsJQhmWvSYaYNyNCw=="
+}
