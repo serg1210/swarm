@@ -8,7 +8,7 @@ the automated tests separately. Both must pass before merging to `main`.
 | --- | --- |
 | Owner's routine change | One explicit owner approval or one independent reviewer |
 | Contributor's routine change | One independent reviewer |
-| Owner's sensitive change | Owner approval plus one independent reviewer, or two independent reviewers |
+| Owner's sensitive change | Owner approval plus one independent reviewer or, where `review.ownerAgentReview` is true, a recorded agent review; or two independent reviewers |
 | Contributor's sensitive change | Two independent reviewers |
 
 A reviewer is the repository owner or a collaborator with write access. The
@@ -22,6 +22,17 @@ under the same account does not count as a second reviewer.
   a new PR comment. Use one line, `Swarm approve <full-head-sha>`, replacing
   the placeholder with the full 40-character commit ID. To withdraw approval
   or request a correction, post `Swarm reject <full-head-sha>`.
+- **Agent review (owner's own changes only)** — Where the project sets
+  `review.ownerAgentReview` (core does), an agent's independent review of the
+  owner's own change can stand in for the second account. Run the review on the
+  exact head, publish its findings on the PR, then post `Swarm agent approve
+  <full-head-sha>` or `Swarm agent reject <full-head-sha>` from the owner's
+  account as its own comment. It counts only next to the owner's approval, adds
+  at most one approval, and never counts for anyone else's change. The check
+  then reads **Owner-approved + agent review**. An agent rejection stays in
+  force on that commit: delete the reject comment or push a new commit to clear it. The agent runs under the
+  owner's account, so this trades the second person for speed: use it while the
+  project has no second maintainer, and turn it off when it gets one.
 - **Independent reviewer** — Use GitHub's **Review changes** and choose
   **Approve** or **Request changes**. Review the latest commit.
 - **Swarm submission** — A signed `swarm review` or `swarm maintain` comment
@@ -31,7 +42,7 @@ under the same account does not count as a second reviewer.
   for its own merge decision. If approvals were recorded through GitHub's UI,
   merge through GitHub once both checks pass.
 
-The check distinguishes **Owner-approved**, **Independently reviewed** and
+The check distinguishes **Owner-approved**, **Owner-approved + agent review**, **Independently reviewed** and
 **Owner-approved + independent review**. A change request blocks merging.
 Resolve it in the same channel where it was made. Only unedited comments
 count. Post a new comment to change a decision. A push requires fresh
@@ -57,3 +68,9 @@ is to trigger a fresh read from GitHub.
 After a reviewer permission change or a missed event, run **swarm-review-policy**
 on `main` from the Actions tab to refresh open PRs. Editing or deleting a review
 comment also triggers a refresh. An error reading evidence blocks approval.
+
+The permission-free **swarm-review-event** workflow notifies the policy on PR changes and native review events. The policy runs from main, reads current evidence from GitHub and writes the result to the current head. Leave GitHub's default restriction on `pull_request_target` in place. If an event from a fork needs a maintainer to allow a workflow first, a new push keeps the required check pending, and a review on an unchanged head leaves its earlier result in place until the run is allowed.
+
+A fork's notification names no PR, so the policy refreshes only the open PR whose head matches the notifying run. A run with no match changes nothing.
+
+Known limit: the ruleset requires a `swarm-review` status from GitHub Actions. It cannot tell which workflow posted it. Anyone with write access can push a branch workflow that posts this status. Grant write access only to people trusted to merge.

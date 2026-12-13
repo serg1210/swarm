@@ -1,5 +1,7 @@
 # Running a first-contribution pilot
 
+See [current launch evidence and remaining checks](LAUNCH-EVAL.md).
+
 ## Keep work moving
 
 Every ready task is immediately eligible for automatic selection. Pilot links are

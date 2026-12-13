@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "queue-next-step",
+  "base": "c576569efb70c3ca36f05f5689d921923e1c0a6d",
+  "work": "113ca84ace46c16fe19bcabfcc6c566c491c48ad",
+  "tree": "5c3bf77e1b8c0b09e7837011aca80bb304afba04",
+  "diffSha256": "0707e20d98ea2b145e4e4a618cb3515cd5c50cc66d7e3fd5fa7ce36e0ee1ad5d",
+  "filesChanged": 3,
+  "linesChanged": 35,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 114897
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 77377,
+      "outputSha256": "7229d861ef7a01f9fb672b355e33d2f17e5531f3b9422f6dd0270669240c74d9"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/queue-next-step.test.mjs",
+      "exit": 0,
+      "ms": 107,
+      "outputSha256": "59415be7ab170c5f785a14ddc368d20f4b3d8e171b2909faf547af01fca8bc46"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "007e2bffc55859f2e4486c899be0d62100215dae3f5b7660b71f4f6aa75e41e2",
+    "approach": "No new dependencies. A small waiting(p) helper reuses the module's existing base URL and the same Number.isSafeInteger(pr.n) && pr.n > 0 check the task list already uses for PR links, so the URL is built from a validated number and never from pr.url. The links are plain anchors with no data-action, so they cannot start an agent or change the selection. test/queue-next-step.test.mjs covers string, fractional and unsafe numbers, an untrusted pr.url, the picked-task-closed state, and the guide link."
+  },
+  "ts": "2026-12-13T01:04:30.404Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "O+kDQK0R5JSNDnq+3NhJc3zDSHOxuf8aeworyeUh7JNmHMCrFq4VF8eAo0z6kosTFOCWEaNO7JxE+l1lfxVVAQ=="
+}

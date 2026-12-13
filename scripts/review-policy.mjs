@@ -1,7 +1,7 @@
 // Runs only from the trusted default branch. PR content is data, never imported or executed.
 import { reviewDocument } from '../src/board/review-comment.mjs';
 import { verifyDoc } from '../src/identity.mjs';
-import { ownerMayApprove, requiredQuorum } from '../src/quorum.mjs';
+import { ownerAgentReview, ownerMayApprove, requiredQuorum } from '../src/quorum.mjs';
 
 export function policyFor(files, { core, gtm }) {
   if (!files.length) throw new Error('No changed files');
@@ -12,7 +12,7 @@ export function policyFor(files, { core, gtm }) {
   const projects = new Set(all.map(p => p.startsWith('gtm/') || p.startsWith('.swarm/receipts/gtm/') ? gtm : core));
   const need = Math.max(...Array.from(projects, p => requiredQuorum(p, all)));
   if (!Number.isSafeInteger(need) || need < 1) throw new Error('Invalid quorum');
-  return { need, allowOwner: [...projects].every(ownerMayApprove) };
+  return { need, allowOwner: [...projects].every(ownerMayApprove), ownerAgent: [...projects].every(ownerAgentReview) };
 }
 
 function valid(doc) {
@@ -50,6 +50,7 @@ export function decide({ pr, owner, trusted, policy, receipt, comments, reviews 
   const native = new Map();
   const signed = new Map();
   const manual = new Map();
+  let agent = null;
   for (const r of reviews) {
     if (!eligible(r.user) || r.user.id === author) continue;
     if (r.state === 'CHANGES_REQUESTED') native.set(r.user.id, { verdict: 'reject' });
@@ -63,6 +64,9 @@ export function decide({ pr, owner, trusted, policy, receipt, comments, reviews 
     const body = (c.body || '').replaceAll('\r\n', '\n').trim();
     if (c.user.id === owner && body === 'Swarm approve ' + pr.head.sha) manual.set(owner, { verdict: 'approve' });
     if (c.user.id === owner && body === 'Swarm reject ' + pr.head.sha) manual.set(owner, { verdict: 'reject' });
+    // An agent's verdict, posted by the owner in its own comment, on this exact head.
+    if (c.user.id === owner && body === 'Swarm agent approve ' + pr.head.sha) agent ??= 'approve';
+    if (c.user.id === owner && body === 'Swarm agent reject ' + pr.head.sha) agent = 'reject';
     const vote = signedVote(body, receipt);
     if (!vote || (vote.key === receipt.signer.id && c.user.id !== author)) continue;
     signed.set(c.user.id, vote);
@@ -77,12 +81,18 @@ export function decide({ pr, owner, trusted, policy, receipt, comments, reviews 
       accounts.add(id);
     }
   }
+  if (agent === 'reject') return { state: 'failure', description: 'Changes requested by agent review' };
   const own = accounts.has(author);
   const independent = accounts.size - Number(own);
-  const label = own ? (independent ? 'Owner-approved + independent review' : 'Owner-approved') :
+  // Only on the owner's own change, only next to the owner's approval, and for one approval at most.
+  const byAgent = Number(Boolean(policy.ownerAgent && self && own && agent === 'approve' && accounts.size < policy.need));
+  const label = own ? (independent ? 'Owner-approved + independent review' : byAgent ? 'Owner-approved + agent review' : 'Owner-approved') :
     (independent ? 'Independently reviewed' : 'Awaiting review');
-  const count = `${accounts.size}/${policy.need}`;
-  if (accounts.size >= policy.need) return { state: 'success', description: label + ' (' + count + ')' };
-  const hint = self && !own ? 'owner or independent approval needed' : 'independent approval needed';
+  const approvals = accounts.size + byAgent;
+  const count = `${approvals}/${policy.need}`;
+  if (approvals >= policy.need) return { state: 'success', description: label + ' (' + count + ')' };
+  const hint = self && !own ? 'owner or independent approval needed' :
+    policy.ownerAgent && self && agent !== 'approve' && accounts.size + 1 >= policy.need ? 'independent approval or agent review needed' :
+    'independent approval needed';
   return { state: 'pending', description: `${label} (${count}) - ${hint}` };
 }

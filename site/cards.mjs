@@ -17,8 +17,8 @@ const clip = (s, max = 78) => {
   return (cut.lastIndexOf(' ') > max / 2 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[,:;]$/, '') + '…';
 };
 
-const ORDER = { q: 1, w: 0, r: 1, o: 2, m: 3 };
-const LABEL = { q: 'Claimed · no recent signal', m: 'Merged', r: 'In review', w: 'Working', o: 'Open' };
+const ORDER = { u: 2, q: 1, w: 0, r: 1, o: 2, m: 3 };
+const LABEL = { u: 'Availability unknown', q: 'Claimed · no recent signal', m: 'Merged', r: 'In review', w: 'Working', o: 'Open' };
 const SHORT = 8;
 
 const stateOf = (task) => Object.hasOwn(LABEL, task.state) ? task.state : 'o';
@@ -88,7 +88,9 @@ function remainingTask({ ref, size, state, pr, claim }) {
  * the same forecast function the CLI uses. History is per task, even on older snapshots that
  * only carried the most recent receipts for the whole board.
  */
-export function liveProject(p, { forecast, now, receipts = new Map(), pulls = [], working = new Map() }) {
+export function liveProject(p, { forecast, now, receipts = new Map(), pulls = [], working = new Map(), live = true, prsFresh = live }) {
+  // A file can land on main before swarm-sync has published the issue used for claims.
+  const logsKnown = !p.tasks.some(t => t.state === 'open' && t.published === null);
   const snapshot = Array.isArray(p.history) ? p.history : [...receipts.values()].map((r) => ({ ref: r.task, mergedAt: r.ts }));
   const history = new Map();
   for (const event of snapshot) {
@@ -102,13 +104,14 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
   const tasks = p.tasks.filter((t) => t.state === 'open' || t.state === 'done').map((t) => {
     const mine = pulls.filter((x) => x.ref === t.ref);
     const merged = mine.filter((x) => Date.parse(x.merged) <= now).sort((a, b) => Date.parse(a.merged) - Date.parse(b.merged))[0];
-    const open = mine.find((x) => !x.merged && !x.closed && (!x.created || Date.parse(x.created) <= now));
+    const open = !prsFresh ? undefined : mine.find((x) => !x.merged && !x.closed && (!x.created || Date.parse(x.created) <= now));
     const claim = working.get(t.ref);
     const receipt = history.get(t.ref);
     // A confirmed merge can be later than the signed receipt. Replace that time, never add a
     // second completion. Only a pull matching a known project task contributes to the rate.
     if (merged || receipt) history.set(t.ref, { ...receipt, ref: t.ref, size: t.size ?? receipt?.size, mergedAt: merged?.merged ?? receipt.mergedAt });
-    const state = t.state === 'done' || merged || receipt ? 'm' : open ? 'r' : claim?.quiet ? 'q' : claim ? 'w' : 'o';
+    // The manifest says a task exists. Only current claims and PRs can establish availability.
+    const state = t.state === 'done' || merged || receipt ? 'm' : open ? 'r' : claim?.quiet ? 'q' : claim ? 'w' : live && logsKnown && t.published !== false ? 'o' : 'u';
     // Age is a reason to check this PR, never evidence that a reviewer has not replied.
     const checkPR = state === 'r' && checkWindow(t, open.created, now);
     return { ...t, state, checkPR, pr: state === 'm' ? merged : open, claim: state === 'w' || state === 'q' ? claim : null, receipt: receipts.get(t.ref) };
@@ -122,7 +125,7 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
   const ahead = new Map();
   const weight = (items) => items.reduce((sum, t) => sum + (t.size === 'S' ? 1 : t.size === 'L' ? 3 : 2), 0);
   const milestones = (p.milestones || []).map((ms) => {
-    const list = ms.tasks.map((t) => byRef.get(t.ref) || { ...t, state: t.state === 'done' ? 'm' : 'o' });
+    const list = ms.tasks.map((t) => byRef.get(t.ref) || { ...t, state: t.state === 'done' ? 'm' : t.state === 'open' && live && logsKnown && t.published !== false ? 'o' : 'u' });
     for (const t of list) if (t.state !== 'm') ahead.set(t.ref, t);
     const done = list.filter((t) => t.state === 'm');
     const complete = list.length > 0 && done.length === list.length;
@@ -138,7 +141,7 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
   const scoped = new Set(milestones.flatMap((ms) => ms.tasks.map((t) => t.ref)));
   const backlog = p.tasks.filter((t) => !scoped.has(t.ref) && t.state !== 'done' && !history.has(t.ref)).length;
   return {
-    tasks, merged: count('m'), review: count('r'), working: count('w'), open: count('o'),
+    tasks, availabilityKnown: live && logsKnown, merged: count('m'), review: count('r'), working: count('w'), open: count('o'),
     milestones, current, backlog, forecast: estimate(remaining),
   };
 }
@@ -149,9 +152,9 @@ const reason = (f) => f?.basis?.[0] ? `<span class="basis">${esc(f.basis[0])}</s
 
 /** One segment per task: merged, in review, being worked on, open. */
 export function pieces(list) {
-  const sorted = [...list].sort((a, b) => 'mrwqo'.indexOf(a.state) - 'mrwqo'.indexOf(b.state));
+  const sorted = [...list].sort((a, b) => 'mrwqou'.indexOf(a.state) - 'mrwqou'.indexOf(b.state));
   const n = (s) => list.filter((t) => t.state === s).length;
-  const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('q') ? n('q') + ' claimed without a signal, ' : ''}${n('o')} open`;
+  const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('q') ? n('q') + ' claimed without a signal, ' : ''}${n('u') ? n('u') + ' unconfirmed' : n('o') + ' open'}`;
   return `<span class="pieces" role="group" aria-label="${title}">${sorted.map((t) => square(t)).join('')}</span>`;
 }
 
@@ -160,11 +163,11 @@ export function pieces(list) {
  * pieces underlined. It fills in as agents finish work, wherever they are.
  */
 export function swarmMap(tasks, nextRefs = new Set(), sessions = []) {
-  const key = (t) => 'mrwqo'.indexOf(t.state) * 2 + (nextRefs.has(t.ref) ? 0 : 1);
+  const key = (t) => 'mrwqou'.indexOf(t.state) * 2 + (nextRefs.has(t.ref) ? 0 : 1);
   const sorted = [...tasks].sort((a, b) => key(a) - key(b));
   const n = (s) => tasks.filter((t) => t.state === s).length;
   const pct = tasks.length ? Math.round((n('m') / tasks.length) * 100) : 0;
-  const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('q') ? n('q') + ' claimed without a signal, ' : ''}${n('o')} open`;
+  const title = `${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('q') ? n('q') + ' claimed without a signal, ' : ''}${n('u') ? n('u') + ' unconfirmed' : n('o') + ' open'}`;
   // A live session gets a separate link beside the tasks, with no data-ref.
   // Task picking, milestone totals and the release percentage stay unchanged.
   const signals = sessions.map(e => {
@@ -176,6 +179,7 @@ export function swarmMap(tasks, nextRefs = new Set(), sessions = []) {
     n('r') ? `<span><i class="piece r"></i>${n('r')} in review</span>` : '',
     n('w') ? `<span><i class="piece w"></i>${n('w')} being worked on</span>` : '',
     n('q') ? `<span><i class="piece q"></i>${n('q')} claimed without a signal</span>` : '',
+    n('u') ? `<span><i class="piece u"></i>${n('u')} unconfirmed</span>` : '',
     n('o') ? `<span><i class="piece o"></i>${n('o')} open</span>` : '',
     sessions.length ? `<span><i class="piece w"></i>${plural(sessions.length, 'agent')} outside the queue</span>` : '',
     nextRefs.size ? '<span><i class="piece v"></i>next version</span>' : '',
@@ -191,7 +195,7 @@ const legend = (x, where = '') =>
 export function nextTask(p) {
   const tasks = p.tasks || [];
   const ref = p.current?.tasks?.find((t) => t.state === 'o')?.ref;
-  return (ref && tasks.find((t) => t.ref === ref)) || tasks.find((t) => t.state === 'o') || null;
+  return (ref && tasks.find((t) => t.ref === ref && t.state === 'o')) || tasks.find((t) => t.state === 'o') || null;
 }
 
 /** A picked task may have closed since the last refresh. Never silently substitute another. */
@@ -283,7 +287,7 @@ function tasksLayer(p, open, showAll) {
       <span class="who${t.checkPR ? ' review-check' : ''}">${t.pr ? pullDetails(t, { inList: true }) : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
     </li>`).join('');
   const more = !showAll && tasks.length > SHORT ? `<button type="button" class="more" id="more">Show all ${tasks.length} tasks</button>` : '';
-  return layer('tasks', open, `Tasks: ${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('q') ? n('q') + ' claimed without a signal, ' : ''}${n('o')} open`,
+  return layer('tasks', open, `Tasks: ${n('m')} merged, ${n('r')} in review, ${n('w')} being worked on, ${n('q') ? n('q') + ' claimed without a signal, ' : ''}${n('u') ? n('u') + ' unconfirmed' : n('o') + ' open'}`,
     tasks.length ? `<ul class="list">${items}</ul>${more}` : '<p class="empty">No tasks yet.</p>');
 }
 
@@ -336,11 +340,12 @@ export function projectLayers(p, { open = null, showAll = false, story = null, c
     </div>
     <button type="button" class="primary" id="work" ${next ? '' : 'disabled'}>${esc(label)}</button>
   </div>`;
-  return head + [
+  const pending = '<p class="phead muted">Task availability is unconfirmed. <a href="https://github.com/serg1210/swarm/pulls">View pull requests</a></p>';
+  return (p.availabilityKnown === false ? pending : head) + [
     versionsLayer(p, open),
     story ? layer('story', open, story.line, story.html) : '',
     tasksLayer(p, open, showAll),
     peopleLayer(p, open),
-    joinLayer(p, open, repo, joinStatus, pickedRef, next),
+    p.availabilityKnown === false ? '' : joinLayer(p, open, repo, joinStatus, pickedRef, next),
   ].join('');
 }

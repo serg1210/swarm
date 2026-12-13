@@ -1,5 +1,6 @@
 // Self-reported work on this repository, separate from the signed task log.
 // Only fixed labels and a timestamp ever leave the process.
+import { spawn } from 'node:child_process';
 import { must } from './util.mjs';
 
 const repo = 'serg1210/swarm';
@@ -60,18 +61,52 @@ export function reviewPresence({ repo: target, sub, runner, opts }, api = github
   return trackPresence({ project, agent, phase: 'reviewing' }, api);
 }
 
-export async function presence(args, { api = github, origin = () => must('git', ['remote', 'get-url', 'origin']) } = {}) {
+// Opt in by launching the interactive agent here. No shell, prompts or arbitrary
+// arguments. Keep its terminal attached and end this session when the child exits.
+async function runAgent({ project, agent, phase }, api, launch) {
+  if (!['codex', 'claude'].includes(agent)) throw Error('Choose --agent codex or --agent claude.');
+  if (process.env.SWARM_PRESENCE_ACTIVE === '1') throw Error('A parent session is already reporting activity.');
+  message(project, agent, phase);
+  const child = launch(agent, [], { stdio: 'inherit', shell: false, env: { ...process.env, SWARM_PRESENCE_ACTIVE: '1' } });
+  let watcher;
+  const forward = () => child.kill('SIGTERM');
+  const hangup = () => child.kill('SIGHUP');
+  const interrupt = () => child.kill('SIGINT');
+  process.once('SIGTERM', forward);
+  process.once('SIGHUP', hangup);
+  process.once('SIGINT', interrupt);
+  try {
+    const code = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('spawn', () => {
+        watcher = trackPresence({ project, agent, phase }, api);
+        watcher.ready.catch(() => process.stderr.write('Check-in unavailable. The agent can continue locally.\n'));
+      });
+      child.once('exit', (code, signal) => resolve(code ?? (signal === 'SIGINT' ? 130 : 1)));
+    });
+    if (code) process.exitCode = code;
+    return { agent, code, watching: false };
+  } finally {
+    process.removeListener('SIGTERM', forward);
+    process.removeListener('SIGHUP', hangup);
+    process.removeListener('SIGINT', interrupt);
+    await watcher?.stop();
+  }
+}
+
+export async function presence(args, { api = github, launch = spawn, origin = () => must('git', ['remote', 'get-url', 'origin']) } = {}) {
   const [action] = args._;
-  const opening = action === 'start' || action === 'watch';
+  const opening = ['start', 'watch', 'run'].includes(action);
   const allowed = ['_', 'json', ...(opening ? ['project', 'agent', 'phase'] : action === 'stop' ? ['session'] : ['session', 'phase'])];
-  if (args._.length !== 1 || !['start', 'watch', 'pulse', 'stop'].includes(action) || Object.keys(args).some(k => !allowed.includes(k))) {
-    throw new Error('Use presence start|watch [--agent codex|claude|other] [--project core|gtm] [--phase coding|testing|reviewing], or presence pulse|stop --session <number>.');
+  if (args._.length !== 1 || !opening && !['pulse', 'stop'].includes(action) || Object.keys(args).some(k => !allowed.includes(k))) {
+    throw new Error('Use presence run|start|watch [--agent codex|claude|other] [--project core|gtm] [--phase coding|testing|reviewing], or presence pulse|stop --session <number>.');
   }
   if (opening) {
     if (!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)serg1210\/swarm(?:\.git)?\/?$/i.test((await origin()).trim())) {
       throw new Error('Run in a serg1210/swarm checkout. No check-in sent.');
     }
     const { project = 'core', agent = 'other', phase = 'coding' } = args;
+    if (action === 'run') return runAgent({ project, agent, phase }, api, launch);
     if (action === 'start') return start(api, project, agent, phase);
     const watcher = trackPresence({ project, agent, phase, foreground: true }, api);
     // A foreground watcher only. Never leave a background process behind.

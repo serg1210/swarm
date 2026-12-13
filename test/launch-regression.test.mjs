@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readActivity, retryAt, accept, freshness } from '../site/activity.mjs';
+import { reservePage, nextRead } from '../site/refresh-board.mjs';
+import { buildCatalog } from '../src/publish-catalog.mjs';
+import { supply } from '../src/refill-queue.mjs';
+import { projectLayers } from '../site/project-list.mjs';
+import { firstCard } from '../site/first.mjs';
+import { taskLink } from '../site/target-links.mjs';
+import { routeProject } from '../site/route-project.mjs';
+import { pairedLauncher, contribute } from '../site/join-project.mjs';
+import { assistantNote } from '../site/help.mjs';
+
+test('the website renders current GitHub activity and handles partial refreshes', () => {
+  // The page harness installs browser globals. Keep them out of the other tests.
+  execFileSync(process.execPath, ['scripts/eval-board.mjs'], {
+    cwd: new URL('../', import.meta.url), timeout: 30000,
+  });
+});
+
+test('two tabs count each fetched page, including incomplete feeds and retries, and recover after one hour', async () => {
+  const now = 8_000_000;
+  const state = new Map();
+  const tab = () => ({ getItem: k => state.get(k), setItem: (k,v) => state.set(k,v) });
+  const policy = { now, until: 0, hidden: false };
+  const a = tab(), b = tab();
+  assert.equal(reservePage(a, { ...policy, hidden: true }), false);
+  assert.equal(reservePage(b, { ...policy, until: now + 1 }), false);
+  let pages = 0;
+  await assert.rejects(readActivity('comments', async () => {
+    if (!reservePage(pages % 2 ? a : b, policy)) throw Error('paused');
+    pages++;
+    return Array(100).fill({ updated_at: new Date(now).toISOString() });
+  }, now), /paused/);
+  assert.equal(pages, 12);
+  assert.equal(reservePage(b, { ...policy, now: now + 3599999 }), false);
+  assert.equal(reservePage(a, { ...policy, now: now + 3600000 }), true);
+});
+
+test('shared feed suppresses fallback. Failure does not change its age or mark old agents live', () => {
+  const now = 8_000_000, state = {};
+  const sample = { at: now, rows: [], source: 'pages' };
+  accept(state, { comments: sample, pulls: sample }, now);
+  assert.equal(nextRead([state.comments], { now, until: 0, hidden: false, requests: [] }, 120000).poll, false);
+  assert.equal(accept(state, { comments: { at: now + 1, rows: null } }, now + 1), false);
+  assert.equal(state.comments.at, now);
+  const status = freshness(state, now + 125000);
+  assert.equal(status.prs, true);
+  assert.equal(status.signals, false);
+  const headers = new Headers({ 'retry-after': '5', 'x-ratelimit-reset': String(now / 1000 + 30) });
+  for (const code of [403, 429]) assert.equal(retryAt(headers, code, now), now + 31000);
+});
+
+test('registry additions and removals isolate duplicate task IDs and preserve local history', async () => {
+  const home = 'serg1210/swarm', other = 'org/app', ref = 'core/fix';
+  const projects = [home, other].map(repo => ({ repo, name: repo, project: 'core' }));
+  const task = { ref, title: 'Fix', size: 'S', state: 'open' };
+  const local = { id: 'core', tasks: [task], history: [{ ref: 'core/old' }] };
+  const original = structuredClone(local);
+  const load = async e => ({ ...local, repo: e.repo, repoId: 123, tasks: [{ ...task, run: 'ignored' }] });
+  const rows = await buildCatalog({ projects }, [local], load);
+  assert.deepEqual(local, original);
+  assert.deepEqual(rows[0].history, original.history);
+  assert.equal(rows[1].history, undefined);
+  assert.equal(rows[1].repoId, 123);
+  assert.deepEqual(rows[1].tasks, [task]);
+  const query = taskLink(other, ref);
+  assert.equal(routeProject(query, await buildCatalog({ projects: [projects[0]] }, [local], load), 'claude'), null);
+  const cards = rows.map(p => ({ ...p, tasks: [{ ...task, state: 'o' }] }));
+  assert.match(firstCard(cards, query), /first --repo org\/app --task core\/fix/);
+  assert.match(assistantNote(ref, other), /first --repo org\/app --task core\/fix/);
+  assert.match(projectLayers(cards[1], { active: 'Contribute', picked: ref, runner: 'codex' }), /connect --repo org\/app --task core\/fix --runner codex/);
+  for (const p of cards) {
+    const html = projectLayers({ ...p, tasks: [{ ...task, state: 'r', pr: { n: 7 } }] }, { active: 'Tasks' });
+    assert.ok(html.includes('https://github.com/' + p.repo + '/pull/7'));
+  }
+});
+
+test('a failed board read is distinguishable from an empty board', async () => {
+  const result = await supply([{ repo: 'org/offline', project: 'core' }], async () => { throw Error('offline'); });
+  assert.deepEqual(result.unreachable, ['org/offline']);
+  assert.equal(result.count, 0);
+  assert.deepEqual(result.candidates, []);
+});
+
+test('denied loopback access and invalid pairing cannot falsely report a start', async () => {
+  const choice = { repo: 'org/app', ref: 'core/a', runner: 'codex' };
+  assert.equal(pairedLauncher('#pair=99999.' + 'a'.repeat(64)), null);
+  const launch = pairedLauncher('#pair=5000.' + 'a'.repeat(64), async () => { throw Error('blocked'); }, assert.fail);
+  const result = await contribute(choice, [{ ...choice, state: 'open' }], true, launch);
+  assert.equal(result.state, 'fallback');
+});
+
+test('the home project is recognized without an issue-feed request', async () => {
+  const { trackProposal } = await import('../site/track-project.mjs');
+  const repo = 'serg1210/swarm';
+  const [listed] = await buildCatalog({ projects: [{ repo, project: 'core', name: 'Swarm core' }] },
+    [{ id: 'core', tasks: [] }]);
+  let requests = 0;
+  const result = await trackProposal({ repo, id: 1461940868 }, async () => {
+    requests++;
+    throw Error('offline');
+  }, [{ repo: listed.repo, id: listed.repoId }]);
+  assert.deepEqual(result, { state: 'listed', url: 'https://github.com/' + repo });
+  assert.equal(requests, 0);
+});
+
+test('the empty queue points to an open review in the selected repository only', () => {
+  const task = n => ({ ref: 'core/t' + n, state: 'r', pr: { n, url: 'https://example.org/' } });
+  const tasks = [{ ...task(4), pr: { n: 4, draft: true } }, task(8)];
+  const panel = fields => projectLayers({ id: 'core', name: 'Tools', repo: 'team/tools', tasks, ...fields },
+    { active: 'Contribute' });
+  assert.ok(panel({}).includes('https://github.com/team/tools/pull/8'));
+  assert.doesNotMatch(panel({}), /example\.org|pull\/4|id="work"/);
+  assert.doesNotMatch(panel({ reviewsUnknown: true }), /Read pull request/);
+  assert.doesNotMatch(panel({ available: false }), /Read pull request|id="work"/);
+});

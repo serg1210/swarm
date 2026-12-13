@@ -29,6 +29,7 @@
   "review": {
     "quorum": 1,
     "ownerMayApprove": true,
+    "ownerAgentReview": true,
     "tiers": [
       {
         "paths": [

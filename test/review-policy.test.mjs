@@ -119,12 +119,23 @@ test('PR statuses are attached to the head after pagination and a fresh permissi
   assert.equal(writes.length, 2);
 });
 
-test('issue comments stay out of the gate, fork notifications and policy updates refresh open PRs', async () => {
+test('issue comments stay out of the gate, policy updates refresh open PRs, a run with no head match refreshes none', async () => {
   assert.deepEqual(await targets({ issue: { number: 120 } }), []);
   assert.deepEqual(await targets({ issue: { number: 8, pull_request: {} } }), [8]);
   assert.deepEqual(await targets({ workflow_run: { pull_requests: [pr] } }), [8]);
-  for (const event of [{}, { workflow_run: { pull_requests: [] } }]) {
-    assert.deepEqual(await targets(event, async () => [pr]), [8]);
+  assert.deepEqual(await targets({}, async () => [pr]), [8]);
+  for (const event of [{ workflow_run: { pull_requests: [] } }, { workflow_run: { event: 'workflow_dispatch', pull_requests: [] } }]) {
+    assert.deepEqual(await targets(event, async () => [pr]), []);
+  }
+});
+
+test('a fork notification refreshes only the PR at its head, never every open PR', async () => {
+  const other = { ...pr, number: 9, head: { sha: 'e'.repeat(40) } };
+  const open = async () => [pr, other];
+  for (const event of ['pull_request', 'pull_request_review', 'pull_request_review_comment', undefined]) {
+    assert.deepEqual(await targets({ workflow_run: { event, pull_requests: [], head_sha: other.head.sha } }, open), [9]);
+    assert.deepEqual(await targets({ workflow_run: { event, pull_requests: [], head_sha: 'c'.repeat(40) } }, open), []);
+    assert.deepEqual(await targets({ workflow_run: { event, pull_requests: [], head_sha: 'not a sha' } }, open), []);
   }
 });
 
@@ -166,4 +177,31 @@ test('JSON in reviewer notes cannot hide a rejection from the GitHub board', asy
     verdict: 'reject', agent: { runner: 'mock', model: 'test' }, notes: 'Example\n```json\n{}\n```',
   }, other));
   assert.equal(review({ receipt, comments }).state, 'failure');
+});
+
+test('with ownerAgentReview, an agent review recorded by the owner stands in for the second account on the owner\'s own change', () => {
+  const agentPolicy = { ...sensitive, ownerAgent: true };
+  const agent = (verdict = 'approve', sha = head, id = 1) => ({ ...posted, user: user(id), body: `Swarm agent ${verdict} ${sha}` });
+  assert.deepEqual(review({ policy: agentPolicy, comments: [command(), agent()] }), { state: 'success', description: 'Owner-approved + agent review (2/2)' });
+  // Never alone, never on a stale head, never from another account, never without the project opting in.
+  assert.equal(review({ policy: agentPolicy, comments: [agent()] }).state, 'pending');
+  assert.equal(review({ policy: agentPolicy, comments: [command(), agent('approve', work)] }).state, 'pending');
+  assert.equal(review({ policy: agentPolicy, comments: [command(), agent('approve', head, 2)] }).state, 'pending');
+  assert.equal(review({ policy: sensitive, comments: [command(), agent()] }).state, 'pending');
+  assert.equal(review({ policy: agentPolicy, comments: [command(), { ...agent(), updated_at: '2026-01-02T00:00:00Z' }] }).state, 'pending', 'edited comments never count');
+  // At most one approval, and never for a contributor's change.
+  assert.equal(review({ policy: { ...agentPolicy, need: 3 }, comments: [command(), agent()] }).state, 'pending');
+  assert.match(review({ policy: { ...agentPolicy, need: 3 }, comments: [command(), agent()] }).description, /\(2\/3\) - independent approval needed$/);
+  assert.equal(review({ pr: { ...pr, user: user(2) }, policy: agentPolicy, comments: [command(), agent()] }).state, 'pending');
+  // An agent's rejection blocks, even after an approval.
+  assert.equal(review({ policy: agentPolicy, comments: [command(), agent(), agent('reject')] }).state, 'failure');
+  assert.match(review({ policy: agentPolicy, comments: [command()] }).description, /agent review needed/);
+});
+
+test('core opts in to ownerAgentReview; projects without ownerMayApprove cannot', async () => {
+  const { ownerAgentReview } = await import('../src/quorum.mjs');
+  const core = JSON.parse(fs.readFileSync(new URL('../.swarm/projects/core/project.json', import.meta.url), 'utf8'));
+  assert.equal(ownerAgentReview(core), true);
+  assert.equal(ownerAgentReview({ review: { ownerAgentReview: true } }), false);
+  assert.equal(policyFor([{ filename: 'src/cli.mjs' }], { core, gtm: core }).ownerAgent, true);
 });

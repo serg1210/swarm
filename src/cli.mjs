@@ -14,6 +14,10 @@ import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
+import { supply } from './refill-queue.mjs';
+import { buildCatalog } from './publish-catalog.mjs';
+import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
+import { pairTask } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
@@ -27,7 +31,7 @@ import { leaderboard, renderLeaderboard, receiptImpact, personalLedgerNote } fro
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
-import { lintRepo } from './lint.mjs';
+import { lintRepo, overlapWarnings, agentOverlapWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -48,11 +52,13 @@ import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
+  swarm supply [--json]
+  swarm connect --repo owner/name --task project/task --runner claude|codex
   swarm first [--repo <repo>] [--task <project/task>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -94,14 +100,18 @@ ${c.bold('Maintainer')}
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
   swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
-  swarm lint                                     check .swarm/projects manifests and task files
+  swarm lint                                     check .swarm/projects manifests and task files,
+                                                 and warn about tasks that look done or duplicated
+  swarm lint --ask-agent [--task <project/task>] [--runner <name>] [--budget-usd <n>] [--max-tasks <n>]
+                                                 also ask a read-only agent per ready task, at most 10
+                                                 by default (spends quota)
   swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
                  [--outcome <text>] [--feature <text>]
                                                  print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
   swarm maintain                                 for an agent on a schedule: re-test, review and merge open submissions,
-                                                 and close rejected ones so their tasks open again
+                                                 and close rejected or conflicting ones so their tasks open again
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
   swarm merge <submission>                       re-verify, check review quorum, merge
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
@@ -290,7 +300,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
     if (name) rateLimit = await getRunner(name).probeQuota().catch(() => null);
   }
   const decision = rateLimit ? quotaDecision(rateLimit, { reserve, pace: paceOn(args, config) }) : null;
-  const { projects: registry } = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
+  const registry = registryProjects(registryFile());
   const list = targets(args, config);
   const chosen = list.map((t) => (t.project ? `${t.repo}#${t.project}` : t.repo));
   const usingDefault = !(args.repo || process.env.SWARM_REPO) && !(config.chosen || []).length;
@@ -363,9 +373,9 @@ export function mergeSuggestion(taskRef, args = {}) {
 }
 
 /** One maintainer's pass over the open submissions. Returns the counts and what it spent. */
-async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), projectId } = {}) {
+export async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), projectId } = {}) {
   const subs = (await ctx.board.submissions()).filter((s) => !projectId || s.taskRef.split('/')[0] === projectId).slice(0, max);
-  const done = { reviewed: 0, merged: 0, waiting: 0, closed: 0, refused: 0, costUsd: 0 };
+  const done = { reviewed: 0, merged: 0, waiting: 0, closed: 0, conflicting: 0, refused: 0, costUsd: 0 };
   if (!subs.length) {
     ok('No open submissions.');
     return done;
@@ -373,6 +383,24 @@ async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), pr
   for (const sub of subs) {
     let justVerified = false;
     try {
+      // Checked first, so no review is spent on work that can no longer merge.
+      // A failed check is no answer: carry on as before rather than skip the submission.
+      if (await ctx.board.conflicts?.(sub).catch(() => false)) {
+        if (args['dry-run']) {
+          warn(`${sub.taskRef} (${sub.id}): conflicts with the base branch. It would be closed (dry run).`);
+          done.refused++;
+        } else {
+          const closed = await ctx.board.retire(sub);
+          if (closed) {
+            done.conflicting++;
+            fail(`Closed ${sub.taskRef} (${sub.id}): it conflicts with the base branch. Not a rejection: the task is open for another attempt.`);
+          } else {
+            warn(`${sub.taskRef} (${sub.id}): conflicts with the base branch. ${closed === false ? 'It changed since the check; the next pass looks again.' : 'Closing it needs push access.'}`);
+            done.refused++;
+          }
+        }
+        continue;
+      }
       const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
       if ((!sub.mine || ownerMayApprove(project)) && !(await alreadyReviewed(ctx, sub))) {
         const res = await reviewSubmission({ ...ctx, runner, sub, opts: await runOptions(args, ctx.config, project) });
@@ -393,7 +421,7 @@ async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), pr
       fail(`${sub.taskRef} (${sub.id}): ${err.message.split('\n')[0]}`);
     }
   }
-  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.refused} not mergeable.`);
+  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.conflicting} closed for conflicts, ${done.refused} not mergeable.`);
   return done;
 }
 
@@ -521,7 +549,52 @@ function printPractices(task, findings, json) {
   for (const f of findings) (f.level === 'fail' ? fail : f.level === 'warn' ? warn : step)(f.code + ': ' + f.message);
 }
 
+const registryFile = () => readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
+
+async function inspectBoard(repoSpec) {
+  const { mirror, board } = await context({}, { needsIdentity: false, repoSpec });
+  const claims = await board.claims(mirror.projects);
+  return { mirror, board, available: openTasks(mirror.projects, mirror.dir, claims, {
+    unpublished: board.unpublished, rejected: board.rejected,
+  }) };
+}
+
 const commands = {
+  async supply(args) {
+    const report = await supply(catalogEntries(registryFile()), inspectBoard);
+    if (args.json) return log(JSON.stringify(report, null, 2));
+    log(report.count + ' verified starters across ' + report.repositories + ' repositories. Shortfall against 20 is ' + report.shortage + '.');
+    for (const repo of report.unreachable) warn('Unavailable board, excluded from count — ' + repo);
+    for (const repo of report.incomplete) warn('Issue suggestions unavailable — ' + repo);
+    for (const row of report.suggestions) log(row.preview);
+    for (const url of report.candidates) log('Review for possible import — ' + url);
+  },
+
+  async connect(args) {
+    const { repo, task, runner } = args;
+    const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
+    if (!entry || !['codex','claude'].includes(runner)) {
+      throw Error('Choose a listed project, a task and an installed runner from the project page.');
+    }
+    if (!(await which(runner))) throw Error('Install and sign in to ' + runner + ' first.');
+    const { mirror, board, available } = await inspectBoard(repo);
+    const checkTarget = async () => {
+      const meta = await board.api('GET', board.repoPath);
+      if (!currentRepository(entry, meta)) throw Error('The listed repository changed or is unavailable. Check the project page again.');
+    };
+    await checkTarget();
+    const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
+    log(renderFirst(preview));
+    if (!preview.task) return;
+    const login = await board.login();
+    const pair = await pairTask({ repo, ref: task, runner, login }, async () => {
+      await checkTarget();
+      await commands.first({ _: [], repo, task, runner, start: preview.base });
+    });
+    log('Open this private link on this computer within 10 minutes. Do not share it. Ctrl+C cancels pairing.');
+    log(pair.url);
+  },
+
   async presence(args) {
     console.log(JSON.stringify(await presence(args)));
   },
@@ -688,7 +761,7 @@ const commands = {
 
   /** Projects that opted in, from the registry shipped with this release. */
   async projects(args) {
-    const { projects } = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
+    const projects = registryProjects(registryFile());
     if (args.json) return log(JSON.stringify(projects, null, 2));
     log(c.bold('Projects that opted in to Swarm') + c.dim('  (choose one with: swarm choose <repo>#<project>)\n'));
     for (const p of projects) log(`  ${`${p.repo}#${p.project}`.padEnd(28)} ${p.name}: ${p.description}`);
@@ -1146,9 +1219,24 @@ const commands = {
     ok(`Reopened ${found.task.ref}. Earlier rejections no longer count against it.`);
   },
 
-  async lint() {
-    const problems = lintRepo(process.cwd());
+  async lint(args) {
+    const root = process.cwd();
+    const problems = lintRepo(root);
     for (const p of problems) log(`${p.file}: ${p.problem}`);
+    const warnings = overlapWarnings(root);
+    if (args['ask-agent']) {
+      const runner = await pickRunner(args, loadConfig());
+      warnings.push(...(await agentOverlapWarnings(root, runner, {
+        taskRef: args.task,
+        model: args.model,
+        budgetUsd: Number(args['budget-usd'] ?? 0.5),
+        maxTasks: Number(args['max-tasks'] ?? 10),
+        timeoutMs: Number(args['timeout-minutes'] ?? 10) * 60_000,
+        onTask: (t) => step(`Agent ${c.bold(runner.name)} checking ${t.ref}`),
+      })));
+    }
+    // Warnings are heuristics: shown, but never fail the check.
+    for (const w of warnings) warn(`${w.file}: ${w.problem}`);
     if (problems.length) {
       process.exitCode = 1;
       return;
@@ -1299,7 +1387,10 @@ const commands = {
     const root = path.resolve(args.cwd || '.');
     const receipts = readLedger(root);
     const board = leaderboard(receipts);
-    const data = { ...board, impact: receiptImpact(receipts), projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
+    const local = projectSummaries(root, receipts);
+    const projects = args.cwd || !fs.existsSync(path.join(root, 'src/registry.json')) ? local
+      : await buildCatalog(registryFile(), local);
+    const data = { ...board, impact: receiptImpact(receipts), projects, fame: hallOfFame(board) };
     if (args.out) {
       writeJson(path.resolve(args.out), data);
       return ok(`Wrote ${args.out}`);

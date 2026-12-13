@@ -133,6 +133,11 @@ th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
 .pname { background: none; border: 0; padding: 0; min-height: var(--size-target); font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--color-text); cursor: pointer; text-align: left; }
 .pname:hover { color: var(--color-brand); }
 .desc { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.pace { margin: 2px 0 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.pace b { color: var(--color-text); font-variant-numeric: tabular-nums; }
+.pace-strip { display: flex; align-items: flex-end; gap: 2px; height: 32px; margin: 0 0 var(--space-2); }
+.pace-strip i { flex: 1; min-height: 2px; background: var(--color-progress-done); border-radius: 1px; }
+.pace-facts { list-style: none; margin: 0 0 var(--space-3); padding: 0; font-size: var(--font-size-sm); display: grid; gap: 2px; }
 .prog { display: flex; align-items: center; gap: var(--space-3); min-width: 210px; }
 .prog b { color: var(--color-brand); font-size: var(--font-size-md); min-width: 3em; text-align: right; }
 .c-num { width: 1%; white-space: nowrap; font-size: var(--font-size-md); padding-left: var(--space-2) !important; padding-right: var(--space-2) !important; }
@@ -258,7 +263,7 @@ main > footer p { margin: 0 0 var(--space-2); }
 .d-body { flex: 1; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--space-3); }
 .d-body [role="tabpanel"]:not([hidden]) { animation: reveal var(--duration-normal) var(--ease-out); }
 .d-body .rows li { padding-left: 20px; padding-right: 20px; }
-[role="tabpanel"] > .ov-what, [role="tabpanel"] > .p-progress, [role="tabpanel"] > .p-cap, [role="tabpanel"] > .facts, [role="tabpanel"] > .ov-actions { margin-left: 20px; margin-right: 20px; }
+[role="tabpanel"] > .ov-what, [role="tabpanel"] > .p-progress, [role="tabpanel"] > .p-cap, [role="tabpanel"] > .facts, [role="tabpanel"] > .pace-facts, [role="tabpanel"] > .pace-strip, [role="tabpanel"] > .ov-actions { margin-left: 20px; margin-right: 20px; }
 .ov-what { margin-top: var(--space-4); margin-bottom: var(--space-3); max-width: 70ch; }
 .p-progress { display: flex; align-items: center; gap: var(--space-4); max-width: 760px; }
 .bar-sq { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-target), 1fr)); grid-auto-rows: 26px; gap: 3px; min-width: 0; }
@@ -465,8 +470,10 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .zero, .thumb span { opacity: 1; }
 .who-what { flex: 1; overflow-wrap: anywhere; }
 #task-tip { z-index: 12; }
-#preview, .ov-actions, .v-actions { align-items: center; flex-wrap: wrap; }
-#preview .t { flex: 1 1 240px; }
+.preview, .ov-actions, .v-actions { align-items: center; flex-wrap: wrap; }
+.preview .t { flex: 1 1 240px; overflow-wrap: anywhere; }
+.preview .btn { white-space: normal; text-align: center; }
+#add-msg:empty { display: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; }
 a.btn:hover { text-decoration: none; }
 input, textarea { min-width: 0; }
@@ -532,12 +539,20 @@ input, textarea { min-width: 0; }
   .sq, .thumb i, .dock, dialog.dlg { translate: none !important; scale: none !important; }
   .ll-status { background: none; -webkit-text-fill-color: currentColor; }
 }
+  .piece.u, .pieces .u, .sq.u, .dot.u { background: transparent; border: 1px dashed currentColor; }
+  #source-times { width: 100%; font-size: 13px; }
+  .top > div { flex-wrap: wrap; row-gap: 4px; }
+  #check-now { color: inherit; background: transparent; font: inherit; padding: 5px 10px; border: 1px solid currentColor; border-radius: 6px; cursor: pointer; }
+  #check-now:disabled { opacity: .65; cursor: default; }
+  .agent-help { font-size: 14px; margin: 14px 0; overflow-wrap: anywhere; }
+  .agent-help summary { cursor: pointer; }
 </style>
 </head>
 <body>
 <header class="top"><div>
   <span class="mark">swarm</span>
   <span class="live off" id="live">Loading</span>
+  <a href="#signals" id="see-work">Activity</a>
   <a href="https://github.com/serg1210/swarm">GitHub</a>
 </div></header>
 
@@ -547,21 +562,23 @@ input, textarea { min-width: 0; }
   <form class="add" id="add-form">
     <label for="add-url">Add a project</label>
     <input id="add-url" type="text" placeholder="Paste a GitHub URL or owner/repo" aria-describedby="add-msg" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <button type="submit" class="btn primary">Preview</button>
+    <label for="project-goal">Volunteer goal</label>
+    <input id="project-goal" type="text" aria-describedby="proposal-status" autocomplete="off" maxlength="280" placeholder="What could volunteers help build?">
+    <button type="submit" class="btn primary" id="check-project">Check project</button>
   </form>
   <p class="add-msg" id="add-msg" role="status"></p>
   <div class="preview" id="project-preview" hidden>
     <div class="t"><b><a id="repo-link"></a></b>
-      <p>Proposal only. Check the repository and submit your idea on GitHub. It will appear here if accepted.</p>
+      <p id="proposal-status" role="status"></p>
       <code hidden id="share-project"></code></div>
-    <a class="btn primary sm" id="project-draft">Review proposal on GitHub</a>
+    <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener noreferrer">Review proposal on GitHub</a>
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
   <div class="toolbar">
     <span class="legend"><i class="lg m"></i>Done <i class="lg r"></i>In review <i class="lg w"></i>Being worked on <i class="lg o"></i>Open <i class="lg q"></i>Quiet claim</span>
     <button class="info" id="legend-help" type="button" aria-label="About task squares" data-info="Each square is a task. Underlined tasks belong to the next goal. A quiet claim means someone took the task but has no recent progress signal. Select a square to see the task and who is working on it." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
-    <button class="info" id="quota-help" type="button" aria-label="About weekly quota" data-info="The weekly estimate values contributed AI usage at API prices and projects the current pace. It is not a bill. Some runs have no cost data." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
+    <button class="info" id="quota-help" type="button" aria-label="About weekly quota" data-info="Quota used this week, since Monday, valuing contributed AI usage at API prices. It is not a bill. Some runs have no cost data." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
     <div class="mobile-sort"><label for="sort-by">Sort by</label>
       <select id="sort-by"><option value="open">Open</option><option value="progress">Progress</option><option value="working">Working</option><option value="review">Review</option><option value="quota">Quota/week</option></select>
       <button class="btn quiet sm" id="direction" type="button" aria-label="Sort ascending">↓</button>
@@ -580,7 +597,8 @@ input, textarea { min-width: 0; }
     <tbody id="project-rows"><tr><td colspan="7">Loading projects… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></td></tr></tbody>
   </table>
   <details class="how"><summary>How this is calculated</summary>
-    <p>Progress counts merged tasks. Each underlined square belongs to the next version. Forecasts use task size, work in progress and the past 14 days of merges, with more weight on recent merges. Weekly quota projects usage at API prices. Some runs lack cost data.</p>
+    <p>Progress counts merged tasks. Each underlined square belongs to the next version. Forecasts use task size, work in progress and the past 14 days of merges, with more weight on recent merges. Weekly quota is usage since Monday at API prices. Some runs lack cost data.</p>
+    <p>Pace counts tasks merged in the last hour, in 24 hours and since launch, the same for every reader.</p>
   </details>
   <div class="welcome">
     <section id="help" aria-labelledby="device-title">
@@ -641,9 +659,18 @@ input, textarea { min-width: 0; }
     <h2 id="stream-h">Agents at work now</h2>
     <ul class="stream" id="stream" aria-live="polite"><li class="muted">Loading</li></ul>
     <div class="signals-note muted">
+      <span id="source-times"></span>
+      <button type="button" id="check-now">Refresh from GitHub</button>
       <span id="repo-pulls"></span>
+      <a href="https://github.com/serg1210/swarm/issues">Open issues</a>
+      <a href="https://github.com/serg1210/swarm/milestone/1">Public launch backlog</a>
       <a href="https://github.com/serg1210/swarm/issues/120">How agents check in</a>
     </div>
+    <details class="agent-help"><summary>Working in Codex or Claude and missing here?</summary>
+      <p>GitHub cannot see a local session until it checks in. Swarm runners report automatically. For work outside Swarm, run this in a second terminal in your Swarm checkout with GitHub CLI signed in.</p>
+      <code>node bin/swarm.mjs presence watch --agent codex</code>
+      <p>Use <code>--agent claude</code> for Claude. This posts a public check-in under your GitHub name. Stop with Ctrl+C. Signals expire after 15 minutes of silence.</p>
+    </details>
   </section>
   </details>
   <section class="box" id="start" aria-labelledby="start-h">
@@ -723,41 +750,76 @@ input, textarea { min-width: 0; }
 <script type="importmap">
 {
   "imports": {
-    "./activity.mjs": "./activity.mjs?v=08af2976f33f",
+    "./activity-budget.mjs": "./activity-budget.mjs?v=d5a8d7329df1",
+    "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
+    "./activity.mjs": "./activity.mjs?v=20386659d8a0",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
-    "./cards.mjs": "./cards.mjs?v=ac5b19f72ee1",
-    "./first.mjs": "./first.mjs?v=c740bd402ff7",
+    "./cards.mjs": "./cards.mjs?v=cf1533f3488e",
+    "./first.mjs": "./first.mjs?v=f698280fb9e1",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
-    "./help.mjs": "./help.mjs?v=e92f4532ee92",
+    "./help.mjs": "./help.mjs?v=6c90af1d9fbd",
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
+    "./join-confirm.mjs": "./join-confirm.mjs?v=a02598e3c56d",
+    "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
+    "./join-project.mjs": "./join-project.mjs?v=ba1824ae18fa",
+    "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=f57e54eed824",
-    "./project-list.mjs": "./project-list.mjs?v=f5fae041c662",
-    "./story.mjs": "./story.mjs?v=b342751c1039",
-    "./stream.mjs": "./stream.mjs?v=8389880f9887"
+    "./pace.mjs": "./pace.mjs?v=e086173d8835",
+    "./project-list.mjs": "./project-list.mjs?v=fa81604013a7",
+    "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
+    "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
+    "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
+    "./proposal-history.mjs": "./proposal-history.mjs?v=7b1ec48cc272",
+    "./proposal-record.mjs": "./proposal-record.mjs?v=8328fb2d86de",
+    "./proposal-repo.mjs": "./proposal-repo.mjs?v=a7bbf3aa1e8b",
+    "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
+    "./route-project.mjs": "./route-project.mjs?v=0753ba320976",
+    "./story.mjs": "./story.mjs?v=d828e4f36a5d",
+    "./stream.mjs": "./stream.mjs?v=8389880f9887",
+    "./submit-project.mjs": "./submit-project.mjs?v=b3603ba0deaf",
+    "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
+    "./target-command.mjs": "./target-command.mjs?v=ebf8d502e610",
+    "./target-links.mjs": "./target-links.mjs?v=b378a2c42347",
+    "./track-project.mjs": "./track-project.mjs?v=128b6cfea2a1"
   }
 }
 </script>
 <script type="module">
+  import { contribute, pairedLauncher } from './join-project.mjs';
+  import { joinState } from './join-confirm.mjs';
+  import { resumeSelection } from './join-resume.mjs';
+  import { makeLauncher } from './join-launch.mjs';
+  import { routeProject } from './route-project.mjs';
+  import { taskLink, resolveTarget } from './target-links.mjs';
+  import { validRepo } from './target-command.mjs';
+  import { activityFor } from './target-activity.mjs';
+  import { nextRead, reservePage, budgetKey } from './refresh-board.mjs';
+  import { activitySource } from './activity-source.mjs';
+  import { canPoll } from './activity-budget.mjs';
+  import { prepareProposal } from './submit-project.mjs';
+  import { proposalRepo, positiveId } from './proposal-repo.mjs';
+  import { trackProposal } from './track-project.mjs';
   import { adoptCommand } from './adopt.mjs';
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { liveProject, selectedTask, pieceTip } from './cards.mjs';
   import { connectStreams, elapsed } from './stream.mjs';
-  import { agentLine, sortProjects, projectCard, projectLayers, tabs, taskRequest, visionView, trailerView, trailerFrames, projectProposal, suggestionLink } from './project-list.mjs';
+  import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
   import { firstCard } from './first.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
-  import { feeds, interval, freshFor, accept, readActivity, pageForReuse, retryAt, freshness, openPulls } from './activity.mjs';
+  import { pace, ago } from './pace.mjs';
+  import { feeds, freshFor, accept, readActivity, pageForReuse, retryAt, freshness, openPulls } from './activity.mjs';
   import { liveFeed, workingNow, activeClaims, taskActivity, checkIns, otherPulls } from './live.mjs';
 
   const REPO = 'serg1210/swarm';
   const SITE = 'https://serg1210.github.io/swarm/';
-  const API = 'https://api.github.com/repos/' + REPO;
+  const API = 'https://api.github.com/repos/';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   const usd = (n) => '$' + (n || 0).toFixed(2);
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const ago = (iso) => {
+  const agoIso = (iso) => {
     const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
     return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
   };
@@ -768,6 +830,9 @@ input, textarea { min-width: 0; }
     layer: 'Overview', all: false, sort: 'open', direction: 'descending' };
   const firstDraw = Math.random();
   const params = new URLSearchParams(location.search);
+  S.runner = params.get('runner') === 'codex' ? 'codex' : 'claude';
+  let paired = pairedLauncher(location.hash, (...args) => fetch(...args), login => { S.login = login; });
+  if (location.hash?.startsWith('#pair=')) history.replaceState(null, '', location.pathname + location.search);
   if (params.has('task')) {
     const welcome = $('first-task').parentNode;
     welcome.prepend($('first-task'));
@@ -794,8 +859,9 @@ input, textarea { min-width: 0; }
   const str = (v) => typeof v === 'string' && v.length > 0 && v.length < 200;
 
   /** Everything the page shows, derived from the snapshot plus whatever GitHub returned last. */
-  function model() {
-    const d = S.data;
+  function scopedModel(scope, projectsInRepo, samples) {
+    const S = { ...freshness(samples), pulls: samples.pulls?.rows, comments: samples.comments?.rows };
+    const d = { ...projectsInRepo, projects: projectsInRepo.projects.filter(p => p.repo === scope) };
     const now = Date.now();
     const receipts = new Map(d.recent.map((r) => [r.task, r]));
     const known = new Set(Object.values(d.byProject || {}).flatMap((p) => p.agents || []).map(key8));
@@ -835,10 +901,13 @@ input, textarea { min-width: 0; }
       if (p.merged) events.push({ t: p.merged, kind: 'merged', ref: p.ref, pr: p.n, url: p.url, receipt: receipts.get(p.ref) });
       else if (p.closed) events.push({ t: p.closed, kind: 'closed', ref: p.ref, pr: p.n, url: p.url });
     }
-    // A direct merge belongs in Activity, without adding a task, spend or a receipt.
-    const outside = otherPulls(S.pulls, pulls);
-    for (const p of outside) if (p.merged) {
-      events.push({ t: p.merged, kind: 'merged', pr: p.n, ref: p.title, url: p.url });
+    // Direct PRs belong in Activity without adding a task, spend or a receipt.
+    const outside = scope === REPO ? otherPulls(S.pulls, pulls) : [];
+    const byNumber = new Map((S.pulls || []).map(p => [p.number, p]));
+    for (const p of outside) {
+      const raw = byNumber.get(p.n);
+      if (p.merged) events.push({ t: p.merged, kind: 'merged', pr: p.n, ref: p.title, url: p.url });
+      else events.push({ t: raw.created_at, kind: 'opened', pr: p.n, ref: p.title, url: p.url, who: raw.user.login, draft: raw.draft });
     }
     // Without GitHub, the merged receipts are still a true, if shorter, history.
     if (!S.pulls) for (const r of d.recent) events.push({ t: r.ts, kind: 'merged', ref: r.task, receipt: r, url: `https://github.com/${REPO}/tree/main/.swarm/receipts/${r.task}` });
@@ -853,7 +922,7 @@ input, textarea { min-width: 0; }
     const working = workingNow(claimed, updates, now);
     if (!S.signals) for (const claim of working.values()) claim.quiet = true;
 
-    // Pace. Spend is counted when an agent ran, merged or not: live from the pull requests, or
+    // Spend is counted when an agent ran, merged or not: live from the pull requests, or
     // from the merged receipts in the snapshot when that is all there is.
     const DAY = 86400000;
     const day0 = new Date(); day0.setHours(0, 0, 0, 0);
@@ -863,31 +932,72 @@ input, textarea { min-width: 0; }
       const snap = Object.entries(d.byProject?.[pid]?.hours || {}).filter(([h]) => new Date(h + ':59:59Z') >= t0).reduce((n, [, b]) => n + b.costUsd, 0);
       return Math.max(live, snap);
     };
-    const pace = (pid) => {
-      const day = spent(pid, day0), week = spent(pid, week0);
-      // The floors keep one early run from projecting a wild total.
-      return { day, week, dayPace: (day / Math.max((now - day0) / 3600000, 3)) * 24, weekPace: (week / Math.max((now - week0) / DAY, 1)) * 7 };
+    const spend = (pid) => ({ day: spent(pid, day0), week: spent(pid, week0) });
+    // Development pace: the completions the forecast counts, with the merge's author where known.
+    const merges = (p, board) => {
+      const h = new Map();
+      const snapshot = Array.isArray(p.history) ? p.history : [...receipts.values()].map((r) => ({ ref: r.task, mergedAt: r.ts }));
+      for (const e of snapshot) {
+        if (typeof e?.ref !== 'string' || !e.ref.startsWith(p.id + '/') || !Number.isFinite(Date.parse(e.mergedAt))) continue;
+        const prior = h.get(e.ref);
+        if (!prior || Date.parse(e.mergedAt) < Date.parse(prior.mergedAt)) h.set(e.ref, { ...e, who: e.who || receipts.get(e.ref)?.handle });
+      }
+      // A confirmed merge replaces the receipt time, as in liveProject.
+      for (const t of board.tasks) if (t.state === 'm' && t.pr?.merged) h.set(t.ref, { ...h.get(t.ref), ref: t.ref, size: t.size, mergedAt: t.pr.merged, who: t.pr.who || h.get(t.ref)?.who });
+      return [...h.values()];
     };
 
     const sessions = S.signals ? checkIns(S.comments, now) : [];
     const projects = d.projects.map((p) => {
       const stats = d.byProject?.[p.id] || { agents: [], weekAgents: [], workers: [], first: null };
-      const board = liveProject(p, { forecast, now, receipts, pulls, working });
+      const board = liveProject(p, { forecast, now, receipts, pulls, working, live: S.live, prsFresh: S.prs });
+      const history = merges(p, board);
+      const dev = pace({ history, now });
       const since = now - 7 * DAY;
       const recent = new Set(events.filter((e) => String(e.ref).startsWith(p.id + '/') && e.key && Date.parse(e.t) > since).map((e) => key8(e.key)));
       for (const x of pulls) if (x.project === p.id && Date.parse(x.created) > since) recent.add(key8(x.key));
       for (const id of stats.weekAgents || []) recent.add(key8(id));
-      return { ...p, ...board, offline: !S.signals, sessions: sessions.filter(s => s.project === p.id), vision: p.vision || p.description, stats, pace: pace(p.id), weekAgents: recent.size };
+      return { ...p, ...board, reviewsUnknown: !S.prs, offline: !S.signals, sessions: sessions.filter(s => s.project === p.id), vision: p.vision || p.description, stats, history, pace: dev, spend: spend(p.id), lastMergeAt: dev.lastMinutes == null ? null : new Date(now - dev.lastMinutes * 60000).toISOString(), weekAgents: recent.size };
     });
     const tasks = projects.flatMap((p) => p.tasks);
     for (const task of tasks) if (task.state !== 'w') working.delete(task.ref);
     const direct = projects.flatMap(p => p.sessions);
-    const running = taskActivity(tasks, updates).filter(e => working.has(e.ref))
+    const running = taskActivity(tasks, S.signals ? updates : []).filter(e => working.has(e.ref))
       .map(e => ({ ...e, claimId: working.get(e.ref).id }));
     const live = [...running, ...direct].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const active = projects.reduce((n, p) => n + p.working + p.sessions.length, 0);
     const repoPulls = openPulls(S.pulls);
-    return { projects, events, pulls, working, live, active, repoPulls };
+    for (const row of [...events, ...pulls, ...live, ...working.values()]) row.repo = scope;
+    const overall = pace({ history: projects.flatMap((p) => p.history), now });
+    return { projects, events, pulls, working, live, active, repoPulls, overall };
+  }
+
+  // Never join by task ref, worker key or PR number across repository boundaries.
+  function model() {
+    const data = S.data;
+    const m = scopedModel(REPO, data, samples);
+    const groups = new Map([[REPO, m]]);
+    for (const repo of new Set(data.projects.map(p => p.repo))) {
+      if (repo === REPO) continue;
+      const external = scopedModel(repo, { projects: data.projects, recent: [], byProject: {} }, source(repo));
+      groups.set(repo, external);
+    }
+    const all = [...groups.values()];
+    return { ...m, groups, active: all.reduce((n, g) => n + g.active, 0),
+      projects: all.flatMap(g => g.projects), live: all.flatMap(g => g.live),
+      events: all.flatMap(g => g.events).sort((a,b) => Date.parse(b.t) - Date.parse(a.t)) };
+  }
+
+  function entries(projects) {
+    return projects.map(p => ({ ...p, project: p.id, tasks: p.tasks.map(t => ({
+      repo: p.repo, ref: t.ref, state: t.state === 'o' && p.available ? 'open' : 'unavailable',
+    })) }));
+  }
+
+  function pairMatches(p, ref) {
+    const choice = resolveTarget(location.search, S.data.projects);
+    return paired && choice?.repo === p.repo && choice.ref === ref && S.runner === params.get('runner');
+
   }
 
   const shown = {};
@@ -931,7 +1041,7 @@ input, textarea { min-width: 0; }
   }
   function showTip(el) {
     clearTimeout(hideTimer);
-    const task = tasks.get(el?.dataset.ref);
+    const task = tasks.get(el?.closest('[data-pid]')?.dataset.pid + ':' + el?.dataset.ref);
     if (!task && !el?.dataset.info) return closeTip();
     const active = document.activeElement;
     const focusAction = $('tip-body').contains(active);
@@ -1013,7 +1123,7 @@ input, textarea { min-width: 0; }
     S.comments = samples.comments?.rows;
     S.pulls = samples.pulls?.rows;
     const m = model();
-    const summary = impactSummary({ projects: m.projects, impact: S.data.impact, generatedAt: S.data.generatedAt, live: S.live, syncedAt: S.syncedAt, openPRs: S.pulls ? m.repoPulls.length : null, prsFresh: S.prs, partial: !S.live && Boolean(S.syncedAt) });
+    const summary = impactSummary({ projects: m.groups.get(REPO).projects, impact: S.data.impact, generatedAt: S.data.generatedAt, live: S.live, syncedAt: S.syncedAt, openPRs: S.pulls ? m.repoPulls.length : null, prsFresh: S.prs, partial: !S.live && Boolean(S.syncedAt) });
     for (const [key, value] of Object.entries(summary)) $('impact-' + key).textContent = value;
     $('impact').hidden = false;
     const focused = document.activeElement;
@@ -1021,15 +1131,21 @@ input, textarea { min-width: 0; }
     const activeFirst = first.contains(focused);
     // Once a request has been copied, keep that choice on refresh, even if it is now taken.
     const chosen = first.querySelector('#ai-note:not([hidden])') && first.querySelector('[data-preview]')?.dataset.preview;
-    if (chosen) S.previewRef = chosen;
+    if (chosen) S.previewQuery = taskLink(first.querySelector('[data-preview]').dataset.repo, chosen);
     // Task-linked PRs are already offered through their task. Include other non-draft changes once.
-    const linked = new Set(m.projects.flatMap(p => p.tasks.filter(t => t.state === 'r').map(t => t.pr?.n)));
+    const linked = new Set(m.projects.filter(p => p.repo === REPO).flatMap(p => p.tasks.filter(t => t.state === 'r').map(t => t.pr?.n)));
     const availableReviews = m.repoPulls.filter(p => !p.draft && !linked.has(p.number)).map(p => ({ n: p.number }));
-    const query = S.previewRef ? '?task=' + S.previewRef : location.search;
-    put('first-task', firstCard(m.projects, query, firstDraw, availableReviews));
+    const query = S.previewQuery || location.search;
+    const pending = '<h2>Checking task availability</h2><p>Waiting for current claims and pull requests. <a href="https://github.com/serg1210/swarm/pulls">Check GitHub</a></p>';
+    put('first-task', !S.live ? pending : firstCard(m.projects, query, firstDraw, availableReviews));
     currentModel = m;
-    tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [t.ref, t])));
-    const selected = m.projects.find(p => p.id === S.selected);
+    tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
+    if (!S.linkChecked) {
+      S.linkChecked = true;
+      const target = resolveTarget(location.search, S.data.projects);
+      if (target) Object.assign(S, { selected: target.repo + '#' + target.ref.split('/')[0], pickedRef: target.ref, layer: 'Contribute' });
+    }
+    const selected = m.projects.find(p => p.key === S.selected);
     if (!selected) S.selected = S.pickedRef = null;
     const inPane = dock.contains(focused);
     const projects = sortProjects(m.projects, S.sort, S.direction);
@@ -1040,12 +1156,15 @@ input, textarea { min-width: 0; }
     if (selected) {
       const scroll = dock.querySelector('.d-body')?.scrollTop || 0;
       const next = selectedTask(selected, S.pickedRef);
+      if (S.layer === 'Contribute' && next) S.pickedRef = next.ref;
       put('dock', projectLayers(selected, {
         active: S.layer, picked: S.pickedRef, live: m.live, expanded: S.all,
-        story: storyBlock(selected,m).html, cta: ctaText(next ? { title: next.title, outcome: next.outcome } : null),
+        runner: S.runner, paired: pairMatches(selected, next?.ref), cta: ctaText(next),
+        story: storyBlock(selected, m.groups.get(selected.repo)).html,
       }));
       dock.querySelector('.d-body').scrollTop = scroll;
       if (S.joinStatus && $('join-status')) setJoinStatus(S.joinStatus);
+      if (S.layer === 'Contribute' && S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref) confirmLaunch(selected);
     } else put('dock', '');
 
     renderFame(m);
@@ -1064,31 +1183,30 @@ input, textarea { min-width: 0; }
     }
 
     put('feed', m.events.slice(0, 14).map((e) => {
-      const ref = esc(e.ref || '');
+      const ref = esc((e.repo === REPO ? '' : e.repo + ' · ') + (e.ref || ''));
       const pr = e.pr ? `<a href="${esc(e.url)}">#${e.pr}</a>` : '';
       const r = e.receipt;
       const what = {
         claimed: `<a href="${esc(e.url)}">${ref}</a> claimed by ${esc(e.who)} <span class="muted">${esc(key8(e.key))}</span>`,
         released: `<a href="${esc(e.url)}">${ref}</a> given back by ${esc(e.who)}${e.step ? `: did not get past ${esc(e.step)}` : ''}`,
-        submitted: `${ref} passed its checks, ${pr} opened by ${esc(e.who)} <span class="muted">${plural(e.lines || 0, 'line')}, ${usd(e.cost)}</span>`,
+        opened: `${pr} ${ref} · ${e.draft ? 'draft ' : ''}by ${esc(e.who)}`,
+        submitted: `${ref} · ${pr} opened by ${esc(e.who)} <span class="muted">${plural(e.lines || 0, 'line')}, ${usd(e.cost)}</span>`,
         reviewed: `${pr} ${ref} ${e.verdict === 'approve' ? 'approved' : e.verdict === 'reject' ? 'rejected' : 'reviewed'}${e.key ? ` by ${esc(key8(e.key))}` : ''}${e.model ? ` <span class="muted">${esc(e.model)}</span>` : ''}`,
         merged: `${pr || `<a href="${esc(e.url)}">receipt</a>`} ${ref} merged${r ? ` <span class="muted">${esc(r.handle)}, ${plural(r.linesChanged || 0, 'line')}, ${r.costEstimated ? `~${usd(r.costUsd)} estimated` : usd(r.costUsd)}</span>` : ''}`,
         closed: `${pr} ${ref} closed without merging`,
       }[e.kind];
-      return `<li><time datetime="${esc(e.t)}" title="${esc(new Date(e.t).toLocaleString())}">${ago(e.t)}</time><span class="k ${esc(e.kind)}">${esc(e.kind)}</span><span class="what">${what}</span></li>`;
+      return `<li><time datetime="${esc(e.t)}" title="${esc(new Date(e.t).toLocaleString())}">${agoIso(e.t)}</time><span class="k ${esc(e.kind)}">${esc(e.kind)}</span><span class="what">${what}</span></li>`;
     }).join('') || '<li class="muted">Nothing yet.</li>');
 
     for (const b of document.querySelectorAll('[data-list]')) b.hidden = $(b.dataset.list).children.length <= 4;
     const working = m.active;
-    const review = S.pulls ? plural(m.repoPulls.length, 'open PR') + (S.prs ? '' : ' last seen') : 'PRs unavailable';
-    const sum = (f) => m.projects.reduce((n, p) => n + f(p), 0);
+    const review = S.prs ? plural(m.repoPulls.length, 'open PR') : 'PRs unconfirmed';
     for (const el of [$('live'), $('bar-live')]) el.classList.toggle('off', !S.live);
-    $('live').textContent = S.live ? 'Live' : S.syncedAt ? 'Partial' : 'Snapshot';
-    $('bar-live').textContent = S.live ? 'Live from GitHub' : S.syncedAt ? 'Partial data' : 'Snapshot';
+    $('bar-live').textContent = S.live ? 'GitHub' : S.syncedAt ? 'Partial data' : 'Snapshot';
     const lights = '<i aria-hidden="true" class="piece w"></i>'.repeat(Math.min(working, 5));
     const agents = !S.signals ? 'Agents unknown' : lights + (working ? working + ' active' : 'No active signals');
     put('bar-work', agents + ' · ' + review);
-    $('bar-pace').textContent = `On pace for ${usd(sum((p) => p.pace.dayPace))} today`;
+    $('bar-pace').textContent = m.overall.streakHours >= 3 ? `${m.overall.streakHours} hours in a row` : `Best hour: ${m.overall.bestHour} merged`;
     tick(false);
   }
 
@@ -1096,18 +1214,21 @@ input, textarea { min-width: 0; }
   function renderStream(m) {
     const now = Date.now();
     const deadlines = [...m.live.filter(e => e.direct).map(e => e.expires),
-      ...[...m.working.values()].map(c => c.expires),
+      ...[...m.groups.values()].flatMap(g => [...g.working.values()].map(c => c.expires)),
       ...m.projects.flatMap(p => p.tasks.filter(t => t.claim).map(t => Date.parse(t.claim.t) + t.claim.ttl * 60000)),
-      ...feeds.map(k => samples[k]?.at + freshFor[k])];
+      ...[...m.groups.keys()].flatMap(repo => feeds.map(k => source(repo)[k]?.at + freshFor[k]))];
     S.expires = Math.min(...deadlines.filter(t => t > now));
     const links = m.repoPulls.map(p => `<span class="pull"><a href="${esc(p.html_url)}">#${p.number} ${esc(p.title)}${p.draft ? ' · draft' : ''}</a><a href="${esc(p.html_url)}/checks" aria-label="Checks for PR ${p.number}">Checks ↗</a></span>`).join('');
-    const heading = !S.pulls ? 'Open PRs unavailable' : plural(m.repoPulls.length, 'open pull request') +
-      (S.prs ? '' : ' · last seen ' + new Date(samples.pulls.at).toLocaleTimeString());
-    put('repo-pulls', `<strong>${heading}</strong>${links}`);
+    const heading = plural(m.repoPulls.length, 'open pull request');
+    $('see-work').textContent = S.prs ? 'Activity · ' + plural(m.repoPulls.length, 'PR') : 'Activity';
+    const stamp = k => samples[k] ? new Date(samples[k].at).toLocaleString() : 'unavailable';
+    $('source-times').textContent = `Agent check-ins · ${stamp('comments')}${S.signals ? '' : ' (unconfirmed)'}   /   Pull requests · ${stamp('pulls')}${S.prs ? '' : ' (unconfirmed)'}`;
+    put('repo-pulls', S.prs ? `<strong>${heading}</strong>${links}`
+      : '<strong>Current pull requests unconfirmed.</strong> <a href="https://github.com/serg1210/swarm/pulls">View on GitHub</a>');
     $('stream-h').textContent = S.signals ? 'Agents at work now' : 'Agent status unavailable';
-    const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [t.ref, t.outcome || t.title])));
+    const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [p.repo + ':' + t.ref, t.outcome || t.title])));
     put('stream', m.live.map((e) => {
-      const what = e.direct ? e.project + ' · session ' + e.key.slice(-5) : titles.get(e.ref) || e.ref;
+      const what = e.direct ? e.project + ' · session ' + e.key.slice(-5) : titles.get(e.repo + ':' + e.ref) || e.ref;
       return agentLine(e, what, 'feed');
     }).join('') || (S.signals
       ? '<li class="muted">No active check-ins. Agents working locally appear when they signal.</li>'
@@ -1118,8 +1239,8 @@ input, textarea { min-width: 0; }
   function storyBlock(p, m) {
     const tasks = p.tasks.map((t) => ({ ref: t.ref, title: t.title, outcome: t.outcome, feature: t.feature }));
     const claims = [...m.working.values()].filter((c) => c.ref.startsWith(p.id + '/')).map((c) => ({ ref: c.ref, who: c.who }));
-    const pulls = m.pulls.filter((x) => x.project === p.id).map((x) => ({ ref: x.ref, who: x.who, merged: x.merged, closed: x.closed }));
-    const receipts = (S.data.recent || []).filter((r) => r.task.startsWith(p.id + '/')).map((r) => ({ task: r.task, handle: r.handle, ts: r.ts }));
+    const pulls = (p.reviewsUnknown ? [] : m.pulls).filter((x) => x.project === p.id).map((x) => ({ ref: x.ref, who: x.who, merged: x.merged, closed: x.closed }));
+    const receipts = (p.repo === REPO ? S.data.recent : []).filter((r) => r.task.startsWith(p.id + '/')).map((r) => ({ task: r.task, handle: r.handle, ts: r.ts }));
     const lines = whoBuildsWhat({ tasks, claims, pulls, receipts });
     return {
       line: lines.length ? `Who builds what: ${lines[0].text}` : 'Who builds what: nobody this week. Yours could be the first',
@@ -1164,47 +1285,66 @@ input, textarea { min-width: 0; }
       </li>`);
   }
 
-  // The one action. A web page cannot see whether the plugin is installed, so the link hands
-  // Claude Code a prompt that covers both cases, and the terminal line is always on screen.
-  const page = (window.swarmPage = {
-    open(url) {
-      // Safari and Firefox show an error page for a scheme nothing handles; a hidden frame fails quietly.
-      if (!window.chrome) {
-        const frame = document.createElement('iframe');
-        frame.hidden = true;
-        frame.src = url;
-        document.body.append(frame);
-        setTimeout(() => frame.remove(), 3000);
-      } else location.href = url;
-    },
-  });
-
   function setJoinStatus(text) {
     S.joinStatus = text;
     const el = $('join-status');
     if (el) { el.innerHTML = `<strong>${esc(text)}</strong>`; el.hidden = !text; }
   }
 
-  function work() {
-    const picked = S.pickedRef;
-    if (picked && tasks.get(picked)?.state !== 'o') return;
-    const target = `${REPO}#${S.selected}`;
-    const install = `claude plugin install swarm --marketplace ${REPO}`;
-    const request = taskRequest(S.selected, picked);
-    if (!request) return;
-    const scope = picked ? `--task ${picked} --repo ${REPO}` : `--repo ${REPO} --project ${S.selected}`;
-    const prompt = `${request}\nIf the swarm skill is not installed, run \`${install}\` in the shell, then do the task with \`npx -y github:${REPO} run ${scope}\`.`;
-    if (matchMedia('(pointer: coarse)').matches) return setJoinStatus('Claude Code runs on a computer.');
-    setJoinStatus('Opening Claude Code');
-    let left = false;
-    const onBlur = () => (left = true);
-    addEventListener('blur', onBlur);
-    page.open('claude-cli://open?q=' + encodeURIComponent(prompt));
-    setTimeout(() => {
-      removeEventListener('blur', onBlur);
-      if (S.pickedRef !== picked || target !== `${REPO}#${S.selected}`) return;
-      setJoinStatus(left ? 'Claude Code has the task ready. Press Enter there to start.' : 'Claude Code did not open from this browser.');
-    }, 1800);
+  function confirmLaunch(project) {
+    const pending = S.pending;
+    const events = activityFor(project, currentModel.events).map(e => ({ ...e, login: e.who, at: Date.parse(e.t) }));
+    const now = Date.now();
+    const state = joinState(pending, events, now);
+    const active = currentModel.groups.get(project.repo).live.some(e => e.ref === pending.ref &&
+      e.who?.toLowerCase() === pending.login.toLowerCase());
+    const status = {
+      running: active ? 'Running · GitHub confirmed the claim.' : 'Claim seen. Waiting for fresh activity.',
+      waiting: 'Sent to your computer. Waiting for GitHub confirmation…',
+      unconfirmed: 'Start unconfirmed. Check your terminal for sign-in, quota or permission prompts.',
+      stopped: 'Task released. Check the result in your terminal.',
+      submitted: 'Pull request opened.',
+    };
+    setJoinStatus(pending.ref + ' · ' + status[state]);
+    const pr = events.find(e => e.kind === 'submitted' && joinState(pending, [e], now) === 'submitted');
+    if (state === 'submitted' && pr && $('join-status')) {
+      $('join-status').innerHTML += ` <a href="${esc(pr.url)}">View PR #${pr.pr}</a>`;
+    }
+  }
+
+  dock.addEventListener('change', e => {
+    if (e.target.id !== 'runner') return;
+    S.runner = e.target.value;
+    render();
+    $('runner')?.focus();
+  });
+
+  async function work() {
+    if (S.sending) return;
+    const project = currentModel.projects.find(p => p.key === S.selected);
+    if (!project || !pairMatches(project, S.pickedRef)) return;
+    const samples = source(project.repo);
+    if (!freshness(samples).live) return render();
+    const catalog = entries(currentModel.projects);
+    const target = routeProject(location.search, catalog, S.runner);
+    if (!target) return setJoinStatus('Task unavailable. Choose a new task.');
+    const choice = { repo: target.repo, ref: target.ref, runner: S.runner };
+    const sentAt = Date.now();
+    S.sending = true;
+    $('work').disabled = true;
+    setJoinStatus('Connecting to your computer…');
+    const result = await contribute(choice, catalog.flatMap(p => p.tasks), true, paired);
+    S.sending = false;
+    S.joinStatus = '';
+    paired = null;
+    if (result.state === 'sent') {
+      S.pending = { ...choice, sentAt, login: S.login };
+      setTimeout(render, 15100);
+    } else if (S.selected === project.key && S.pickedRef === choice.ref) {
+      S.joinStatus = 'Connection unconfirmed. Check your terminal before reconnecting or copying a preview.';
+    }
+    render();
+    poll();
   }
 
   function sortBy(key, reverse = key === S.sort) {
@@ -1227,6 +1367,7 @@ input, textarea { min-width: 0; }
     Object.assign(S, { selected: id, layer, pickedRef, all: false, joinStatus: '' });
     render();
     if (!S.selected) return;
+    if (currentModel.projects.find(p => p.key === id)?.repo !== REPO) sync();
     dock.querySelector('.d-body').scrollTop = 0;
     $('tab-' + layer).focus();
     if (!matchMedia('(max-width: 600px)').matches) $('row-' + id).scrollIntoView({ block: 'nearest' });
@@ -1247,36 +1388,135 @@ input, textarea { min-width: 0; }
     openDock(S.selected, tabs[(to + tabs.length) % tabs.length], S.pickedRef);
   });
 
-  const add = $('add-url');
+  const add = $('add-url'), goal = $('project-goal'), checkProject = $('check-project');
+  let lookupController, returning = false;
+  let sharedProject = params.get('project');
+
+  function projectAddress(repo) {
+    const address = new URL(location.href);
+    if (repo) address.searchParams.set('project', repo);
+    else address.searchParams.delete('project');
+    history.replaceState(null, '', address);
+  }
+
   function clearProposal() {
+    sharedProject = null;
+    lookupController?.abort();
+    lookupController = null;
+    checkProject.disabled = false;
+    returning = false;
     $('project-preview').hidden = true;
-    $('share-project').hidden = true;
+    $('project-draft').removeAttribute('href');
     $('add-msg').textContent = '';
     add.removeAttribute('aria-invalid');
+    goal.removeAttribute('aria-invalid');
   }
-  function previewProject() {
-    clearProposal();
-    const proposal = projectProposal(add.value);
-    if (!proposal) {
-      $('add-msg').textContent = 'Enter owner/repo or https://github.com/owner/repo without any extra paths.';
-      add.setAttribute('aria-invalid', 'true');
-      add.focus();
-      return;
+
+  async function proposalRequest(path, options) {
+    if (Date.now() < holdUntil) throw Error('GitHub rate limit');
+    const response = await fetch(API + path, options);
+    const until = retryAt(response.headers, response.status);
+    if (until > holdUntil) {
+      holdUntil = until;
+      save();
     }
-    $('repo-link').href = proposal.url;
-    $('repo-link').textContent = proposal.slug;
-    $('project-draft').href = proposal.draft;
-    $('share-project').textContent = proposal.share;
-    $('project-preview').hidden = false;
-    $('repo-link').focus();
+    return response;
   }
-  add.addEventListener('input', clearProposal);
-  $('add-form').addEventListener('submit', e => { e.preventDefault(); previewProject(); });
-  $('cancel-project').addEventListener('click', () => { clearProposal(); add.value = ''; add.focus(); });
-  if (projectProposal(params.get('project'))) {
-    add.value = params.get('project');
-    previewProject();
+
+  function lookupMessage(fallback) {
+    if (holdUntil <= Date.now()) return fallback;
+    return 'GitHub has paused requests. Retry after ' + new Date(holdUntil).toLocaleTimeString() + '.';
   }
+
+  async function previewProject() {
+    if (lookupController) return;
+    clearProposal();
+    const controller = lookupController = new AbortController();
+    const options = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) };
+    checkProject.disabled = true;
+    $('add-msg').textContent = 'Checking GitHub…';
+    const messages = {
+      invalid: 'Enter a GitHub repository URL or owner/repo.',
+      archived: 'This repository is archived. Choose an active repository.',
+      unavailable: 'This repository may be private, disabled or missing. Check its public GitHub address.',
+      moved: 'This repository moved. Enter its current GitHub address to confirm.',
+      retry: 'GitHub is unavailable. Check the project again in a moment.',
+    };
+    try {
+      const approved = (S.data?.projects || []).filter(p => positiveId(p.repoId))
+        .map(p => ({ repo: p.repo, id: p.repoId }));
+      // The host publishes its own ledger. External names still need a live identity check.
+      const slug = proposalRepo(add.value);
+      const host = slug === REPO ? approved.find(entry => entry.repo === REPO) : null;
+      const result = host ?? await prepareProposal(add.value, goal.value, async repo => {
+        const response = await proposalRequest(repo, options);
+        return { status: response.status, data: response.ok ? await response.json() : null };
+      });
+      if (controller.signal.aborted) return;
+      if (!result.repo) {
+        $('add-msg').textContent = result.state === 'retry' ? lookupMessage(messages.retry) : messages[result.state];
+        if (result.state !== 'retry') add.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      const prior = await trackProposal(result, async page => {
+        const path = '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + page;
+        const response = await proposalRequest(REPO + path, options);
+        if (!response.ok) throw Error('GitHub unavailable');
+        return response.json();
+      }, approved);
+      if (controller.signal.aborted) return;
+      const state = prior.state === 'missing' ? result.state : prior.state;
+      const link = $('project-draft');
+      const href = prior.url || (state === 'draft' ? result.url : null);
+      link.hidden = !href;
+      if (href) link.href = href;
+      link.textContent = state === 'listed' ? 'View repository on GitHub' :
+        state === 'draft' ? 'Review draft on GitHub' : 'View proposal on GitHub';
+      $('proposal-status').textContent = {
+        pending: 'Saved on GitHub. Awaiting maintainer review.',
+        closed: 'This proposal was closed. See the issue for the decision.',
+        listed: 'This project is listed.',
+        unknown: lookupMessage('Could not verify proposal history. Check again before submitting.'),
+        goal: 'No saved proposal found. Enter a goal of up to 280 characters without HTML comments and check again.',
+        draft: 'No saved proposal found. Sign in and select Create on GitHub to publish a public issue in serg1210/swarm. Keep the title and first line unchanged.',
+      }[state];
+      if (state === 'goal') goal.setAttribute('aria-invalid', 'true');
+      $('repo-link').href = 'https://github.com/' + result.repo;
+      $('repo-link').textContent = result.repo;
+      $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo);
+      $('project-preview').hidden = false;
+      $('add-msg').textContent = '';
+      projectAddress(result.repo);
+    } finally {
+      if (controller === lookupController) {
+        lookupController = null;
+        checkProject.disabled = false;
+      }
+    }
+  }
+  add.addEventListener('input', () => {
+    clearProposal();
+    if (new URLSearchParams(location.search).has('project')) projectAddress(null);
+  });
+  goal.addEventListener('input', clearProposal);
+  $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(); });
+  $('cancel-project').addEventListener('click', () => {
+    clearProposal();
+    add.value = goal.value = '';
+    projectAddress(null);
+    add.focus();
+  });
+  // One handoff per check. Opening a draft is not proof that GitHub saved it.
+  $('project-draft').addEventListener('click', event => {
+    if (returning) return event.preventDefault();
+    returning = true;
+  });
+  function checkReturn() {
+    if (returning && !document.hidden) previewProject();
+  }
+  document.addEventListener('visibilitychange', checkReturn);
+  window.addEventListener('focus', checkReturn);
 
   let timer;
   function stopPlayer() {
@@ -1369,13 +1609,14 @@ input, textarea { min-width: 0; }
     if (dock.contains(el) && el.matches('[role="tab"]')) return openDock(S.selected, el.textContent, S.pickedRef);
     if (dock.contains(el) && el.closest('a[href="#start"]')) return closeDock();
     const ref = el.closest('[data-task]')?.dataset.task;
-    if (ref && tasks.get(ref)?.state === 'o' && (dock.contains(el) || (tip.contains(el) && anchor?.dataset.ref === ref))) {
-      return openDock(ref.split('/')[0], 'Contribute', ref);
+    const pid = (dock.contains(el) ? el : anchor)?.closest('[data-pid]')?.dataset.pid;
+    if (ref && tasks.get(pid + ':' + ref)?.state === 'o' && (dock.contains(el) || (tip.contains(el) && anchor?.dataset.ref === ref))) {
+      return openDock(pid, 'Contribute', ref);
     }
     const button = el.closest('[data-action]');
     if (button) {
       const { action, pid } = button.dataset;
-      const p = currentModel.projects.find(project => project.id === pid);
+      const p = currentModel.projects.find(project => project.key === pid);
       if (!p) return;
       if (action === 'contribute') return openDock(pid, 'Contribute');
       return showDialog(p, action);
@@ -1424,7 +1665,7 @@ input, textarea { min-width: 0; }
 
   const copyResets = new WeakMap();
   document.addEventListener('click', async (ev) => {
-    if (ev.target.closest('#bar-work')) {
+    if (ev.target.closest('a[href="#signals"]')) {
       if (S.selected) closeDock();
       $('signals').open = true;
     }
@@ -1449,75 +1690,124 @@ input, textarea { min-width: 0; }
   });
 
   function tick(expire = true) {
-    if (expire && Date.now() >= S.expires) return render();
+    const now = Date.now();
+    if (expire && (now >= S.expires || now < S.lastTick)) return render();
+    S.lastTick = now;
+    const check = $('check-now');
+    const retryIn = Math.ceil((Math.max(manualAfter, ...Object.values(nextTry)) - now) / 1000);
+    check.disabled = syncing || now < holdUntil || retryIn > 0;
+    check.textContent = syncing ? 'Checking GitHub…' : now < holdUntil
+      ? 'Retry after ' + new Date(holdUntil).toLocaleTimeString() : retryIn > 0 ? 'Refresh in ' + retryIn + 's' : 'Refresh from GitHub';
     for (const t of document.querySelectorAll('time[data-at]')) {
       t.textContent = elapsed(t.dataset.at, Date.now());
     }
-    const s = Math.max(0, Math.round((Date.now() - S.syncedAt) / 1000));
-    const age = s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.round(s / 60) + 'm ago';
-    $('bar-sync').textContent = S.live ? 'Synced ' + age : holdUntil > Date.now() ? 'GitHub rate limit · retrying'
+    for (const t of document.querySelectorAll('time[data-ago]')) {
+      t.textContent = ago(Math.floor((Date.now() - Date.parse(t.dataset.ago)) / 60000));
+    }
+    const s = Math.max(0, Math.floor((now - S.syncedAt) / 1000));
+    const age = s < 5 ? 'just now' : s < 90 ? s + 's ago' : Math.floor(s / 60) + 'm ago';
+    // A poll can still be valid for minutes while the repository has already changed.
+    // Keep the age visible in the header even on phones where the footer clock is hidden.
+    $('live').textContent = S.live ? 'Checked ' + age : S.syncedAt ? 'Partial' : 'Snapshot';
+    $('bar-sync').textContent = S.live ? 'Checked ' + age : holdUntil > Date.now() ? 'GitHub rate limit · retrying'
       : S.syncedAt ? 'Last data ' + age + ' · retrying' : 'Waiting for GitHub';
   }
 
   // Share the last successful reads and backoff across tabs. The Pages snapshot
   // may contain newer activity even when the anonymous GitHub quota is exhausted.
-  const cacheKey = 'serg1210/swarm/activity/v2';
+  const cacheKey = 'serg1210/swarm/activity/v3';
   const samples = {};
+  const sources = new Map([[REPO, samples]]);
+  function source(repo) {
+    if (!sources.has(repo)) sources.set(repo, {});
+    return sources.get(repo);
+  }
   const nextTry = {};
   let holdUntil = 0;
   let syncing = false;
+  let manualAfter = 0;
+  $('check-now').addEventListener('click', async () => {
+    const now = Date.now();
+    if (syncing || document.hidden || now < holdUntil || now < manualAfter) return;
+    if (!S.data) return poll();
+    manualAfter = now + 30000;
+    $('check-now').disabled = true;
+    await sync(true);
+    tick();
+  });
   function restore() {
     try {
       const saved = JSON.parse(localStorage.getItem(cacheKey));
       if (saved?.until > Date.now() && saved.until <= Date.now() + 3605000) holdUntil = Math.max(holdUntil, saved.until);
-      return accept(samples, saved?.samples);
+      let changed = accept(samples, saved?.samples);
+      for (const [repo, state] of sources) {
+        if (repo !== REPO && accept(state, saved?.external?.[repo], Date.now(), repo)) changed = true;
+      }
+      return changed;
     } catch { return false; }
   }
   function save() {
-    try { localStorage.setItem(cacheKey, JSON.stringify({ samples, until: holdUntil })); } catch {}
+    try { localStorage.setItem(cacheKey, JSON.stringify({ samples, external: Object.fromEntries([...sources].filter(([repo]) => repo !== REPO)), until: holdUntil })); } catch {}
   }
   // Each sort=updated page has its own validator, including older open PRs.
   const pages = new Map();
-  async function get(kind, path) {
+  async function get(kind, path, repo) {
+    if (!reservePage(localStorage, { now: Date.now(), hidden: document.hidden, until: holdUntil })) throw Error('Poll paused');
+    const key = repo + path;
     if (Date.now() < holdUntil) throw Error('Waiting for GitHub');
-    const cached = pages.get(path);
+    const cached = pages.get(key);
     const headers = { Accept: 'application/vnd.github+json' };
     if (cached) headers['If-None-Match'] = cached.etag;
-    const r = await fetch(API + path, { cache: 'no-store', headers, signal: AbortSignal.timeout(12000) });
+    const r = await fetch(API + repo + path, { cache: 'no-store', headers, signal: AbortSignal.timeout(12000) });
     holdUntil = Math.max(holdUntil, retryAt(r.headers, r.status));
     if (r.status === 304 && cached) return cached.rows;
     if (!r.ok) throw Error(String(r.status));
-    const rows = pageForReuse(kind, await r.json());
+    const rows = pageForReuse(kind, await r.json(), repo);
     const etag = r.headers.get('etag');
-    if (etag) pages.set(path, { etag, rows });
-    else pages.delete(path);
+    if (etag) pages.set(key, { etag, rows });
+    else pages.delete(key);
     return rows;
   }
-  async function refresh() {
+  async function refresh(manual) {
     if (restore()) render();
-    for (const kind of feeds) {
-      const now = Date.now();
-      // Refresh an active comment stream every minute. Newer shared snapshots
-      // satisfy this read too, and rate-limit backoff takes precedence.
-      const delay = kind === 'comments' && currentModel?.active ? 60000 : interval[kind];
-      if (now < holdUntil || now < nextTry[kind] || now - (samples[kind]?.at || 0) < delay) continue;
-      nextTry[kind] = now + 30000;
-      try {
-        const rows = await readActivity(kind, path => get(kind, path), now);
-        accept(samples, { [kind]: { at: now, rows } });
-      } catch {
-        if (samples[kind] && samples[kind].at <= now) samples[kind].failed = true;
+    const selected = currentModel?.projects.find(p => p.key === S.selected);
+    const repos = new Set([S.pending?.repo, selected?.repo, REPO]);
+    for (const repo of repos) {
+      if (!repo || !S.data.projects.some(p => p.repo === repo && p.available)) continue;
+      const state = source(repo);
+      for (const kind of feeds) {
+        const now = Date.now(), key = repo + ':' + kind;
+        let requests;
+        try { requests = JSON.parse(localStorage.getItem(budgetKey) || '[]'); } catch { continue; }
+        const policy = { now, hidden: document.hidden, until: holdUntil, requests };
+        if (state[kind]?.at > now) delete state[kind];
+        if (now < nextTry[key] || !nextRead(manual ? [] : [state[kind]], policy, freshFor[kind]).poll) continue;
+        nextTry[key] = now + 30000;
+        try {
+          const rows = await readActivity(kind, path => get(kind, path, repo), now, repo);
+          accept(state, { [kind]: { at: now, rows, source: 'github' } }, Date.now(), repo);
+        } catch {
+          if (state[kind] && state[kind].at <= now) state[kind].failed = true;
+        }
+        restore();
+        save();
+        render();
       }
-      save();
-      render();
     }
   }
-  async function sync() {
+  async function sync(manual = false) {
     if (syncing || document.hidden) return;
     syncing = true;
     try {
-      if (navigator.locks) await navigator.locks.request(cacheKey, refresh);
-      else await refresh();
+      let locks;
+      try { locks = navigator.locks; } catch { /* Some private browsing modes disable locks. */ }
+      if (locks) {
+        try { await locks.request(cacheKey, () => refresh(manual)); }
+        catch (error) {
+          if (!['SecurityError', 'NotAllowedError'].includes(error.name)) throw error;
+        }
+      }
+      // Without a cross-tab lock rely on the shared snapshot alone.
     } finally { syncing = false; }
   }
   async function snapshot() {
@@ -1526,11 +1816,18 @@ input, textarea { min-width: 0; }
       if (!r.ok) return;
       const data = await r.json();
       if (!Array.isArray(data.projects) || !Array.isArray(data.recent)) return;
-      const changed = accept(samples, data.activity);
-      if (!S.data || Date.parse(data.generatedAt) > Date.parse(S.data.generatedAt) || changed) {
+      const shared = Object.fromEntries(feeds.map(k => [k, { ...data.activity?.[k], source: 'pages' }]));
+      const changed = accept(samples, shared);
+      const newer = !S.data || Date.parse(data.generatedAt) > Date.parse(S.data.generatedAt);
+      if (newer) {
+        data.projects = data.projects.map(p => {
+          const repo = p.repo === undefined ? REPO : p.repo;
+          if (!validRepo(repo) || !/^[a-z0-9][a-z0-9-]*$/.test(p.id)) throw Error('Invalid project');
+          return { ...p, repo, project: p.id, key: repo + '#' + p.id, available: p.available !== false };
+        });
         S.data = data;
-        render();
       }
+      if (newer || changed) render();
     } catch { /* Keep the previous ledger during a transient outage. */ }
   }
   let readingSnapshot = false;
@@ -1544,9 +1841,12 @@ input, textarea { min-width: 0; }
       put('project-rows', '<tr><td colspan="7">' + fallback + '</td></tr>');
       return;
     }
+    // Read a shared proposal once, when the first usable catalog arrives.
+    if (sharedProject && add.value === sharedProject && !goal.value) previewProject();
     await sync();
   }
   restore();
+  if (sharedProject) add.value = sharedProject;
   poll();
   // Watch for a shared feed between GitHub reads. Keep idle tabs at the normal cadence.
   let nextIdle = Date.now() + 20000;

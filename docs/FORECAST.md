@@ -6,6 +6,7 @@ explain the change, and continue to work from a checkout without a network conne
 These estimates are for planning. They never control task selection, spending or merges.
 [RELEASES.md](RELEASES.md) freezes the 85% time as a version's promise when the version
 opens, and compares the live forecast and the ship time with it.
+For how fast work is landing right now, in plain counts, see [Pace](PACE.md).
 
 ## Using the forecast
 

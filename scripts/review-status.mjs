@@ -35,9 +35,14 @@ async function list(request, route) {
 export async function targets(event, request) {
   if (event.issue) return event.issue.pull_request ? [event.issue.number] : [];
   if (event.pull_request) return [event.pull_request.number];
-  const linked = event.workflow_run?.pull_requests;
-  if (linked?.length) return linked.map(p => p.number);
-  return (await list(request, 'pulls?state=open&base=main')).map(p => p.number);
+  const run = event.workflow_run;
+  if (run?.pull_requests?.length) return run.pull_requests.map(p => p.number);
+  const open = await list(request, 'pulls?state=open&base=main');
+  // A fork's run lists no PRs, and a fork can rename its run's event. Refresh only the PR at
+  // that head, so fork runs cannot make every run re-check every PR and use up the API quota.
+  // Dispatch and pushes to main arrive as their own events, not as workflow_run.
+  if (run) return shaPattern.test(run.head_sha) ? open.filter(p => p.head?.sha === run.head_sha).map(p => p.number) : [];
+  return open.map(p => p.number);
 }
 
 async function readReceipt(pr, files, request) {
@@ -94,7 +99,7 @@ export async function publish(number, request = api) {
     console.log(line);
     if (request === api && process.env.GITHUB_STEP_SUMMARY) {
       const hint = result.state === 'pending' ? '\n\nThe owner can comment `Swarm approve ' + pr.head.sha +
-        '`. Additional approvals require a different trusted account. See [review policy](' + pr.base.repo.html_url +
+        '`. Additional approvals require a different trusted account or, on the owner\'s own change where the project allows it, an agent review recorded as `Swarm agent approve ' + pr.head.sha + '`. See [review policy](' + pr.base.repo.html_url +
         '/blob/main/docs/REVIEW.md).' : '';
       fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + hint + '\n');
     }
