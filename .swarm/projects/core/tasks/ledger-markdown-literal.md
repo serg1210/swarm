@@ -1,6 +1,6 @@
 ---
 title: Show handles literally in the Markdown ledger
-outcome: A pasted ledger table cannot add links or formatting to a README
+outcome: A pasted ledger table cannot add Markdown links, HTML or emphasis to a README
 feature: First contribution
 size: S
 paths: ["src/ledger-markdown.mjs","test/ledger-markdown-literal.test.mjs"]

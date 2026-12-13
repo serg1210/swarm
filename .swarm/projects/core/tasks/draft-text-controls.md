@@ -8,7 +8,7 @@ verify: ["node --test .swarm/projects/core/tasks/draft-text-controls.test.mjs"]
 ---
 ## Goal
 
-issueDraft already rejects control and format characters in the title and outcome, but copies them from the goal and acceptance items into the task file. A bidi override (U+202E), an isolate (U+2066), a zero-width space or a bell character can make the text an agent follows differ from what a reviewer sees. Reject control and format characters in both. The goal may still contain newlines and tabs. Keep the existing one-line rule for acceptance items and the other validation unchanged.
+issueDraft already rejects control and format characters in the title and outcome, but copies them from the goal and acceptance items into the task file. A bidi override (U+202E), an isolate (U+2066), a zero-width space or a bell character can make the text an agent follows differ from what a reviewer sees. Reject control and format characters in both. The goal may still contain newlines (LF or CRLF) and tabs. Keep the existing one-line rule for acceptance items and the other validation unchanged.
 
 ## Acceptance
 

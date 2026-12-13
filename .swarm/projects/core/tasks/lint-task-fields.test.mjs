@@ -5,8 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { lintRepo } from '../../../../src/lint.mjs';
 
+const roots = [];
+test.after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true }); });
+
 function repo(tasks) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-lint-fields-'));
+  roots.push(root);
   const dir = path.join(root, '.swarm', 'projects', 'p', 'tasks');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(root, '.swarm', 'projects', 'p', 'project.json'), JSON.stringify({ name: 'P', paths: ['src/**'], verify: [{ name: 't', run: 'true' }] }));

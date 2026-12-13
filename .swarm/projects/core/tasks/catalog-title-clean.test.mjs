@@ -9,13 +9,13 @@ test('a shortened title has no space before the ellipsis', () => {
 });
 
 test('zero-width only titles are blank', () => {
-  assert.equal(show('​‌‍⁠﻿'), undefined);
-  assert.equal(show(' ​ ⁠ '), undefined);
+  assert.equal(show('\u200b\u200c\u200d\u2060\ufeff'), undefined);
+  assert.equal(show(' \u200b \u2060 '), undefined);
 });
 
 test('bidi overrides and control characters do not reach the board', () => {
-  assert.equal(show('Fix ‮gnp.exe‬ now'), 'Fix gnp.exe now');
-  assert.equal(show('Add⁦ setup⁩ guide'), 'Add setup guide');
+  assert.equal(show('Fix \u202egnp.exe\u202c now'), 'Fix gnp.exe now');
+  assert.equal(show('Add\u2066 setup\u2069 guide'), 'Add setup guide');
   assert.equal(show('Ring\u0007 bell\u007f'), 'Ring bell');
   assert.equal(show('🧰'.repeat(161)), '🧰'.repeat(159) + '…');
 });
