@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pace-metric",
+  "base": "62f89bf6753a548b126863815bda405d40735400",
+  "work": "0659aa9057a497b0d59aaabc1d98e15ddcfa2abd",
+  "tree": "765a7edfc03f402a4957904a15bc68c6b654eca1",
+  "diffSha256": "940bf5af8ceac977225179c0debae5e70b99dce9cf97e74fc0c7bb635dc12f2d",
+  "filesChanged": 9,
+  "linesChanged": 223,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 281603
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 71747,
+      "outputSha256": "c77ba92525d37bb230bc9e03e010d8055d1dd0921c7634ed5dae4b5a0c07a4da"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pace-metric.test.mjs",
+      "exit": 0,
+      "ms": 132,
+      "outputSha256": "0ba909427281e770f34a7bb6a4c8a9d36e4425bd0f6de9ea3c00cfa67e1e925f"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "05933b036bfe5c9e42e25b2615846a14c7fdc7a2819e11ff9ecbe774fda1f7b4",
+    "approach": "No new dependencies. `site/pace.mjs` follows the `site/forecast.mjs` pattern: one pure module shared by the browser and Node, reusing `completions` for once-per-task, earliest-time counting. The page reuses its existing tick loop for live relative times and its existing `esc` and `dollars` helpers. The existing tests pinning stats output and the project list were updated (fixtures move from `pace.weekPace` to `spend`; `buildStats` expectations include `pace`; `renderStats` checks where the lines go). The full suite and the task test pass (435/435) on a trusted checkout of the current main, and the page's inline script passes `node --check`."
+  },
+  "ts": "2026-12-13T01:20:00.709Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "vbTSETSw9DefFkc279Lvc4EeYq4lFtrtG4N46ehxhBCvfLnXWZ5GtPvU9uvJIwXIez+kKXiEEG0J+8cCTDmACg=="
+}
