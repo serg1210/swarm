@@ -31,7 +31,7 @@ import { leaderboard, renderLeaderboard, receiptImpact, personalLedgerNote } fro
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
-import { lintRepo } from './lint.mjs';
+import { lintRepo, overlapWarnings, agentOverlapWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -52,7 +52,7 @@ import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
@@ -100,7 +100,11 @@ ${c.bold('Maintainer')}
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
   swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
-  swarm lint                                     check .swarm/projects manifests and task files
+  swarm lint                                     check .swarm/projects manifests and task files,
+                                                 and warn about tasks that look done or duplicated
+  swarm lint --ask-agent [--task <project/task>] [--runner <name>] [--budget-usd <n>] [--max-tasks <n>]
+                                                 also ask a read-only agent per ready task, at most 10
+                                                 by default (spends quota)
   swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
                  [--outcome <text>] [--feature <text>]
@@ -1215,9 +1219,24 @@ const commands = {
     ok(`Reopened ${found.task.ref}. Earlier rejections no longer count against it.`);
   },
 
-  async lint() {
-    const problems = lintRepo(process.cwd());
+  async lint(args) {
+    const root = process.cwd();
+    const problems = lintRepo(root);
     for (const p of problems) log(`${p.file}: ${p.problem}`);
+    const warnings = overlapWarnings(root);
+    if (args['ask-agent']) {
+      const runner = await pickRunner(args, loadConfig());
+      warnings.push(...(await agentOverlapWarnings(root, runner, {
+        taskRef: args.task,
+        model: args.model,
+        budgetUsd: Number(args['budget-usd'] ?? 0.5),
+        maxTasks: Number(args['max-tasks'] ?? 10),
+        timeoutMs: Number(args['timeout-minutes'] ?? 10) * 60_000,
+        onTask: (t) => step(`Agent ${c.bold(runner.name)} checking ${t.ref}`),
+      })));
+    }
+    // Warnings are heuristics: shown, but never fail the check.
+    for (const w of warnings) warn(`${w.file}: ${w.problem}`);
     if (problems.length) {
       process.exitCode = 1;
       return;

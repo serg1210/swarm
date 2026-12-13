@@ -68,7 +68,10 @@ and file collisions before manually adding these files on a setup branch.
 Reproduce the checks offline, confirm the reviewer, [add pinned verification
 and check branch protections](#set-up-ci). Review one setup PR with the task
 in draft. After approval, change its status to `ready`, run `swarm lint` and
-review the final diff. Run `swarm sync --repo owner/name` only after merge.
+review the final diff. `swarm lint` also warns when a ready task reads like a
+done one or like another open task over the same paths. Add `--ask-agent
+--task <project/task>` to have a read-only agent check the code too; it spends
+your quota. Run `swarm sync --repo owner/name` only after merge.
 Public listing remains a separate step.
 
 ## Before you start
