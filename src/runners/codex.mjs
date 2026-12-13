@@ -19,6 +19,22 @@ export const name = 'codex';
 /** Tells the prompt builder this agent works through a shell rather than file tools. */
 export const hasShell = true;
 
+/** The first Codex whose permission profiles take `:workspace_roots` (openai/codex#22610), which permissionProfile needs. */
+export const MIN_VERSION = '0.131.0';
+
+/** Why this Codex cannot be used, from its `codex --version` output, or null. */
+export function versionProblem(versionText) {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(versionText ?? ''));
+  const need = MIN_VERSION.split('.').map(Number);
+  const older = !m || m.slice(1).map(Number).reduce((cmp, n, i) => cmp || n - need[i], 0) < 0;
+  return older ? `Update Codex to ${MIN_VERSION} or later${m ? ` (this is ${m[0]})` : ''}: older versions cannot keep the agent from reading your files outside the task.` : null;
+}
+
+export async function checkVersion() {
+  const res = await run('codex', ['--version'], { timeoutMs: 10_000 }).catch(() => null);
+  return versionProblem(res?.code === 0 ? res.stdout : '');
+}
+
 /**
  * Codex's permission profile, as a `-c` override. The built-in sandboxes read the whole disk, so
  * they are not used. Codex rules name whole subtrees, and denying the home directory itself breaks
@@ -135,6 +151,8 @@ export function parseStream(stdout) {
 }
 
 export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
+  const old = await checkVersion();
+  if (old) return { ok: false, started: false, error: old, runner: name };
   const started = Date.now();
   // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR. Git gets
   // no global config, since the user's own is not readable in the sandbox.

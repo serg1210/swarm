@@ -4,10 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { permissionProfile } from '../src/runners/codex.mjs';
+import { permissionProfile, versionProblem } from '../src/runners/codex.mjs';
 import { buildArgs as claudeArgs } from '../src/runners/claude.mjs';
 
-const hasCodex = spawnSync('codex', ['--version']).status === 0;
+// `codex sandbox -P` came after 0.131.0, so older ones skip the live check too.
+const hasCodex = /--permission-profile/.test(spawnSync('codex', ['sandbox', '--help'], { encoding: 'utf8' }).stdout ?? '');
+
+test('a Codex older than permission profiles is refused with the version to update to', () => {
+  for (const ok of ['codex-cli 0.131.0', 'codex-cli 0.169.1', 'codex-cli 1.0.0', 'codex-cli 0.178.0-alpha.5']) assert.equal(versionProblem(ok), null, ok);
+  for (const old of ['codex-cli 0.130.0', 'codex-cli 0.99.12', '', 'private-data']) {
+    assert.match(versionProblem(old), /^Update Codex to 0\.131\.0 or later/, old);
+  }
+  assert.match(versionProblem('codex-cli 0.130.0'), /\(this is 0\.130\.0\)/);
+});
 
 // A real check of the profile through Codex's own sandbox, no model call: skipped where Codex is not installed.
 test('the Codex profile reads and writes only the clone and its temp directory', { skip: !hasCodex && 'codex not installed' }, (t) => {
