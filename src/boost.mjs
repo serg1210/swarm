@@ -21,6 +21,15 @@ export function nextRunBudget(totalUsd, spentUsd, { perRunCap = 3, minRunUsd = B
   return Math.min(perRunCap, left);
 }
 
+/**
+ * How one run shares `leftUsd` (from nextRunBudget, so at least BOOST_MIN_USD) among up to
+ * `attempts` attempts: fewer attempts when each would get less than BOOST_MIN_USD, never none.
+ */
+export function splitRun(leftUsd, attempts, perRunCap) {
+  const n = Math.max(1, Math.min(attempts, Math.floor(leftUsd / BOOST_MIN_USD)));
+  return { attempts: n, budgetUsd: Math.min(perRunCap, Math.floor((leftUsd / n) * 100) / 100) };
+}
+
 const norm = (s) => String(s).trim().toLowerCase();
 
 /**
