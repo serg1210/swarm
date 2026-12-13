@@ -1,9 +1,10 @@
-// Runs the pinned test of every delivered task, so a later change cannot break it unnoticed (#228).
-// Delivered: a signed receipt in .swarm/receipts/<project>/<id>/, or a maintainer delivery archived in
-// tasks/delivered/<id>.md. Open tasks are skipped: their tests are expected to fail.
+// Runs the pinned test of every task that is not open, so a later change cannot break delivered work
+// unnoticed (#228). Open: tasks/<id>.md exists and no receipt; those tests are expected to fail. So this
+// covers signed receipts, maintainer deliveries archived in tasks/delivered/, and tests with no task file.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { completedTasks } from '../src/project.mjs';
 
 // Delivered tests that fail on main because the code moved on, not because it broke. The owner decides
 // whether to change the code back or reopen the task with new limits; remove an entry once it passes.
@@ -13,22 +14,26 @@ const KNOWN_DRIFT = {
 };
 
 const root = process.cwd();
-const list = dir => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+const list = dir => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
+const ids = (dir, ext) => list(dir).filter(f => f.endsWith(ext)).map(f => f.slice(0, -ext.length));
 const files = [];
 for (const project of list(path.join(root, '.swarm', 'projects'))) {
   const tasks = path.join('.swarm', 'projects', project, 'tasks');
-  const ids = new Set([
-    ...list(path.join(root, '.swarm', 'receipts', project)),
-    ...list(path.join(root, tasks, 'delivered')).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)),
-  ]);
-  for (const id of [...ids].sort()) {
-    const file = path.join(tasks, id + '.test.mjs');
-    if (!fs.existsSync(path.join(root, file))) continue;
-    if (KNOWN_DRIFT[`${project}/${id}`]) console.log(`# known drift, not run: ${project}/${id}: ${KNOWN_DRIFT[`${project}/${id}`]}`);
-    else files.push(file);
+  const done = completedTasks(root, project);
+  for (const id of new Set([...done, ...ids(path.join(root, tasks, 'delivered'), '.md')])) {
+    if (!fs.existsSync(path.join(root, tasks, id + '.test.mjs'))) console.log(`# no pinned test: ${project}/${id}`);
+  }
+  for (const id of ids(path.join(root, tasks), '.test.mjs')) {
+    const ref = `${project}/${id}`;
+    if (fs.existsSync(path.join(root, tasks, id + '.md')) && !done.has(id)) continue;
+    if (KNOWN_DRIFT[ref]) console.log(`# known drift, not run: ${ref}: ${KNOWN_DRIFT[ref]}`);
+    else files.push(path.join(tasks, id + '.test.mjs'));
   }
 }
-// With no files, node --test would fall back to its own discovery and run every test it finds.
-if (!files.length) process.exit(0);
+// With no files, node --test would fall back to its own discovery; finding none means something is wrong.
+if (!files.length) {
+  console.error(`delivered-tests: no delivered task tests found under ${root}`);
+  process.exit(1);
+}
 const run = spawnSync(process.execPath, ['--test', ...files], { cwd: root, stdio: 'inherit' });
 process.exit(run.status ?? 1);
