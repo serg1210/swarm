@@ -2,13 +2,11 @@
 title: "Let visitors copy a version checklist from the live board"
 outcome: "On a phone or laptop I can copy the exact version I chose without signing in"
 feature: "Copy a version checklist"
-status: "blocked"
+status: "ready"
 size: "S"
 paths: ["site/project-list.mjs","site/index.html","test/checklist-copy.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/checklist-copy.test.mjs"]
 ---
-
-Blocked until `core/checklist-text` is merged and its test passes. See [the rollout](../../../../docs/FIRST-DELIVERY.md).
 
 ## Goal
 
