@@ -555,14 +555,16 @@ input, textarea { min-width: 0; }
   <form class="add" id="add-form">
     <label for="add-url">Add a project</label>
     <input id="add-url" type="text" placeholder="Paste a GitHub URL or owner/repo" aria-describedby="add-msg" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <button type="submit" class="btn primary">Preview</button>
+    <label for="project-goal">Volunteer goal</label>
+    <input id="project-goal" maxlength="280" placeholder="What could volunteers help build?">
+    <button type="submit" class="btn primary">Check project</button>
   </form>
   <p class="add-msg" id="add-msg" role="status"></p>
   <div class="preview" id="project-preview" hidden>
     <div class="t"><b><a id="repo-link"></a></b>
-      <p>Proposal only. Check the repository and submit your idea on GitHub. It will appear here if accepted.</p>
+      <p id="proposal-status" role="status"></p>
       <code hidden id="share-project"></code></div>
-    <a class="btn primary sm" id="project-draft">Review proposal on GitHub</a>
+    <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener">Review proposal on GitHub</a>
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
@@ -750,11 +752,15 @@ input, textarea { min-width: 0; }
     "./live.mjs": "./live.mjs?v=f57e54eed824",
     "./project-list.mjs": "./project-list.mjs?v=d310659e8e97",
     "./story.mjs": "./story.mjs?v=d828e4f36a5d",
-    "./stream.mjs": "./stream.mjs?v=8389880f9887"
+    "./stream.mjs": "./stream.mjs?v=8389880f9887",
+    "./submit-project.mjs": "./submit-project.mjs?v=619000712f0f",
+    "./track-project.mjs": "./track-project.mjs?v=55847e974614"
   }
 }
 </script>
 <script type="module">
+  import { prepareProposal } from './submit-project.mjs';
+  import { trackProposal } from './track-project.mjs';
   import { adoptCommand } from './adopt.mjs';
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { liveProject, selectedTask, pieceTip } from './cards.mjs';
@@ -1273,35 +1279,69 @@ input, textarea { min-width: 0; }
   });
 
   const add = $('add-url');
+  const goal = $('project-goal');
+  let request = 0;
+  let displayedRepo = '';
   function clearProposal() {
+    request++;
+    displayedRepo = '';
     $('project-preview').hidden = true;
-    $('share-project').hidden = true;
+    $('project-draft').removeAttribute('href');
     $('add-msg').textContent = '';
-    add.removeAttribute('aria-invalid');
   }
-  function previewProject() {
+  async function previewProject() {
     clearProposal();
-    const proposal = projectProposal(add.value);
-    if (!proposal) {
-      $('add-msg').textContent = 'Enter owner/repo or https://github.com/owner/repo without any extra paths.';
-      add.setAttribute('aria-invalid', 'true');
-      add.focus();
+    const current = request;
+    const messages = {invalid:'Enter a GitHub repository URL or owner/repo.', archived:'This repository is archived.',
+      unavailable:'GitHub could not verify a public, enabled repository at this address.', moved:'Use the current repository address.',
+      retry:'GitHub is unavailable. Check again in a moment.'};
+    $('add-msg').textContent = 'Checking GitHub…';
+    const options = {cache:'no-store', signal:AbortSignal.timeout(20000)};
+    const result = await prepareProposal(add.value, goal.value || 'Help maintain this project.', async slug => {
+      const response = await fetch('https://api.github.com/repos/' + slug, options);
+      return {status:response.status, data:response.ok ? await response.json() : null};
+    });
+    if (request !== current) return;
+    if (result.state !== 'draft') {
+      $('add-msg').textContent = messages[result.state] || 'Enter a goal of up to 280 characters without HTML comments.';
       return;
     }
-    $('repo-link').href = proposal.url;
-    $('repo-link').textContent = proposal.slug;
-    $('project-draft').href = proposal.draft;
-    $('share-project').textContent = proposal.share;
+    const approved = (S.data?.projects || []).filter(p => p.available !== false && p.repoId)
+      .map(p => ({repo:p.repo, id:p.repoId}));
+    // Older Pages catalogs contain only Swarm's own projects and omit repository IDs.
+    if (result.repo === REPO) approved.push(result);
+    const prior = await trackProposal(result, async page => {
+      const response = await fetch(API + '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + page, options);
+      if (!response.ok) throw Error('GitHub unavailable');
+      return response.json();
+    }, approved);
+    if (request !== current) return;
+    displayedRepo = result.repo;
+    const link = $('project-draft');
+    link.hidden = prior.state === 'unknown';
+    if (!link.hidden) link.href = prior.url || result.url;
+    link.textContent = prior.state === 'missing' ? 'Submit proposal on GitHub' : prior.state === 'listed' ? 'View repository' : 'View saved proposal';
+    $('proposal-status').textContent = {pending:'Saved on GitHub and awaiting maintainer review.', closed:'This proposal was closed. See the issue for the decision.',
+      listed:'This project is listed.', unknown:'Could not confirm submission history. Check again before submitting.',
+      missing:'Sign in and select Create on GitHub to save your public proposal. Return here to see its status.'}[prior.state];
+    $('repo-link').href = 'https://github.com/' + result.repo;
+    $('repo-link').textContent = result.repo;
+    $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo);
     $('project-preview').hidden = false;
-    $('repo-link').focus();
+    $('add-msg').textContent = '';
+    const address = new URL(location.href);
+    address.searchParams.set('project', result.repo);
+    history.replaceState(null, '', address);
   }
   add.addEventListener('input', clearProposal);
-  $('add-form').addEventListener('submit', e => { e.preventDefault(); previewProject(); });
-  $('cancel-project').addEventListener('click', () => { clearProposal(); add.value = ''; add.focus(); });
-  if (projectProposal(params.get('project'))) {
-    add.value = params.get('project');
-    previewProject();
-  }
+  goal.addEventListener('input', clearProposal);
+  $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(); });
+  $('cancel-project').addEventListener('click', () => {
+    clearProposal(); add.value = ''; goal.value = ''; add.focus();
+    const address = new URL(location.href); address.searchParams.delete('project'); history.replaceState(null, '', address);
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && displayedRepo) previewProject(); });
+  if (params.get('project')) add.value = params.get('project');
 
   let timer;
   function stopPlayer() {
@@ -1591,6 +1631,8 @@ input, textarea { min-width: 0; }
       put('project-rows', '<tr><td colspan="7">' + fallback + '</td></tr>');
       return;
     }
+    // Check a shared proposal against the loaded catalog unless the visitor has edited the form.
+    if (request === 0 && params.get('project')) previewProject();
     await sync();
   }
   restore();
