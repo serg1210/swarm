@@ -307,7 +307,7 @@ test('organization to published suggestion to a different browser and the correc
   b.get('community-refresh').fire('click');
   await settle();
   assert.doesNotMatch(b.get('community-list').innerHTML, /example%2Fexample/);
-  assert.match(b.get('community-list').innerHTML, /openra%2Fopenra/);
+  assert.match(b.get('community-list').innerHTML, /excalidraw%2Fexcalidraw/);
 });
 
 test('closed, assigned, locked, blocked, foreign and malformed work stays out of recommendations', async () => {
@@ -365,10 +365,10 @@ test('a contribution brief includes only the verified destination and fixed plan
   assert.match(brief, /verify/);
 });
 
-const upstream = { ...example, id: 959908, full_name: 'OpenRA/OpenRA', owner: { type: 'Organization', login: 'OpenRA' } };
-const upstreamUrl = api + 'openra/openra';
-const upstreamLink = home + '?project=openra%2Fopenra&repositoryId=959908';
-const workItem = (n, fields) => report(n, { html_url: 'https://github.com/OpenRA/OpenRA/issues/' + n, ...fields });
+const upstream = { ...example, id: 231283452, full_name: 'excalidraw/excalidraw', owner: { type: 'Organization', login: 'excalidraw' } };
+const upstreamUrl = api + 'excalidraw/excalidraw';
+const upstreamLink = home + '?project=excalidraw%2Fexcalidraw&repositoryId=231283452';
+const workItem = (n, fields) => report(n, { html_url: 'https://github.com/excalidraw/excalidraw/issues/' + n, ...fields });
 async function browse(tab, browse, number) {
   const el = tab.get('upstream');
   el.closest = () => ({ dataset: { browse, number } });
@@ -385,7 +385,7 @@ test('a public listing is in Projects without per-project reads and opens the fu
     if (opts.credentials !== 'omit' || (opts.method || 'GET') !== 'GET') writes.push(url);
     // An untrusted suggestion cannot hijack a catalog entry with a different id.
     if (url.startsWith(api + 'serg1210/swarm/issues?')) return response([{ ...suggestion,
-      title: '[Project] openra/openra', body: '<!-- swarm-project:v1 42 openra/openra -->' }]);
+      title: '[Project] excalidraw/excalidraw', body: '<!-- swarm-project:v1 42 excalidraw/excalidraw -->' }]);
     if (url === upstreamUrl) return response(upstream);
     if (url.includes('/issues?state=all')) {
       const query = new URL(url).searchParams;
@@ -394,7 +394,7 @@ test('a public listing is in Projects without per-project reads and opens the fu
       if (page < 3) return response(Array.from({length:50}, (_,i) => workItem(101 - (page - 1) * 50 - i)),
         200, { Link: '<https://example.org/untrusted>; rel="next", <https://example.org/untrusted?page=3>; rel="last"' });
       return response([workItem(1, { state:'closed', locked:true, assignees:[{login:'alex'}],
-        title:'<tag> finished', pull_request:{merged_at:'2026-01-01'}, html_url:'https://github.com/OpenRA/OpenRA/pull/1' })],
+        title:'<tag> finished', pull_request:{merged_at:'2026-01-01'}, html_url:'https://github.com/excalidraw/excalidraw/pull/1' })],
         200, {Link:'<https://example.org/untrusted>; rel="prev"'});
     }
     if (url.includes('/milestones?state=all')) return response([{...milestone,state:'closed'}]);
@@ -404,21 +404,21 @@ test('a public listing is in Projects without per-project reads and opens the fu
   tab.window.fire('load');
   await settle();
   const list = tab.get('community-list');
-  assert.match(list.innerHTML, /OpenRA\/OpenRA/);
-  assert.match(list.innerHTML, /GitHub owner · <a href="https:\/\/github\.com\/OpenRA"/);
+  assert.match(list.innerHTML, /excalidraw\/excalidraw/);
+  assert.match(list.innerHTML, /GitHub owner · <a href="https:\/\/github\.com\/excalidraw"/);
   assert.equal(list.innerHTML.match(/<tr /g).length, 1);
   assert.doesNotMatch(list.innerHTML, /repositoryId=42|data-action|data-task/);
   assert.equal(calls.length, 1);
   assert.ok(calls[0].startsWith(api + 'serg1210/swarm/issues?'));
-  list.closest = () => ({dataset:{repository:'openra/openra',repoId:'959908'}});
+  list.closest = () => ({dataset:{repository:'excalidraw/excalidraw',repoId:'231283452'}});
   list.fire('click');
   await settle();
   tab.get('project-profile').closest = () => ({});
   tab.get('project-profile').fire('click');
   await settle();
   assert.equal(tab.location.href, upstreamLink);
-  assert.equal(tab.get('project-draft').href, 'https://github.com/openra/openra');
-  assert.match(tab.get('project-profile').innerHTML, /GitHub owner · <a href="https:\/\/github.com\/OpenRA"/);
+  assert.equal(tab.get('project-draft').href, 'https://github.com/excalidraw/excalidraw');
+  assert.match(tab.get('project-profile').innerHTML, /GitHub owner · <a href="https:\/\/github.com\/excalidraw"/);
   assert.match(tab.get('upstream').innerHTML, /issues\/101/);
   assert.equal(calls.filter(u => u.startsWith(api + 'serg1210/swarm/issues?')).length, 1);
   assert.match(tab.get('upstream').innerHTML, /Page 1 of 3/);
@@ -443,7 +443,7 @@ test('a public listing is in Projects without per-project reads and opens the fu
 
 test('owner boards retain cross-repository links, drafts and safe next cursors', async () => {
   const calls = [];
-  const boards = 'https://api.github.com/orgs/openra/projectsV2';
+  const boards = 'https://api.github.com/orgs/excalidraw/projectsV2';
   const request = async url => {
     calls.push(url);
     if (url === upstreamUrl) return response(upstream);
@@ -464,12 +464,12 @@ test('owner boards retain cross-repository links, drafts and safe next cursors',
   assert.match(choices, /Roadmap/);
   assert.doesNotMatch(choices, /Wrong owner|Hidden/);
   const items = await browse(tab,'board','12');
-  assert.match(items, /openra\/openra\/issues\/42/);
+  assert.match(items, /excalidraw\/excalidraw\/issues\/42/);
   assert.match(items, /other\/tools\/pull\/42/);
   const last = await browse(tab,'next');
   assert.equal(calls.at(-1), boards + '/12/items?per_page=50&after=a%2Bb%3D');
   assert.match(last, /&lt;idea&gt;/);
-  assert.match(last, /orgs\/openra\/projects\/12\?pane=issue&amp;itemId=3/);
+  assert.match(last, /orgs\/excalidraw\/projects\/12\?pane=issue&amp;itemId=3/);
   assert.doesNotMatch(last, /data-browse="next"|<idea>/);
   assert.match(await browse(tab,'previous'), /other\/tools\/pull\/42/);
 });
