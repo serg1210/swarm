@@ -290,7 +290,7 @@ export function guidedQuotaDecision(runnerName, limits, config = {}, now = new D
     typeof w.resetsAt === 'string' && Date.parse(w.resetsAt) > now;
   if (!current(weekly) || (!single && !current(fiveHour))) {
     const reason = runnerName === 'codex'
-      ? 'Need both current quota windows or a confirmed weekly-only Codex plan. Use Codex, then run `swarm quota --runner codex` and retry within 15 minutes.'
+      ? 'Need both current quota windows or a confirmed weekly-only Codex plan. Check `codex login status` and your connection, then retry. After using Codex, `swarm quota --runner codex` shows the local estimate for 15 minutes.'
       : 'Need both current quota windows. Check your login and run `swarm quota --runner claude` before retrying.';
     return { go: false, reason };
   }

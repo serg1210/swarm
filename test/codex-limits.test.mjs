@@ -92,3 +92,21 @@ test('missing, unresponsive, malformed and failed servers stop safely', async t 
   }
   assert.equal(await readAccountQuota({ executable: path.join(stub(t, ''), 'missing') }), null);
 });
+
+test('legacy fallback only accepts the exact unknown account method, never an auth or parameter error', async t => {
+  const local = accountQuota(account);
+  const missing = 'Invalid request: unknown variant `account/rateLimits/read`, expected one of `initialize`';
+  for (const [code, message, expected] of [
+    [-32600, missing, local],
+    [-32600, 'codex account authentication required to read rate limits', null],
+    [-32600, 'Invalid request: unknown variant `invalid_parameter`', null],
+    [-32600, 'Invalid request: unknown variant `account/rateLimits/readOther`', null],
+    [-32602, missing, null],
+  ]) {
+    const root = stub(t, `read -r one; echo '{"id":1,"result":{}}'
+read -r two; read -r three
+echo '${JSON.stringify({ id: 2, error: { code, message } })}'
+`);
+    assert.equal(await readAccountQuota({ executable: path.join(root, 'codex'), legacyFallback: local }), expected);
+  }
+});

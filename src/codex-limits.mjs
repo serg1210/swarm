@@ -58,7 +58,10 @@ export function readAccountQuota({ executable = 'codex', timeoutMs = 5000, legac
         if (reply?.id !== pending || reply.method) continue;
         // Only an explicit method-not-found permits the older rollout-only
         // behavior. Account errors, timeouts and invalid replies fail closed.
-        if (pending === 2 && reply.error?.code === -32601) return finish(legacyFallback);
+        const error = reply.error;
+        const unsupported = error?.code === -32601 || (error?.code === -32600 &&
+          typeof error.message === 'string' && error.message.startsWith('Invalid request: unknown variant `account/rateLimits/read`'));
+        if (pending === 2 && unsupported && reply.result == null) return finish(legacyFallback);
         if (reply.error || !reply.result || typeof reply.result !== 'object') return finish(null);
         if (pending === 2) return finish(accountQuota(reply.result));
         pending = 2;
