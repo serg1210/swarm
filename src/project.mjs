@@ -127,6 +127,21 @@ export function verifySteps(project, task) {
   return [...project.verify, ...task.verify];
 }
 
+/**
+ * Why a task exists, from the manifest and task file: project name, description, vision, the
+ * milestone the task belongs to and the task's outcome. Lines for an agent prompt; empty when
+ * the project says none of it.
+ */
+export function projectContext(project, task) {
+  const lines = [];
+  if (project?.name || project?.description) lines.push(`- Project: ${[project.name, project.description].filter(Boolean).join(': ')}`);
+  if (project?.vision) lines.push(`- Vision: ${project.vision}`);
+  const m = (Array.isArray(project?.milestones) ? project.milestones : []).find((x) => Array.isArray(x?.tasks) && x.tasks.includes(task?.id));
+  if (m) lines.push(`- This task is part of milestone ${m.title || m.id}${m.benefit ? `: ${m.benefit}` : ''}`);
+  if (task?.outcome) lines.push(`- Outcome this task should deliver: ${task.outcome}`);
+  return lines.length ? ['# Project context', ...lines, ''] : [];
+}
+
 export function protectedGlobs(project) {
   return [...ALWAYS_PROTECTED, ...project.protect];
 }

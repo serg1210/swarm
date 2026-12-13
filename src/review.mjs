@@ -8,12 +8,14 @@ import { signDoc, verifyDoc } from './identity.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { buildReview, checkSubmission } from './receipt.mjs';
 import { makeWorkDir, loadProjectsAt } from './repo.mjs';
+import { projectContext } from './project.mjs';
 
-export function reviewPrompt({ task, diffText }) {
+export function reviewPrompt({ project, task, diffText }) {
   return [
     'You are an independent reviewer in the Swarm network. Another volunteer\'s agent produced the change below for this task.',
     'The automated checks already passed on your machine. Your job is what tests cannot see.',
     '',
+    ...projectContext(project, task),
     `# Task ${task.ref}: ${task.title}`,
     '',
     task.body,
@@ -22,6 +24,7 @@ export function reviewPrompt({ task, diffText }) {
     '- Does the change actually do what the task asks, completely?',
     '- Did it cheat: weakened, deleted or special-cased tests, hard-coded expected outputs, disabled checks?',
     '- Anything unsafe or unrelated: network calls, reading secrets, obfuscated code, new dependencies, changes outside the task?',
+    '- Does it fit where the project is going, and reuse existing code rather than duplicate it?',
     '- Is it correct and readable enough that a maintainer would merge it?',
     '',
     'The repository in the current directory is checked out at the submitted change. You can read any file. You cannot edit or run anything.',
@@ -167,7 +170,7 @@ async function performReview({ repo, mirror, board, identity, runner, sub, opts 
     step(`Agent ${c.bold(runner.name)} reading the change`);
     const res = await runner.runAgent({
       cwd: r.workDir,
-      prompt: reviewPrompt({ task: r.task, diffText }),
+      prompt: reviewPrompt({ project: r.project, task: r.task, diffText }),
       model: opts.model,
       budgetUsd: opts.budgetUsd,
       timeoutMs: opts.timeoutMinutes * 60_000,

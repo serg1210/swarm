@@ -94,7 +94,8 @@ test('github: only a rejection from an account with push access closes a submiss
   assert.deepEqual(out, { withdrawn: true, rejections: 1, stuck: false });
   assert.equal(hub.gh.pulls[0].state, 'closed');
   assert.equal(await state(m), 'open');
-  assert.deepEqual(m.hints('core/x'), { failures: { review: 1 } });
+  // The maintainer's review notes reach the next worker; the stranger's do not.
+  assert.deepEqual(m.hints('core/x'), { failures: { review: 1 }, review: 'n' });
 
   // Withdrawing the same work again is not a second rejection.
   assert.equal((await m.withdraw(sub, { worker: worker.id, work: 'w1' })).rejections, 1);
