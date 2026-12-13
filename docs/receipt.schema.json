@@ -65,6 +65,11 @@
           "type": "string",
           "description": "The model the agent used, or \"unknown\" when it is not known. Older receipts may say \"unreported\" or \"codex-default\"; report.model and report.modelSource say how it was learned."
         },
+        "modelSource": {
+          "type": "string",
+          "enum": ["cli", "config", "self-reported", "unknown"],
+          "description": "How agent.model was learned; the same values as report.modelSource."
+        },
         "version": {
           "type": "string",
           "description": "The version of the agent CLI that ran."
