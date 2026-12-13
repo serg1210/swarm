@@ -83,3 +83,17 @@ test('denied loopback access and invalid pairing cannot falsely report a start',
   const result = await contribute(choice, [{ ...choice, state: 'open' }], true, launch);
   assert.equal(result.state, 'fallback');
 });
+
+test('the home project is recognized without an issue-feed request', async () => {
+  const { trackProposal } = await import('../site/track-project.mjs');
+  const repo = 'serg1210/swarm';
+  const [listed] = await buildCatalog({ projects: [{ repo, project: 'core', name: 'Swarm core' }] },
+    [{ id: 'core', tasks: [] }]);
+  let requests = 0;
+  const result = await trackProposal({ repo, id: 1461940868 }, async () => {
+    requests++;
+    throw Error('offline');
+  }, [{ repo: listed.repo, id: listed.repoId }]);
+  assert.deepEqual(result, { state: 'listed', url: 'https://github.com/' + repo });
+  assert.equal(requests, 0);
+});
