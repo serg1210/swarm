@@ -1,3 +1,4 @@
+import { versionChecklist } from './checklist.mjs';
 import { taskLink } from './target-links.mjs';
 import { validRepo, runnerLabels } from './target-command.mjs';
 // Live implementation of the project list in design #130. All labels from GitHub are text.
@@ -213,14 +214,26 @@ function mergeTiming(ms) {
 }
 
 const priority = (p, m) => m.id === p.current?.id ? 0 : m.delivery ? 1 : 2;
-const roadmap = p => [...(p.milestones || [])].sort((a, b) => priority(p, a) - priority(p, b)).map(ms => {
+function checklistControl(ms, index) {
+  const text = versionChecklist(ms);
+  if (!text) return '';
+  const id = 'version-checklist-' + index;
+  return `<span class="version-copy">
+    <button type="button" class="link" data-copy="${id}" aria-label="Copy checklist for ${esc(ms.title)}" aria-controls="${id}">Copy checklist</button>
+    <span class="sub" role="status"></span>
+    <code id="${id}" hidden>${esc(text)}</code>
+  </span>`;
+}
+
+const roadmap = (p, withCopy = false) => [...(p.milestones || [])].sort((a, b) => priority(p, a) - priority(p, b)).map((ms, index) => {
   const current = ms.id === p.current?.id;
   const stage = typeof ms.stage === 'string' && Object.hasOwn(stages, ms.stage) ? `<span class="chip">${stages[ms.stage]}</span> ` : '';
   const timing = (ms.complete ? '' : 'Merge forecast · ') + esc(mergeTiming(ms));
   const details = [timing, effortLine(ms), deliveryLine(ms)].filter(Boolean);
   return `<li><span class="chip ${ms.complete ? 'done' : current ? 'now' : ''}">${ms.complete ? 'Merged' : current ? 'Next goal' : 'Planned'}</span>
     <span class="t">${stage}<b>${esc(ms.title)}</b> · ${esc(ms.done)}/${esc(ms.total)} merged${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
-      ${details.map(text => `<span class="sub">${text}</span>`).join(' ')}</span></li>`;
+      ${details.map(text => `<span class="sub">${text}</span>`).join(' ')}
+      ${withCopy ? checklistControl(ms, index) : ''}</span></li>`;
 });
 
 function reviewLink(p, inline = false) {
@@ -306,7 +319,7 @@ function overview(p, live) {
 
 export const tabs = ['Overview','Tasks','Versions','Builders','Contribute'];
 export function projectLayers(p, { active, picked, live = [], story = '', expanded = false, runner = 'claude', paired = false, result = null }) {
-  const versions = roadmap(p);
+  const versions = roadmap(p, active === 'Versions');
   const people = (p.stats?.workers || []).map(w => `<li><i class="avatar" aria-hidden="true">${esc(w.handle?.[0]?.toUpperCase())}</i>
     <span class="t">${esc(w.handle)}<span class="sub">${esc(w.tasks)} merged · ${dollars(w.costUsd)}</span></span></li>`);
   const contents = {
