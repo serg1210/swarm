@@ -262,7 +262,8 @@ async function pickRunner(args, config, use = 'unattended') {
 export function quotaUnknown(runner, config = {}) {
   // The same per-attempt limits `first --start` uses (runOptions with the config only).
   const limit = runner.stopsAtBudget ? `Swarm stops it at ${fmtUsd(Number(config.budgetUsd ?? 3))}` : 'it is limited to 30 minutes, not a dollar amount';
-  return `Swarm can't read ${runner.name}'s quota, so it does not check it. Your provider bills this one attempt; ${limit}.`;
+  const note = runner.setupNote ? ` ${runner.setupNote}` : '';
+  return `Swarm can't read ${runner.name}'s quota, so it does not check it. Your provider bills this one attempt; ${limit}.${note}`;
 }
 
 function describeWindow(label, w) {
