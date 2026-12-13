@@ -126,7 +126,7 @@ test('the empty queue points to an open review in the selected repository only',
 test('an expired pairing says so and exits nonzero', async () => {
   const { pairTask } = await import('../src/connect.mjs');
   const errors = [];
-  const original = console.error;
+  const original = console.error, exitCode = process.exitCode;
   console.error = m => errors.push(m);
   try {
     await pairTask({ repo: 'org/app', ref: 'core/a', runner: 'codex', login: 'me' }, assert.fail, 20);
@@ -135,6 +135,6 @@ test('an expired pairing says so and exits nonzero', async () => {
     assert.equal(process.exitCode, 1);
   } finally {
     console.error = original;
-    process.exitCode = 0;
+    process.exitCode = exitCode;
   }
 });

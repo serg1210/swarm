@@ -1361,7 +1361,7 @@ input, textarea { min-width: 0; }
       running: active ? 'Running · GitHub confirmed the claim.' : 'Claim seen. Waiting for fresh activity.',
       waiting: 'Sent to your computer. Waiting for GitHub confirmation…',
       // The page reads GitHub at most 12 times an hour; without a read after the window, nothing is known yet.
-      unconfirmed: S.syncedAt < pending.sentAt + 15000
+      unconfirmed: freshness(source(pending.repo)).syncedAt < pending.sentAt + 15000
         ? 'Sent to your computer. This page has not checked GitHub since; your terminal shows progress.'
         : 'Start unconfirmed. Check your terminal for sign-in, quota or permission prompts.',
       stopped: 'Task released. Check the result in your terminal.',
