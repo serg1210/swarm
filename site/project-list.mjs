@@ -136,11 +136,12 @@ const roadmap = p => (p.milestones || []).map(ms =>
     <span class="t"><b>${esc(ms.title)}</b> · ${ms.done}/${ms.total}${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
       ${ms.complete ? '' : `<span class="sub">${esc(forecastText(ms.forecast))}</span>`}</span></li>`);
 
-function reviewLink(p) {
+function reviewLink(p, inline = false) {
   if (!validRepo(p.repo || repo) || p.availabilityKnown === false || p.available === false || p.reviewsUnknown) return '';
   const pr = p.tasks.find(t => t.state === 'r' && !t.pr?.draft && !t.pr?.merged && !t.pr?.closed &&
     Number.isSafeInteger(t.pr?.n) && t.pr.n > 0)?.pr;
-  return pr ? '<a class="btn quiet sm" href="https://github.com/' + (p.repo || repo) + '/pull/' + pr.n +
+  const style = inline ? '' : ' class="btn quiet sm"';
+  return pr ? '<a' + style + ' href="https://github.com/' + (p.repo || repo) + '/pull/' + pr.n +
     '">Read pull request #' + pr.n + '</a>' : '';
 }
 
@@ -153,7 +154,7 @@ function join(p, picked, runner, paired, cta) {
   const request = taskRequest(p.id, picked, destination);
   if (!next || !request) {
     if (picked) return '<p class="pad">Your task is no longer open.</p>' + reset;
-    const fallback = reviewLink(p) || '<a href="' + base + '/blob/main/docs/ADOPTING.md">Add a task</a>';
+    const fallback = reviewLink(p, true) || '<a href="' + base + '/blob/main/docs/ADOPTING.md">Add a task</a>';
     return '<p class="pad">No open task right now. ' + fallback + ' or find a small bug, missing test or refactor to suggest.</p>';
   }
   const command = `npx github:${repo} connect --repo ${destination} --task ${next.ref} --runner ${runner}`;

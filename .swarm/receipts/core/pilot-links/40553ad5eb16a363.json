@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pilot-links",
+  "base": "3730b399f91a875ce0c934050a5a5890e4f8ab3a",
+  "work": "a4b69955a86f5968118ac2f1d74a75a36a848e76",
+  "tree": "f2d472df2a1b8dbc6ccee88bcfd77ac5aaada7bc",
+  "diffSha256": "2a6c39f1456a3abbd7f9f3f3cef785518f491a80e315e5c080289f676674a2d3",
+  "filesChanged": 2,
+  "linesChanged": 41,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 112438
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 76191,
+      "outputSha256": "e6ef99bed4df8f1bcf16ee9d90fad9d7d96d0d9cff494a36a1dac8d8edb41d73"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pilot-links.test.mjs",
+      "exit": 0,
+      "ms": 123,
+      "outputSha256": "bd55c55a05ca8d7f5583333ca88a1e81a9714207e2b2d604f9165013eb97607c"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "7281c45ddf486d309b152a840f8562987f8ae6bee03155e236b9b102e39a0cbf",
+    "approach": "A few lines in `renderPilot`. They reuse the exported `SITE` from src/offers.mjs and the ref pattern the page itself uses to validate `?task=` (site/first.mjs), so a link is produced exactly when the board will accept it. No new options or dependencies."
+  },
+  "ts": "2026-12-12T23:33:57.823Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "Si+bu7xl1DlDR1gSeFzuEz5CbJp9Pyr+LD1heqBFq58iHuQAKnG2wET6T4UrCE0DaQiHIvoe7T10B8sNBCyLAg=="
+}
