@@ -799,7 +799,7 @@ input, textarea { min-width: 0; }
 <script type="importmap">
 {
   "imports": {
-    "./activity-budget.mjs": "./activity-budget.mjs?v=67b74489ae6e",
+    "./activity-budget.mjs": "./activity-budget.mjs?v=3e84b6d3e0b2",
     "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
     "./activity.mjs": "./activity.mjs?v=20386659d8a0",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
@@ -1360,7 +1360,7 @@ input, textarea { min-width: 0; }
     const status = {
       running: active ? 'Running · GitHub confirmed the claim.' : 'Claim seen. Waiting for fresh activity.',
       waiting: 'Sent to your computer. Waiting for GitHub confirmation…',
-      // The page reads GitHub at most 12 times an hour; without a read after the window, nothing is known yet.
+      // The page reads GitHub at most 12-24 times an hour; without a read after the window, nothing is known yet.
       unconfirmed: freshness(source(pending.repo)).syncedAt < pending.sentAt + CONFIRM_MS
         ? 'Sent to your computer. This page has not checked GitHub since; your terminal shows progress.'
         : 'Start unconfirmed. Check your terminal for sign-in, quota or permission prompts.',
