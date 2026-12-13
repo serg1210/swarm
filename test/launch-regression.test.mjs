@@ -94,3 +94,17 @@ test('the empty queue points to an open review in the selected repository only',
   assert.doesNotMatch(panel({ reviewsUnknown: true }), /Read pull request/);
   assert.doesNotMatch(panel({ available: false }), /Read pull request|id="work"/);
 });
+
+test('the home project is recognized without an issue-feed request', async () => {
+  const { trackProposal } = await import('../site/track-project.mjs');
+  const repo = 'serg1210/swarm';
+  const [listed] = await buildCatalog({ projects: [{ repo, project: 'core', name: 'Swarm core' }] },
+    [{ id: 'core', tasks: [] }]);
+  let requests = 0;
+  const result = await trackProposal({ repo, id: 1461940868 }, async () => {
+    requests++;
+    throw Error('offline');
+  }, [{ repo: listed.repo, id: listed.repoId }]);
+  assert.deepEqual(result, { state: 'listed', url: 'https://github.com/' + repo });
+  assert.equal(requests, 0);
+});

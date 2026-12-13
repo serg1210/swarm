@@ -26,7 +26,9 @@ async function loadPublic({ repo, project }) {
 
 export async function buildCatalog(registry, local, load = loadPublic) {
   const entries = catalogEntries(registry);
-  const summaries = local.filter(s => s && (s.repo === undefined || s.repo === home));
+  // GitHub's immutable public repository ID for the local Swarm ledger.
+  const summaries = local.filter(s => s && (s.repo === undefined || s.repo === home))
+    .map(row => ({ ...row, repoId: 1461940868 }));
   const external = entries.filter(e => e.repo !== home);
   // Keep failed or malformed projects visible. Never copy third-party ledger totals into local credit.
   const rows = await Promise.all(external.map(async entry => {
