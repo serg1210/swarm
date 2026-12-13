@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readActivity, retryAt, accept, freshness } from '../site/activity.mjs';
 import { reservePage, nextRead } from '../site/refresh-board.mjs';
 import { buildCatalog } from '../src/publish-catalog.mjs';
@@ -10,6 +11,13 @@ import { taskLink } from '../site/target-links.mjs';
 import { routeProject } from '../site/route-project.mjs';
 import { pairedLauncher, contribute } from '../site/join-project.mjs';
 import { assistantNote } from '../site/help.mjs';
+
+test('the website renders current GitHub activity and handles partial refreshes', () => {
+  // The page harness installs browser globals. Keep them out of the other tests.
+  execFileSync(process.execPath, ['scripts/eval-board.mjs'], {
+    cwd: new URL('../', import.meta.url), timeout: 30000,
+  });
+});
 
 test('two tabs count each fetched page, including incomplete feeds and retries, and recover after one hour', async () => {
   const now = 8_000_000;

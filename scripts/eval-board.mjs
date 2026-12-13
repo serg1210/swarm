@@ -27,18 +27,26 @@ get('dock').querySelector=()=>pane;
 document.hidden=false;
 Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null,setItem(){}}});
 Object.defineProperty(globalThis,'navigator',{value:{locks:{request:(k,fn)=>fn()}}});
-const data={generatedAt:new Date().toISOString(), recent:[], byProject:{}, fame:[],
+const data={generatedAt:new Date().toISOString(), recent:[], byProject:{},
+ fame:[{handle:'past-builder', rank:1, tasks:1, linesChanged:12, costUsd:0, badges:[]}],
  projects:[{id:'core',name:'Test',tasks:[{ref:'core/pace-metric',title:'Pace',state:'open',size:'S'},{ref:'core/ready',title:'Try',state:'open',size:'S'}]}]};
 const now=new Date(Date.now()-3000).toISOString();
 const user={login:'example'};
 const comment={id:98765,issue_url:'https://api.github.com/repos/serg1210/swarm/issues/120',body:'Swarm active core codex testing',created_at:now,updated_at:now,user};
 const iso=(ms)=>new Date(Date.now()-ms).toISOString();
+const expired = { ...comment, id: 98764, user: { login: 'past-builder' },
+  created_at: iso(3600000), updated_at: iso(3600000) };
 const marker=(kind,fields={})=> '<!-- swarm:'+kind+' '+ Buffer.from(JSON.stringify({task:'core/pace-metric',signer:{id:'test-user-1'},kind,...fields})).toString('base64')+' -->';
 const claim={...comment,id:70,user:{login:'tester'},issue_url:'https://api.github.com/repos/serg1210/swarm/issues/52',created_at:iso(60000),updated_at:iso(60000),body:marker('claim')};
 const progress={...claim,id:80,created_at:iso(59000),updated_at:iso(30000),body:marker('progress',{phase:'claimed',status:'Claimed, agent claude starting',step:1,total:5})};
 const edit={...progress,updated_at:iso(5000),body:marker('progress',{phase:'checking',status:'Running check: unit-tests',step:3,total:5})};
 const release={...claim,id:81,created_at:iso(2000),updated_at:iso(2000),body:marker('release')};
 const pr={number:144,head:{ref:'feat/test'},state:'open',title:'test PR',created_at:now,updated_at:now,user};
+const updatedPulls = [
+  { ...pr, state: 'closed', closed_at: now },
+  { ...pr, number: 145, title: 'New work' },
+  { ...pr, number: 146, title: 'New draft', draft: true },
+];
 let read304=0, phase='live';
 globalThis.fetch=async (url,opts)=>{
   if (url === 'http://127.0.0.1:53001/start') {
@@ -53,7 +61,8 @@ globalThis.fetch=async (url,opts)=>{
     read304++;
     return {ok:false,status:304,headers:new Headers()};
   }
-  const result=comments ? (phase==='stopped' ? [release,edit,claim] : [comment,phase==='edit'?edit:progress,claim]) : [pr];
+  const signals = phase === 'stopped' ? [release, edit, claim] : [comment, phase === 'edit' ? edit : progress, claim];
+  const result = comments ? [...signals, expired] : phase === 'live' ? [pr] : updatedPulls;
   return {ok:true,status:200,json:async()=>result,headers:new Headers({etag:'test-'+comments})};
 };
 const smoke=`
@@ -67,6 +76,10 @@ const smoke=`
 `;
 try {
   await import('data:text/javascript;base64,'+Buffer.from(modules+smoke).toString('base64'));
+  assert.match(get('fame').innerHTML, /past-builder/);
+  assert.doesNotMatch(get('project-rows').innerHTML, /past-builder/);
+  assert.doesNotMatch(get('stream').innerHTML, /past-builder/);
+  assert.match(get('stream').innerHTML, /issuecomment-98765/);
   assert.match(get('project-rows').innerHTML,/Claimed, agent claude starting/);
   assert.match(get('stream').innerHTML,/step 1 of 5/);
   assert.equal(launches,0);
@@ -83,6 +96,11 @@ try {
   console.log('Paired page waited for consent, sent the selected Codex task once, and waited for GitHub.');
   phase='edit';
   await refreshTest();
+  const links = get('repo-pulls').innerHTML;
+  assert.doesNotMatch(links, /#144\b/);
+  assert.ok(links.includes('href="https://github.com/serg1210/swarm/pull/145">#145 New work'));
+  assert.ok(links.includes('href="https://github.com/serg1210/swarm/pull/146">#146 New draft · draft'));
+  assert.match(get('bar-work').innerHTML, /2 open PRs/);
   assert.match(get('project-rows').innerHTML,/Running check: unit-tests/);
   assert.match(get('stream').innerHTML,/step 3 of 5/);
   assert.doesNotMatch(get('project-rows').innerHTML,/agent claude starting/);
@@ -92,6 +110,13 @@ try {
   assert.match(get('project-rows').innerHTML,/Codex · testing/);
   assert.match(get('project-rows').innerHTML,/Running check: unit-tests/);
   const { S, model, render, samples, source, accept } = boardTest;
+  samples.pulls.failed = true;
+  render();
+  assert.match(get('repo-pulls').innerHTML, /unconfirmed/);
+  assert.doesNotMatch(get('repo-pulls').innerHTML, /#145|#146/);
+  assert.match(get('stream').innerHTML, /Codex · testing/);
+  assert.doesNotMatch(get('project-rows').innerHTML, /data-action="contribute"/);
+  samples.pulls.failed = false;
   samples.comments.at -= 130000;
   render();
   assert.doesNotMatch(get('project-rows').innerHTML,/data-line=|Codex · testing|Running check: unit-tests/);
