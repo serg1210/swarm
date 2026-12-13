@@ -130,8 +130,10 @@ function readConfig() {
   }
 }
 
-export async function probeQuota({ guided = false } = {}) {
+export async function probeQuota({ guided = false, checkLocal } = {}) {
   const local = readCodexQuota(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'));
-  // A guided refresh may fill a gap, never override an existing refusal.
-  return guided && !local ? readAccountQuota() : local;
+  // A rollout may belong to a previous login. Check the active account too.
+  // Neither source can override a refusal from the other.
+  if (!guided || local?.status === 'rejected' || (local && checkLocal && !checkLocal(local))) return local;
+  return readAccountQuota({ legacyFallback: local });
 }

@@ -6,14 +6,14 @@ import { normalizeCodexLimits } from './quota-codex.mjs';
 
 function window(w) {
   if (w == null) return w; // Missing is distinct from an explicitly null companion.
-  return { window_minutes: w.windowDurationMins, used_percent: w.usedPercent, resets_at: w.resetsAt };
+  return { status: w.status, window_minutes: w.windowDurationMins, used_percent: w.usedPercent, resets_at: w.resetsAt };
 }
 
 export function accountQuota(result) {
   const buckets = result?.rateLimitsByLimitId;
   const limits = buckets == null ? result?.rateLimits : buckets.codex;
   if (!limits || (limits.limitId != null && limits.limitId !== 'codex')) return null;
-  if (result.ordinaryUsageAllowed === false || limits.spendControlReached === true ||
+  if (result.status === 'rejected' || limits.status === 'rejected' || result.ordinaryUsageAllowed === false || limits.spendControlReached === true ||
       limits.rateLimitReachedType != null || limits.individualLimit?.remainingPercent <= 0) {
     return { status: 'rejected', fiveHour: null, weekly: null };
   }
@@ -25,7 +25,7 @@ export function accountQuota(result) {
   });
 }
 
-export function readAccountQuota({ executable = 'codex', timeoutMs = 5000 } = {}) {
+export function readAccountQuota({ executable = 'codex', timeoutMs = 5000, legacyFallback = null } = {}) {
   return new Promise(resolve => {
     const child = spawn(executable, ['app-server'], {
       cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
@@ -54,6 +54,9 @@ export function readAccountQuota({ executable = 'codex', timeoutMs = 5000 } = {}
         let reply;
         try { reply = JSON.parse(line); } catch { return finish(null); }
         if (reply?.id !== pending || reply.method) continue;
+        // Only an explicit method-not-found permits the older rollout-only
+        // behavior. Account errors, timeouts and invalid replies fail closed.
+        if (pending === 2 && reply.error?.code === -32601) return finish(legacyFallback);
         if (reply.error || !reply.result || typeof reply.result !== 'object') return finish(null);
         if (pending === 2) return finish(accountQuota(reply.result));
         pending = 2;

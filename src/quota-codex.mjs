@@ -27,7 +27,9 @@ function rateLimitsOf(obj) {
 /** Normalize a fresh Codex rate_limits object, from a rollout or the app server. */
 export function normalizeCodexLimits(rl, now = Date.now()) {
   if (!rl || (rl.limit_id != null && rl.limit_id !== 'codex')) return null;
-  if (rl.rate_limit_reached_type != null || [rl, rl.primary, rl.secondary].some(x => x?.status === 'rejected')) {
+  if (rl.rate_limit_reached_type != null || rl.ordinary_usage_allowed === false ||
+      rl.spend_control_reached === true || rl.individual_limit?.remaining_percent <= 0 ||
+      [rl, rl.primary, rl.secondary].some(x => x?.status === 'rejected')) {
     return { status: 'rejected', fiveHour: null, weekly: null };
   }
   const wins = [window(rl.primary), window(rl.secondary)].filter(Boolean);

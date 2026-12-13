@@ -83,7 +83,11 @@ for (const plan of ['dual', 'weekly']) test('local board with stub Codex and Doc
   write(path.join(home, 'config.json'), '{"sandbox":"docker"}');
   write(path.join(root, 'codex'), `#!/bin/sh
 if [ "$*" = "login status" ]; then exit "\${STUB_LOGIN_STATUS:-0}"; fi
-if [ "$1" = app-server ]; then exit 1; fi
+if [ "$1" = app-server ]; then
+  read -r one; echo '{"id":1,"result":{}}'
+  read -r two; read -r three; echo '{"id":2,"error":{"code":-32601}}'
+  exit 0
+fi
 if [ "$1" != exec ]; then exit 2; fi
 echo started >> "$CODEX_HOME/starts"
 cat >/dev/null

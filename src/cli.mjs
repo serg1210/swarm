@@ -311,7 +311,11 @@ async function guidedPreflight(runner, config, { connecting = false } = {}) {
   if (connecting && name === 'claude') return; // Only Start authorizes the Claude request.
   step('Checking your quota');
   let limits;
-  try { limits = await runner.probeQuota({ guided: true }); }
+  try {
+    limits = await runner.probeQuota({
+      guided: true, checkLocal: sample => guidedQuotaDecision(name, sample, config).go,
+    });
+  }
   catch { limits = null; } // Give the same recovery steps without echoing private runner output.
   const decision = guidedQuotaDecision(name, limits, config);
   if (!decision.go) throw new Error('Not donating now: ' + decision.reason);

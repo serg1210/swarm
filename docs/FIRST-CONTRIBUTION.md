@@ -41,13 +41,14 @@ the sandbox is missing or GitHub access fails. Otherwise it makes one normal att
 with the usual verification, signing and review.
 
 Swarm checks sign-in before pairing and again at start. It checks Codex limits
-both times. If there is no recent local reading, it asks the Codex CLI for account
-limits without starting a turn. If that fails, check `codex login status`, use
+both times. It checks recent local limits and asks the Codex CLI for current
+account limits without starting a turn. A refusal from either stops the start.
+Only a CLI reporting that the method is unsupported can rely on local data alone.
+If the check fails, check `codex login status`, use
 Codex and retry within 15 minutes. `swarm quota --runner codex` shows only the
 local estimate. After switching accounts, refresh your local session first.
 Claude's quota probe may spend quota, so it waits for your start approval.
 
 The guided start needs current five-hour and weekly windows unless Codex explicitly
 reports the supported weekly-only plan. Your reserve and pacing still apply.
-Neither runner can promise
-that one task fits in the quota you have left.
+Neither runner can promise that one task fits in the quota you have left.

@@ -19,7 +19,8 @@ test('use the Codex bucket and honor account refusals even with low utilization'
   assert.equal(accountQuota({ rateLimits: other }), null);
   assert.equal(accountQuota({ ...account, ordinaryUsageAllowed: null }), null);
   assert.equal(accountQuota({ ...account, ordinaryUsageAllowed: false }).status, 'rejected');
-  for (const refusal of [{ rateLimitReachedType: 'reached' }, { spendControlReached: true },
+  for (const refusal of [{ status: 'rejected' }, { primary: { ...lite.primary, status: 'rejected' } },
+    { rateLimitReachedType: 'reached' }, { spendControlReached: true },
     { individualLimit: { remainingPercent: 0 } }]) {
     assert.equal(accountQuota({ rateLimits: { ...lite, ...refusal } }).status, 'rejected');
   }
@@ -61,11 +62,30 @@ echo '${JSON.stringify({ id: 2, result: account })}'
   assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').length, 3);
 });
 
+test('a fresh local allowance cannot mask a denial on the active account', async t => {
+  const root = stub(t, `read -r one; echo '{"id":1,"result":{}}'
+read -r two; read -r three
+echo '${JSON.stringify({ id: 2, result: { ...account, ordinaryUsageAllowed: false } })}'
+`);
+  const before = { ...process.env };
+  t.after(() => { process.env = before; });
+  process.env.CODEX_HOME = root;
+  process.env.PATH = root;
+  fs.mkdirSync(path.join(root, 'sessions'));
+  fs.writeFileSync(path.join(root, 'sessions/rollout-local.jsonl'), JSON.stringify({
+    timestamp: new Date().toISOString(), type: 'token_count',
+    rate_limits: { limit_id: 'codex', plan_type: lite.planType, secondary: null,
+      primary: { window_minutes: 10080, used_percent: 5, resets_at: lite.primary.resetsAt } },
+  }));
+  assert.equal((await probeQuota()).weeklyOnly, true);
+  assert.equal((await probeQuota({ guided: true })).status, 'rejected');
+});
+
 test('missing, unresponsive, malformed and failed servers stop safely', async t => {
-  for (const body of ['read -r one; read -r two', 'echo malformed', 'echo \'{"id":1,"error":"private"}\'',
+  for (const body of ['exit 1', 'read -r one; read -r two', 'echo malformed', 'echo \'{"id":1,"error":"private"}\'',
     'while true; do echo 123456789012345678901234567890; done']) {
     const executable = path.join(stub(t, body), 'codex');
-    assert.equal(await readAccountQuota({ executable, timeoutMs: 200 }), null);
+    assert.equal(await readAccountQuota({ executable, timeoutMs: 200, legacyFallback: accountQuota(account) }), null);
   }
   assert.equal(await readAccountQuota({ executable: path.join(stub(t, ''), 'missing') }), null);
 });

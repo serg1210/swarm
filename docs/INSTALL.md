@@ -138,8 +138,8 @@ Three differences from the Claude runner:
   input is limited to 8 MiB and 16 MiB decoded. Older Node versions need the
   `zstd` executable to decode it. Session text stays local.
   A regular run may proceed with unknown quota. For a guided first task, sign in
-  with `codex login` and add `--runner codex` to the start command. If there is
-  no recent reading, Swarm requests limits from the Codex CLI without starting
+  with `codex login` and add `--runner codex` to the start command. Swarm also
+  requests current account limits from the Codex CLI without starting
   a turn. See [the guided start checks](FIRST-CONTRIBUTION.md).
 - Codex reports tokens, not cost. Swarm estimates the cost from OpenAI's list prices for
   known models and marks it `usage.costEstimated` in the receipt; other models show $0.00.

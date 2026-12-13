@@ -71,7 +71,13 @@ test('connect checks sign-in privately, checks Codex quota and never starts a mo
   };
   assert.match(connect('codex'), /Install and sign in/);
   for (const runner of ['codex', 'claude']) {
-    script(runner, 'echo "$*" >> "$HOME/calls"\nif [ "$1" = app-server ]; then exit 1; fi\necho private-data\necho private-data >&2\nexit "$EXIT"');
+    script(runner, `echo "$*" >> "$HOME/calls"
+if [ "$1" = app-server ]; then
+  read -r one; echo '{"id":1,"result":{}}'
+  read -r two; read -r three; echo '{"id":2,"error":{"code":-32601}}'
+  exit 0
+fi
+echo private-data; echo private-data >&2; exit "$EXIT"`);
     assert.match(connect(runner, 1), runner === 'codex' ? /codex login/ : /claude auth login/);
     assert.equal(fs.readFileSync(calls, 'utf8'), runner === 'codex' ? 'login status\n' : 'auth status\n');
   }
