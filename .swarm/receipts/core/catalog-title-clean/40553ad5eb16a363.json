@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "catalog-title-clean",
+  "base": "39f2a2d162d4ecfb954cbd2c1d5283dd1e7c32e6",
+  "work": "1d1541ac6f96cc2b145fc3d69b92767ab772cc28",
+  "tree": "1e8a52b379a093cb9cc40f8528444270cbe943be",
+  "diffSha256": "ac3a9ee333a6c626ceabcb9adba1d594fe12cd48bbae34fc269653a5447c84ea",
+  "filesChanged": 2,
+  "linesChanged": 50,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 197190,
+    "outputTokens": 12297,
+    "costUsd": 0.473589,
+    "turns": 21,
+    "durationMs": 111440
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 157503,
+      "outputSha256": "7461f76df45ea932a0894960187c2a61e74d83d15453dccad113c536cc0d701a"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/catalog-title-clean.test.mjs",
+      "exit": 0,
+      "ms": 130,
+      "outputSha256": "1665904bddc7c21bae037eedfc1635bf271d0e310117cc819cd0918675849b49"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 3,
+      "Grep": 6,
+      "Read": 6,
+      "Write": 4
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "e1cd6e0831a655caa86bb68b168e078430fdd3221d2379e0399c336cc8a1d17d",
+    "approach": "- I used one regex character class, matching the one in `cleanTail` in `src/history.mjs:71` but without `\\t\\n\\v\\f\\r`. I copied it rather than imported it because `cleanTail` has it inline and doesn't export it, and `history.mjs` is outside the files this task may change. It's written with `\\u{...}` escapes and the `u` flag. It runs before the existing `\\s+` folding so a removed character never leaves a double space.\n- I reused the existing `Array.from` code-point slicing and added `trimEnd()` before the ellipsis.\n- No new dependencies.\n- **Tests:** `test/catalog-title-clean.test.mjs` covers bidi overrides and isolates, control characters (with tabs and newlines still folding), zero-width removal, skipping titles that are blank after cleaning (including in a list with a valid task), trimming before the ellipsis (including after a tab or newline run), invisible padding that would otherwise push a title over the limit, and the 160-code-point limit with whole emoji. No existing tests or verification rules were changed."
+  },
+  "ts": "2026-12-13T23:39:16.187Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "qANm34fqfj21nX7kqYGJhRyrHTKUoEXLrNAlbZgFH380QjeMQF2OKdk7EydzgSRfuW/iqcAjQ/DGnFUTuO7sBg=="
+}
