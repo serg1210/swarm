@@ -1,0 +1,46 @@
+name: Checklist pilot verification
+on:
+  push:
+    branches: ['check/verify-checklist-text-775e2cc']
+permissions:
+  contents: read
+jobs:
+  task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 775e2ccfa76f2bec9b3a4687995b57536c6ec2b0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the exact pilot work commit with Swarm
+        run: |
+          node --input-type=module <<'NODE'
+          import { loadProjects, findTask } from './src/project.mjs';
+          import { git, diffSummary, checkPolicy, practiceReport, runVerify } from './src/verify.mjs';
+          import assert from 'node:assert/strict';
+          const cwd = process.cwd();
+          const base = '0088aac5ec5f6e3318aa1bc323ac9f943aae86b1', work = '775e2ccfa76f2bec9b3a4687995b57536c6ec2b0';
+          const {project,task} = findTask(loadProjects(cwd), 'core/checklist-text');
+          assert.equal(task.status, 'ready');
+          assert.equal((await git(cwd, ['rev-parse','HEAD'])).trim(), work);
+          assert.equal((await git(cwd, ['rev-parse','HEAD^'])).trim(), base);
+          const tree = (await git(cwd, ['rev-parse','HEAD^{tree}'])).trim();
+          assert.equal(tree, 'b496aeaa6991617fc1a350822981719c21491c3b');
+          const diff = await diffSummary(cwd,base,work);
+          assert.deepEqual(checkPolicy(diff,project,task), []);
+          const { findings } = await practiceReport(cwd,{base,work,task});
+          assert.deepEqual(findings.filter(f => f.level === 'fail'), []);
+          // The disposable runner is the sandbox, just as in the existing swarm-verify job.
+          const result = await runVerify(project,task,{workDir:cwd,sandbox:'none',onStep:s=>console.log(s.name)});
+          if (!result.ok) {
+            console.error(result.results.at(-1).tail);
+            process.exit(1);
+          }
+          const results = result.results.map(({tail,...r})=>r);
+          console.log('PILOT_VERIFIED '+JSON.stringify({base,work,tree,task:task.ref,diff,results}));
+          NODE
