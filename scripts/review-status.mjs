@@ -38,11 +38,10 @@ export async function targets(event, request) {
   const run = event.workflow_run;
   if (run?.pull_requests?.length) return run.pull_requests.map(p => p.number);
   const open = await list(request, 'pulls?state=open&base=main');
-  // A fork's run lists no PRs. Refresh only the PR at that head, so fork pushes cannot
-  // make every run re-check every PR and use up the token's API quota.
-  if (['pull_request', 'pull_request_review'].includes(run?.event)) {
-    return shaPattern.test(run.head_sha) ? open.filter(p => p.head?.sha === run.head_sha).map(p => p.number) : [];
-  }
+  // A fork's run lists no PRs, and a fork can rename its run's event. Refresh only the PR at
+  // that head, so fork runs cannot make every run re-check every PR and use up the API quota.
+  // Dispatch and pushes to main arrive as their own events, not as workflow_run.
+  if (run) return shaPattern.test(run.head_sha) ? open.filter(p => p.head?.sha === run.head_sha).map(p => p.number) : [];
   return open.map(p => p.number);
 }
 

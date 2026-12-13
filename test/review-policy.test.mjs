@@ -119,19 +119,20 @@ test('PR statuses are attached to the head after pagination and a fresh permissi
   assert.equal(writes.length, 2);
 });
 
-test('issue comments stay out of the gate, fork notifications and policy updates refresh open PRs', async () => {
+test('issue comments stay out of the gate, policy updates refresh open PRs, a run with no head match refreshes none', async () => {
   assert.deepEqual(await targets({ issue: { number: 120 } }), []);
   assert.deepEqual(await targets({ issue: { number: 8, pull_request: {} } }), [8]);
   assert.deepEqual(await targets({ workflow_run: { pull_requests: [pr] } }), [8]);
-  for (const event of [{}, { workflow_run: { pull_requests: [] } }, { workflow_run: { event: 'workflow_dispatch', pull_requests: [] } }]) {
-    assert.deepEqual(await targets(event, async () => [pr]), [8]);
+  assert.deepEqual(await targets({}, async () => [pr]), [8]);
+  for (const event of [{ workflow_run: { pull_requests: [] } }, { workflow_run: { event: 'workflow_dispatch', pull_requests: [] } }]) {
+    assert.deepEqual(await targets(event, async () => [pr]), []);
   }
 });
 
 test('a fork notification refreshes only the PR at its head, never every open PR', async () => {
   const other = { ...pr, number: 9, head: { sha: 'e'.repeat(40) } };
   const open = async () => [pr, other];
-  for (const event of ['pull_request', 'pull_request_review']) {
+  for (const event of ['pull_request', 'pull_request_review', 'pull_request_review_comment', undefined]) {
     assert.deepEqual(await targets({ workflow_run: { event, pull_requests: [], head_sha: other.head.sha } }, open), [9]);
     assert.deepEqual(await targets({ workflow_run: { event, pull_requests: [], head_sha: 'c'.repeat(40) } }, open), []);
     assert.deepEqual(await targets({ workflow_run: { event, pull_requests: [], head_sha: 'not a sha' } }, open), []);
