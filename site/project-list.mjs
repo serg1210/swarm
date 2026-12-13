@@ -3,6 +3,7 @@ import { validRepo } from './target-command.mjs';
 // Live implementation of the project list in design #130. All labels from GitHub are text.
 import { selectedTask, forecastText } from './cards.mjs';
 import { adoptCommand } from './adopt.mjs';
+import { taskSummary } from './first.mjs';
 import { assistantNote } from './help.mjs';
 
 const repo = 'serg1210/swarm';
@@ -184,7 +185,7 @@ function join(p, picked, runner, paired, cta) {
   if (runner === 'codex') address.searchParams.set('runner', runner);
   const link = address.href;
   return `<p class="lead-s">${esc(destination)} · ${esc(next.ref)}</p>
-    <p class="next-task">${esc(next.outcome || next.title)}</p>
+    <p class="next-task">${esc(taskSummary(destination, next))}</p>
     <label>Use <select id="runner"><option value="claude">Claude Code</option><option value="codex"${runner === 'codex' ? ' selected' : ''}>Codex</option></select></label>
     <p class="small">Starting uses your AI quota and may publish a fork, updates and a public pull request under your GitHub account.</p>
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task. ${esc(cta)}">Agree and start this task</button>` : ''}
