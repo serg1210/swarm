@@ -32,4 +32,6 @@ small pull, so a version ships sooner. See `docs/RELEASES.md`, step 3.
   A project with no milestones, or with every milestone done, adds nothing.
 - Both `pickTask` calls in `src/cli.mjs` (the regular run and the boost) pass
   `focus: versionFocus(<projects in that run>, rows)`.
+- The connector path (`swarm task begin`, `src/session.mjs`) still picks uniformly at random, so
+  the focus applies to `swarm run` and `swarm boost` only. Leave `src/session.mjs` unchanged.
 - Update `src/pick.mjs`'s header comment to say versions count too. Add unit tests under `test/`.

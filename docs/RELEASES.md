@@ -12,7 +12,8 @@ only.
 ## Three layers
 
 1. **Nightly heartbeat.** Every merge counts at once, and one digest a day says what landed,
-   which version moved and who did it. No ceremony, no version number.
+   which version moved and who did it. No ceremony, no version number. Its count matches
+   [Pace](PACE.md).
 2. **Versions with a promise.** A version has fixed scope, one line on what it gives users,
    a stage for games and a promise date. The promise is frozen when the version opens and
    comes from the 85% forecast. When the swarm beats it, everyone sees it:
@@ -137,6 +138,6 @@ The research behind it:
 
 - Pad promises to look early. The promise is the 85% forecast, nothing more.
 - Let a budget shorten a promise. A boost changes the forecast through real merges only.
-- Ship on a calendar, or pressure volunteers with daily streaks and countdowns.
+- Ship on a calendar, or pressure volunteers with countdowns or guilt-based streaks.
 - Pay cash per task.
 - Promise a date on a quest. Promise a budget and a report, and state the odds.

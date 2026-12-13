@@ -3,7 +3,7 @@ title: Give each version a promise date fixed when it opens, and track it agains
 outcome: Every version carries a promise date that never moves silently, so shipping early is a fact anyone can check
 feature: "Promises"
 size: M
-paths: ["src/promise.mjs", "src/milestones.mjs", "src/lint.mjs", "test/**"]
+paths: ["src/promise.mjs", "src/milestones.mjs", "src/lint.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/version-promise.test.mjs"]
 ---
 ## Goal
@@ -44,7 +44,15 @@ branch, which only accepts reviewed pull requests.
   it) and `promise` (`{ promiseAt, reason, at }`, a maintainer's recorded move). `lintRepo`
   reports `milestone "<id>": opened must be an ISO date` and
   `milestone "<id>": promise needs promiseAt, at and a reason` for malformed values.
-- `roadmap(project, { state, history, now })` in `src/milestones.mjs` adds `promise` to a
+- `roadmap(project, { state, history, promiseHistory, now })` in `src/milestones.mjs` takes an
+  optional `promiseHistory`: entries built from signed receipt `ts` only (`receiptHistory`), never
+  from pull request merge times, which `src/cli.mjs` reads for the latest 50 pull requests only.
+  Everything about a promise below (`openedAt`, the frozen forecast, `shippedAt`) reads
+  `promiseHistory` when it is given, and `history` otherwise. Both `projectSummaries` and local
+  `swarm stats` in `src/cli.mjs` pass `receiptHistory(...)` as `promiseHistory`, so the page and
+  the CLI give the same promise. `src/cli.mjs` is in the stricter review tier: the submission
+  needs two approvals.
+- `roadmap` adds `promise` to a
   milestone when all of these hold: it sets `opened`; every milestone listed before it is
   complete; and a promise can be computed. Then:
   - `openedAt` is the later of `opened` and the moment the milestone before it completed (the

@@ -3,7 +3,7 @@ title: Show how much sooner a boost makes the next version likely
 outcome: A volunteer choosing a boost sees "$20 · likely about 2 days sooner" instead of a bare amount
 feature: "Ship day"
 size: S
-paths: ["src/boost.mjs", "src/offers.mjs", "src/cli.mjs", "test/**"]
+paths: ["src/boost.mjs", "src/offers.mjs", "src/briefing.mjs", "src/mcp.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/boost-effect.test.mjs"]
 ---
 ## Goal
@@ -32,6 +32,6 @@ ship. A boost changes the forecast only by the work it buys; it never shortens a
   `likely about <h> hours sooner` under 36 hours (rounded, `1 hour` singular), otherwise
   `likely about <d> days sooner` (hours divided by 24, rounded, `1 day` singular). Choices
   without an effect keep their current shape.
-- The CLI computes `boostEffects` for the offered amounts from the current version's open tasks
+- The callers of `nextOffers` (`src/briefing.mjs` and `src/mcp.mjs`) compute `boostEffects` for the offered amounts from the current version's open tasks
   and passes them on.
 - Add unit tests under `test/`.

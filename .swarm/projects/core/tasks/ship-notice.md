@@ -2,10 +2,13 @@
 title: Tell each contributor when a version they built ships
 outcome: A volunteer hears "your task shipped in v1.0, 3 days early" on their next run, with a line they can share
 feature: "Ship day"
+status: blocked
 size: S
-paths: ["src/ship-notice.mjs", "src/offers.mjs", "src/cli.mjs", "src/mcp.mjs", "test/**"]
+paths: ["src/ship-notice.mjs", "src/offers.mjs", "src/briefing.mjs", "src/cli.mjs", "src/mcp.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/ship-notice.test.mjs"]
 ---
+
+Blocked until `core/version-promise` is merged: it reads the `promise` that task adds.
 ## Goal
 
 The steepest drop in open-source contributor retention comes in the first 30 days after a
@@ -32,6 +35,6 @@ Tell them on their next run, by name and with the margin, and give them a line t
   first offer is `{ kind: 'shipped', label: <text>, detail: <share>, copy: <share>, action: { copy: <share> } }`
   for the newest one, before every other offer, and the list keeps its limit of three offers
   plus the invite.
-- The run summary in the CLI and the connector pass notices for milestones shipped since the
+- The callers of `nextOffers` (`src/briefing.mjs` and `src/mcp.mjs`) pass notices for milestones shipped since the
   volunteer's previous run (stored next to the other local state under `~/.swarm`).
 - Add unit tests under `test/`.

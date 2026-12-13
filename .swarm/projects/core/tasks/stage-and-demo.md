@@ -3,7 +3,7 @@ title: Give a version a stage such as Alpha or Beta, and a link to try it
 outcome: Game and app projects say what stage each version reaches and where to try it
 feature: "Ship day"
 size: S
-paths: ["src/lint.mjs", "src/milestones.mjs", "site/cards.mjs", "site/index.html", "docs/ADOPTING.md", "test/**"]
+paths: ["src/lint.mjs", "src/milestones.mjs", "site/project-list.mjs", "site/index.html", "docs/ADOPTING.md", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/stage-and-demo.test.mjs"]
 ---
 ## Goal
@@ -21,7 +21,8 @@ than a percentage. Let a milestone name its stage and a demo link, and show both
   other demo as `milestone "<id>": demo must be an https:// address`.
 - `milestoneProgress` in `src/milestones.mjs` returns `stage` and `demo` for each milestone,
   `null` when not set.
-- `projectCard` in `site/cards.mjs` shows the stage as a small label before the version title
+- `site/project-list.mjs` (the module the page renders; `site/cards.mjs` is no longer shown), in
+  the version list of a project's layers, shows the stage as a small label before the version title
   (`Alpha`, `Beta`, `1.0`, `Playable`, `Vertical slice`) and, when `demo` is set, a `Try it`
   link to it with `rel="noopener"`. Values are HTML-escaped. Update the module's import-map hash
   in `site/index.html`.

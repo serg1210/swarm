@@ -2,10 +2,13 @@
 title: Show each version's promise next to its live forecast, and how many promises a project kept
 outcome: Volunteers see "Promised Dec 19 · likely Dec 15 (4 days early)" and know their quota pulled the date in
 feature: "Promises"
+status: blocked
 size: M
-paths: ["site/promise.mjs", "src/promise-line.mjs", "site/cards.mjs", "site/index.html", "src/stats.mjs", "test/**"]
+paths: ["site/promise.mjs", "src/promise-line.mjs", "site/project-list.mjs", "site/index.html", "src/stats.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/promise-display.test.mjs"]
 ---
+
+Blocked until `core/version-promise` is merged: it reads the `promise` that task adds.
 ## Goal
 
 A version card and `swarm stats` show a moving forecast ("likely in about 8 hours") with no
@@ -35,9 +38,14 @@ shared. See `docs/RELEASES.md`, steps 3 and 5.
   `promiseLine(milestone.promise)` on its own line under the milestone's lines, indented like
   them. When the project has `promises` (`{ kept, shipped }`) and `keptText` is not null, add it
   on the same indented line style. `statsHtml` shows the same two lines as `<p class="m">`.
-- `projectCard` in `site/cards.mjs`: when the current version has a `promise`, the
-  `c-when` text ends with ` · <promiseLine>` instead of the 85% time; a shipped version shows
-  its margin. Values are HTML-escaped.
-- `site/index.html` imports `./promise.mjs` through the import map with a content hash, as
-  `test/site-modules.test.mjs` asks.
+- `projectSummaries` in `src/cli.mjs` passes the current milestone's `promise` through on
+  `milestone`, with `likelyAt` set to now plus `forecast.likely` hours, so the page and
+  `swarm stats` receive it. `src/cli.mjs` is in the stricter review tier: the submission needs
+  two approvals.
+- `site/project-list.mjs` (the module `site/index.html` renders; `site/cards.mjs` `projectCard`
+  is no longer shown): where it prints a version's forecast with `forecastText`, a version with a
+  `promise` shows ` · <promiseLine>` after it; a shipped version shows its margin. Values are
+  HTML-escaped.
+- `site/project-list.mjs` imports `./promise.mjs`, and `site/index.html` lists it in the import
+  map with a content hash, as `test/site-modules.test.mjs` asks.
 - Add unit tests under `test/`.

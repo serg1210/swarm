@@ -96,6 +96,13 @@ test('a version opens when the one before it completes, and its promise is fixed
   assert.equal(later.milestones[1].promise.promiseAt, expected(), 'later merges never move a promise');
 });
 
+test('promises read signed receipt times, so pull request merge times cannot move them', () => {
+  const shifted = history.map((h) => ({ ...h, mergedAt: h.mergedAt.replace('2026-12-12', '2026-12-13') }));
+  const p = roadmap(project(), { state: states(['a', 'b', 'c']), history: shifted, promiseHistory: history, now: new Date('2026-12-13T10:00:00Z') }).milestones[1].promise;
+  assert.equal(p.openedAt, OPENED);
+  assert.equal(p.promiseAt, expected());
+});
+
 test('a shipped version reports its margin', () => {
   const done = [...history, { ref: 'core/d', size: 'S', mergedAt: '2026-12-12T09:00:00Z' }];
   const p = roadmap(project(), { state: states(['a', 'b', 'c', 'd']), history: done, now: new Date('2026-12-13T00:00:00Z') }).milestones[1].promise;
