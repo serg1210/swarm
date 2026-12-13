@@ -35,11 +35,17 @@ export function issueDraft({ repo, issue, title, outcome, goal, acceptance, path
   validateRepo(repo);
   if (!Number.isSafeInteger(issue) || issue < 1) throw new RangeError('Expected a positive issue number');
   requireText(goal, 'goal');
+  // Hidden characters such as bidi overrides can make the text an agent follows
+  // differ from what a reviewer sees. The goal may keep LF, CRLF and tabs.
+  if (/[\p{Cc}\p{Cf}]/u.test(goal.replace(/\r?\n|\t/g, ''))) {
+    throw new Error('goal must not contain control or format characters');
+  }
   requireText(testSource, 'testSource');
   if (!Array.isArray(acceptance) || !acceptance.length) throw new TypeError('Supply acceptance criteria');
   const bullets = Array.from(acceptance, item => {
     requireText(item, 'acceptance item');
     if (/[\r\n\v\f\u0085\u2028\u2029]/.test(item)) throw new Error('Each acceptance item must fit on one line');
+    if (/[\p{Cc}\p{Cf}]/u.test(item)) throw new Error('Each acceptance item must not contain control or format characters');
     return '- ' + item.trim();
   });
 
