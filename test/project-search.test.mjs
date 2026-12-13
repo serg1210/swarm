@@ -70,3 +70,12 @@ test('late Fuse load uses the current query and invalidates the index on catalog
   assert.equal(built, 2);
   assert.equal(p.status.textContent, 'No matching projects');
 });
+
+test('a broken fuzzy index still allows literal search and clearing', async () => {
+  const p = page(async () => ({ default: class { search() { throw Error('index failed'); } } }));
+  p.type('Repaint');
+  await settle();
+  assert.deepEqual(p.visible(), [false, true, false, false]);
+  p.type('');
+  assert.deepEqual(p.visible(), [true, true, true, true]);
+});

@@ -33,17 +33,19 @@ jobs:
       - name: Build the exact assets served by Pages and exercise both viewports
         if: matrix.tool == 'browser'
         run: |
-          npm install --prefix tools/web --ignore-scripts --no-audit --no-fund
+          npm ci --prefix tools/web --ignore-scripts --no-audit --no-fund
           npm run --prefix tools/web build
+          node scripts/eval-board.mjs
+          node scripts/eval-pairing.mjs
           cd tools/browser
-          npm install --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           ./node_modules/.bin/playwright install --with-deps chromium
           npm test
       - name: Check both MCP entry points with an independent client
         if: matrix.tool == 'inspector'
         working-directory: tools/inspector
         run: |
-          npm install --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm test
           npm run smoke
       - name: Validate the full ledger and reject malformed samples
@@ -56,9 +58,9 @@ jobs:
       - name: Check the optional outline against real Repomix
         if: matrix.tool == 'repomix'
         run: |
-          npm install --prefix "$RUNNER_TEMP/context" --ignore-scripts --no-fund --no-audit --no-save repomix@1.19.0
+          npm ci --prefix tools/repomix --ignore-scripts --no-fund --no-audit
           node --test test/context.test.mjs
-          node tools/repomix/smoke.mjs "$RUNNER_TEMP/context/node_modules/repomix/bin/repomix.cjs"
+          node tools/repomix/smoke.mjs "$GITHUB_WORKSPACE/tools/repomix/node_modules/repomix/bin/repomix.cjs"
       - name: Confirm that a new finding fails and an unchanged one passes
         if: matrix.tool == 'osv'
         run: node tools/osv/smoke.mjs
@@ -69,22 +71,4 @@ jobs:
           node tools/semver/build.mjs "$RUNNER_TEMP/semver-7.8.6.tgz"
           git diff --exit-code src/vendor/semver.mjs
           node --test test/practices*.test.mjs
-
-  resolve:
-    name: Resolve public npm pins for ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      matrix:
-        name: [browser, web, inspector, repomix]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.x'
-      - working-directory: tools/${{ matrix.name }}
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          cat package-lock.json
+          ruby tools/release/check.rb
