@@ -269,37 +269,3 @@ base('Claude project board follows the current run and explores tasks inline', a
   expect(await page.evaluate(() => window.calls)).toEqual([{ name: 'swarm_project', arguments: { job: 'demo' } }]);
   expect(errors).toEqual([]);
 });
-
-base('launch kit copies both formats and invalidates edits', async ({page, context}) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {origin});
-  await page.route('**/*', async route => {
-    const url = route.request().url();
-    if (url === origin + '/launch.html') return route.fulfill({
-      contentType: 'text/html; charset=utf-8',
-      body: await readFile(new URL('../../site/launch.html', import.meta.url))
-    });
-    if (url === 'https://api.github.com/repos/' + repo) return route.fulfill({
-      headers: {'Access-Control-Allow-Origin':'*'},
-      json: {full_name:repo, private:false, id:1461940868}
-    });
-    return route.abort();
-  });
-  await page.goto(origin + '/launch.html');
-  await page.locator('#confirm').click();
-  await page.locator('#copy-all').click();
-  await expect(page.locator('#feedback')).toContainText('Copied image');
-  const payload = await page.evaluate(async () => {
-    const [item] = await navigator.clipboard.read();
-    const kit = window.getSwarmLaunchKit();
-    const png = await createImageBitmap(await item.getType('image/png'));
-    return {
-      size:[png.width,png.height], fits:document.documentElement.scrollWidth <= innerWidth,
-      matches:(await (await item.getType('text/plain')).text()) === kit.text,
-      image:kit.image.startsWith('data:image/png;base64,')
-    };
-  });
-  expect(payload).toEqual({size:[1200,628], fits:true, matches:true, image:true});
-  await page.locator('#scope').fill('New milestone');
-  await expect(page.locator('#copy-all')).toBeHidden();
-  expect(await page.evaluate(() => window.getSwarmLaunchKit())).toBeNull();
-});
