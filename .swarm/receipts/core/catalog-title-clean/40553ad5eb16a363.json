@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "catalog-title-clean",
+  "base": "f341e714d40fe98c03c0208a9c4d44dcd681613e",
+  "work": "9e6a4607682954ecaa6639f70110ce0bce4cb07b",
+  "tree": "e16a5db5b84aa32c4a52a96e21a382610894c874",
+  "diffSha256": "bcf6b0be02994680ae3683211ca462caa787905ff0ea44a8384aae9053150baf",
+  "filesChanged": 2,
+  "linesChanged": 47,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 83530,
+    "outputTokens": 5894,
+    "costUsd": 0.2113442,
+    "turns": 12,
+    "durationMs": 50038
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 67071,
+      "outputSha256": "d77bf8628979f5fac63ff11ebc838bdf8cddb2e2c822c181df06d2672405befa"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/catalog-title-clean.test.mjs",
+      "exit": 0,
+      "ms": 95,
+      "outputSha256": "bb9688538bf921653cff7b0a73fbc4b5a635025f11514e4bd6d3c038ccd8253c"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 3,
+      "Glob": 1,
+      "Grep": 2,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "5ba656a5b909b9ddce96c82cd10da529b524859e45a2a65462fdc643a3a3024e",
+    "approach": "- **One regular expression:** all hidden characters are matched by one module-level regex, `INVISIBLE`, written in the same compact style as the existing `MAX_TITLE` constant. It is applied before whitespace folding, so removing a character can't leave a double space.\n- **Joined emoji:** the exception uses the built-in `\\p{Extended_Pictographic}` property with the `u` flag and lookarounds, which Node supports. No dependencies were added.\n- **Cutting the title:** it is still split into code points with `Array.from`, then cut and trimmed with `trimEnd()` before the ellipsis.\n- **Tests:** the new file covers:\n  - bidi and control character removal\n  - tab and line breaks still becoming spaces\n  - titles made only of zero-width characters being skipped, without affecting other tasks\n  - no space before the ellipsis, including when the cut lands after removed characters\n  - the 160 code point limit with emoji\n  - joined emoji being kept"
+  },
+  "ts": "2026-12-13T22:17:02.604Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "VPZNaiK8zsU8vJtkZimeTPcOB7uiFMtVeK0A2HJIQ523RteMVXpDrGxht37zEdFxvLo6U4iqqh4haWwES9AFBQ=="
+}
