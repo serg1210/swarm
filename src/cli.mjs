@@ -107,7 +107,7 @@ ${c.bold('Maintainer')}
                                                  print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
   swarm maintain                                 for an agent on a schedule: re-test, review and merge open submissions,
-                                                 and close rejected ones so their tasks open again
+                                                 and close rejected or conflicting ones so their tasks open again
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
   swarm merge <submission>                       re-verify, check review quorum, merge
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
@@ -369,9 +369,9 @@ export function mergeSuggestion(taskRef, args = {}) {
 }
 
 /** One maintainer's pass over the open submissions. Returns the counts and what it spent. */
-async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), projectId } = {}) {
+export async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), projectId } = {}) {
   const subs = (await ctx.board.submissions()).filter((s) => !projectId || s.taskRef.split('/')[0] === projectId).slice(0, max);
-  const done = { reviewed: 0, merged: 0, waiting: 0, closed: 0, refused: 0, costUsd: 0 };
+  const done = { reviewed: 0, merged: 0, waiting: 0, closed: 0, conflicting: 0, refused: 0, costUsd: 0 };
   if (!subs.length) {
     ok('No open submissions.');
     return done;
@@ -379,6 +379,24 @@ async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), pr
   for (const sub of subs) {
     let justVerified = false;
     try {
+      // Checked first, so no review is spent on work that can no longer merge.
+      // A failed check is no answer: carry on as before rather than skip the submission.
+      if (await ctx.board.conflicts?.(sub).catch(() => false)) {
+        if (args['dry-run']) {
+          warn(`${sub.taskRef} (${sub.id}): conflicts with the base branch. It would be closed (dry run).`);
+          done.refused++;
+        } else {
+          const closed = await ctx.board.retire(sub);
+          if (closed) {
+            done.conflicting++;
+            fail(`Closed ${sub.taskRef} (${sub.id}): it conflicts with the base branch. Not a rejection: the task is open for another attempt.`);
+          } else {
+            warn(`${sub.taskRef} (${sub.id}): conflicts with the base branch. ${closed === false ? 'It changed since the check; the next pass looks again.' : 'Closing it needs push access.'}`);
+            done.refused++;
+          }
+        }
+        continue;
+      }
       const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
       if ((!sub.mine || ownerMayApprove(project)) && !(await alreadyReviewed(ctx, sub))) {
         const res = await reviewSubmission({ ...ctx, runner, sub, opts: await runOptions(args, ctx.config, project) });
@@ -399,7 +417,7 @@ async function maintainPass(ctx, runner, args, { max = Number(args.max ?? 5), pr
       fail(`${sub.taskRef} (${sub.id}): ${err.message.split('\n')[0]}`);
     }
   }
-  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.refused} not mergeable.`);
+  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.conflicting} closed for conflicts, ${done.refused} not mergeable.`);
   return done;
 }
 

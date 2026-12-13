@@ -42,6 +42,7 @@ function fakeGitHub() {
       return comment;
     }
     if (method === 'GET' && endpoint.startsWith('repos/o/r/pulls?')) return gh.pulls.filter((p) => p.state === (/state=closed/.test(endpoint) ? 'closed' : 'open'));
+    if (method === 'GET' && (m = /^repos\/o\/r\/pulls\/(\d+)$/.exec(endpoint))) return gh.pulls.find((p) => p.number === Number(m[1]));
     if (method === 'PATCH' && (m = /^repos\/o\/r\/pulls\/(\d+)$/.exec(endpoint))) {
       const pr = gh.pulls.find((p) => p.number === Number(m[1]));
       pr.state = body.state;
@@ -172,6 +173,46 @@ test('github: pull requests that are not submissions are listed for the maintain
   hub.gh.pulls.push({ number: 99, html_url: 'release', state: 'open', title: 'Release plugin 9.9.9', body: '', head: { sha: 'r', ref: 'release', repo: { full_name: 'o/r' } }, user: { login: 'o' } });
   hub.submit(identity('w'), 'w1');
   assert.deepEqual(await hub.as(identity('m'), 'OWNER', true).otherPullRequests(), [{ number: 99, title: 'Release plugin 9.9.9', url: 'release' }]);
+});
+
+test('github: a submission that conflicts with main is closed without counting as a rejection', async () => {
+  const [maintainer, worker] = ['m', 'w'].map(identity);
+  const hub = fakeGitHub();
+  const m = hub.as(maintainer, 'OWNER', true);
+  const w = hub.as(worker, 'NONE', false, 'w');
+  assert.ok(await w.claim({ project, task }));
+  hub.submit(worker, 'w1');
+  const [sub] = await m.submissions();
+  const pr = hub.gh.pulls[0];
+
+  // Unknown (still computing), mergeable, not GitHub's conflict state, a newer head than the one
+  // read, or already closed: not a conflict.
+  for (const [mergeable, mergeState, head, open] of [[null, 'unknown', sub.head, 'open'], [true, 'clean', sub.head, 'open'],
+    [false, 'unknown', sub.head, 'open'], [false, 'dirty', 'newer', 'open'], [false, 'dirty', sub.head, 'closed']]) {
+    Object.assign(pr, { mergeable, mergeable_state: mergeState, state: open, head: { ...pr.head, sha: head } });
+    assert.equal(await m.conflicts(sub), false, `${mergeable} ${mergeState} ${head} ${open}`);
+  }
+  Object.assign(pr, { mergeable: false, mergeable_state: 'dirty', state: 'open', head: { ...pr.head, sha: sub.head } });
+  assert.equal(await m.conflicts(sub), true);
+
+  // A push between the check and the close leaves the newer work alone.
+  pr.head = { ...pr.head, sha: 'pushed-since' };
+  assert.equal(await m.retire(sub), false);
+  assert.equal(pr.state, 'open');
+  pr.head = { ...pr.head, sha: sub.head };
+
+  // Without push access nothing is closed.
+  assert.equal(await w.retire(sub), null);
+  assert.equal(pr.state, 'open');
+  assert.equal(await state(m), 'claimed');
+
+  assert.deepEqual(await m.retire(sub), { where: 'pr' });
+  assert.equal(pr.state, 'closed');
+  assert.match(hub.gh.comments.get(pr.number).at(-1).body, /conflicts with `main`[\s\S]*not a rejection/);
+  assert.equal(await state(m), 'open');
+  assert.deepEqual(m.hints('core/x'), { failures: {} });
+  assert.equal(m.rejected.get('core/x'), undefined);
+  assert.equal(hub.gh.comments.get(1).filter((c) => /swarm:reject/.test(c.body)).length, 0, 'the task log records no rejection');
 });
 
 test('availability includes later pages of task logs, claims and open pull requests', async () => {
