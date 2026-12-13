@@ -16,7 +16,7 @@ export function pairedLauncher(fragment, request, accepted) {
     const r = await request('http://127.0.0.1:' + match[1] + '/start', {
       method: 'POST', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + match[2] },
-      body: JSON.stringify(choice), signal: AbortSignal.timeout(12000),
+      body: JSON.stringify(choice), signal: AbortSignal.timeout(60000), // time to answer the browser's local network prompt
     });
     if (r.status !== 202) return false;
     const { login } = await r.json();

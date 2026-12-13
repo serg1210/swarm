@@ -50,7 +50,11 @@ export async function pairTask({ repo, ref, runner, login }, start, ttl = 600000
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
-  timer = setTimeout(close, ttl);
+  timer = setTimeout(() => {
+    close();
+    console.error('Pairing link expired. Run swarm connect again for a new link.');
+    process.exitCode = 1;
+  }, ttl);
   timer.unref();
   const query = new URLSearchParams({ task: ref, projectKey: repo + '#' + ref.split('/')[0], runner });
   return { url: origin + '/swarm/?' + query + '#pair=' + port + '.' + token, close };
