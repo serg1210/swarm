@@ -15,7 +15,7 @@ node bin/swarm.mjs presence run --agent codex
 node bin/swarm.mjs presence run --agent claude
 ```
 
-The launcher checks in when the process starts, renews that session and stops it on exit. An open terminal can include idle time. A missing GitHub connection does not prevent the agent from running. The launcher passes no prompt or workspace data to GitHub.
+The launcher checks in when the process starts, renews that session and stops it on exit. An open terminal can include idle time. A missing GitHub connection does not prevent the agent from running. If the first check-in fails before a connection is made, the launcher retries on the next five-minute heartbeat. If the GitHub CLI reports a lost connection and the comment might already exist, the launcher waits for the 15-minute signal lifetime before attempting a replacement. It never guesses a missing session number or retries a permission denial. The launcher passes no prompt or workspace data to GitHub.
 
 For an existing session, run this in a second terminal while the agent works.
 

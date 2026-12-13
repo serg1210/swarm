@@ -34,12 +34,34 @@ async function start(api, project, agent, phase) {
 // A single writer per session, including shutdown during a slow request.
 // Review failures or a missing GitHub connection never hold a task hostage.
 export function trackPresence({ project, agent, phase, foreground = false }, api = github) {
-  let session;
-  const ready = start(api, project, agent, phase).then(result => (session = result));
+  let session, retryAfter = Infinity, lostReply = false;
+  async function open() {
+    retryAfter = Infinity;
+    try {
+      session = await start(api, project, agent, phase);
+      return session;
+    } catch (error) {
+      const reason = String(error?.message || '');
+      // A refused connection or failed lookup cannot have created a comment.
+      // For an ambiguous connection error allow only one replacement, after
+      // any earlier signal has expired. Never guess an unknown comment ID.
+      if (!/HTTP \d{3}/i.test(reason)) {
+        if (/\b(ENOTFOUND|ECONNREFUSED|ENETUNREACH|EAI_AGAIN|no such host|connection refused|network is unreachable)\b/i.test(reason)) {
+          retryAfter = Date.now();
+        } else if (!lostReply && /error connecting to api\.github\.com\b|connection reset by peer|ETIMEDOUT/i.test(reason)) {
+          lostReply = true;
+          retryAfter = Date.now() + 15 * 60_000;
+        }
+      }
+      throw error;
+    }
+  }
+  const ready = open();
   let pending = ready.catch(() => {});
   let stopped = false;
   const update = stop => {
     pending = pending.then(async () => {
+      if (!session && !stopped && !stop && Date.now() >= retryAfter) return open();
       if (session) await api('PATCH', pathFor(session.session), message(project, agent, phase, stop));
     }).catch(() => {}); // a missed stop expires on the board
     return pending;

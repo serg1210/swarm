@@ -157,3 +157,55 @@ test('interactive agents report one public session until exit even if the initia
   await assert.rejects(presence({ _: ['run'], agent: 'codex' }, { api, launch: missing, origin }), /missing binary/);
   assert.equal(calls.length, 2);
 });
+
+test('a launcher recovers from a DNS outage on its next heartbeat, then edits just that session', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const sent = [];
+  const watcher = trackPresence({ project: 'core', agent: 'codex', phase: 'coding' },
+    async (method, path, body) => {
+      sent.push({ method, path, body });
+      if (sent.length === 1) throw new Error('dial tcp: lookup api.github.com: no such host');
+      return signal(77, body);
+    });
+  await assert.rejects(watcher.ready, /no such host/);
+  t.mock.timers.tick(300000);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(300000);
+  await watcher.stop();
+  t.mock.timers.tick(900000);
+  assert.deepEqual(sent.map(c => c.method), ['POST', 'POST', 'PATCH', 'PATCH']);
+  assert.ok(sent.slice(2).every(c => c.path === 'repos/serg1210/swarm/issues/comments/77'));
+  assert.match(sent.at(-1).body, /^Swarm stopped core codex coding /);
+});
+
+test('never retry a denied check-in or start a new session after shutdown', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  for (const reason of ['HTTP 403', 'dial tcp: connect: connection refused']) {
+    let count = 0;
+    const watcher = trackPresence({ project: 'core', agent: 'codex', phase: 'coding' },
+      async () => { count++; throw Error(reason); });
+    await assert.rejects(watcher.ready);
+    t.mock.timers.tick(reason === 'HTTP 403' ? 1800000 : 300000);
+    await watcher.stop();
+    assert.equal(count, 1);
+  }
+});
+
+test('a lost reply does not create duplicate blue tiles during the original signal lifetime', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now });
+  const sent = [];
+  const watcher = trackPresence({ project: 'core', agent: 'claude', phase: 'reviewing' },
+    async (method, path, body) => {
+      sent.push(method);
+      if (sent.length === 1) throw Error('error connecting to api.github.com');
+      return signal(78, body);
+    });
+  await assert.rejects(watcher.ready);
+  t.mock.timers.tick(600000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['POST']);
+  t.mock.timers.tick(300000);
+  await new Promise(resolve => setImmediate(resolve));
+  await watcher.stop();
+  assert.deepEqual(sent, ['POST', 'POST', 'PATCH']);
+});
