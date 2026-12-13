@@ -288,6 +288,9 @@ test('organization to published suggestion to a different browser and the correc
   assert.match(profile, /bleed\/CONTRIBUTING\.md/);
   assert.match(profile, /https:\/\/github\.com\/openra\/openra\/issues\/22689/);
   assert.doesNotMatch(profile, /22631|22651|swarm first|data-task|localhost/);
+  assert.match(profile, /data-copy="community-brief-22689"/);
+  assert.match(profile, /Start with a read-only plan/);
+  assert.match(profile, /Stop for my approval/);
   assert.equal(b.S.data.projects.length, 1);
   assert.equal(b.get('project-draft').href, suggestion.html_url);
   assert.deepEqual(writes, []);
@@ -336,4 +339,19 @@ test('unverified profiles, hostile text, failed reads and changed identities do 
   assert.equal(c.get('project-preview').hidden, true);
   assert.equal(c.get('project-profile').hidden, true);
   assert.equal(c.get('project-draft').href, undefined);
+});
+
+test('a contribution brief includes only the verified destination and fixed planning steps', async () => {
+  const { inspectProject } = await import('../site/discovery.mjs');
+  const { profileView } = await import('../site/discovery-view.mjs');
+  const project = await inspectProject({ ...openra, default_branch: 'untrusted-branch' }, async url => {
+    if (url.includes('/issues?')) return [report(33, { title:'untrusted-title', body:'untrusted-body' })];
+    return [];
+  });
+  const markup = profileView(project);
+  const brief = markup.match(/<pre id="community-brief-33">([\s\S]*?)<\/pre>/)?.[1];
+  assert.ok(brief);
+  assert.match(brief, /https:\/\/github\.com\/openra\/openra\/issues\/33/);
+  assert.doesNotMatch(brief, /untrusted-(branch|title|body)/);
+  assert.match(brief, /verify/);
 });

@@ -5,7 +5,7 @@ The community directory is separate from the reviewed Swarm registry. A person c
 ## Try it
 
 1. Paste [the OpenRA organization](https://github.com/OpenRA) into **Add a project** and select **Check project**. Choose **OpenRA/OpenRA** from the results. A direct repository URL skips the picker.
-2. Check the default branch, description, open milestones and project guidance. Open a specific issue. Check for changes in availability and read the discussion before starting. To help without code, reproduce a report and prepare a clear test case.
+2. Check the default branch, description, open milestones and project guidance. Open a specific issue. Expand **Prepare a contribution** to review or copy an issue-specific plan for your assistant. This sends nothing. Check for changes in availability and read the discussion before starting. To help without code, reproduce a report and prepare a clear test case.
 3. To suggest the repository, add an optional goal, check it again and review the draft. The destination is **serg1210/swarm**. Only GitHub's **Create** saves it. Keep the generated title and identity marker. Return to Swarm to see the issue number. Cancelling the draft publishes nothing.
 4. Reopen the site with clean browser storage. The directory links each suggestion to its Swarm issue and a profile bound to the repository ID. Use **Refresh suggestions** to recheck closures. A reviewed registry listing replaces its community entry.
 5. Maintainers interested in Swarm automation should follow [Adopting Swarm](ADOPTING.md). A public suggestion is never permission to run code.
@@ -18,7 +18,7 @@ Run `node --test test/launch-page.test.mjs test/submit-project.test.mjs test/sit
 | --- | --- |
 | Discovery | Offer a choice for an organization. Prefer a matching repository, exclude unrelated, private and archived results and never silently select an owner. |
 | Profile | Confirm the slug and immutable ID. Link to the repository, open milestone and contribution guide. Distinguish an outage from no milestones. |
-| Work | Exclude PRs, assigned, closed, locked and blocked issues. Screen recent PR titles and bodies for issue references. Show at most three suggestions with an action and a direct upstream link. |
+| Work | Exclude PRs, assigned, closed, locked and blocked issues. Screen recent PR titles and bodies for issue references. Show at most three suggestions with an action and a direct upstream link. A copied plan must contain the correct issue URL and exclude free text from GitHub. |
 | Proposal | Only a matching open Swarm issue appears in the directory. Cancelling, duplicate clicks, ordinary issues and interrupted reads cannot create a second submission. |
 | Handoff | A second browser recovers the same issue. A changed repository ID stops the flow. All project lookups use public reads. No automated task is offered on the strength of a suggestion. |
 
