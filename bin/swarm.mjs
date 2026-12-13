@@ -23,7 +23,7 @@ try {
 
 const { main } = await import(pathToFileURL(entry));
 main(process.argv.slice(2)).catch((err) => {
-  process.stderr.write(`\x1b[31m✗\x1b[0m ${err.message}\n`);
+  process.stderr.write(`${process.stderr.isTTY && !process.env.NO_COLOR ? '\x1b[31m✗\x1b[0m' : '✗'} ${err.message}\n`);
   if (process.env.SWARM_DEBUG) process.stderr.write(`${err.stack}\n`);
   process.exitCode = 1;
 });
