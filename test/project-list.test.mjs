@@ -135,10 +135,10 @@ test('an unconfirmed task cannot appear as available, completed or launchable in
 test('the deployed board waits for live data and keeps direct PR activity separate from agent status', () => {
   const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
   assert.match(page, /live: S.live, prsFresh: S.prs/);
-  assert.match(page, /!S.live \? pending : firstCard/);
+  assert.match(page, /!m\.groups\.get\(targetRepo\)\?\.status\.live \? pending : firstCard/);
   assert.match(page, /if \(!freshness\(samples\).live\) return render\(\)/);
   assert.match(page, /kind: 'opened'/);
   assert.match(page, /presence watch --agent codex/);
-  assert.ok(page.includes("$('live').textContent = S.live ? 'Checked ' + age"));
+  assert.ok(page.includes("$('live').textContent = live ? 'Checked ' + age"));
   assert.doesNotMatch(page, /function fixtures\(|core\/demo-stream|sample-0/);
 });

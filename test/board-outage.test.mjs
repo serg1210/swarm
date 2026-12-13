@@ -49,7 +49,7 @@ function simulation(t) {
     get('dock').querySelector = () => element();
     const window = element();
     const context = {
-      ...imports, window, location: { search: '', hash: '' }, addEventListener() {}, matchMedia: () => ({ matches: false }),
+      ...imports, window, location: { search: options.search || '', hash: '' }, addEventListener() {}, matchMedia: () => ({ matches: false }),
       document: { ...element(), hidden: false, getElementById: get, activeElement: element(), documentElement: { clientWidth: 360 } },
       navigator: options.noLocks ? {} : { locks: { request: (_, fn) => lock = lock.then(fn) } },
       localStorage: {
@@ -210,4 +210,26 @@ test('the stream, footer and PR links count observed work once per repository an
   tab.tick();
   assert.doesNotMatch(tab.bar(), /1 active/);
   assert.doesNotMatch(tab.get('stream').innerHTML, /agent-87/);
+});
+
+test('a linked task waits for its own repository and disappears again on expiry', async t => {
+  const env = simulation(t);
+  const repo = 'org/app';
+  env.data.projects.push({ ...env.data.projects[0], repo, name: 'External' });
+  env.publish();
+  const tab = env.tab({ noLocks: true, search: '?task=core/one&projectKey=org%2Fapp%23core' });
+  await flush();
+  const preview = () => tab.get('first-task').innerHTML;
+  assert.match(preview(), /Checking task availability/);
+  assert.match(tab.get('live').textContent, /Partial/);
+  env.now += 121000;
+  const fresh = { at: env.now, rows: [], source: 'github' };
+  imports.accept(tab.source(repo), { comments: fresh, pulls: fresh }, env.now, repo);
+  tab.render();
+  assert.match(preview(), /data-repo="org\/app"/);
+  assert.doesNotMatch(preview(), /Checking task availability/);
+  env.now += 120000;
+  tab.tick();
+  assert.match(preview(), /Checking task availability/);
+  assert.doesNotMatch(preview(), /data-preview/);
 });
