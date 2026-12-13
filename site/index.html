@@ -790,6 +790,7 @@ input, textarea { min-width: 0; }
   import { activitySource } from './activity-source.mjs';
   import { canPoll } from './activity-budget.mjs';
   import { prepareProposal } from './submit-project.mjs';
+  import { proposalRepo, positiveId } from './proposal-repo.mjs';
   import { trackProposal } from './track-project.mjs';
   import { adoptCommand } from './adopt.mjs';
   import { ctaText, whoBuildsWhat } from './story.mjs';
@@ -1392,6 +1393,22 @@ input, textarea { min-width: 0; }
     goal.removeAttribute('aria-invalid');
   }
 
+  async function proposalRequest(path, options) {
+    if (Date.now() < holdUntil) throw Error('GitHub rate limit');
+    const response = await fetch(API + path, options);
+    const until = retryAt(response.headers, response.status);
+    if (until > holdUntil) {
+      holdUntil = until;
+      save();
+    }
+    return response;
+  }
+
+  function lookupMessage(fallback) {
+    if (holdUntil <= Date.now()) return fallback;
+    return 'GitHub has paused requests. Retry after ' + new Date(holdUntil).toLocaleTimeString() + '.';
+  }
+
   async function previewProject() {
     if (lookupController) return;
     clearProposal();
@@ -1408,20 +1425,24 @@ input, textarea { min-width: 0; }
       retry: 'GitHub is unavailable. Check the project again in a moment.',
     };
     try {
-      const result = await prepareProposal(add.value, goal.value, async slug => {
-        const response = await fetch(API + slug, options);
+      const approved = (S.data?.projects || []).filter(p => positiveId(p.repoId))
+        .map(p => ({ repo: p.repo, id: p.repoId }));
+      // The host publishes its own ledger. External names still need a live identity check.
+      const slug = proposalRepo(add.value);
+      const host = slug === REPO ? approved.find(entry => entry.repo === REPO) : null;
+      const result = host ?? await prepareProposal(add.value, goal.value, async repo => {
+        const response = await proposalRequest(repo, options);
         return { status: response.status, data: response.ok ? await response.json() : null };
       });
       if (controller.signal.aborted) return;
       if (!result.repo) {
-        $('add-msg').textContent = messages[result.state];
+        $('add-msg').textContent = result.state === 'retry' ? lookupMessage(messages.retry) : messages[result.state];
         if (result.state !== 'retry') add.setAttribute('aria-invalid', 'true');
         return;
       }
-      const approved = (S.data?.projects || []).filter(p => p.repoId).map(p => ({ repo: p.repo, id: p.repoId }));
       const prior = await trackProposal(result, async page => {
         const path = '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + page;
-        const response = await fetch(API + REPO + path, options);
+        const response = await proposalRequest(REPO + path, options);
         if (!response.ok) throw Error('GitHub unavailable');
         return response.json();
       }, approved);
@@ -1437,7 +1458,7 @@ input, textarea { min-width: 0; }
         pending: 'Saved on GitHub. Awaiting maintainer review.',
         closed: 'This proposal was closed. See the issue for the decision.',
         listed: 'This project is listed.',
-        unknown: 'Could not verify proposal history. Check again before submitting.',
+        unknown: lookupMessage('Could not verify proposal history. Check again before submitting.'),
         goal: 'No saved proposal found. Enter a goal of up to 280 characters without HTML comments and check again.',
         draft: 'No saved proposal found. Sign in and select Create on GitHub to publish a public issue in serg1210/swarm. Keep the title and first line unchanged.',
       }[state];
