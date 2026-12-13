@@ -295,3 +295,35 @@ test('an external fork submission gets independent review and one receipt in its
   assert.equal(ledger.recent[0].task, target.ref);
   assert.deepEqual(readLedger(path.join(root, local)), []);
 });
+
+test('GitHub merge is pinned, verifies the response, and separates CI from review', async () => {
+  const board = new GitHubBoard({ repo: 'o/r' });
+  const sub = { id: 241, head: 'abc', url: 'https://github.com/o/r/pull/241' };
+  let result = { merged: false }, sha = 'abc', conclusion = 'failure', merged = false;
+  board.api = async (method, url, body) => {
+    if (method === 'PUT') {
+      assert.deepEqual(body, { merge_method: 'merge', sha: sub.head });
+      if (result instanceof Error) throw result;
+      return result;
+    }
+    if (url.endsWith('/pulls/241')) return { state: 'open', head: { sha }, merged };
+    if (url.endsWith('/abc/status')) return { statuses: [{ context: 'swarm-review', state: 'pending' }] };
+    if (url.includes('/abc/check-runs')) return { check_runs: [{ name: 'verify', status: 'completed', conclusion }] };
+    throw new Error('Unexpected request');
+  };
+  assert.deepEqual(await board.merge(sub), { merged: false, reason: 'GitHub verification did not pass.' });
+  result = new Error('gh api failed\nHTTP 405');
+  conclusion = 'success';
+  assert.deepEqual(await board.merge(sub), { merged: false, reason: 'Waiting for the GitHub review check.', waiting: true });
+  sha = 'different';
+  assert.match((await board.merge(sub)).reason, /changed/);
+  sha = 'abc';
+  result = new Error('connection reset');
+  merged = true;
+  assert.deepEqual(await board.merge(sub), { merged: true, where: sub.url });
+  merged = false;
+  result = { merged: true };
+  assert.equal((await board.merge(sub)).merged, true);
+  board.api = async () => { throw Error('raw details'); };
+  assert.deepEqual(await board.merge(sub), { merged: false, reason: 'Could not confirm the merge with GitHub.' });
+});

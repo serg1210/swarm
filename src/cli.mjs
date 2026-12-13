@@ -10,6 +10,9 @@ import { pickSandbox, runSandboxed } from './sandbox.mjs';
 import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
+import { projectSnapshot, projectView } from './project-view.mjs';
+import { projectHtml } from './project-app.mjs';
+import { runResult } from './run-result.mjs';
 import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
@@ -77,7 +80,7 @@ ${c.bold('Volunteer')}
   swarm sponsor-work read|finish|abandon|patch --session <id>   finish requires --changes <json-file>
   swarm sponsor <owner/name> [--dry-run] [--json]  preview issues or save a signed local snapshot
   swarm tasks [--repo <repo>]                    list tasks and their state
-  swarm run [--task <project/task>] [options]    review waiting work (all of it if you maintain the repo), then do a task
+  swarm run [--task <project/task>] [--json] [options]    review waiting work (all of it if you maintain the repo), then do a task
   swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project]
                                                  spend $${BOOST_MIN_USD.toFixed(2)} to $500 now, on top of leftovers.
                                                  Small amounts allow fewer attempts.
@@ -85,6 +88,7 @@ ${c.bold('Volunteer')}
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
   swarm forecast --backtest [--project <id>] [--json]   check past milestone estimates against receipts
+  swarm project [--repo owner/name] [--project id] [--task project/task] [--html file]   explore project progress
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
   swarm stats --models                           scorecard per author model: merge rate, cost per merge, review scores
   swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
@@ -374,7 +378,7 @@ function flatDecision(rateLimit, { reserve, onlyIfExpiringHours, now }) {
  * user chose, and what is open in each. Reaching a repository can fail; that project is then
  * listed as unreachable instead of failing the whole briefing.
  */
-export async function gatherBriefing({ args = {}, probeQuota = true, identity, markShipped = false } = {}) {
+export async function gatherBriefing({ args = {}, probeQuota = true, identity, onProject, markShipped = false } = {}) {
   const config = loadConfig();
   const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
   const reserve = Number(args.reserve ?? config.reserve ?? 0.2);
@@ -408,17 +412,19 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, m
       access[spec] = await board.access();
       const claims = await board.claims(mirror.projects);
       const receipts = readLedger(mirror.dir);
+      const rows = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected });
       const summaries = projectSummaries(mirror.dir, receipts, { now, claims, times: await pullTimes(board) });
       const projects = summaries.filter(p => chosen.includes(spec) || chosen.includes(`${spec}#${p.id}`));
       shipped.push(...deliveredNotices({ me: identity?.id, repo: spec, projects, receipts, now, mark: markShipped }));
       for (const p of summaries) {
+        if (onProject && chosenRepo(spec)) onProject(spec, projectSnapshot(spec, p, { claims, receipts, rows, worker: identity?.id }));
         if (!p.milestone) continue;
         const id = `${spec}#${p.id}`;
         milestones[id] = p.milestone;
         const current = p.milestones.find((m) => m.id === p.currentMilestone);
         boostInputs[id] = { milestone: current.id, tasks: current.tasks, history: p.history, usdPerUnit: p.usdPerUnit };
       }
-      tasksByRepo[spec] = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }).map((r) => ({
+      tasksByRepo[spec] = rows.map((r) => ({
         project: r.project.id,
         projectName: r.project.name,
         projectDescription: r.project.description,
@@ -464,6 +470,27 @@ function showShipped(here, target, args) {
     log(notice.text);
     log(notice.share);
   }
+}
+
+// An explicit refresh reads one repository and never probes the volunteer's plan.
+export async function gatherProject({ repo, project, task, run, cwd }) {
+  const identity = loadIdentity();
+  const { mirror, board } = cwd ? { mirror: { dir: cwd } } : await openRepo(repo, identity);
+  const receipts = readLedger(mirror.dir);
+  const claims = await board?.claims(mirror.projects).catch(() => null);
+  const times = board ? await pullTimes(board) : new Map();
+  const rows = claims ? openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }) : [];
+  const id = project || task?.split('/')[0];
+  const projects = projectSummaries(mirror.dir, receipts, { claims: claims || new Map(), times });
+  const p = id ? projects.find(p => p.id === id) : projects[0];
+  if (!p) throw new Error('No matching Swarm project.');
+  const snapshot = projectSnapshot(repo, p, { claims, receipts, rows, worker: identity?.id });
+  const view = projectView(snapshot, { task, run });
+  if (view.focusPr && board?.pullState && !run?.running) {
+    const github = await board.pullState(view.focusPr).catch(() => null);
+    if (github) return projectView(snapshot, { task, run, github });
+  }
+  return view;
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -529,7 +556,7 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
       fail(`${sub.taskRef} (${sub.id}): ${err.message.split('\n')[0]}`);
     }
   }
-  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.conflicting} closed for conflicts, ${done.refused} not mergeable.`);
+  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for review or checks, ${done.closed} closed after rejection, ${done.conflicting} closed for conflicts, ${done.refused} not mergeable.`);
   return done;
 }
 
@@ -1096,11 +1123,16 @@ const commands = {
       const rl = await runner.probeQuota();
       if (rl) log(c.dim(`  ${describeWindow('5-hour', rl.fiveHour)}; ${describeWindow('weekly', rl.weekly)}`));
       const d = guard(rl);
-      if (!d.go) return warn(`Not donating now: ${d.reason}. Use --force to override.`);
+      if (!d.go) {
+        warn(`Not donating now: ${d.reason}. Use --force to override.`);
+        return runResult('quota');
+      }
     }
 
     // Work verified on an earlier run that could not be submitted then goes out first.
-    if (!args['dry-run']) await flushOutbox({ identity: ctx.identity });
+    const earlier = args['dry-run'] ? [] : (await flushOutbox({ identity: ctx.identity })).submitted;
+    const outcomes = [];
+    let idle = 'empty';
 
     const maxTasks = Number(args['max-tasks'] ?? 1);
     const total = { submitted: 0, failed: 0, held: 0, reviewed: 0, costUsd: 0 };
@@ -1116,6 +1148,7 @@ const commands = {
       // Nobody's quota goes into a task whose result could not be submitted from here.
       const access = args['dry-run'] ? { ok: true } : await here.board.access({ prepare: true });
       if (!access.ok) {
+        idle = 'blocked';
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
@@ -1158,6 +1191,7 @@ const commands = {
         const opts = await runOptions(args, here.config, pick.project);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
+        outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
         total.costUsd += res.usage?.costUsd || 0;
         if (res.status === 'submitted' || res.status === 'dry-run') total.submitted++;
         else if (res.status === 'held') total.held++;
@@ -1182,6 +1216,8 @@ const commands = {
       }
     }
     log(`\n${c.bold('Session')}: ${total.reviewed ? `${total.reviewed} reviewed, ` : ''}${total.submitted} submitted, ${total.held ? `${total.held} kept for the next run, ` : ''}${total.failed} failed, ${fmtUsd(total.costUsd)} API-equivalent quota used.`);
+    const last = outcomes.at(-1) || runResult(idle);
+    return { ...last, outcomes, earlierWorkSubmitted: earlier.map(s => runResult('submitted', s.where).pullRequest).filter(Boolean) };
   },
 
   /**
@@ -1573,6 +1609,17 @@ const commands = {
     log(JSON.stringify(data, null, 2));
   },
 
+  async project(args) {
+    setProgressSink(line => process.stderr.write(line + '\n'));
+    const target = targets(args, loadConfig())[0];
+    const view = await gatherProject({ ...target, ...(args.cwd ? { repo: args.repo, cwd: path.resolve(args.cwd) } : {}), task: args.task });
+    if (args.html) {
+      fs.writeFileSync(path.resolve(args.html), projectHtml(view));
+      return ok(`Wrote ${path.resolve(args.html)}`);
+    }
+    log(args.json ? JSON.stringify(view) : view.text);
+  },
+
   /** Progress bars for the projects you chose, where you stand, and what the swarm did this week. */
   async stats(args) {
     if (!args.cwd) setProgressSink((line) => process.stderr.write(line + '\n'));
@@ -1631,6 +1678,16 @@ export async function main(argv) {
     fail(`Unknown command "${name}".`);
     log(HELP);
     process.exitCode = 2;
+    return;
+  }
+  if (name === 'run' && args.json) {
+    const restore = setLogSink(line => process.stderr.write(line + '\n'));
+    try {
+      const result = await cmd(args);
+      process.stdout.write(JSON.stringify(result) + '\n');
+    } finally {
+      setLogSink(restore);
+    }
     return;
   }
   await cmd(args);

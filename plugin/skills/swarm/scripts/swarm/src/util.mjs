@@ -45,9 +45,14 @@ export function run(cmd, args = [], opts = {}) {
     child.stdout.on('data', (d) => {
       const s = d.toString();
       stdout = cap(stdout, s);
-      if (onStdout) onStdout(s);
+      if (onStdout) onStdout(s, child);
     });
     child.stderr.on('data', (d) => (stderr = cap(stderr, d.toString())));
+    // A command can exit before reading all its input. Keep its actual exit
+    // status and diagnostics, but surface unrelated failures writing to stdin.
+    child.stdin.on('error', err => {
+      if (err.code !== 'EPIPE' && err.code !== 'ECONNRESET') reject(err);
+    });
     const timer = timeoutMs
       ? setTimeout(() => {
           timedOut = true;
@@ -56,6 +61,7 @@ export function run(cmd, args = [], opts = {}) {
       : null;
     child.on('error', (err) => {
       if (timer) clearTimeout(timer);
+      if (cmd === 'gh' && err.code === 'ENOENT') return reject(new Error('GitHub repositories need the `gh` CLI (https://cli.github.com), signed in.'));
       reject(new Error(`Failed to start ${cmd}: ${err.message}`));
     });
     child.on('close', (code) => {
@@ -71,6 +77,10 @@ export function run(cmd, args = [], opts = {}) {
 export async function must(cmd, args = [], opts = {}) {
   const res = await run(cmd, args, opts);
   if (res.code !== 0) {
+    // gh exits 4 when it needs a login; the raw command line only confuses a newcomer.
+    if (cmd === 'gh' && res.code === 4) throw new Error('GitHub CLI is not signed in. Run `gh auth login`, then retry.');
+    // An expired or revoked token exits 1 instead.
+    if (cmd === 'gh' && /HTTP 401/.test(res.stderr)) throw new Error('GitHub CLI login has expired. Run `gh auth login`, then retry.');
     const detail = (res.stderr || res.stdout).trim().split('\n').slice(-6).join('\n');
     throw new Error(`${cmd} ${args.join(' ')} failed (exit ${res.code})\n${detail}`);
   }

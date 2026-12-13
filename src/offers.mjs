@@ -19,11 +19,13 @@ export function nextOffers({ briefing, stats = null, site = SITE, boostChoices =
     offers.push({ kind: 'shipped', label: text, detail: share, copy: share, action: { copy: share } });
   }
   const next = briefing?.next;
-  if (briefing?.quota?.go && next) {
-    offers.push({ kind: 'another', label: `Do one more: ${shortTitle(next.outcome || next.title, 3)}`, action: { tool: 'swarm_donate', args: { task: next.task, max_tasks: 1 } } });
-  }
-  if (next) {
+  if (next && !briefing.blocked) {
     const [repo, project] = String(next.project).split('#');
+    if (briefing.quota?.go) {
+      // The task title describes the action. Its outcome can start mid-thought.
+      const detail = String(next.title || next.task).replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
+      offers.push({ kind: 'another', label: 'Do one more', detail, action: { tool: 'swarm_donate', args: { repo, project, task: next.task, max_tasks: 1 } } });
+    }
     const choices = [
       ...boostChoices.map((usd) => {
         const choice = { label: `$${usd}`, action: { tool: 'swarm_donate', args: { boost_usd: usd, repo, project } } };

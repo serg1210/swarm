@@ -1,12 +1,13 @@
 import { slug, validTask } from './catalog-entries.mjs';
 import { createServer } from 'node:http';
+import { guidedNames } from './runners/index.mjs';
 import { randomBytes } from 'node:crypto';
 
 const origin = 'https://serg1210.github.io';
 
 // The local preview fixes every execution parameter before the browser gets a one-use capability.
 export async function pairTask({ repo, ref, runner, login }, start, ttl = 600000) {
-  if (!slug(repo) || !validTask(ref) || !['codex', 'claude'].includes(runner) || !login) throw Error('Invalid pairing');
+  if (!slug(repo) || !validTask(ref) || !guidedNames.includes(runner) || !login) throw Error('Invalid pairing');
   const token = randomBytes(32).toString('hex');
   let used = false, timer;
   const expires = Date.now() + ttl;
@@ -50,7 +51,10 @@ export async function pairTask({ repo, ref, runner, login }, start, ttl = 600000
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
-  timer = setTimeout(close, ttl);
+  timer = setTimeout(() => {
+    close();
+    console.error('Pairing link expired. Run swarm connect again for a new link.');
+  }, ttl);
   timer.unref();
   const query = new URLSearchParams({ task: ref, projectKey: repo + '#' + ref.split('/')[0], runner });
   return { url: origin + '/swarm/?' + query + '#pair=' + port + '.' + token, close };

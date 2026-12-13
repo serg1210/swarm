@@ -1,4 +1,6 @@
 // Compare untrusted manifests as data. Only the CLI talks to the public registry.
+import { gtr, minVersion, satisfies, valid } from './vendor/semver.mjs';
+
 const sections = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const others = new Map([['requirements.txt', 'pypi'], ['pyproject.toml', 'pypi'], ['go.mod', 'go'], ['Cargo.toml', 'cargo']]);
 const basename = file => file.split('/').at(-1);
@@ -88,15 +90,28 @@ export function dependencyChanges({ before = {}, after = {} }) {
 }
 
 const clean = value => String(value).replace(/\p{C}/gu, ' ').slice(0, 220);
-const major = spec => /^[~^v]?\s*(\d+)(?:[.\-+]|$)/.exec(spec)?.[1];
 
-// shortcut: understands "latest", ^ and ~ ranges only; anything else is treated as not reaching latest.
-function reachesLatest(version, latest) {
-  const [want, have] = [version.replace(/^[\^~=v\s]+/, '').split('.'), String(latest).split('.')];
-  if (version === 'latest') return true;
-  if (version.startsWith('^')) return want[0] === have[0];
-  if (version.startsWith('~')) return want[0] === have[0] && want[1] === have[1];
-  return false;
+function versionFacts(version, latest) {
+  const spec = version === 'latest' ? latest : version;
+  // Limit work on untrusted ranges and handle unresolved distribution tags.
+  if (typeof spec !== 'string' || spec.length > 4096) return {};
+  try {
+    const lowest = minVersion(spec);
+    const current = valid(latest);
+    const major = current && Number(current.split('.')[0]);
+    const reachesLatest = Boolean(current) && satisfies(current, spec);
+    return {
+      exact: valid(spec.replace(/^=\s*/, '')),
+      lowest: lowest?.version,
+      reachesLatest,
+      // Check both boundaries. A union can explicitly admit a prerelease
+      // of the current major while excluding its first stable release.
+      outdated: !reachesLatest && lowest && lowest.major < major &&
+        gtr(major + '.0.0', spec) && gtr(major + '.0.0-0', spec),
+    };
+  } catch {
+    return {};
+  }
 }
 
 export function checkPractices({ changes = [], files = [], task = {}, registry = {}, now = new Date() }) {
@@ -127,19 +142,18 @@ export function checkPractices({ changes = [], files = [], task = {}, registry =
       add('info', 'registry-unchecked', 'No registry check for ' + label + ' in ' + where);
       continue;
     }
-    const exact = version === 'latest' ? info.latest : version.replace(/^[=v]\s*/, '');
-    const lowest = version.replace(/^[\^~>=v\s]+/, '').split(/\s/)[0];
-    if (own(info.deprecated, exact)) add('fail', 'deprecated-dependency', pkg + '@' + exact + ' is deprecated. Choose a supported version.');
+    const { exact, lowest, reachesLatest, outdated } = versionFacts(version, info.latest);
+    if (exact && own(info.deprecated, exact)) add('fail', 'deprecated-dependency', pkg + '@' + exact + ' is deprecated. Choose a supported version.');
     // A range ("^2.88.2", npm's default) that reaches a deprecated latest version can install it.
-    else if (reachesLatest(version, info.latest) && own(info.deprecated, info.latest)) add('fail', 'deprecated-dependency', pkg + ' is deprecated, up to its latest version ' + info.latest + '. Choose another package.');
-    else if (lowest !== exact && own(info.deprecated, lowest)) add('warn', 'deprecated-dependency', pkg + '@' + lowest + ', the lowest version this range allows, is deprecated.');
-    if (Number(major(version)) < Number(major(info.latest))) {
+    else if (reachesLatest && own(info.deprecated, info.latest)) add('fail', 'deprecated-dependency', pkg + ' is deprecated, up to its latest version ' + info.latest + '. Choose another package.');
+    else if (lowest && lowest !== exact && own(info.deprecated, lowest)) add('warn', 'deprecated-dependency', pkg + '@' + lowest + ', the lowest version this range allows, is deprecated.');
+    if (outdated) {
       add('warn', 'outdated-dependency', pkg + ' targets an older major than ' + info.latest);
     }
     if (Date.parse(own(info.published, info.latest)) < cutoff.getTime()) {
       add('warn', 'stale-dependency', pkg + ' last published its latest version over two years ago.');
     }
-    if (!major(version) && version !== 'latest') add('info', 'registry-unchecked', 'Check the installed version of ' + pkg);
+    if (!lowest) add('info', 'registry-unchecked', 'Check the installed version of ' + pkg);
   }
   const paths = files.map(f => typeof f === 'string' ? f : f.file);
   const docs = file => /(^|\/)docs?\/|\.(md|mdx|rst|txt)$/i.test(file);
