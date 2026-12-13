@@ -280,12 +280,15 @@ test('an external fork submission gets independent review and one receipt in its
 
   // Simulate the merge endpoint applying the fork's signed receipt to the selected checkout.
   const calls = [];
-  maintainer.api = async (method, endpoint) => {
+  maintainer.api = async (method, endpoint, data) => {
+    assert.equal(method, 'PUT');
+    assert.deepEqual(data, { merge_method: 'merge', sha: sub.head });
     calls.push([method, endpoint]);
     assert.equal(endpoint, 'repos/' + target.repo + '/pulls/' + pr.number + '/merge');
     const file = path.join(root, target.repo, receiptPath(project.id, task.id, worker.id));
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(receipt), { flag: 'wx' });
+    return { merged: true };
   };
   assert.equal((await maintainer.merge(sub)).where, pr.html_url);
   assert.deepEqual(calls, [['PUT', 'repos/o/r/pulls/' + pr.number + '/merge']]);
