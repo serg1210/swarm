@@ -7,6 +7,7 @@ import { isoDate, validMove } from './promise.mjs';
 
 const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
+const SIZES = new Set(['S', 'M', 'L']);
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Returns [{ file, problem }] for everything wrong under <root>/.swarm/projects. Never throws. */
@@ -130,6 +131,13 @@ function lintTask(root, file, abs, problems, protect = []) {
   if (typeof meta.outcome === 'string' && meta.outcome.trim().length > 120) problems.push({ file, problem: 'outcome is longer than 120 characters' });
   if (typeof meta.feature === 'string' && meta.feature.trim().length > 60) problems.push({ file, problem: 'feature is longer than 60 characters' });
   if (!body.trim()) problems.push({ file, problem: 'empty body' });
+  // The loader reads size as-is and maps verify, so a typo here drops a starter or breaks loading the project.
+  if (meta.size !== undefined && !SIZES.has(meta.size)) problems.push({ file, problem: `size "${meta.size}" must be S, M or L` });
+  if (meta.verify !== undefined) {
+    const step = (v) => (typeof v === 'string' && v.trim()) || (v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && v.name.trim() && typeof v.run === 'string' && v.run.trim());
+    if (!Array.isArray(meta.verify)) problems.push({ file, problem: 'verify must be a list of commands or { name, run } steps' });
+    else meta.verify.forEach((v, i) => { if (!step(v)) problems.push({ file, problem: `verify[${i}] must be a command or a { name, run } step` }); });
+  }
   const verify = Array.isArray(meta.verify) ? meta.verify : [];
   if (meta.sourceIssue !== undefined && (meta.status ?? 'ready') === 'ready') {
     const text = s => typeof s === 'string' && s.trim();
