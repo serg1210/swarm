@@ -191,6 +191,7 @@ test('with ownerAgentReview, an agent review recorded by the owner stands in for
   assert.equal(review({ policy: agentPolicy, comments: [command(), { ...agent(), updated_at: '2026-01-02T00:00:00Z' }] }).state, 'pending', 'edited comments never count');
   // At most one approval, and never for a contributor's change.
   assert.equal(review({ policy: { ...agentPolicy, need: 3 }, comments: [command(), agent()] }).state, 'pending');
+  assert.match(review({ policy: { ...agentPolicy, need: 3 }, comments: [command(), agent()] }).description, /\(2\/3\) - independent approval needed$/);
   assert.equal(review({ pr: { ...pr, user: user(2) }, policy: agentPolicy, comments: [command(), agent()] }).state, 'pending');
   // An agent's rejection blocks, even after an approval.
   assert.equal(review({ policy: agentPolicy, comments: [command(), agent(), agent('reject')] }).state, 'failure');

@@ -92,6 +92,7 @@ export function decide({ pr, owner, trusted, policy, receipt, comments, reviews 
   const count = `${approvals}/${policy.need}`;
   if (approvals >= policy.need) return { state: 'success', description: label + ' (' + count + ')' };
   const hint = self && !own ? 'owner or independent approval needed' :
-    policy.ownerAgent && self ? 'independent approval or agent review needed' : 'independent approval needed';
+    policy.ownerAgent && self && agent !== 'approve' && accounts.size + 1 >= policy.need ? 'independent approval or agent review needed' :
+    'independent approval needed';
   return { state: 'pending', description: `${label} (${count}) - ${hint}` };
 }

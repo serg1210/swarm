@@ -29,7 +29,8 @@ under the same account does not count as a second reviewer.
   <full-head-sha>` or `Swarm agent reject <full-head-sha>` from the owner's
   account as its own comment. It counts only next to the owner's approval, adds
   at most one approval, and never counts for anyone else's change. The check
-  then reads **Owner-approved + agent review**. The agent runs under the
+  then reads **Owner-approved + agent review**. An agent rejection stays in
+  force on that commit: delete the reject comment or push a new commit to clear it. The agent runs under the
   owner's account, so this trades the second person for speed: use it while the
   project has no second maintainer, and turn it off when it gets one.
 - **Independent reviewer** — Use GitHub's **Review changes** and choose
@@ -41,7 +42,7 @@ under the same account does not count as a second reviewer.
   for its own merge decision. If approvals were recorded through GitHub's UI,
   merge through GitHub once both checks pass.
 
-The check distinguishes **Owner-approved**, **Independently reviewed** and
+The check distinguishes **Owner-approved**, **Owner-approved + agent review**, **Independently reviewed** and
 **Owner-approved + independent review**. A change request blocks merging.
 Resolve it in the same channel where it was made. Only unedited comments
 count. Post a new comment to change a decision. A push requires fresh
