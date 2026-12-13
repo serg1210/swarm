@@ -31,6 +31,7 @@ import { leaderboard, renderLeaderboard, receiptImpact, personalLedgerNote } fro
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
+import { dailyDigest } from './digest.mjs';
 import { lintRepo, overlapWarnings, agentOverlapWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
@@ -117,6 +118,7 @@ ${c.bold('Maintainer')}
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
+  swarm digest [--out <file>]                    Markdown digest of the last 24 hours: merges, versions, who
   swarm practices --base <sha> [--head <sha>] [--json]   check a signed submission against npm
   swarm ci --base <sha>                         verification entry point for CI
 
@@ -1362,6 +1364,19 @@ const commands = {
       return ok(`Wrote ${args.out}`);
     }
     log(svg);
+  },
+
+  /** One day's heartbeat in Markdown: what merged in the last 24 hours, by project and version. */
+  async digest(args) {
+    if (!args.out) setProgressSink((line) => process.stderr.write(line + '\n'));
+    const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
+    const receipts = readLedger(root).filter((r) => r.valid && r.kind === 'receipt');
+    const text = dailyDigest({ receipts, projects: loadProjects(root) });
+    if (args.out) {
+      fs.writeFileSync(path.resolve(args.out), text);
+      return ok(`Wrote ${args.out}`);
+    }
+    process.stdout.write(text);
   },
 
   async forecast(args) {
