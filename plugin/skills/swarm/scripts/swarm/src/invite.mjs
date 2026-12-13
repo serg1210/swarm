@@ -18,10 +18,13 @@ export function inviteMessage({ name, channel = 'other', stats, briefing, site =
   const hello = who ? 'Hi ' + who + ', ' : '';
   const progress = merged ? ' ' + merged + ' task' + (merged === 1 ? '' : 's') + ' merged so far.' : '';
   const options = others ? ' You can try it and ' + others + ' other open-source project' + (others === 1 ? '' : 's') + '.' : '';
-  const body = hello + 'I’m using spare AI quota to help ' + project + ' with Swarm.' + progress + options + ' Preview a task ' + site;
+  // Only the official site has the browser check, so only its invitation promises one.
+  const official = site === SITE;
+  const action = official ? ' Preview a task, or test it from your phone or browser with nothing to install: ' : ' Preview a task ';
+  const body = hello + 'I’m using spare AI quota to help ' + project + ' with Swarm.' + progress + options + action + site;
   if (channel === 'email') return { subject: 'Want to try Swarm with me?', body };
   if (body.length <= 280) return { body };
-  const short = hello + project + ' on Swarm.' + progress + options + ' ' + site;
+  const short = hello + project + ' on Swarm.' + progress + options + (official ? ' Test it from your phone, nothing to install: ' : ' ') + site;
   if (short.length <= 280) return { body: short };
   const room = 279 - site.length;
   if (room < 1) throw new RangeError('The site link is too long for this channel.');

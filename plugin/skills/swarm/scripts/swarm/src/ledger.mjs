@@ -2,13 +2,16 @@
 import { c, fmtUsd } from './util.mjs';
 import { publicModel } from './report.mjs';
 
+// Public totals stay measured: an estimated cost (Codex, priced from tokens) counts as 0, as before.
+const measured = (r) => (r.usage?.costEstimated ? 0 : r.usage?.costUsd || 0);
+
 export function leaderboard(receipts) {
   const valid = receipts.filter((r) => r.valid && r.kind === 'receipt');
   const workers = new Map();
   for (const r of valid) {
     const w = workers.get(r.signer.id) || { id: r.signer.id, handle: r.signer.handle, tasks: 0, costUsd: 0, linesChanged: 0, runners: new Set(), last: r.ts };
     w.tasks += 1;
-    w.costUsd += r.usage?.costUsd || 0;
+    w.costUsd += measured(r);
     w.linesChanged += r.linesChanged || 0;
     w.runners.add(r.agent?.runner);
     w.handle = r.signer.handle;
@@ -28,7 +31,7 @@ export function leaderboard(receipts) {
   for (const r of valid) {
     const p = (byProject[r.project] ||= { tasks: 0, costUsd: 0, tokens: 0, linesChanged: 0, people: new Set(), agents: new Set(), weekAgents: new Set(), workers: new Map(), first: r.ts, last: r.ts, hours: Object.create(null) });
     p.tasks += 1;
-    p.costUsd += r.usage?.costUsd || 0;
+    p.costUsd += measured(r);
     p.tokens += tokens(r);
     p.linesChanged += r.linesChanged || 0;
     p.people.add(r.signer.handle);
@@ -36,7 +39,7 @@ export function leaderboard(receipts) {
     if (Date.parse(r.ts) > week) p.weekAgents.add(r.signer.id);
     const w = p.workers.get(r.signer.id) || { id: r.signer.id, handle: r.signer.handle, tasks: 0, costUsd: 0, linesChanged: 0, runners: new Set() };
     w.tasks += 1;
-    w.costUsd += r.usage?.costUsd || 0;
+    w.costUsd += measured(r);
     w.linesChanged += r.linesChanged || 0;
     w.runners.add(r.agent?.runner);
     p.workers.set(r.signer.id, w);
@@ -44,7 +47,7 @@ export function leaderboard(receipts) {
     if (String(r.ts) < String(p.first)) p.first = r.ts;
     if (Date.parse(r.ts) > cutoff) {
       const h = (p.hours[new Date(r.ts).toISOString().slice(0, 13)] ||= { costUsd: 0, tasks: 0 });
-      h.costUsd = Math.round((h.costUsd + (r.usage?.costUsd || 0)) * 10000) / 10000;
+      h.costUsd = Math.round((h.costUsd + measured(r)) * 10000) / 10000;
       h.tasks += 1;
     }
   }
@@ -63,14 +66,14 @@ export function leaderboard(receipts) {
     totals: {
       tasks: valid.length,
       workers: rows.length,
-      costUsd: Math.round(valid.reduce((n, r) => n + (r.usage?.costUsd || 0), 0) * 100) / 100,
+      costUsd: Math.round(valid.reduce((n, r) => n + measured(r), 0) * 100) / 100,
       invalidReceipts: receipts.length - valid.length,
     },
     workers: rows,
     recent: valid
       .slice(-20)
       .reverse()
-      .map((r) => ({ task: `${r.project}/${r.task}`, worker: r.signer.id, handle: r.signer.handle, runner: r.agent?.runner, model: r.agent?.model && publicModel(String(r.agent.model)), costUsd: r.usage?.costUsd || 0, tokens: tokens(r), linesChanged: r.linesChanged || 0, ts: r.ts })),
+      .map((r) => ({ task: `${r.project}/${r.task}`, worker: r.signer.id, handle: r.signer.handle, runner: r.agent?.runner, model: r.agent?.model && publicModel(String(r.agent.model)), costUsd: r.usage?.costUsd || 0, ...(r.usage?.costEstimated ? { costEstimated: true } : {}), tokens: tokens(r), linesChanged: r.linesChanged || 0, ts: r.ts })),
   };
 }
 

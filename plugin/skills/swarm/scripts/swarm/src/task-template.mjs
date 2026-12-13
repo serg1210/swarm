@@ -12,7 +12,18 @@ function stringList(value, name) {
   return value;
 }
 
-export function taskTemplate({ title, size = 'S', paths = [], verify = [] } = {}) {
+/** An optional one-line string, trimmed; `undefined` when absent. Limits match lint.mjs. */
+function optionalLine(value, name, max) {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new TypeError(`${name} must be a string`);
+  const s = value.trim();
+  if (!s) throw new TypeError(`${name} must not be empty`);
+  if (/[\r\n]/.test(s)) throw new TypeError(`${name} must be a single line`);
+  if (s.length > max) throw new RangeError(`${name} must be at most ${max} characters`);
+  return s;
+}
+
+export function taskTemplate({ title, size = 'S', paths = [], verify = [], outcome, feature } = {}) {
   if (typeof title !== 'string') throw new TypeError('title is required');
   const t = title.trim();
   if (!t) throw new TypeError('title must not be empty');
@@ -20,9 +31,13 @@ export function taskTemplate({ title, size = 'S', paths = [], verify = [] } = {}
   if (!SIZES.includes(size)) throw new RangeError(`size must be one of ${SIZES.join(', ')}, got ${JSON.stringify(size)}`);
   const p = stringList(paths, 'paths');
   const v = stringList(verify, 'verify');
+  const o = optionalLine(outcome, 'outcome', 120);
+  const f = optionalLine(feature, 'feature', 60);
 
   const lines = ['---', `title: ${JSON.stringify(t)}`, `size: ${JSON.stringify(size)}`, `paths: ${JSON.stringify(p)}`];
   if (v.length) lines.push(`verify: ${JSON.stringify(v)}`);
+  if (o !== undefined) lines.push(`outcome: ${JSON.stringify(o)}`);
+  if (f !== undefined) lines.push(`feature: ${JSON.stringify(f)}`);
   lines.push(
     '---',
     '',
