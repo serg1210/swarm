@@ -50,6 +50,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build local dashboard assets from the reviewed dependency lock
+        run: |
+          npm ci --prefix tools/web --ignore-scripts --no-audit --no-fund
+          npm run --prefix tools/web build
       - run: node bin/swarm.mjs site-data --out site/data.json
       - name: Include the public activity feed
         env:

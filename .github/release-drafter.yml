@@ -1,0 +1,24 @@
+name-template: 'Swarm v$RESOLVED_VERSION'
+tag-template: 'v$RESOLVED_VERSION'
+tag-prefix: v
+categories:
+  - title: Features
+    when:
+      labels: [feature, enhancement]
+  - title: Fixes
+    when:
+      labels: [bug, fix, bugfix]
+  - title: Documentation
+    when:
+      label: documentation
+  - title: Other changes
+change-template: '- $TITLE (#$NUMBER) by $AUTHORS'
+change-title-escapes: '\<*_&@#`'
+change-authors-exclude-bots: true
+template: |
+  ## Changes since the last release
+
+  $CHANGES
+
+  These names come from GitHub pull requests and commits.
+  See the [signed receipts](https://github.com/serg1210/swarm/tree/main/.swarm/receipts) for verified Swarm contributions.

@@ -1,0 +1,14 @@
+{
+  "name": "swarm-pages-assets",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "@floating-ui/core": "1.8.0",
+    "@floating-ui/dom": "1.8.0",
+    "@floating-ui/utils": "0.2.12",
+    "driver.js": "1.14.0",
+    "esbuild": "0.27.0",
+    "fuse.js": "7.5.0"
+  }
+}

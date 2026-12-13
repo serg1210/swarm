@@ -1,0 +1,165 @@
+import { test as base, expect } from 'playwright/test';
+import { readFile } from 'node:fs/promises';
+
+// No sockets. Serve the actual Pages files at a virtual same-origin loopback
+// address, including the paired start endpoint. Unexpected requests fail.
+const origin = 'http://127.0.0.1:53001';
+const repo = 'serg1210/swarm';
+const start = '[data-action="contribute"]';
+const second = 'core/ready';
+
+function snapshot() {
+  const at = Date.now();
+  return {
+    generatedAt: new Date(at).toISOString(), recent: [], byProject: {}, fame: [],
+    activity: { comments: { at, rows: [] }, pulls: { at, rows: [] } },
+    projects: [{
+      id: 'core', name: 'Sample tools', repoId: 1461940868, tasks: [
+        { ref: 'core/first', title: 'Initial task', state: 'open', size: 'S' },
+        { ref: second, title: 'Observability', state: 'open', size: 'S' },
+      ],
+    }, { id: 'gtm', name: 'Communications', repoId: 1461940868, tasks: [] }],
+  };
+}
+
+const test = base.extend({
+  board: async ({ page }, use) => {
+    const errors = [], launches = [], assets = new Set();
+    page.on('pageerror', error => errors.push(error.message));
+    // Deliberately draw the second task to catch the historical first-row mismatch.
+    await page.addInitScript(() => { Math.random = () => 0.75; });
+    async function open(query = '', blockVendors = false) {
+      await page.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url());
+        const path = url.pathname;
+        if (url.origin === origin && path === '/start' && request.method() === 'POST') {
+          const authenticated = request.headers().authorization === 'Bearer ' + 'b'.repeat(64);
+          if (!authenticated) errors.push('Expected the paired launch credential');
+          launches.push(request.postDataJSON());
+          return route.fulfill({ status: 202, json: { login: 'tester' } });
+        }
+        if (request.method() === 'GET') {
+          if (url.origin === 'https://api.github.com' &&
+              ['/issues', '/pulls', '/issues/comments'].some(p => path === '/repos/' + repo + p)) {
+            return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
+          }
+          if (url.origin === origin && path === '/swarm/data.json') return route.fulfill({ json: snapshot() });
+          if (url.origin === origin && /^\/swarm\/(?:(?:vendor\/)?[\w.-]+\.(?:mjs|css))?$/.test(path)) {
+            const file = path.slice('/swarm/'.length) || 'index.html';
+            if (file.startsWith('vendor/') && blockVendors) return route.abort();
+            const contentType = file.endsWith('.css') ? 'text/css' :
+              file.endsWith('.mjs') ? 'text/javascript' : 'text/html';
+            try {
+              const body = await readFile(new URL('../../site/' + file, import.meta.url));
+              assets.add(file);
+              return route.fulfill({ body, contentType });
+            } catch (error) {
+              errors.push(error.message);
+              return route.abort();
+            }
+          }
+        }
+        errors.push(request.method() + ' ' + url.origin + path);
+        return route.abort();
+      });
+      await page.goto(origin + '/swarm/' + query);
+      await expect(page.locator('#project-rows ' + start)).toHaveCount(1);
+    }
+    await use({ open, launches, assets });
+    expect(errors).toEqual([]);
+  },
+});
+
+test('recommendation, Contribute and runner keep the same preview', async ({ page, board }) => {
+  await board.open();
+  await expect(page.locator('#ask-ai')).toHaveAttribute('data-preview', second);
+  await page.locator('#project-rows ' + start).click();
+  await expect(page.locator('#cmd')).toContainText('--task ' + second + ' --runner claude');
+  await page.locator('#runner').selectOption('codex');
+  await expect(page.locator('#cmd')).toContainText('--task ' + second + ' --runner codex');
+  await expect(page.locator('#preview-request')).toContainText('--task ' + second);
+  expect(board.launches).toEqual([]);
+});
+
+test('a missing deep link never silently substitutes an available task', async ({ page, board }) => {
+  await board.open('?task=core/missing');
+  await expect(page.locator('#first-task')).toContainText('missing or no longer open');
+  await expect(page.locator('#dock')).toContainText('no longer open');
+  await expect(page.locator('#cmd, #work')).toHaveCount(0);
+  expect(board.launches).toEqual([]);
+});
+
+test('paired consent starts once and waits for GitHub evidence', async ({ page, board }) => {
+  await board.open('?task=core/first&runner=codex#pair=53001.' + 'b'.repeat(64));
+  const button = page.locator('#work');
+  await expect(button).toBeEnabled();
+  expect(new URL(page.url()).hash).toBe('');
+  expect(board.launches).toEqual([]);
+  await button.evaluate(b => { b.click(); b.click(); });
+  await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
+  await expect(page.locator('#join-status a, #work')).toHaveCount(0);
+  expect(board.launches).toEqual([{ repo, ref: 'core/first', runner: 'codex' }]);
+});
+
+test('missing vendor assets preserve preview and literal search', async ({ page, board }) => {
+  await board.open('', true);
+  await page.locator('#tour').click();
+  await expect(page.locator('#tour-status')).toContainText('Tour unavailable');
+  await page.locator('#project-search').fill('Observability');
+  await expect(page.getByRole('button', { name: 'Communications', exact: true })).toHaveCount(0);
+  await page.locator('#project-rows .sq[data-ref="core/ready"]').focus();
+  await expect(page.locator('#task-tip')).toHaveAttribute('data-positioner', 'fallback');
+  await page.keyboard.press('Escape');
+  await page.locator('#project-rows ' + start).click();
+  await expect(page.locator('#cmd')).toContainText('--task ' + second);
+  expect(board.launches).toEqual([]);
+});
+
+test('@vendor Driver.js tour dismisses without starting work', async ({ page, board }) => {
+  await board.open();
+  const tour = page.locator('#tour');
+  const popover = page.locator('.driver-popover');
+  await expect(popover).toHaveCount(0);
+  await tour.click();
+  await expect(popover).toBeVisible();
+  await page.locator('.driver-popover-next-btn').click();
+  await expect(page.locator('#first-task')).toHaveClass(/driver-active-element/);
+  await page.keyboard.press('Escape');
+  await expect(popover).toHaveCount(0);
+  await expect(tour).toBeFocused();
+  expect(board.assets.has('vendor/driver.mjs') && board.assets.has('vendor/driver.css')).toBe(true);
+  expect(board.launches).toEqual([]);
+});
+
+test('@vendor fuzzy search finds the project by a misspelled task title', async ({ page, board }) => {
+  await board.open();
+  const other = page.locator('#project-rows .pname', { hasText: 'Communications' });
+  const match = page.locator('#project-rows .pname', { hasText: 'Sample tools' });
+  const search = page.locator('#project-search');
+  await expect(other).toBeVisible();
+  await search.fill('Observabilty');
+  await expect(other).toBeHidden();
+  await expect(match).toBeVisible();
+  await search.clear();
+  await expect(other).toBeVisible();
+  expect(board.assets.has('vendor/fuse.mjs')).toBe(true);
+});
+
+test('@vendor task popover survives scroll and resize, then returns focus', async ({ page, board }) => {
+  await board.open();
+  const square = page.locator('#project-rows .sq[data-ref="core/ready"]');
+  const tip = page.locator('#task-tip');
+  await square.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await square.focus();
+  await page.keyboard.press('Enter');
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveAttribute('data-positioner', 'floating');
+  expect(board.assets.has('vendor/floating.mjs')).toBe(true);
+  await page.evaluate(() => scrollBy(0, 25));
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: width - 12, height: height - 30 });
+  await expect(tip).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await expect(square).toBeFocused();
+});
