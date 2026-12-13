@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "version-promise",
+  "base": "09ccf444413c94f76dc8b3547b57013b6ffac2fd",
+  "work": "451cf1adfb2309311de6a84dfb750d2dac34305f",
+  "tree": "679129458734960b600c2ec190a63b61229b3647",
+  "diffSha256": "cccba87b64452c702a219445fd0e5fbbf182c9c25d509570a942c699c00070a1",
+  "filesChanged": 5,
+  "linesChanged": 109,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 281976
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 84215,
+      "outputSha256": "4ab3d16e8fb8c52f53f41221f02ed2eb409ed7cc87ba774581cd450f8a4f213a"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/version-promise.test.mjs",
+      "exit": 0,
+      "ms": 122,
+      "outputSha256": "96ff71a75dff8b0adb5ecdeb2ad7f0d1b35dd7dbcede1931c52316f8a040e36c"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "177a988bbf9f8f53fe5568935eb5ceceffd4782b42b6e3125e1937c84b728ce9",
+    "approach": "No new dependencies. Promises reuse the existing `forecast()` from `site/forecast.mjs`, so the page and the CLI compute the same date. `forecast()` already ignores merges after its `now`, so passing `now: openedAt` freezes the promise with only the history known at open. The milestone-list filter is shared through a small `listed()` helper so that `roadmap` can read `opened` and `promise` without adding keys to `milestoneProgress` output. Tested with the pinned `version-promise.test.mjs` (11/11) and a new `test/promise.test.mjs` covering status boundaries and the no-promise cases (no `opened` date, a bad date, no pace yet). The full `node --test test/*.test.mjs` run passes 506/506."
+  },
+  "ts": "2026-12-13T18:31:31.227Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "xalx2fboY8uwq8rRLomcl0HMDeFa9WTWmO6gztL4XYDk2ii5s6IfLVx7aSKCFQNU4bmNoFqL/fCyBupkj3MBAA=="
+}

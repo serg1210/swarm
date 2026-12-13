@@ -6,8 +6,10 @@
 // from contributions, so changing a milestone's scope is a maintainer's reviewed commit.
 
 import { forecast, SIZE_WEIGHT } from './forecast.mjs';
+import { freezePromise, movePromise, promiseStatus } from './promise.mjs';
 export { inWords, SIZE_WEIGHT } from './forecast.mjs';
 const weight = (task) => SIZE_WEIGHT[task?.size] ?? 2;
+const listed = (project) => Array.isArray(project.milestones) ? project.milestones.filter((m) => m && typeof m === 'object') : [];
 
 /**
  * Milestones of one project with their progress, in the order listed.
@@ -16,8 +18,7 @@ const weight = (task) => SIZE_WEIGHT[task?.size] ?? 2;
  */
 export function milestoneProgress(project, state) {
   const byId = new Map((project.tasks || []).map((t) => [t.id, t]));
-  const list = Array.isArray(project.milestones) ? project.milestones.filter((m) => m && typeof m === 'object') : [];
-  return list.map((m) => {
+  return listed(project).map((m) => {
     const tasks = (Array.isArray(m.tasks) ? m.tasks : []).map((id) => byId.get(id)).filter(Boolean).map((t) => ({ ...t, state: state(t) }));
     const sum = (pick) => tasks.filter(pick).reduce((n, t) => n + weight(t), 0);
     const weightTotal = sum(() => true);
@@ -94,7 +95,7 @@ export function forecastHours(remaining, samples, { trials = 1000, maxHours = 24
  * first not complete), and how many tasks sit outside any milestone. Forecasts add up: a later
  * milestone waits for the open work of the ones before it.
  */
-export function roadmap(project, { state, history, mergedAt = [], now = new Date() }) {
+export function roadmap(project, { state, history, promiseHistory, mergedAt = [], now = new Date() }) {
   const milestones = milestoneProgress(project, state);
   const records = history ?? mergedAt.map((mergedAt, i) => ({ ref: String(i), size: 'M', mergedAt }));
   const ahead = [];
@@ -103,10 +104,38 @@ export function roadmap(project, { state, history, mergedAt = [], now = new Date
     const f = forecast({ tasks: m.complete ? [] : ahead, history: records, now });
     m.forecast = f.likely == null ? null : f;
   }
+  addPromises(listed(project), milestones, promiseHistory ?? records, now);
   const scoped = new Set(milestones.flatMap((m) => m.tasks.map((t) => t.ref)));
   const backlog = (project.tasks || []).filter((t) => !scoped.has(t.ref) && state(t) !== 'done').length;
   const current = milestones.find((m) => !m.complete) || null;
   return { milestones, current: current ? current.id : null, backlog };
+}
+
+/** The latest merge among a milestone's tasks, as recorded, or undefined when none is known. */
+function finishedAt(m, records) {
+  const refs = new Set(m.tasks.map((t) => t.ref));
+  return records.filter((r) => refs.has(r.ref) && Number.isFinite(Date.parse(r.mergedAt)))
+    .reduce((last, r) => (last && Date.parse(last) >= Date.parse(r.mergedAt) ? last : r.mergedAt), undefined);
+}
+
+/**
+ * A version with an `opened` date gets a promise once every version before it is complete. It
+ * opens at the later of that date and the previous version's last merge, and its promise is the
+ * 85% forecast as it stood then. `records` are signed receipt times, so pull requests cannot move it.
+ */
+function addPromises(specs, milestones, records, now) {
+  milestones.forEach((m, i) => {
+    const opened = Date.parse(specs[i].opened);
+    if (!Number.isFinite(opened) || !milestones.slice(0, i).every((p) => p.complete)) return;
+    const openedAt = new Date(Math.max(opened, i ? Date.parse(finishedAt(milestones[i - 1], records)) || 0 : 0));
+    // forecast() ignores merges after `now`, so the promise only sees what was known at open.
+    const f = forecast({ tasks: m.tasks.map((t) => ({ ...t, state: 'open' })), history: records, now: openedAt });
+    let record = freezePromise({ id: m.id, openedAt, forecast: f });
+    if (!record) return;
+    if (specs[i].promise) record = movePromise(record, specs[i].promise);
+    const shippedAt = m.complete ? finishedAt(m, records) : undefined;
+    m.promise = { ...record, ...(shippedAt && { shippedAt }), ...promiseStatus({ promiseAt: record.promiseAt, likelyHours: m.forecast?.likely, shippedAt, now }) };
+  });
 }
 
 /** One line for a milestone: "75% ready, likely in about 8 hours. Adds 4K vehicle textures." */
