@@ -71,7 +71,7 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v4
         with:
-          ref: refs/pull/${{ github.event.pull_request.number }}/merge
+          ref: ${{ github.sha }}  # for pull_request, the merge commit at event time
           path: merged
           persist-credentials: false
 
