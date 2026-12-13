@@ -105,3 +105,14 @@ test('the home project is recognized without an issue-feed request', async () =>
   assert.deepEqual(result, { state: 'listed', url: 'https://github.com/' + repo });
   assert.equal(requests, 0);
 });
+
+test('the empty queue points to an open review in the selected repository only', () => {
+  const task = n => ({ ref: 'core/t' + n, state: 'r', pr: { n, url: 'https://example.org/' } });
+  const tasks = [{ ...task(4), pr: { n: 4, draft: true } }, task(8)];
+  const panel = fields => projectLayers({ id: 'core', name: 'Tools', repo: 'team/tools', tasks, ...fields },
+    { active: 'Contribute' });
+  assert.ok(panel({}).includes('https://github.com/team/tools/pull/8'));
+  assert.doesNotMatch(panel({}), /example\.org|pull\/4|id="work"/);
+  assert.doesNotMatch(panel({ reviewsUnknown: true }), /Read pull request/);
+  assert.doesNotMatch(panel({ available: false }), /Read pull request|id="work"/);
+});

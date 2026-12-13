@@ -137,7 +137,7 @@ const roadmap = p => (p.milestones || []).map(ms =>
       ${ms.complete ? '' : `<span class="sub">${esc(forecastText(ms.forecast))}</span>`}</span></li>`);
 
 function reviewLink(p, inline = false) {
-  if (!validRepo(p.repo || repo) || p.availabilityKnown === false || p.available === false || p.reviewsUnknown) return '';
+  if (!validRepo(p.repo ?? repo) || p.availabilityKnown === false || p.available === false || p.reviewsUnknown) return '';
   const pr = p.tasks.find(t => t.state === 'r' && !t.pr?.draft && !t.pr?.merged && !t.pr?.closed &&
     Number.isSafeInteger(t.pr?.n) && t.pr.n > 0)?.pr;
   const style = inline ? '' : ' class="btn quiet sm"';
@@ -146,7 +146,7 @@ function reviewLink(p, inline = false) {
 }
 
 function join(p, picked, runner, paired, cta) {
-  const destination = p.repo || repo;
+  const destination = p.repo ?? repo;
   if (p.available === false || !validRepo(destination)) return '<p class="pad">Project data unavailable. Check again later.</p>';
   if (p.availabilityKnown === false) return `<p class="pad">Checking task availability on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
   const next = selectedTask(p, picked);
