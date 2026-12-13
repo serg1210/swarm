@@ -9,6 +9,8 @@ paths: ["site/status.mjs", "site/index.html", "test/**"]
 ## Status
 
 Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+Keeping the last good data under rate limits overlaps #153: reuse `site/refresh-board.mjs` and its
+budget rather than adding a second one.
 
 ## Goal
 

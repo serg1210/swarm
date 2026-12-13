@@ -9,6 +9,7 @@ paths: ["src/board-print.mjs", "src/cli.mjs", "src/briefing.mjs", "docs/**", "te
 ## Status
 
 Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+It edits `src/cli.mjs`, which are in the stricter review tier: the submission needs two approvals.
 
 ## Goal
 

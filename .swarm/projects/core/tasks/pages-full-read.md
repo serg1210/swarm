@@ -9,6 +9,7 @@ paths: ["scripts/pages-activity.mjs", "src/status-source.mjs", "src/cli.mjs", "d
 ## Status
 
 Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+It edits `src/cli.mjs` and `scripts/pages-activity.mjs`, which are in the stricter review tier: the submission needs two approvals.
 
 ## Goal
 

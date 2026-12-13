@@ -9,6 +9,7 @@ paths: ["src/plan-line.mjs", "src/worker.mjs", "src/board/github.mjs", "src/mcp.
 ## Status
 
 Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+It edits `src/board/github.mjs`, which are in the stricter review tier: the submission needs two approvals.
 
 ## Goal
 

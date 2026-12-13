@@ -4,11 +4,12 @@ outcome: Work outside the task queue shows up on the page without anyone remembe
 feature: Observability
 size: M
 status: draft
-paths: ["src/presence.mjs", "src/cli.mjs", "docs/**", "test/**"]
+paths: ["src/presence.mjs", "src/cli.mjs", "site/live.mjs", "docs/**", "test/**"]
 ---
 ## Status
 
 Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+It edits `src/cli.mjs`, which are in the stricter review tier: the submission needs two approvals.
 
 ## Goal
 
@@ -24,3 +25,7 @@ only the agent and phase. Make check-ins automatic and say what they are for.
 - `docs/` gives the hook entries a maintainer adds to the plugin (`plugin/**` is protected), so every
   Claude and Codex session checks in and out on its own.
 - A session with no heartbeat for 15 minutes is treated as stopped.
+- `site/live.mjs` `checkIns` still reads the new line format, so these sessions stay on the page
+  until `core/status-view` lands.
+- Hooks are opt-in. A check-in names a branch only once it is pushed or has a pull request; an
+  unpushed branch name stays private.

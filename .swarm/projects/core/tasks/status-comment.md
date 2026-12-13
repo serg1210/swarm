@@ -9,17 +9,19 @@ paths: ["src/board/github.mjs", "src/progress.mjs", "src/worker.mjs", "docs/**",
 ## Status
 
 Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+It edits `src/board/github.mjs`, which are in the stricter review tier: the submission needs two approvals.
 
 ## Goal
 
 Progress comments are throttled, so a task can show "Claimed" and then nothing for 90 minutes
-(issue #157). Keep one status comment per run and edit it in place.
+(issue #157). `progress()` in `src/board/github.mjs` already keeps one signed comment per claim and
+edits it in place; add the heartbeat and the ending line to that comment.
 
 ## Acceptance
 
 - On claim, the worker posts one status comment; every later step edits that comment instead of
-  adding a new one. It shows the plan line, current step, attempt, last check result and a
-  heartbeat time.
+  adding a new one. It shows the plan line, current step, attempt, last check result (the check's
+  name and pass or fail only, never its output) and a heartbeat time.
 - While the agent runs, the heartbeat is renewed every 5 minutes, even when the step does not change.
   Edits are signed like other markers, and `resolveClaims` reads the newest heartbeat.
 - Every ending (submitted, released, abandoned, rejected, merged) finishes the comment with one line

@@ -17,7 +17,8 @@ Add one pure function that turns everything GitHub shows into a single list of w
 will all use it, so they can never disagree.
 
 This is the first of eight observability tasks (feature "Observability"). It changes no page and no
-command yet.
+command yet. `site/live.mjs` already shows some of this (`otherPulls`, `checkIns`, `workingNow`);
+`buildStatus` is meant to replace those, and `core/status-view` removes them, so there is one model.
 
 ## Acceptance
 
@@ -35,10 +36,13 @@ Inputs are plain data the caller has already read and verified:
 - `checkins`: `{ session, agent, project, phase, at, pr?, branch?, note? }`.
 
 Every item has `kind`, `key`, `title`, `state`, `section`, `updatedAt` (ISO, the latest related
-time) and `links: { issue?, pr? }`, plus `milestone`, `agent`, `worker`, `plan`, `step` and
+time, or `null` when the input has none, such as an open task; `null` sorts last) and `links: { issue?, pr? }`, plus `milestone`, `agent`, `worker`, `plan`, `step` and
 `project` where they apply (`plan` is `null` when none was posted). Sections are `now`,
 `waiting`, `left`, `missing`, `shipped` and `done`; items in `now`, `waiting` and `shipped` are
 newest first.
+
+When several task rows match, the first in this order wins: done, parked, in-review, working or
+quiet, open.
 
 | Kind and key | Rule | State, section |
 | --- | --- | --- |
@@ -60,7 +64,7 @@ newest first.
 
 - A task links to its task-log issue (title `[swarm] <project>/<id>: …`) and to its open submission.
 - A pull request with an active session names that session's `agent`, and its `note` as `plan`.
-- `summary`: `openPulls`, `openTasks`, `queued`, `inProgress`, `waiting`, `missing`, `shipped24h`
-  (each matching the items) and `generatedAt` (ISO of `now`).
+- `summary`: `openPulls` (every open pull request, Swarm submissions included), `openTasks`, `queued`, `inProgress`, `waiting`, `missing`, `shipped24h`
+  (the others each matching the items) and `generatedAt` (ISO of `now`).
 - `warnings`: `{ code, key, message }`.
 - `docs/` gets a short page describing the item kinds and states.
