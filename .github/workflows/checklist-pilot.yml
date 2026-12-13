@@ -1,126 +1,22 @@
-name: Checklist pilot verification
+name: Checklist Docker diagnostics
 on:
   push:
     branches: ['check/verify-checklist-copy-3e2c849']
 permissions:
   contents: read
 jobs:
-  browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ac069b8ccc0974f2381e2a31d5a4770ccebeaf56
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 57f5e62c9112b4716928e5585ff1c5b5fb335489
-          path: earlier
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Build the candidate and install the repository's browser test tools
+      - name: Run the complete suite with the Swarm Docker settings and full TAP results
         run: |
-          (cd earlier && node bin/swarm.mjs site-data --cwd . --out ../earlier.json)
-          node bin/swarm.mjs site-data --cwd . --out site/data.json
-          cd tools/browser
-          npm ci --ignore-scripts --no-audit --no-fund
-          ./node_modules/.bin/playwright install --with-deps chromium
-      - name: Check copy, keyboard, denied writes and phone layout
-        working-directory: tools/browser
+          docker run --rm --network none --cap-drop ALL -v "$PWD:/work" --security-opt no-new-privileges --pids-limit 512 --memory 4g -w /work -e CI=1 -e NO_COLOR=1 -e HOME=/tmp -e SWARM_SANDBOX=1 --user "$(id -u):$(id -g)" node:22-bookworm /bin/sh -c 'node --test test/*.test.mjs'
+      - name: Check both pilot tasks in the same image
+        if: always()
         run: |
-          node --input-type=module <<'NODE'
-          import { chromium } from 'playwright';
-          import assert from 'node:assert/strict';
-          import {readFile} from 'node:fs/promises';
-          import {createHash} from 'node:crypto';
-          const sha = data => createHash('sha256').update(data).digest('hex');
-          const site = 'https://serg1210.github.io/swarm/';
-          const root = '../../site/';
-          const url = site;
-          console.log('Checking LIVE '+url);
-          const browser = await chromium.launch();
-          try {
-            for (const replay of [false,true]) for (const width of [1280,375]) {
-              console.log('SOURCE', replay ? 'replayed data from 57f5e62 on deployed UI' : 'live site and data');
-              const context = await browser.newContext({viewport:{width,height:820},hasTouch:width===375,isMobile:width===375});
-              await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:new URL(url).origin});
-              const page = await context.newPage();
-              page.setDefaultTimeout(15000);
-              const errors = [], responses = [];
-              page.on('pageerror', e => errors.push(e.message));
-              const data=JSON.parse(await readFile(replay?'../../earlier.json':root+'data.json','utf8'));
-              if(replay){
-                await page.route('**/swarm/data.json*',route=>route.fulfill({json:data}));
-                await page.route('https://api.github.com/**',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:[]}));
-              }
-              page.on('response',response=>{
-                const file=new URL(response.url()).pathname.split('/').pop();
-                if(['project-list.mjs','checklist.mjs'].includes(file))
-                  responses.push(response.body().then(async b=>[file,sha(b),sha(await readFile(root+file))]));
-              });
-              await page.goto(url,{waitUntil:'domcontentloaded'});
-              await page.locator('#project-rows .pname',{hasText:/swarm core/i}).first().click();
-              await page.locator('#tab-Versions').click();
-              const more=page.locator('#show-more');
-              if(await more.count())await more.click();
-              const panel=page.locator('#project-panel');
-              const copy=panel.getByRole('button',{name:/Copy checklist for/i});
-              await copy.first().waitFor();
-              const count=await copy.count();
-              assert.ok(count>=2);
-              const titles=await panel.locator('li .t > b').allTextContents();
-              const tested=[];
-              const milestones=data.projects.find(v=>v.id==='core').milestones;
-              for (const idx of [0,count-1]){
-                const button=copy.nth(idx);
-                await button.scrollIntoViewIfNeeded();
-                const box=await button.boundingBox();
-                assert.ok(box && box.x>=-0.5 && box.x+box.width<=width+0.5);
-                if(width===375)await button.tap();
-                else {await button.focus();await page.keyboard.press('Enter');}
-                await page.waitForFunction(id=>document.querySelector('button[data-copy="'+id+'"]').textContent==='Copied',await button.getAttribute('data-copy'));
-                const text=await page.evaluate(()=>navigator.clipboard.readText());
-                assert.equal(text.split('\n')[0],'## '+titles[idx]);
-                const list=text.split('\n').filter(line=>line.startsWith('- ['));
-                const li=button.locator('xpath=ancestor::li');
-                const row=await li.locator('.t').first().innerText();
-                const counts=row.match(/(\d+)\/(\d+)/);
-                assert.equal(list.length,Number(counts[2]));
-                const ms=milestones.find(m=>m.title===titles[idx]);
-                assert.ok(ms && ms.benefit && text.includes(ms.benefit));
-                const expected=ms.tasks.map(t=>'- ['+(t.state==='done'?'x':' ')+'] '+t.ref+' — '+(t.outcome?.trim()||t.title).replace(/\s+/gu,' ').trim());
-                assert.deepEqual(list,expected);
-                for(const [i,t] of ms.tasks.entries()){
-                  assert.equal(list[i].startsWith('- [x]'),t.state==='done');
-                }
-                assert.equal(list.filter(line=>line.startsWith('- [x]')).length,Number(counts[1]));
-                tested.push(text);
-                if (replay) assert.ok(ms.done>0 && ms.done<ms.total);
-                console.log('PASS native clipboard',width,titles[idx],counts[0],sha(text));
-              }
-              assert.notEqual(tested[0],tested[1]);
-              await page.evaluate(()=>{Object.defineProperty(navigator.clipboard,'writeText',{value:async()=>{throw new DOMException('Permission denied','NotAllowedError')}});});
-              const denied=copy.last();
-              await page.waitForTimeout(2100);
-              await denied.focus();
-              await page.keyboard.press('Enter');
-              const fallback=panel.locator('.version-copy code:visible');
-              await fallback.waitFor();
-              assert.equal(await fallback.textContent(),tested[1]);
-              assert.match(await denied.locator('..').innerText(),/Copy manually/);
-              assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),tested[1]);
-              assert.equal(await denied.evaluate(el=>document.activeElement===el),true);
-              assert.equal(await page.evaluate(()=>window.getSelection().toString().trim()),tested[1]);
-              assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-              console.log('PASS',width,'denial, focus and overflow');
-              const assets=await Promise.all(responses);
-              assert.equal(new Set(assets.map(a=>a[0])).size,2);
-              for (const [file,got,want] of assets) {assert.equal(got,want);console.log('VERIFIED MODULE',file,got);}
-              assert.deepEqual(errors,[]);
-              await context.close();
-            }
-          } finally {await browser.close()}
-          NODE
+          docker run --rm --network none --cap-drop ALL -v "$PWD:/work" --security-opt no-new-privileges --pids-limit 512 --memory 4g -w /work -e CI=1 -e NO_COLOR=1 -e HOME=/tmp -e SWARM_SANDBOX=1 --user "$(id -u):$(id -g)" node:22-bookworm /bin/sh -c 'node --test .swarm/projects/core/tasks/checklist-*.test.mjs test/checklist-*.test.mjs test/site-modules.test.mjs'
