@@ -178,3 +178,29 @@ test('JSON in reviewer notes cannot hide a rejection from the GitHub board', asy
   }, other));
   assert.equal(review({ receipt, comments }).state, 'failure');
 });
+
+test('with ownerAgentReview, an agent review recorded by the owner stands in for the second account on the owner\'s own change', () => {
+  const agentPolicy = { ...sensitive, ownerAgent: true };
+  const agent = (verdict = 'approve', sha = head, id = 1) => ({ ...posted, user: user(id), body: `Swarm agent ${verdict} ${sha}` });
+  assert.deepEqual(review({ policy: agentPolicy, comments: [command(), agent()] }), { state: 'success', description: 'Owner-approved + agent review (2/2)' });
+  // Never alone, never on a stale head, never from another account, never without the project opting in.
+  assert.equal(review({ policy: agentPolicy, comments: [agent()] }).state, 'pending');
+  assert.equal(review({ policy: agentPolicy, comments: [command(), agent('approve', work)] }).state, 'pending');
+  assert.equal(review({ policy: agentPolicy, comments: [command(), agent('approve', head, 2)] }).state, 'pending');
+  assert.equal(review({ policy: sensitive, comments: [command(), agent()] }).state, 'pending');
+  assert.equal(review({ policy: agentPolicy, comments: [command(), { ...agent(), updated_at: '2026-01-02T00:00:00Z' }] }).state, 'pending', 'edited comments never count');
+  // At most one approval, and never for a contributor's change.
+  assert.equal(review({ policy: { ...agentPolicy, need: 3 }, comments: [command(), agent()] }).state, 'pending');
+  assert.equal(review({ pr: { ...pr, user: user(2) }, policy: agentPolicy, comments: [command(), agent()] }).state, 'pending');
+  // An agent's rejection blocks, even after an approval.
+  assert.equal(review({ policy: agentPolicy, comments: [command(), agent(), agent('reject')] }).state, 'failure');
+  assert.match(review({ policy: agentPolicy, comments: [command()] }).description, /agent review needed/);
+});
+
+test('core opts in to ownerAgentReview; projects without ownerMayApprove cannot', async () => {
+  const { ownerAgentReview } = await import('../src/quorum.mjs');
+  const core = JSON.parse(fs.readFileSync(new URL('../.swarm/projects/core/project.json', import.meta.url), 'utf8'));
+  assert.equal(ownerAgentReview(core), true);
+  assert.equal(ownerAgentReview({ review: { ownerAgentReview: true } }), false);
+  assert.equal(policyFor([{ filename: 'src/cli.mjs' }], { core, gtm: core }).ownerAgent, true);
+});
