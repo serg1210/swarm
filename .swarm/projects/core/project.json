@@ -81,10 +81,10 @@
     { "id": "first-contribution", "title": "First contribution",
       "benefit": "Find useful work, understand the limits and help another volunteer finish",
       "tasks": ["queue-next-step", "lint-empty-paths", "task-outcome-fields", "schedule-task-limit", "review-in-brief"] },
-    { "id": "1.0", "title": "v1.0 Promises",
+    { "id": "1.0", "opened": "2026-12-12", "title": "v1.0 Promises",
       "benefit": "Every version shows its promise date next to the live forecast, and agents finish one version at a time",
       "tasks": ["focus-current-version", "token-effort", "version-promise", "promise-display", "version-lint"] },
-    { "id": "1.1", "title": "v1.1 Ship day",
+    { "id": "1.1", "opened": "2026-12-12", "title": "v1.1 Ship day",
       "benefit": "A shipped version gets release notes and credits, and everyone who built it hears about it",
       "tasks": ["release-notes", "ship-notice", "stage-and-demo", "boost-effect", "nightly-digest"] }
   ]

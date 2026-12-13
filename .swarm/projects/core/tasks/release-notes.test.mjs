@@ -29,7 +29,7 @@ test('notes carry the benefit, the margin, the outcomes, the credits and the tot
   const what = notes.split("## What's in it")[1].split('## Built by')[0];
   assert.deepEqual(what.trim().split('\n'), ['- Agents finish one version at a time', '- Estimate effort in tokens', '- Versions stay small']);
   const built = notes.split('## Built by')[1].trim().split('\n');
-  assert.deepEqual(built.slice(0, 2), ['- @alice (2 tasks)', '- @bob (1 task)']);
+  assert.deepEqual(built.slice(0, 2), ['- alice (2 tasks)', '- bob (1 task)']);
   assert.ok(!notes.includes('carol'), 'receipts of other tasks do not count');
   assert.equal(lines.filter(Boolean).at(-1), '3 tasks · 1.3M tokens · $1.01 of donated quota');
 });
@@ -49,4 +49,17 @@ test('no promise and small numbers', () => {
   assert.ok(!notes.includes('Promised'));
   assert.ok(!notes.includes('Open to ship'));
   assert.equal(notes.split('\n').filter(Boolean).at(-1), '1 task · 450 tokens · $0.00 of donated quota');
+});
+
+test('a handle is cleaned and never becomes a mention', () => {
+  const evil = 'eve\n# Owned @torvalds [x](https://evil.example)';
+  const notes = releaseNotes({ milestone, tasks: tasks.slice(0, 1), receipts: [receipt('focus', evil, '2026-12-13T10:00:00Z', 10, 10, 0.01)], shippedAt: '2026-12-14T12:00:00Z' });
+  const built = notes.split('## Built by')[1].trim().split('\n')[0];
+  assert.equal(built, '- eveOwnedtorvaldsxhttpsevil.example (1 task)');
+  assert.ok(!notes.includes('@'));
+  assert.ok(!notes.includes('# Owned'));
+  const blank = releaseNotes({ milestone, tasks: tasks.slice(0, 1), receipts: [receipt('focus', '<>!', '2026-12-13T10:00:00Z', 10, 10, 0.01)], shippedAt: '2026-12-14T12:00:00Z' });
+  assert.ok(blank.includes('- anon (1 task)'));
+  const long = releaseNotes({ milestone, tasks: tasks.slice(0, 1), receipts: [receipt('focus', 'x'.repeat(60), '2026-12-13T10:00:00Z', 10, 10, 0.01)], shippedAt: '2026-12-14T12:00:00Z' });
+  assert.ok(long.includes(`- ${'x'.repeat(39)} (1 task)`));
 });

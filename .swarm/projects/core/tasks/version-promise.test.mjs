@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { freezePromise, promiseStatus, movePromise, promisesKept } from '../../../../src/promise.mjs';
-import { ALWAYS_PROTECTED } from '../../../../src/project.mjs';
 import { roadmap } from '../../../../src/milestones.mjs';
+import { lintRepo } from '../../../../src/lint.mjs';
+import { forecast } from '../../../../site/forecast.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const H = 3_600_000;
 const at = (iso, hours) => new Date(Date.parse(iso) + hours * H).toISOString();
@@ -53,25 +57,77 @@ test('promisesKept counts shipped versions only', () => {
   assert.deepEqual(promisesKept([]), { kept: 0, shipped: 0 });
 });
 
-test('promises are protected from contributions', () => {
-  assert.ok(ALWAYS_PROTECTED.includes('.swarm/versions/**'));
+const project = (m2 = {}) => ({
+  tasks: [
+    { id: 'a', ref: 'core/a', size: 'S' }, { id: 'b', ref: 'core/b', size: 'S' },
+    { id: 'c', ref: 'core/c', size: 'M' }, { id: 'd', ref: 'core/d', size: 'S' }, { id: 'e', ref: 'core/e', size: 'S' },
+  ],
+  milestones: [
+    { id: '1.0', title: 'v1.0', benefit: 'x', tasks: ['a', 'b'] },
+    { id: '1.1', title: 'v1.1', benefit: 'y', tasks: ['c', 'd'], opened: '2026-12-12T00:00:00Z', ...m2 },
+    { id: '1.2', title: 'v1.2', benefit: 'z', tasks: ['e'], opened: '2026-12-12T00:00:00Z' },
+  ],
+});
+const history = [
+  { ref: 'core/z1', size: 'S', mergedAt: '2026-12-11T10:00:00Z' },
+  { ref: 'core/z2', size: 'S', mergedAt: '2026-12-11T14:00:00Z' },
+  { ref: 'core/z3', size: 'S', mergedAt: '2026-12-11T18:00:00Z' },
+  { ref: 'core/a', size: 'S', mergedAt: '2026-12-12T02:00:00Z' },
+  { ref: 'core/b', size: 'S', mergedAt: '2026-12-12T05:00:00Z' },
+  { ref: 'core/c', size: 'M', mergedAt: '2026-12-12T08:00:00Z' },
+];
+const OPENED = '2026-12-12T05:00:00.000Z';
+const expected = () => {
+  const f = forecast({ tasks: [{ ref: 'core/c', size: 'M', state: 'open' }, { ref: 'core/d', size: 'S', state: 'open' }], history: history.filter((h) => h.mergedAt <= '2026-12-12T05:00:00Z'), now: new Date(OPENED) });
+  return new Date(Date.parse(OPENED) + f.conservative * H).toISOString();
+};
+const states = (done) => (t) => (done.includes(t.id) ? 'done' : 'open');
+
+test('a version opens when the one before it completes, and its promise is fixed from that moment', () => {
+  const plan = roadmap(project(), { state: states(['a', 'b', 'c']), history, now: new Date('2026-12-12T10:00:00Z') });
+  const [first, second, third] = plan.milestones;
+  assert.equal('promise' in first, false, 'no opened date, no promise');
+  assert.equal(second.promise.openedAt, OPENED, 'opened is earlier than the previous version completing');
+  assert.equal(second.promise.promiseAt, expected());
+  assert.equal(second.promise.basis, 'forecast');
+  assert.ok(['ahead', 'on-track', 'at-risk'].includes(second.promise.status));
+  assert.equal('promise' in third, false, 'not open while the version before it is unfinished');
+  const later = roadmap(project(), { state: states(['a', 'b', 'c']), history: [...history, { ref: 'core/q', size: 'S', mergedAt: '2026-12-12T09:00:00Z' }], now: new Date('2026-12-12T11:00:00Z') });
+  assert.equal(later.milestones[1].promise.promiseAt, expected(), 'later merges never move a promise');
 });
 
-test('roadmap attaches promises to the milestones that have one', () => {
-  const now = new Date(at(OPEN, 24));
-  const project = {
-    tasks: [{ id: 'a', ref: 'core/a', size: 'S' }, { id: 'b', ref: 'core/b', size: 'S' }, { id: 'c', ref: 'core/c', size: 'M' }],
-    milestones: [{ id: '1.0', title: 'v1.0', benefit: 'x', tasks: ['a', 'b'] }, { id: '1.1', title: 'v1.1', benefit: 'y', tasks: ['c'] }],
-  };
-  const history = [{ ref: 'core/a', size: 'S', mergedAt: at(OPEN, 2) }, { ref: 'core/z', size: 'S', mergedAt: at(OPEN, 3) }];
-  const promises = { '1.0': { id: '1.0', openedAt: OPEN, promiseAt: at(OPEN, 200), basis: 'forecast', moves: [] } };
-  const plan = roadmap(project, { state: (t) => (t.id === 'a' ? 'done' : 'open'), history, now, promises });
-  const [first, second] = plan.milestones;
-  assert.equal(first.promise.promiseAt, at(OPEN, 200));
-  assert.equal(first.promise.basis, 'forecast');
-  assert.ok(['ahead', 'on-track', 'at-risk'].includes(first.promise.status));
-  assert.equal(typeof first.promise.marginHours, 'number');
-  assert.equal('promise' in second, false);
-  const without = roadmap(project, { state: (t) => (t.id === 'a' ? 'done' : 'open'), history, now });
-  assert.equal('promise' in without.milestones[0], false);
+test('a shipped version reports its margin', () => {
+  const done = [...history, { ref: 'core/d', size: 'S', mergedAt: '2026-12-12T09:00:00Z' }];
+  const p = roadmap(project(), { state: states(['a', 'b', 'c', 'd']), history: done, now: new Date('2026-12-13T00:00:00Z') }).milestones[1].promise;
+  assert.equal(p.shippedAt, '2026-12-12T09:00:00Z');
+  assert.ok(['early', 'on-time', 'late'].includes(p.status));
+  assert.equal(p.marginHours, (Date.parse(p.promiseAt) - Date.parse('2026-12-12T09:00:00Z')) / H);
+});
+
+test('a maintainer move is kept with its reason', () => {
+  const move = { promiseAt: '2026-12-30T00:00:00.000Z', reason: 'Scope added: digest', at: '2026-12-12T09:00:00Z' };
+  const p = roadmap(project({ promise: move }), { state: states(['a', 'b']), history, now: new Date('2026-12-12T10:00:00Z') }).milestones[1].promise;
+  assert.equal(p.promiseAt, move.promiseAt);
+  assert.deepEqual(p.moves, [{ from: expected(), to: move.promiseAt, reason: move.reason, at: move.at }]);
+});
+
+test('an opened date later than the previous version wins', () => {
+  const p = roadmap(project({ opened: '2026-12-12T07:00:00Z' }), { state: states(['a', 'b']), history, now: new Date('2026-12-12T10:00:00Z') }).milestones[1].promise;
+  assert.equal(p.openedAt, '2026-12-12T07:00:00.000Z');
+});
+
+function lintMilestone(extra) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-promise-'));
+  const dir = path.join(root, '.swarm', 'projects', 'p');
+  fs.mkdirSync(path.join(dir, 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ name: 'P', paths: ['src/**'], verify: [{ name: 't', run: 'true' }], milestones: [{ id: 'm', benefit: 'Something', tasks: ['a'], ...extra }] }));
+  fs.writeFileSync(path.join(dir, 'tasks', 'a.md'), '---\ntitle: "A"\nsize: "S"\n---\nDo it.\n');
+  return lintRepo(root).map((p) => p.problem);
+}
+
+test('lint checks opened and promise', () => {
+  assert.deepEqual(lintMilestone({ opened: '2026-12-12', promise: { promiseAt: '2026-12-20T00:00:00Z', reason: 'Scope added', at: '2026-12-13T00:00:00Z' } }), []);
+  assert.ok(lintMilestone({ opened: 'next week' }).includes('milestone "m": opened must be an ISO date'));
+  assert.ok(lintMilestone({ promise: { promiseAt: '2026-12-20T00:00:00Z', at: '2026-12-13T00:00:00Z' } }).includes('milestone "m": promise needs promiseAt, at and a reason'));
+  assert.ok(lintMilestone({ promise: { promiseAt: 'soon', reason: 'x', at: '2026-12-13T00:00:00Z' } }).includes('milestone "m": promise needs promiseAt, at and a reason'));
 });

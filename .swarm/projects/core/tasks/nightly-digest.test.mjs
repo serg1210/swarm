@@ -28,22 +28,29 @@ test('the last 24 hours, by project, with the versions that moved', () => {
   assert.deepEqual(lines, [
     '# Swarm, 2026-12-12: 4 tasks merged',
     '## Swarm core',
-    '- Focus (@alice)',
-    '- Effort (@bob)',
+    '- Focus (alice)',
+    '- Effort (bob)',
     'v1.0 Promises: 2 tasks today',
     '## GTM harness',
-    '- FAQ (@dana)',
-    '- zzz (@erin)',
+    '- FAQ (dana)',
+    '- zzz (erin)',
   ]);
 });
 
 test('singular forms', () => {
   const text = dailyDigest({ receipts: [r('core', 'c', 'alice', '2026-12-12T22:00:00Z')], projects, now });
   const lines = text.trim().split('\n').filter(Boolean);
-  assert.deepEqual(lines, ['# Swarm, 2026-12-12: 1 task merged', '## Swarm core', '- Promise (@alice)', 'v1.1 Ship day: 1 task today']);
+  assert.deepEqual(lines, ['# Swarm, 2026-12-12: 1 task merged', '## Swarm core', '- Promise (alice)', 'v1.1 Ship day: 1 task today']);
 });
 
 test('a quiet day says so and nothing else', () => {
   assert.equal(dailyDigest({ receipts: [r('core', 'a', 'x', '2026-12-10T00:00:00Z')], projects, now }).trim(), '# Swarm, 2026-12-12: no merges in the last 24 hours');
   assert.equal(dailyDigest({ receipts: [], projects: [], now }).trim(), '# Swarm, 2026-12-12: no merges in the last 24 hours');
+});
+
+test('a handle is cleaned and never becomes a mention', () => {
+  const text = dailyDigest({ receipts: [r('core', 'c', 'mallory\n## @everyone [x](y)', '2026-12-12T22:00:00Z')], projects, now });
+  assert.ok(text.includes('- Promise (malloryeveryonexy)'));
+  assert.ok(!text.includes('@'));
+  assert.equal(text.split('\n').filter((l) => l.startsWith('## ')).length, 1);
 });

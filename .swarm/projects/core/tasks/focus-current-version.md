@@ -23,10 +23,12 @@ small pull, so a version ships sooner. See `docs/RELEASES.md`, step 3.
 - `pickTask(candidates, { siblings, random, focus })` passes `focus` to `pickWeight`.
 - New export `versionFocus(projects, rows)` in `src/milestones.mjs`. `projects` are project
   objects with `id` and an optional `milestones` list (`{ id, tasks: [taskId] }`); `rows` are
-  `openTasks()` rows (`{ task: { ref }, state }`). For each project with milestones, the
-  current version is the first milestone with any task whose row state is not `done` (a task
-  with no row counts as not done), and the next version is the milestone listed after it.
-  Return `{ current, next }`, two `Set`s holding the refs of every task in those milestones.
+  `openTasks()` rows (`{ task: { ref }, state }`). A milestone task with no row (for example a
+  task file moved to `tasks/delivered/`) is ignored, the way `milestoneProgress` ignores ids it
+  cannot find, and a milestone left with no tasks is skipped. For each project with milestones,
+  the current version is the first remaining milestone with any task whose row state is not
+  `done`, and the next version is the remaining milestone listed after it. Return
+  `{ current, next }`, two `Set`s holding the refs of the tasks with rows in those milestones.
   A project with no milestones, or with every milestone done, adds nothing.
 - Both `pickTask` calls in `src/cli.mjs` (the regular run and the boost) pass
   `focus: versionFocus(<projects in that run>, rows)`.

@@ -26,7 +26,10 @@ nothing. See `docs/RELEASES.md`, "Three layers".
     `# Swarm, <date>: no merges in the last 24 hours` when nothing counts, in which case nothing
     else follows.
   - For each project with merges, in the order given: `## <name>`, then one bullet per merged
-    task, oldest first: `- <task title> (@<handle>)`. A task missing from `tasks` shows its id.
+    task, oldest first: `- <task title> (<handle>)`. A task missing from `tasks` shows its id.
+    A handle is text the contributor chose, so it is never prefixed with `@` and is cleaned
+    first: every character other than ASCII letters, digits, `-`, `_` and `.` is removed, the
+    result is cut to 39 characters, and an empty result becomes `anon`.
   - Under the bullets, for each milestone that gained merges, in the order listed:
     `<milestone title>: <n> task|tasks today`.
 - `swarm digest [--out <file>]` prints (or writes) the digest for the current checkout.

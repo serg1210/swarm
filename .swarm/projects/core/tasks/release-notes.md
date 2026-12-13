@@ -29,9 +29,12 @@ as a GitHub release; this task only builds the text. See `docs/RELEASES.md`, ste
     Then `Open to ship: <h> hours.`, the hours from `openedAt` to `shippedAt`, rounded.
   - A `## What's in it` section with one bullet per task: its `outcome`, or its `title` when it
     has none.
-  - A `## Built by` section with one bullet per person: `@<handle> (<n> task|tasks)`. Only the
+  - A `## Built by` section with one bullet per person: `<handle> (<n> task|tasks)`. Only the
     earliest receipt of each of the version's tasks counts. Sorted by task count, most first,
-    then by handle.
+    then by handle. A handle is text the contributor chose, not a verified GitHub login, so it
+    is never prefixed with `@` (that would notify whoever owns that login) and it is cleaned
+    first: every character other than ASCII letters, digits, `-`, `_` and `.` is removed, the
+    result is cut to 39 characters, and an empty result becomes `anon`.
   - A last line `<n> tasks · <tokens> tokens · $<cost> of donated quota` (`1 task` in the
     singular), over those same
     receipts: tokens are input plus output, written `1.2M` from a million (one decimal), `113k`

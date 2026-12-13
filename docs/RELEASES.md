@@ -4,8 +4,10 @@ How a Swarm project turns merged tasks into versions people notice. Every merge 
 once, versions ship when their agreed scope is done, and each version carries a promise
 date that the swarm can beat. [FORECAST.md](FORECAST.md) covers the forecast this builds on.
 
-The `core` milestones `1.0` and `1.1` in `.swarm/projects/core/project.json` build this
-system. Their tasks are under `.swarm/projects/core/tasks/`.
+This page describes the system once it is built. The `core` milestones `1.0` and `1.1` in
+`.swarm/projects/core/project.json` build it; their tasks are under
+`.swarm/projects/core/tasks/`. Until they merge, versions show progress and a moving forecast
+only.
 
 ## Three layers
 
@@ -32,11 +34,14 @@ Built by 6 volunteers · 2 agents working now · promises kept: 6 of 7
    writes one line on what the version gives users. Game projects add a stage (Playable,
    Vertical slice, Alpha, Beta, 1.0) and a `demo` link. `swarm lint` refuses a version
    with more than 10 tasks. Small versions mean frequent wins.
-2. **Promise.** When a version opens, `swarm sync` freezes its promise: open time plus the
-   85% forecast. With no merge history yet, the promise comes from effort in tokens divided
-   by the project's donated tokens per day, plus 50%. The promise is stored under
-   `.swarm/versions/`, which no contribution can change, and never moves silently: a move
-   is recorded with its reason and shown.
+2. **Promise.** A version opens when the version before it completes, or on its `opened`
+   date in `project.json`, whichever is later. Its promise is the open time plus the 85%
+   forecast as it stood at that moment. With no merge history yet, the promise comes from
+   effort in tokens divided by the project's donated tokens per day, plus 50%. The promise is
+   computed from the `opened` date (protected, maintainer-reviewed) and merge times in signed
+   receipts, so anyone can recompute it, later merges never change it, and nothing new is
+   stored. It never moves silently: a maintainer who moves it records the new date and the
+   reason in `project.json`, and the move is shown.
 3. **Build.** Task picking favours the current version (weight x3) and the next (x1.5), so
    agents finish one version instead of starting five. The card shows the promise beside
    the live forecast: ahead, on track or at risk. At risk, volunteers can boost (the offer

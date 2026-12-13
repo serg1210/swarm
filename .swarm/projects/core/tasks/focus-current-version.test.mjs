@@ -43,9 +43,13 @@ test('versionFocus finds the first unfinished version and the one after it', () 
   assert.deepEqual([...f.current], ['core/c']);
   assert.deepEqual([...f.next], ['core/d']);
 
-  f = versionFocus(projects, rows({ a: 'done', b: 'done', c: 'done' }));
-  assert.deepEqual([...f.current], ['core/d'], 'a task with no row counts as not done');
-  assert.equal(f.next.size, 0);
+  f = versionFocus(projects, rows({ b: 'done', c: 'open', d: 'open' }));
+  assert.deepEqual([...f.current], ['core/c'], 'a task with no row is ignored, so version 1 counts as done');
+  assert.deepEqual([...f.next], ['core/d']);
+
+  f = versionFocus(projects, rows({ c: 'open', d: 'open' }));
+  assert.deepEqual([...f.current], ['core/c'], 'a version with no loaded tasks is skipped');
+  assert.deepEqual([...f.next], ['core/d']);
 
   f = versionFocus(projects, rows({ a: 'done', b: 'done', c: 'done', d: 'done' }));
   assert.equal(f.current.size, 0);
