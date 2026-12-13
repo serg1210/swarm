@@ -1,0 +1,22 @@
+name: Compare Docker test results for PR 221
+on:
+  push:
+    branches: [codex/verify-221-docker]
+permissions:
+  contents: read
+jobs:
+  docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [53d26f638a32b2fc86f02b8ffd57fd3d62e34f7a, 0c7ad0b760f3adf4570833956183314f18ba04f7]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - name: Run repository tests with full failure output
+        run: |
+          docker run --rm --network none --cap-drop ALL -v "$PWD:/work" --security-opt no-new-privileges --pids-limit 512 --memory 4g -w /work -e CI=1 -e NO_COLOR=1 -e HOME=/tmp -e SWARM_SANDBOX=1 --user "$(id -u):$(id -g)" node:22-bookworm /bin/sh -c 'node --test test/*.test.mjs'
