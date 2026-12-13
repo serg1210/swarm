@@ -95,6 +95,7 @@ export function accept(state, data, now = Date.now()) {
         sample.at > now || now - sample.at >= 86400000) continue;
     try {
       state[kind] = { at: sample.at, rows: projectRows(kind, sample.rows) };
+      if (sample.failed === true) state[kind].failed = true;
       changed = true;
     } catch { /* A broken source cannot erase another source's good data. */ }
   }
@@ -102,7 +103,7 @@ export function accept(state, data, now = Date.now()) {
 }
 
 export function freshness(state, now = Date.now()) {
-  const fresh = kind => Boolean(state[kind] && now - state[kind].at < freshFor[kind] && !state[kind].failed);
+  const fresh = kind => Boolean(state[kind] && now >= state[kind].at && now - state[kind].at < freshFor[kind] && !state[kind].failed);
   const signals = fresh('comments'), prs = fresh('pulls');
   const times = feeds.filter(k => state[k]).map(k => state[k].at);
   return { signals, prs, live: signals && prs, syncedAt: times.length ? Math.min(...times) : 0 };

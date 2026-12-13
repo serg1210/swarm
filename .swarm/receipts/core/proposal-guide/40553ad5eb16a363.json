@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "proposal-guide",
+  "base": "3730b399f91a875ce0c934050a5a5890e4f8ab3a",
+  "work": "4917a506add7e5540a37ef7e06b43777b81f0120",
+  "tree": "10cab01e1f971ab6ed089cad4ed550ff3022a97d",
+  "diffSha256": "7d947a5c7b6df28a793ccf6f96813294f0f214c789336484ac3cc7ae920e5db0",
+  "filesChanged": 1,
+  "linesChanged": 44,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 130015
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 106946,
+      "outputSha256": "d1f71ba50d164a32182d817a136ccd9b30fd757b20f0f398f563d763eb6ac7e1"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/proposal-guide.test.mjs",
+      "exit": 0,
+      "ms": 123,
+      "outputSha256": "5471a102bc809d6d01d79e825d9e497e56de135fb1e230f73fca9c3f90189f3c"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "555cb7b439a79d50e71cf035bdf7c94a4de1dc3472eb5d3ffd06d592f901c7a2",
+    "approach": "Plain Markdown in the style of docs/FIRST-CONTRIBUTION.md: short sections, plain words, links to the live GitHub pages. Checked the word count (318, inside 100–350) and that the template sits in a fenced block that names impact, evidence, change and check, as the protected test reads it."
+  },
+  "ts": "2026-12-12T23:26:02.114Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "Rkv9uHK1dY0OOq3+OAwHgznhmqLmKlrliTfg4KNZz+Mj2mukc17zKrzG/hycAV7juwtJbsMcdVMR4+mEKpdBAg=="
+}

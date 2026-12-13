@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accept, freshness, openPulls, pageForReuse, projectRows, readActivity, retryAt } from '../site/activity.mjs';
 import { activeClaims, checkIns, workingNow, taskActivity } from '../site/live.mjs';
-import { liveProject, projectCard } from '../site/cards.mjs';
+import { firstCard } from '../site/first.mjs';
+import { liveProject, projectCard, pieceTip, selectedTask, projectLayers } from '../site/cards.mjs';
 import { impactSummary } from '../site/impact.mjs';
 
 const now = Date.parse('2026-12-12T20:00:00Z');
@@ -102,4 +103,38 @@ test('reused pages keep pagination boundaries while discarding unrelated GitHub 
   const pulls = pageForReuse('pulls', [{ ...pr(42), body: 'Discard descriptions' }]);
   assert.doesNotMatch(JSON.stringify(pulls), /Discard/);
   assert.deepEqual(projectRows('pulls', pulls), projectRows('pulls', [pr(42)]));
+});
+
+test('stale PRs and missing claim data never offer the two tasks from the Pages snapshot', () => {
+  const tasks = ['core/queue-next-step', 'core/pace-metric'].map(ref => ({ ref, title: ref, state: 'open' }));
+  const p = { id: 'core', tasks, milestones: [{ tasks }] };
+  const reviews = tasks.map(({ ref }, i) => ({ ref, n: 150 + i, url: 'https://github.com/serg1210/swarm/pull/' + (150 + i) }));
+  const board = (live, prsFresh, pulls) => ({ ...p, ...liveProject(p, { live, prsFresh, pulls, now, forecast: () => ({}) }) });
+  for (const stale of [board(false, false, []), board(false, false, reviews), board(false, true, [])]) {
+    assert.equal(stale.open, 0);
+    assert.equal(stale.review, 0);
+    assert.equal(selectedTask(stale), null);
+    assert.equal(selectedTask(stale, tasks[0].ref), null);
+    assert.doesNotMatch(firstCard([stale]), /--task/);
+    assert.match(pieceTip(stale.tasks[0]), /Availability unknown/);
+    assert.doesNotMatch(pieceTip(stale.tasks[0]), /Work on this/);
+    const layers = projectLayers(stale);
+    assert.match(layers, /unconfirmed/);
+    assert.doesNotMatch(layers, /Open now|id="work"|id="cmd"/);
+  }
+  assert.equal(board(false, true, reviews).review, 2);
+  assert.equal(board(true, true, reviews).open, 0);
+  assert.equal(board(true, true, []).open, 2);
+  assert.equal(selectedTask(board(true, true, []))?.ref, tasks[0].ref);
+});
+
+test('a failed refresh stays unconfirmed after restore and future timestamps cannot appear live', () => {
+  const cache = { comments: { at: now, rows: [signal(1)], failed: true }, pulls: { at: now, rows: [] } };
+  const state = {};
+  accept(state, JSON.parse(JSON.stringify(cache)), now);
+  assert.equal(freshness(state, now).signals, false);
+  assert.equal(freshness(state, now - 1).prs, false);
+  accept(state, { comments: { at: now + 1, rows: [] } }, now + 1);
+  assert.equal(freshness(state, now + 1).live, true);
+  assert.equal(checkIns(state.comments.rows, now + 1).length, 0);
 });
