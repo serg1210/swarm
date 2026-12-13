@@ -6,12 +6,15 @@
 /** The most one `swarm boost --usd` may spend; beyond it, `--unlimited` says so explicitly. */
 export const BOOST_MAX_USD = 500;
 
+/** The least one agent run starts with, so the least `swarm boost --usd` may ask for. */
+export const BOOST_MIN_USD = 0.25;
+
 /**
  * Budget for the next agent run, or null when less than `minRunUsd` is left. What is left is
  * rounded to a tenth of a cent first, so floating-point noise (0.0999…) counts as 0.10, then down
  * to whole cents. With no limit (`totalUsd` Infinity) every run gets `perRunCap`.
  */
-export function nextRunBudget(totalUsd, spentUsd, { perRunCap = 3, minRunUsd = 0.25 } = {}) {
+export function nextRunBudget(totalUsd, spentUsd, { perRunCap = 3, minRunUsd = BOOST_MIN_USD } = {}) {
   if (totalUsd === Infinity) return perRunCap;
   const left = Math.floor(Math.round((totalUsd - spentUsd) * 1000) / 10) / 100;
   if (!(left >= minRunUsd)) return null;
@@ -33,10 +36,14 @@ export function boostTargets(rows, { task, feature, milestone } = {}) {
   });
 }
 
-/** The amount given with --usd, checked. */
+/**
+ * The amount given with --usd, checked. Text must be plain decimal digits (`5`, `12.5`), so hex,
+ * exponents, signs and padding are refused rather than read as some other amount.
+ */
 export function parseBoostUsd(value) {
-  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : NaN;
   if (!Number.isFinite(n) || n <= 0) throw new RangeError(`--usd needs an amount in dollars above zero, for example --usd 5${value === undefined ? '' : ` (got "${value}")`}.`);
+  if (n < BOOST_MIN_USD) throw new RangeError(`--usd needs at least $${BOOST_MIN_USD.toFixed(2)}, the least one run starts with (got "${value}").`);
   if (n > BOOST_MAX_USD) throw new RangeError(`A boost with an amount spends at most $${BOOST_MAX_USD} at a time; ask for $${BOOST_MAX_USD} or less, or use --unlimited to run until your plan stops it.`);
   return n;
 }

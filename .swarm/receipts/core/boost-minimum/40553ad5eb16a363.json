@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "boost-minimum",
+  "base": "27c70bb817fc9af6feec814d63069cf815cd966f",
+  "work": "b2a4f505d40ac7a634eb82a7158eba9cf4d7d8ca",
+  "tree": "053b8632189695c9a398a63e2526a999ad37aa67",
+  "diffSha256": "1794a4f39f198e86f74809d932c7ea881add7490c3ea71805ca1a44d850984be",
+  "filesChanged": 2,
+  "linesChanged": 47,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 72541,
+    "outputTokens": 4108,
+    "costUsd": 0.19572699999999998,
+    "turns": 9,
+    "durationMs": 32442
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 114288,
+      "outputSha256": "627da0b0d4081bb879854d963c772c7b6cc9839e08969034c32089397be6fa83"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/boost-minimum.test.mjs",
+      "exit": 0,
+      "ms": 113,
+      "outputSha256": "834fbda36db9db5db0ad9fddc7cbb200ce8e7068b1d398e53cfc3db69504c798"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Grep": 1,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "aae7505011fb9a5fdd7c0df20f59d7ab893997ffd386c8cf7070f3cca66c1541",
+    "approach": "I used only the built-in `node:test` and `node:assert/strict`, like the rest of the suite, with no new dependencies. A regex runs before `Number()` because `Number()` alone accepts hex, exponents and spacing, which is what caused the bug. The parser stays small and keeps its current `RangeError` style.\n\nI compared the new behaviour with the existing tests in `test/boost.test.mjs`: the bad-value list, the `500.01` cap case and the CLI cases `--usd 0` and `--usd 750`. Each still hits the same error. I also checked that every case in `.swarm/projects/core/tasks/boost-minimum.test.mjs` matches the new rules."
+  },
+  "ts": "2026-12-13T21:39:38.128Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "l6TDVrwfweZzYDlE2ATIachB7++EUK6BilTME6ddxhldPmZDaxS66JHG7ucKomdOkez7E0n2gtec4X2vPfVlAA=="
+}
