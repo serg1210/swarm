@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "schedule-hours-cap",
+  "base": "626ef6acde36f25b4ae7283dc29850d8f4cd739a",
+  "work": "89bf95c153a9bccc11872c25a10647a91ac896fc",
+  "tree": "445eb1dae8e8a633d26eaec8cd397a58251d4d7a",
+  "diffSha256": "4581d96f952d9e65da279baa5cda9c82d7627df47804cbf2db9e25d827b50bcc",
+  "filesChanged": 2,
+  "linesChanged": 19,
+  "agent": {
+    "runner": "codex",
+    "model": "gpt-6-astra",
+    "version": null,
+    "modelSource": "config"
+  },
+  "usage": {
+    "inputTokens": 167463,
+    "outputTokens": 960,
+    "costUsd": 0.465798,
+    "turns": 1,
+    "durationMs": 27042,
+    "costEstimated": true
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 63582,
+      "outputSha256": "d26f5cf8dbc7af234c4dd166b2679ce80b22808510f33bf95c146d36281f5035"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/schedule-hours-cap.test.mjs",
+      "exit": 0,
+      "ms": 104,
+      "outputSha256": "39a9c07dea03ae8bf4a4a21b5e54434317ec55772b86c668597926e75b2cd7f2"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "gpt-6-astra",
+    "modelSource": "config",
+    "runner": "codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "479b548808243e8e28e8448fd7a35d8d7d069660efd6472d21a2eac357d0448e",
+    "approach": "Reused the scheduler’s numeric parsing and added a single upper-bound check before it generates launchd or cron output. Added regression coverage for both platforms using the repository’s built-in `node:test` and `node:assert/strict` APIs. Swarm will run the suite and pinned check offline."
+  },
+  "ts": "2026-12-13T22:34:08.190Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "03VWtoS44dule9DJYiEg+RA3PbZCzR6QM82nq4YTJkNPWD+6+oCN4iyO8uiK9V+ifEp0UAHLeQr+lfaPkmeqBw=="
+}
