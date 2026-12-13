@@ -1,6 +1,6 @@
 // Runs the official OpenAI Codex CLI headlessly, under the volunteer's own login.
-// Codex applies its own OS sandbox: `workspace-write` confines writes to the work directory
-// and disables network access.
+// Codex applies its own OS sandbox, set by a permission profile (permissionProfile below): it reads
+// only system files and the work directory, writes only the work directory, and has no network.
 //
 // Unlike the Claude runner, which gets file tools only, Codex reads and edits through a shell
 // inside that sandbox. The prompt tells it not to run the project's code; nothing but Codex's
@@ -17,8 +17,19 @@ export const name = 'codex';
 /** Tells the prompt builder this agent works through a shell rather than file tools. */
 export const hasShell = true;
 
+/**
+ * Codex's permission profile, as a `-c` override. `:minimal` is the system files a shell needs, so
+ * ~/.ssh, ~/.aws, ~/.swarm/identity.json and the rest of the home directory cannot be read. The
+ * clone's .git stays read-only: Swarm runs git there afterwards, outside any sandbox.
+ * The built-in `workspace-write` sandbox reads the whole disk, so it is not used.
+ */
+export function permissionProfile(readOnly = false) {
+  const clone = readOnly ? '"read"' : '{"."="write", ".git"="read", ".codex"="read", ".agents"="read"}';
+  return `permissions.swarm.filesystem={":minimal"="read", ":workspace_roots"=${clone}}`;
+}
+
 export function buildArgs({ cwd, model, readOnly = false }) {
-  const args = ['exec', '--json', '--sandbox', readOnly ? 'read-only' : 'workspace-write', '--skip-git-repo-check', '--ignore-user-config', '-C', cwd];
+  const args = ['exec', '--json', '-c', 'default_permissions="swarm"', '-c', permissionProfile(readOnly), '--skip-git-repo-check', '--ignore-user-config', '-C', cwd];
   // No web search and no ChatGPT apps: the task is done from the repository alone.
   args.push('-c', 'web_search="disabled"', '--disable', 'apps');
   if (model) args.push('--model', model);

@@ -126,8 +126,9 @@ test('codex stream parsing', () => {
   assert.equal(parseCodex(JSON.stringify({ type: 'turn.failed', error: { message: 'rate limited' } })).error, 'rate limited');
   assert.equal(codexHasShell, true);
   const args = codexArgs({ cwd: '/w' });
-  assert.ok(args.includes('workspace-write') && args.includes('web_search="disabled"') && args.includes('--ignore-user-config'));
-  assert.ok(codexArgs({ cwd: '/w', readOnly: true }).includes('read-only'));
+  assert.ok(args.includes('default_permissions="swarm"') && args.includes('web_search="disabled"') && args.includes('--ignore-user-config'));
+  assert.ok(!args.includes('--sandbox'), 'the built-in sandboxes read the whole disk');
+  assert.ok(codexArgs({ cwd: '/w', readOnly: true }).some((a) => a.includes('":workspace_roots"="read"')));
 });
 
 test('quota guard keeps a reserve and honours --only-if-expiring', () => {
