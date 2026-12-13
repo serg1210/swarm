@@ -25,40 +25,72 @@ async function loadDriver(doc) {
   }
 }
 
-export function setupTour(doc, load = loadDriver) {
-  const button = doc.getElementById('tour');
-  const status = doc.getElementById('tour-status');
-  let driver, active = false;
-  const finish = () => {
-    active = false;
-    button.focus();
-  };
+export function setupTour(doc, { load = loadDriver, prepare, start }) {
+  const byId = id => doc.getElementById(id);
+  const button = byId('tour');
+  const status = byId('tour-status');
+  const activity = byId('signals');
+  let driver, tour;
   button.addEventListener('click', async () => {
-    if (active || button.disabled) return;
+    if (tour || button.disabled) return;
     status.textContent = '';
     button.disabled = true;
+    const wasOpen = activity.open;
+    let completed = false;
+    const finish = () => {
+      tour = null;
+      if (!completed) {
+        activity.open = wasOpen;
+        button.focus();
+      }
+    };
     try {
       driver ??= await load(doc);
-      const tour = driver({
+      prepare();
+      // A refresh may replace the row. Resolve it by repository and project
+      // every time, including when going back from the preview.
+      const preview = byId('ask-ai')?.dataset;
+      if (!preview || !validRef(preview.preview)) {
+        status.textContent = 'No task is ready to preview. Check task availability below.';
+        return;
+      }
+      const { repo, preview: ref } = preview;
+      const id = repo + '#' + ref.split('/')[0];
+      const contribute = () => byId('row-' + id)?.querySelector('[data-action="contribute"]');
+      if (!contribute() || contribute().closest('[hidden]')) {
+        status.textContent = 'Clear the project search to show the recommended task.';
+        return;
+      }
+      tour = driver({
         animate: false, allowClose: true, showProgress: true,
-        disableActiveInteraction: true, onDestroyed: finish,
+        popoverClass: 'swarm-tour', prevBtnText: 'Back',
+        disableActiveInteraction: false, onDestroyed: finish,
+        doneBtnText: 'Start my first contribution',
+        onDoneClick() {
+          const current = byId('ask-ai')?.dataset;
+          completed = current?.repo === repo && current.preview === ref;
+          tour.destroy();
+          if (completed) start(id, ref);
+          else status.textContent = 'This task is no longer available. Check the project for open work.';
+        },
         steps: [
-          { element: '#rows', popover: { title: 'Choose a project',
-            description: 'Look for Contribute to find open work. Explore work opens a public project for browsing.' } },
-          { element: '#first-task', popover: { title: 'Preview a task',
-            description: 'If a task is available, copy the request into Claude Code or Codex. Review the plan before you approve a run.' } },
-          { element: '#signals > summary', popover: { title: 'Follow the work',
-            description: 'Open activity to see what agents are working on and which pull requests are ready for review.' } },
+          { element: contribute, popover: { title: 'Choose a project',
+            description: 'Click Contribute to see one open task. You can review it before you use any AI quota.' } },
+          { element: '#first-task', popover: { title: 'Preview your task',
+            description: 'Copy the request to try it in Claude Code or Codex. You decide whether to run it.' } },
+          { element: '#signals', onHighlightStarted() { activity.open = true; },
+            popover: { title: 'Follow the work',
+              description: 'See what’s in progress and what shipped. Open your task setup next. Nothing runs until you approve.' } },
         ],
       });
-      button.disabled = false;
-      active = true;
       tour.drive();
     } catch {
-      button.disabled = false;
-      status.textContent = 'Tour unavailable. Choose Contribute on a project with open tasks to preview one.';
+      tour?.destroy();
       finish();
+      status.textContent = 'Tour unavailable. Choose Contribute on a project with open tasks to preview one.';
+    } finally {
+      button.disabled = false;
     }
   });
-  return () => active;
+  return () => tour;
 }
