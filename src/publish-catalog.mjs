@@ -1,4 +1,4 @@
-import { catalogEntries, home } from './catalog-entries.mjs';
+import { catalogEntries, currentRepository, home } from './catalog-entries.mjs';
 import { catalogSnapshot } from './catalog-snapshot.mjs';
 import { publicTasks } from './catalog-tasks.mjs';
 
@@ -15,10 +15,11 @@ async function readPublic(url, signal) {
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
-async function loadPublic({ repo, project }) {
+async function loadPublic(entry) {
+  const { repo, project } = entry;
   const signal = AbortSignal.timeout(7000);
   const meta = await readPublic('https://api.github.com/repos/' + repo, signal);
-  if (meta.private !== false || meta.full_name.toLowerCase() !== repo || !Number.isSafeInteger(meta.id)) return null;
+  if (!currentRepository(entry, meta)) return null;
   const feed = await readPublic(`https://raw.githubusercontent.com/${repo}/HEAD/.swarm/site-data.json`, signal);
   const row = feed.projects.find(p => p?.id === project);
   return row && { ...row, repo, repoId: meta.id };
@@ -35,7 +36,7 @@ export async function buildCatalog(registry, local, load = loadPublic) {
     try {
       const row = await load(entry);
       if (row?.id !== entry.project || typeof row.repo !== 'string' || row.repo.toLowerCase() !== entry.repo ||
-          row.available === false || !Array.isArray(row.tasks)) return null;
+          (entry.repoId && row.repoId !== entry.repoId) || row.available === false || !Array.isArray(row.tasks)) return null;
       return { repo: entry.repo, id: entry.project, tasks: publicTasks(entry.project, row.tasks),
         ...(Number.isSafeInteger(row.repoId) && row.repoId > 0 ? { repoId: row.repoId } : {}) };
     } catch { return null; }
