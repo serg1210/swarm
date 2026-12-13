@@ -58,8 +58,6 @@ jobs:
       - name: Check the optional outline against real Repomix
         if: matrix.tool == 'repomix'
         run: |
-          npm install --prefix tools/repomix --package-lock-only --ignore-scripts --no-fund --no-audit
-          cat tools/repomix/package-lock.json
           npm ci --prefix tools/repomix --ignore-scripts --no-fund --no-audit
           node --test test/context.test.mjs
           node tools/repomix/smoke.mjs "$GITHUB_WORKSPACE/tools/repomix/node_modules/repomix/bin/repomix.cjs"
