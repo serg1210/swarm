@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "catalog-title-clean",
+  "base": "c9f3ec6159df6d8a1c8d5836f149e147101c3183",
+  "work": "4ffe5c37adcc3e1303753b8c76ba5ebfd04360bd",
+  "tree": "0f3061dfea293762e830a394439969feab029622",
+  "diffSha256": "c456081490abe2cb48e92861c7d86c953088ddb04a9f481f485ec7122d340a1c",
+  "filesChanged": 2,
+  "linesChanged": 54,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 79048,
+    "outputTokens": 5554,
+    "costUsd": 0.20485700000000004,
+    "turns": 9,
+    "durationMs": 46269
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 75591,
+      "outputSha256": "28db0b42f08b2a473c5e6c31fc1db28265126fa20f1758e457a1b00fefcdd2a0"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/catalog-title-clean.test.mjs",
+      "exit": 0,
+      "ms": 132,
+      "outputSha256": "4b9f9a1b350eec1a9b49d1cc08dba68c3a934e75b33d3c0cbf27fc83da4ec455"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 3,
+      "Grep": 1,
+      "Read": 3,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "0fc5a286e0ff653a0afe7d4277ab2cd9b4ba2da5590ea59bbb816a5df200d626",
+    "approach": "I used one ES regex character class plus `String.prototype.trimEnd`, with no new dependencies. Cleaning happens before the existing whitespace folding and `Array.from` code point cut, which are unchanged. The character range matches `src/history.mjs` and the test file follows the style of `test/catalog-title.test.mjs`. I read the code against the pinned check (`.swarm/projects/core/tasks/catalog-title-clean.test.mjs`), the existing `test/catalog-title.test.mjs` and `test/catalog-tasks.test.mjs`, and the new tests. Running `node --test test/*.test.mjs` and the pinned check is the next step."
+  },
+  "ts": "2026-12-13T22:59:50.180Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "8vxCCXNWxvDIgVxw/I5L0J2SK8E64eeO8vREnDzdY50LaESgIRPPtXvy3C1xWKgDUl5DVI51vhTzxhXJWzB3Cg=="
+}
