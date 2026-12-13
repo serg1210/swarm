@@ -1,5 +1,5 @@
 ---
-title: Estimate a version's effort in tokens from what merged tasks really used
+title: Estimate how much AI quota a release needs
 outcome: Every version can say how much leftover quota it needs, even before it has any merges
 feature: "Promises"
 size: S

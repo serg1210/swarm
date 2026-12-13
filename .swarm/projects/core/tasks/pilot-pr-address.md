@@ -1,5 +1,5 @@
 ---
-title: Require a real repository path in pilot evidence
+title: Count only valid pull request links in pilot results
 outcome: Malformed links do not inflate the count of verified pilot PRs
 feature: First contribution
 size: S

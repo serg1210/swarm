@@ -1,5 +1,5 @@
 ---
-title: Print other workers' handles as plain text in swarm ledger
+title: Show contributor names as plain text in the terminal
 outcome: A handle in a merged receipt cannot control the reader's terminal
 feature: First contribution
 size: S

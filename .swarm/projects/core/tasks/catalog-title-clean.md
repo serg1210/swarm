@@ -1,5 +1,5 @@
 ---
-title: Strip invisible and control characters from external task titles
+title: Remove invisible characters from task titles
 outcome: An external title cannot hide, reorder or pad text on the board
 feature: First contribution
 size: S

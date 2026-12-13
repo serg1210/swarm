@@ -1,5 +1,5 @@
 ---
-title: Show a submitted PR even when a release arrives in the same second
+title: Keep submitted changes visible after a refresh
 outcome: A contributor sees the same result after a refresh
 feature: First contribution
 size: S

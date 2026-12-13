@@ -1,5 +1,5 @@
 ---
-title: Give a version a stage such as Alpha or Beta, and a link to try it
+title: Show each release’s stage and where to try it
 outcome: Game and app projects say what stage each version reaches and where to try it
 feature: "Ship day"
 size: S

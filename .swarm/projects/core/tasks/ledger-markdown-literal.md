@@ -1,5 +1,5 @@
 ---
-title: Show handles literally in the Markdown ledger
+title: Keep names in reports from turning into links
 outcome: A pasted ledger table cannot add Markdown links, HTML or emphasis to a README
 feature: First contribution
 size: S

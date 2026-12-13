@@ -833,7 +833,7 @@ body.driver-active .dock.on { display:none; }
     "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
     "./discovery-view.mjs": "./discovery-view.mjs?v=fea0381603c8",
     "./discovery.mjs": "./discovery.mjs?v=be5e1de3c630",
-    "./first.mjs": "./first.mjs?v=04710b4f8f2f",
+    "./first.mjs": "./first.mjs?v=26cb8e855375",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./help.mjs": "./help.mjs?v=6c90af1d9fbd",
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
@@ -844,7 +844,7 @@ body.driver-active .dock.on { display:none; }
     "./live.mjs": "./live.mjs?v=f57e54eed824",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
-    "./project-list.mjs": "./project-list.mjs?v=2efb980aa6c9",
+    "./project-list.mjs": "./project-list.mjs?v=6096ed45c14f",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
@@ -854,7 +854,7 @@ body.driver-active .dock.on { display:none; }
     "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
     "./route-project.mjs": "./route-project.mjs?v=0753ba320976",
     "./search.mjs": "./search.mjs?v=478c98f7921d",
-    "./story.mjs": "./story.mjs?v=d828e4f36a5d",
+    "./story.mjs": "./story.mjs?v=9714fa5b999b",
     "./stream.mjs": "./stream.mjs?v=8389880f9887",
     "./submit-project.mjs": "./submit-project.mjs?v=b3603ba0deaf",
     "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
@@ -888,7 +888,7 @@ body.driver-active .dock.on { display:none; }
   import { browseWork } from './upstream.mjs';
   import { ownerView, directoryView, profileView } from './discovery-view.mjs';
   import { adoptCommand } from './adopt.mjs';
-  import { ctaText, whoBuildsWhat } from './story.mjs';
+  import { whoBuildsWhat } from './story.mjs';
   import { liveProject, selectedTask, pieceTip } from './cards.mjs';
   import { connectStreams, elapsed } from './stream.mjs';
   import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
@@ -1254,7 +1254,7 @@ body.driver-active .dock.on { display:none; }
       if (S.layer === 'Contribute' && next) S.pickedRef = next.ref;
       put('dock', projectLayers(selected, {
         active: S.layer, picked: S.pickedRef, live: m.live, expanded: S.all,
-        runner: S.runner, paired: pairMatches(selected, next?.ref), cta: ctaText(next),
+        runner: S.runner, paired: pairMatches(selected, next?.ref),
         story: storyBlock(selected, m.groups.get(selected.repo)).html,
       }));
       dock.querySelector('.d-body').scrollTop = scroll;

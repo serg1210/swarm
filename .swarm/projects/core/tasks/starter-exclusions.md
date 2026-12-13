@@ -1,5 +1,5 @@
 ---
-title: Skip duplicate and declined issues when proposing new work
+title: Skip duplicate or declined ideas when suggesting tasks
 outcome: Volunteers avoid drafting fixes that maintainers have already ruled out
 feature: First contribution
 size: S

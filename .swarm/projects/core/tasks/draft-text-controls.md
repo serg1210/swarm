@@ -1,5 +1,5 @@
 ---
-title: Refuse hidden characters in a drafted task's goal and acceptance
+title: Keep hidden characters out of task drafts
 outcome: What a reviewer reads in a drafted task is what the agent receives
 feature: First contribution
 size: S

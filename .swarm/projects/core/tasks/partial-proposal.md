@@ -1,5 +1,5 @@
 ---
-title: Withhold a closed verdict while proposal history is incomplete
+title: Check for newer proposals before marking one closed
 outcome: An interrupted lookup cannot hide a newer open proposal behind an old closed issue
 feature: First contribution
 size: S

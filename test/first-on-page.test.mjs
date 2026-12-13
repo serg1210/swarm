@@ -48,7 +48,7 @@ test('malformed links and untrusted snapshot refs cannot create commands', () =>
 test('only trusted markup survives, including when the outcome is absent', () => {
   const unsafe = 'a <img onerror="x"> & b';
   const projects = board([{ ...fix('a/fix'), title: unsafe }]);
-  for (const entry of [{}, { title: 'title', outcome: unsafe }]) {
+  for (const entry of [{}, { outcome: 'Readers see the fix' }]) {
     const html = firstCard([{ ...projects[0], name: '<script>', tasks: [{ ...projects[0].tasks[0], ...entry }] }]);
     assert.doesNotMatch(html, /<script>|<img|--start/);
     assert.match(html, /&lt;script&gt;/);

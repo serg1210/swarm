@@ -1,5 +1,5 @@
 ---
-title: Show how much sooner a boost makes the next version likely
+title: Show how much sooner a boost could ship a release
 outcome: A volunteer choosing a boost sees "$20 · likely about 2 days sooner" instead of a bare amount
 feature: "Ship day"
 size: S
