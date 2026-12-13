@@ -38,6 +38,10 @@ export function run(cmd, args = [], opts = {}) {
   const { cwd, env, input, timeoutMs = 0, maxBuffer = 8 * 1024 * 1024, onStdout } = opts;
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    // A runner can refuse a job (e.g. expired login) before reading its prompt.
+    // Wait for the exit status and diagnostics instead of crashing on EPIPE.
+    let inputError;
+    child.stdin.on('error', err => { inputError = err; });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -61,6 +65,8 @@ export function run(cmd, args = [], opts = {}) {
     });
     child.on('close', (code) => {
       if (timer) clearTimeout(timer);
+      // Even a zero exit cannot confirm success if we failed to send the input.
+      if (inputError && code === 0 && !timedOut) return reject(new Error(`Could not send input to ${cmd}: ${inputError.message}`));
       resolve({ code: code ?? 1, stdout, stderr, timedOut });
     });
     if (input !== undefined) child.stdin.write(input);
