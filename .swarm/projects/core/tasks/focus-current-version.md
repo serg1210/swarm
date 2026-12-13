@@ -2,6 +2,8 @@
 title: Finish the current release before starting the next one
 outcome: Agents finish the version that is closest to shipping instead of spreading over all of them
 feature: "Promises"
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["src/pick.mjs", "src/milestones.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/focus-current-version.test.mjs"]

@@ -3,6 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setImmediate as settle } from 'node:timers/promises';
+import { buildCatalog } from '../src/publish-catalog.mjs';
+import { taskLink } from '../site/target-links.mjs';
+import { accept } from '../site/activity.mjs';
 
 const site = new URL('../site/', import.meta.url);
 const html = readFileSync(new URL('index.html', site), 'utf8');
@@ -14,7 +17,8 @@ const body = source.replace(/import \{.*?\} from '(\.\/.*?\.mjs)';/g, (line, fil
 });
 const page = imports.join('\n') + '\nexport function mount({document, window, history, location, fetch, navigator, localStorage}) {\n' +
   'const addEventListener = () => {}, matchMedia = () => ({matches:false}), setInterval = () => {};\n' +
-  body + '\nreturn { poll, sync, render, S, samples, source, model, tick };\n}';
+  'const setTimeout = (...args) => globalThis.setTimeout(...args).unref();\n' +
+  body + '\nreturn { poll, sync, render, S, samples, source, model, tick, work };\n}';
 const { mount } = await import('data:text/javascript;base64,' + Buffer.from(page).toString('base64'));
 
 function element() {
@@ -46,11 +50,16 @@ const base = () => ({
 async function client(data, request, { url = home, storage = new Map() } = {}) {
   const nodes = new Map([...html.matchAll(/ id="([\w-]+)"/g)].map(m => [m[1], element()]));
   const get = id => nodes.get(id);
+  get('first-task').parentNode = { prepend() {} };
+  get('add-form').before = () => {};
+  const pane = element();
+  get('dock').querySelector = selector => selector === '.d-body' ? pane : null;
+  for (const id of ['work', 'join-status']) nodes.set(id, element());
   get('help-actions').querySelectorAll = () => [get('device-check'), get('share-help')];
   const location = new URL(url), window = element();
   const document = { ...element(), getElementById: get, createElement: element, activeElement: element(),
     documentElement: { clientWidth: 360 } };
-  const history = { replaceState(a,b,url) { location.href = url; } };
+  const history = { replaceState(a,b,url) { location.href = new URL(url, location).href; } };
   const localStorage = { getItem: k => storage.get(k) ?? null, setItem: (k,v) => storage.set(k,v) };
   const navigator = { locks: { request: (k, fn) => fn() } };
   const fetch = async (url, options) => url === 'data.json' ? response(data) : request(url, options);
@@ -139,6 +148,83 @@ test('a failed read blocks new drafts, retry preserves input, edits discard late
   assert.equal(a.get('project-preview').hidden, true);
   assert.equal(a.get('project-draft').href, undefined);
   assert.equal(a.get('check-project').disabled, false);
+});
+
+test('a cancelled draft, retry and clean browser preserve the GitHub identity across a partial history', async () => {
+  const project = { ...meta, full_name: 'Org/App', default_branch: 'main' };
+  const pages = [], writes = [];
+  const first = Array.from({ length: 100 }, (_, i) => ({ number: i + 1 }));
+  first[7] = { ...issue, number: 8, html_url: 'https://github.com/serg1210/swarm/issues/8', body: 'Ordinary issue' };
+  let offline = false;
+  const saved = [];
+  const request = async (url, opts) => {
+    if ((opts.method || 'GET') !== 'GET' || opts.credentials !== 'omit') writes.push(url);
+    if (url === api + 'org/app') return response(project);
+    if (url.startsWith(api + 'org/app/issues?')) return response([]);
+    if (!url.startsWith(api + 'serg1210/swarm/issues?state=all&')) throw Error('Unexpected endpoint');
+    const page = Number(new URL(url).searchParams.get('page'));
+    pages.push(page);
+    if (page === 1) return response(first);
+    return response(saved, offline ? 503 : 200);
+  };
+  const original = await client(base(), request);
+  const check = async tab => {
+    tab.get('add-url').value = 'https://github.com/Org/App';
+    tab.get('project-goal').value = 'Test the browser flow';
+    tab.submit();
+    tab.submit();
+    await settle();
+  };
+  await check(original);
+  const link = original.get('project-draft');
+  const draft = new URL(link.href);
+  assert.equal(draft.origin + draft.pathname, 'https://github.com/serg1210/swarm/issues/new');
+  assert.deepEqual(pages, [1, 2]);
+  const url = original.get('share-project').textContent;
+  assert.equal(url, home + '?project=org%2Fapp&repositoryId=72');
+  assert.equal(original.location.href, url);
+  assert.equal(link.fire('click'), false);
+  assert.equal(link.fire('click'), true);
+  original.get('cancel-project').fire('click');
+  original.window.fire('focus');
+  await settle();
+  assert.equal(original.location.href, home);
+  assert.equal(link.href, undefined);
+  assert.deepEqual(pages, [1, 2]);
+
+  const storage = new Map();
+  const next = await client(base(), request, { url, storage });
+  assert.match(next.get('proposal-status').textContent, /No saved proposal/);
+  first[7].body = issue.body;
+  first[7].state = 'closed';
+  // Only the simulated GitHub confirmation publishes the issue.
+  saved.push({ ...issue, title: draft.searchParams.get('title'), body: draft.searchParams.get('body') });
+  offline = true;
+  await check(next);
+  assert.match(next.get('proposal-status').textContent, /Could not verify/);
+  assert.equal(next.get('project-draft').href, undefined);
+  assert.equal(next.get('project-goal').value, 'Test the browser flow');
+  assert.equal(next.get('add-url').value, 'https://github.com/Org/App');
+  offline = false;
+  next.submit();
+  await settle();
+  for (const tab of [next, await client(base(), request, { url, storage }), await client(base(), request, { url })]) {
+    assert.equal(tab.get('project-draft').href, issue.html_url);
+    assert.match(tab.get('proposal-status').textContent, /Awaiting maintainer review/);
+  }
+  saved[0].state = 'closed';
+  const directory = next.get('community-list');
+  directory.closest = () => ({ dataset: { repository: 'org/app', repoId: '72' } });
+  directory.fire('click');
+  await settle();
+  assert.match(next.get('proposal-status').textContent, /was closed/);
+  assert.equal(next.get('project-draft').href, issue.html_url);
+  assert.doesNotMatch(directory.innerHTML, /org%2Fapp/);
+  project.id++;
+  const replaced = await client(base(), request, { url });
+  assert.match(replaced.get('add-msg').textContent, /identity changed/);
+  assert.equal(replaced.get('project-draft').href, undefined);
+  assert.deepEqual(writes, []);
 });
 
 test('proposal lookups share GitHub cooldowns and still recognize the host catalog', async () => {
@@ -418,6 +504,7 @@ test('a public listing is in Projects without per-project reads and opens the fu
   await settle();
   assert.equal(tab.location.href, upstreamLink);
   assert.equal(tab.get('project-draft').href, 'https://github.com/excalidraw/excalidraw');
+  assert.match(tab.get('proposal-status').textContent, /Community listing only.*require approval/);
   assert.match(tab.get('project-profile').innerHTML, /GitHub owner · <a href="https:\/\/github.com\/excalidraw"/);
   assert.match(tab.get('upstream').innerHTML, /issues\/101/);
   assert.equal(calls.filter(u => u.startsWith(api + 'serg1210/swarm/issues?')).length, 1);
@@ -511,4 +598,80 @@ test('older project proposals remain discoverable after the first 300 open Swarm
   }
   assert.match(tab.get('community-list').innerHTML, /example%2Fexample/);
   assert.equal(tab.get('community-more').hidden,true);
+});
+
+test('paired external previews, claims and fork PRs stay separate from the same local task and PR number', async () => {
+  const repo = 'org/app', ref = 'core/fix', local = 'serg1210/swarm';
+  const data = base();
+  const entry = { repo, repoId: 72, project: 'core', name: 'External' };
+  data.projects = await buildCatalog({ projects: [{ repo: local, project: 'core', name: 'Home' },
+    entry, { ...entry, repo: 'Org/App' }] }, data.projects, async () => ({
+    repo, repoId: 72, id: 'core', logs: new Set([ref]), tasks: [{ ref, title: 'External fix', state: 'open' }],
+  }));
+  assert.equal(data.projects.length, 2);
+  const user = { login: 'helper' }, worker = 'abcdef0123456789';
+  const pull = (destination, ts) => ({
+    number: 7, state: 'open', created_at: ts, updated_at: ts, user,
+    head: { repo: { full_name: 'helper/fork' }, ref: 'swarm/core/fix/' + worker.slice(0, 8) },
+    base: { repo: { full_name: destination } }, html_url: 'https://github.com/' + destination + '/pull/7',
+  });
+  const query = taskLink(repo, ref);
+  assert.equal(taskLink(local, ref), '?task=core/fix');
+  const launches = [];
+  const request = async (url, opts) => {
+    if (url === 'http://127.0.0.1:53001/start') {
+      launches.push(JSON.parse(opts.body));
+      return response(user, 202);
+    }
+    if (url.startsWith(api + repo + '/pulls?') || url.startsWith(api + repo + '/issues/comments?')) return response([]);
+    throw Error('Unexpected endpoint ' + url);
+  };
+  const open = (search, runner) => client(data, request, {
+    url: home + search + '&runner=' + runner + '#pair=53001.' + 'b'.repeat(64),
+  });
+  for (const bad of [query + '&projectKey=org%2Fapp%23core', query + '&task=core/fix', query.replace('org', 'gone'),
+    taskLink(repo, 'core/missing')]) {
+    const tab = await open(bad, 'codex');
+    assert.doesNotMatch(tab.get('first-task').innerHTML, /data-preview=/);
+    assert.doesNotMatch(tab.get('dock').innerHTML, /id="work"|id="cmd"/);
+    await tab.work();
+  }
+  assert.deepEqual(launches, []);
+  for (const runner of ['claude', 'codex']) {
+    const tab = await open(query, runner);
+    assert.equal(tab.S.selected, repo + '#core');
+    assert.match(tab.get('first-task').innerHTML, /first --repo org\/app --task core\/fix/);
+    assert.ok(tab.get('dock').innerHTML.includes('connect --repo org/app --task core/fix --runner ' + runner));
+    await Promise.all([tab.work(), tab.work()]);
+    await settle();
+    assert.deepEqual(launches.splice(0), [{ repo, ref, runner }]);
+
+    // Give the local PR the same number, author, time, worker and task as the external one.
+    const at = Date.now(), ts = new Date(at).toISOString();
+    const receipt = { task: ref, worker, handle: user.login, ts };
+    tab.S.data.recent = [receipt];
+    const update = (destination, kind, rows) => {
+      const source = tab.source(destination);
+      source[kind].at = at - 1000; // Make the fixture read newer even in the same millisecond.
+      assert.ok(accept(source, { [kind]: { at, rows } }, at, destination));
+      tab.render();
+    };
+    const merged = { state: 'closed', closed_at: ts, merged_at: ts };
+    update(local, 'pulls', [{ ...pull(local, ts), ...merged }]);
+    const claim = { id: 11, issue_url: api + 'Org/App/issues/5', user, created_at: ts, updated_at: ts,
+      body: '<!-- swarm:claim ' + Buffer.from(JSON.stringify({ task: ref, signer: { id: worker } })).toString('base64') + ' -->' };
+    update(repo, 'comments', [claim]);
+    assert.match(tab.get('join-status').innerHTML, /confirmed your claim|Claim recorded/);
+    assert.doesNotMatch(tab.get('join-status').innerHTML, /pull\/7/);
+    const pr = pull('Org/App', ts);
+    update(repo, 'pulls', [pr]);
+    assert.match(tab.get('join-status').innerHTML, /https:\/\/github.com\/org\/app\/pull\/7"/);
+    assert.doesNotMatch(tab.get('join-status').innerHTML, /serg1210|Verified and merged/);
+    update(repo, 'pulls', [{ ...pr, ...merged }]);
+    const groups = tab.model().groups;
+    assert.equal(groups.get(local).projects[0].tasks[0].receipt, receipt);
+    assert.equal(groups.get(repo).projects[0].tasks[0].receipt, undefined);
+    assert.equal(groups.get(repo).projects[0].merged, 1);
+    assert.match(tab.get('join-status').innerHTML, /Merged.*matching signed receipt/);
+  }
 });

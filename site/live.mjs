@@ -89,12 +89,12 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
  */
 export function activeClaims(events, now = Date.now()) {
   const byTask = new Map();
-  const ordered = events.filter((e) => ['claimed', 'released', 'submitted'].includes(e.kind) && Number.isFinite(Date.parse(e.t)))
+  const ordered = events.filter((e) => ['claimed', 'released', 'submitted'].includes(e.kind) && Date.parse(e.t) <= now)
     .sort(order);
   for (const e of ordered) {
     if (e.kind === 'claimed') {
       const age = now - Date.parse(e.t);
-      if (age < 0 || !Number.isFinite(e.ttl) || age >= e.ttl * 60000) continue;
+      if (!Number.isFinite(e.ttl) || age >= e.ttl * 60000) continue;
       if (!byTask.has(e.ref)) byTask.set(e.ref, new Map());
       const workers = byTask.get(e.ref);
       workers.delete(e.key);

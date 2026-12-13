@@ -44,6 +44,13 @@ test('task template defaults and omitted verify', () => {
   assert.ok(!('verify' in parseFrontmatter(taskTemplate({ title: 'x', verify: [] })).meta));
 });
 
+test('task templates preserve optional release scope and reject malformed values', () => {
+  const template = (scope) => taskTemplate({ title: 'x', scope });
+  assert.ok(!('scope' in parseFrontmatter(template()).meta));
+  for (const scope of ['must', 'cut']) assert.equal(parseFrontmatter(template(scope)).meta.scope, scope);
+  for (const scope of ['later', 'MUST', '', null, ['cut']]) assert.throws(() => template(scope), RangeError);
+});
+
 test('task template rejects bad input', () => {
   assert.throws(() => taskTemplate(), TypeError);
   assert.throws(() => taskTemplate({ title: '' }), TypeError);

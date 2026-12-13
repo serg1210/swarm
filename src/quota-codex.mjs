@@ -42,7 +42,7 @@ export function normalizeCodexLimits(rl, now = Date.now()) {
   const result = { status: 'allowed', fiveHour, weekly };
   // A missing or unusable secondary on a dual-window plan is not proof of weekly-only quota.
   const single = rl.secondary === null ? rl.primary : rl.primary === null ? rl.secondary : null;
-  if (weekly && rl.limit_id === 'codex' && rl.plan_type === 'self_serve_business_prolite'
+  if (weekly && rl.limit_id === 'codex'
       && single?.window_minutes === 10080 && Number.isFinite(single.resets_at)
       && [rl, single].every(x => x.status == null || x.status === 'allowed')) {
     result.weeklyOnly = true;
