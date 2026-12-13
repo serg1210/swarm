@@ -1,5 +1,5 @@
 ---
-title: Keep a live claim visible when the browser clock lags GitHub
+title: Show when someone is already working on a task
 outcome: A future release or submission cannot make a busy task look free
 feature: First contribution
 size: S

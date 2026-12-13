@@ -1,5 +1,5 @@
 ---
-title: Refuse a boost amount too small to start a single run
+title: Explain when a boost is too small to start a task
 outcome: A boost the volunteer asks for either runs or says why it cannot
 feature: First contribution
 size: S

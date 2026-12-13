@@ -1,5 +1,5 @@
 ---
-title: Mark tasks as must or cut, and refuse versions too big to ship within about a week
+title: Help teams plan a release they can finish in a week
 outcome: Versions stay small enough to ship every few days, and a slipping version can drop its cut tasks instead of its date
 feature: "Promises"
 size: S

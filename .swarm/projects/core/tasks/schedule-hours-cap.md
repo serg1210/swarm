@@ -1,5 +1,5 @@
 ---
-title: Refuse a donation timer window longer than a week
+title: Limit each donation timer to one week
 outcome: A timer meant for expiring quota cannot spend quota every hour
 feature: First contribution
 size: S

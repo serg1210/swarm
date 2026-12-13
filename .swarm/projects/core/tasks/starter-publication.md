@@ -1,5 +1,5 @@
 ---
-title: Exclude unpublished and unconfirmed tasks from starter totals
+title: Count only confirmed, published starter tasks
 outcome: A maintainer can trust the number of starter tasks and preview links
 feature: First contribution
 size: S

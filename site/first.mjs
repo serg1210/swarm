@@ -8,36 +8,6 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const rank = size => size === 'S' ? 0 : size === 'M' ? 1 : 2;
 
-// Short, visitor-facing labels for Swarm's launch tasks. Keep the full brief
-// and acceptance criteria in the source task, and other projects' own wording.
-const summaries = {
-  'core/boost-effect': 'Show how much sooner a boost could ship a release',
-  'core/boost-minimum': 'Explain when a boost is too small to start a task',
-  'core/catalog-title-clean': 'Remove invisible characters from task titles',
-  'core/draft-text-controls': 'Keep hidden characters out of task drafts',
-  'core/focus-current-version': 'Finish the current release before starting the next one',
-  'core/join-same-second': 'Keep submitted changes visible after a refresh',
-  'core/ledger-markdown-literal': 'Keep names in reports from turning into links',
-  'core/ledger-terminal-text': 'Show contributor names as plain text in the terminal',
-  'core/lint-task-fields': 'Catch mistakes in task sizes and checks',
-  'core/partial-proposal': 'Check for newer proposals before marking one closed',
-  'core/pilot-pr-address': 'Count only valid pull request links in pilot results',
-  'core/proposal-walkthrough': 'Show project owners how to reopen a saved proposal',
-  'core/schedule-hours-cap': 'Limit each donation timer to one week',
-  'core/signal-clock': 'Show when someone is already working on a task',
-  'core/stage-and-demo': 'Show each release’s stage and where to try it',
-  'core/starter-exclusions': 'Skip duplicate or declined ideas when suggesting tasks',
-  'core/starter-publication': 'Count only confirmed, published starter tasks',
-  'core/stats-plural': 'Show “1 task” and “1 worker” in project stats',
-  'core/token-effort': 'Estimate how much AI quota a release needs',
-  'core/version-lint': 'Help teams plan a release they can finish in a week',
-};
-
-export function taskSummary(repo, task) {
-  if (repo === homeRepo && Object.hasOwn(summaries, task.ref)) return summaries[task.ref];
-  return task.outcome || task.title;
-}
-
 const noteField = `<div id="ai-note" hidden>
       <p role="status" id="ai-status"></p>
       <textarea rows="5" aria-label="Request for your AI" id="ai-message" readonly></textarea>
@@ -99,7 +69,8 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
       <span>${esc(project.name || project.id)} · ${size} task</span>
       <a href="${esc(taskLink(repo, task.ref))}">Link to this task</a>
     </div>
-    <h2>${esc(taskSummary(repo, task))}</h2>
+    <h2>${esc(task.title)}</h2>
+    ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
     ${target ? `<p>${esc(target)}</p>` : ''}
     <p>Paste the request into Claude Code or Codex. Review the plan before spending AI quota or posting to GitHub.</p>
     <div class="actions"><button type="button" id="ask-ai" data-repo="${esc(repo)}" data-preview="${task.ref}" aria-controls="ai-note">Copy request for my AI</button></div>

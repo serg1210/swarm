@@ -3,7 +3,6 @@ import { validRepo } from './target-command.mjs';
 // Live implementation of the project list in design #130. All labels from GitHub are text.
 import { selectedTask, forecastText } from './cards.mjs';
 import { adoptCommand } from './adopt.mjs';
-import { taskSummary } from './first.mjs';
 import { assistantNote } from './help.mjs';
 
 const repo = 'serg1210/swarm';
@@ -168,7 +167,7 @@ function reviewLink(p, inline = false) {
     '">Read pull request #' + pr.n + '</a>' : '';
 }
 
-function join(p, picked, runner, paired, cta) {
+function join(p, picked, runner, paired) {
   const destination = p.repo ?? repo;
   if (p.available === false || !validRepo(destination)) return '<p class="pad">Project data unavailable. Check again later.</p>';
   if (p.availabilityKnown === false) return `<p class="pad">Checking task availability on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
@@ -185,10 +184,11 @@ function join(p, picked, runner, paired, cta) {
   if (runner === 'codex') address.searchParams.set('runner', runner);
   const link = address.href;
   return `<p class="lead-s">${esc(destination)} · ${esc(next.ref)}</p>
-    <p class="next-task">${esc(taskSummary(destination, next))}</p>
+    <p class="next-task">${esc(next.title)}</p>
+    ${next.outcome ? `<p class="small">${esc(next.outcome)}</p>` : ''}
     <label>Use <select id="runner"><option value="claude">Claude Code</option><option value="codex"${runner === 'codex' ? ' selected' : ''}>Codex</option></select></label>
     <p class="small">Starting uses your AI quota and may publish a fork, updates and a public pull request under your GitHub account.</p>
-    ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task. ${esc(cta)}">Agree and start this task</button>` : ''}
+    ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
     <details${paired ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>
       <p class="small">Sign in to GitHub CLI and your AI on a computer. Run this in Terminal, review the preview and open the private link it prints. Allow local access if prompted.</p>
       <div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn copy" type="button" data-copy="cmd">Copy</button></div>
@@ -223,7 +223,7 @@ function overview(p, live) {
 }
 
 export const tabs = ['Overview','Tasks','Versions','Builders','Contribute'];
-export function projectLayers(p, { active, picked, live = [], story = '', expanded = false, runner = 'claude', paired = false, cta = '' }) {
+export function projectLayers(p, { active, picked, live = [], story = '', expanded = false, runner = 'claude', paired = false }) {
   const versions = roadmap(p);
   const people = (p.stats?.workers || []).map(w => `<li><i class="avatar" aria-hidden="true">${esc(w.handle?.[0]?.toUpperCase())}</i>
     <span class="t">${esc(w.handle)}<span class="sub">${esc(w.tasks)} merged · ${dollars(w.costUsd)}</span></span></li>`);
@@ -232,7 +232,7 @@ export function projectLayers(p, { active, picked, live = [], story = '', expand
     Tasks: () => taskRows(p, expanded),
     Versions: () => versions.length ? more(versions, expanded) : '<p class="pad">No versions planned.</p>',
     Builders: () => story + more(people, expanded),
-    Contribute: () => join(p, picked, runner, paired, cta) + '<p class="small" id="join-status" role="status"></p>',
+    Contribute: () => join(p, picked, runner, paired) + '<p class="small" id="join-status" role="status"></p>',
   };
   return `<div class="pane" data-pid="${esc(p.key || p.id)}">
     <div class="d-head"><h2 id="dock-name">${esc(p.name)}</h2>${chip(p)}<button class="x" id="close-dock" aria-label="Close project details" type="button">×</button></div>

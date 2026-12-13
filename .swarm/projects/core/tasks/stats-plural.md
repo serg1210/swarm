@@ -1,5 +1,5 @@
 ---
-title: Say "1 task" and "1 worker" in swarm stats
+title: Show “1 task” and “1 worker” in project stats
 outcome: The stats headline reads correctly for a project with one merge
 feature: First contribution
 size: S
