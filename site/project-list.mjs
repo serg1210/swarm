@@ -7,7 +7,7 @@ const repo = 'serg1210/swarm';
 const base = 'https://github.com/' + repo;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
 const dollars = value => '$' + (Number.isFinite(value) ? value : 0).toFixed(2);
-const names = { q: 'Claimed · no recent signal', m: 'Done', w: 'Working', r: 'In review', o: 'Open' };
+const names = { u: 'Availability unknown', q: 'Claimed · no recent signal', m: 'Done', w: 'Working', r: 'In review', o: 'Open' };
 const percent = p => p.tasks.length ? Math.round(100 * p.merged / p.tasks.length) : 0;
 const working = p => p.working + (p.sessions?.length || 0);
 const values = {
@@ -22,6 +22,7 @@ export function sortProjects(projects, key = 'open', direction = 'descending') {
 }
 
 function chip(p) {
+  if (p.tasks.some(t => t.state === 'u')) return '<span class="chip">Availability unknown</span>';
   if (p.open) return `<span class="chip open">${p.open} open</span>`;
   if (working(p)) return '<span class="chip work">Working</span>';
   if (p.review) return '<span class="chip review">In review</span>';
@@ -32,7 +33,7 @@ function chip(p) {
 
 function squares(p, group) {
   const goal = new Set(p.current?.tasks?.map(t => t.ref));
-  const tasks = [...p.tasks].sort((a, b) => 'mrwqo'.indexOf(a.state) - 'mrwqo'.indexOf(b.state));
+  const tasks = [...p.tasks].sort((a, b) => 'mrwqou'.indexOf(a.state) - 'mrwqou'.indexOf(b.state));
   if (!tasks.length) return '<span class="muted small">No tasks yet</span>';
   return `<div class="bar-sq" role="group" aria-label="Tasks in ${esc(p.name)}. Use arrow keys to move.">${tasks.map((t, i) => {
     const state = Object.hasOwn(names, t.state) ? t.state : 'o';
@@ -92,9 +93,9 @@ export function projectCard(p, live = [], selected = false) {
         <p class="desc">${esc(oneLine(p))} ${vision(p)}</p>${liveLines(p, live, true)}
       </div></div></td>
     <td class="c-prog"><div class="prog">${squares(p, 'row')}<b class="num">${percent(p)}%</b></div></td>
-    <td class="c-num num" data-label="Open">${count(p.open, '')}</td>
-    <td class="c-num num" data-label="Working">${count(working(p), 'n-work')}</td>
-    <td class="c-num num" data-label="Review">${count(p.review, 'n-rev')}</td>
+    <td class="c-num num" data-label="Open">${p.availabilityKnown === false ? '—' : count(p.open, '')}</td>
+    <td class="c-num num" data-label="Working">${p.offline ? '—' : count(working(p), 'n-work')}</td>
+    <td class="c-num num" data-label="Review">${p.reviewsUnknown ? '—' : count(p.review, 'n-rev')}</td>
     <td class="c-num num" data-label="Quota"><span class="wide">${quota}</span></td>
     <td class="c-act">${p.open ? contribute(p) : suggest(p)}</td>
   </tr>`;
@@ -115,7 +116,7 @@ function more(items, expanded, limit = 4) {
 }
 
 function taskRows(p, expanded) {
-  const rows = [...p.tasks].sort((a,b) => 'owrqm'.indexOf(a.state) - 'owrqm'.indexOf(b.state)).map(t => {
+  const rows = [...p.tasks].sort((a,b) => 'owrqum'.indexOf(a.state) - 'owrqum'.indexOf(b.state)).map(t => {
     const pr = Number.isSafeInteger(t.pr?.n) && t.pr.n > 0 ? `<a href="${base}/pull/${t.pr.n}">${t.checkPR ? 'Check PR ' : ''}#${t.pr.n}</a>` : '';
     const who = t.pr?.who || t.claim?.who || t.receipt?.handle;
     return `<li><span class="dot ${esc(t.state)}" aria-hidden="true"></span><span class="t">${esc(t.title)}
@@ -137,6 +138,7 @@ function waiting(p) {
 }
 
 function join(p, picked, cta) {
+  if (p.availabilityKnown === false) return '<p class="pad">Checking task availability on <a href="https://github.com/serg1210/swarm/pulls">GitHub</a>.</p>';
   const next = selectedTask(p, picked);
   const reset = picked ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
   const request = taskRequest(p.id, picked);
@@ -189,7 +191,7 @@ export function projectLayers(p, { active, picked, live = [], story = '', expand
 export function visionView(p) {
   return `<p class="eyebrow">Project vision</p><h2 id="dialog-heading">${esc(p.name)}</h2>
     <p class="big">${esc(p.vision || p.description)}</p>
-    <h3>Where it stands</h3><p>${p.merged} of ${p.tasks.length} tasks done. ${p.open} open, ${working(p)} working, ${p.review} in review.</p>
+    <h3>Where it stands</h3><p>${p.merged} of ${p.tasks.length} tasks done. ${p.availabilityKnown !== false ? p.open + ' open, ' + working(p) + ' working, ' + p.review + ' in review.' : 'Waiting for current activity.'}</p>
     <h3>Roadmap</h3><ul class="road">${roadmap(p).join('') || '<li>No versions planned yet.</li>'}</ul>
     <h3>How your quota helps</h3><p>Your AI takes one task, checks the change and submits it for review. You choose when to start.</p>
     <div class="v-actions">${trailer(p)}${suggest(p)}${p.open ? contribute(p) : ''}</div>`;

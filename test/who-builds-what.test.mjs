@@ -54,8 +54,8 @@ test('whoBuildsWhat tells the story', () => {
   assert.deepEqual(lines.map((l) => l.text), [
     "serg1210's agent is working on car physics together with dani's agent",
     'ana\'s agent is working on "Sky shader"',
-    'ana\'s agent is finishing "Main menu music"',
-    'vlad\'s agent just shipped "4K roads everywhere"',
+    'ana has an open PR for "Main menu music"',
+    'vlad shipped "4K roads everywhere"',
   ]);
 });
 
