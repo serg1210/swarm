@@ -100,7 +100,7 @@ export function projectCard(p, live = [], selected = false) {
     <td class="c-num num" data-label="Working">${p.offline ? '—' : count(working(p), 'n-work')}</td>
     <td class="c-num num" data-label="Review">${p.reviewsUnknown ? '—' : count(p.review, 'n-rev')}</td>
     <td class="c-num num" data-label="Quota"><span class="wide">${quota}</span></td>
-    <td class="c-act">${p.open ? contribute(p) : suggest(p)}</td>
+    <td class="c-act">${p.open ? contribute(p) : reviewLink(p) || suggest(p)}</td>
   </tr>`;
 }
 
@@ -136,16 +136,30 @@ const roadmap = p => (p.milestones || []).map(ms =>
     <span class="t"><b>${esc(ms.title)}</b> · ${ms.done}/${ms.total}${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
       ${ms.complete ? '' : `<span class="sub">${esc(forecastText(ms.forecast))}</span>`}</span></li>`);
 
+function reviewLink(p) {
+  if (!validRepo(p.repo || repo) || p.availabilityKnown === false || p.available === false || p.reviewsUnknown) return '';
+  const pr = p.tasks.find(t => t.state === 'r' && !t.pr?.draft && !t.pr?.merged && !t.pr?.closed &&
+    Number.isSafeInteger(t.pr?.n) && t.pr.n > 0)?.pr;
+  return pr ? '<a class="btn quiet sm" href="https://github.com/' + (p.repo || repo) + '/pull/' + pr.n +
+    '">Read pull request #' + pr.n + '</a>' : '';
+}
+
 function join(p, picked, runner, paired, cta) {
   const destination = p.repo || repo;
+  if (p.available === false || !validRepo(destination)) return '<p class="pad">Project data unavailable. Check again later.</p>';
   if (p.availabilityKnown === false) return `<p class="pad">Checking task availability on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
   const next = selectedTask(p, picked);
   const reset = picked ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
   const request = taskRequest(p.id, picked, destination);
-  if (!next || !request || p.available === false) return `<p class="pad">${picked ? 'Your task is no longer open.' : 'No open task right now.'}
-    <a href="https://github.com/${esc(destination)}/pulls">Review a change</a> or find a small bug, missing test or refactor to suggest.</p>${reset}`;
+  if (!next || !request) {
+    if (picked) return '<p class="pad">Your task is no longer open.</p>' + reset;
+    const fallback = reviewLink(p) || '<a href="' + base + '/blob/main/docs/ADOPTING.md">Add a task</a>';
+    return '<p class="pad">No open task right now. ' + fallback + ' or find a small bug, missing test or refactor to suggest.</p>';
+  }
   const command = `npx github:${repo} connect --repo ${destination} --task ${next.ref} --runner ${runner}`;
-  const link = 'https://serg1210.github.io/swarm/' + taskLink(destination, next.ref);
+  const address = new URL(taskLink(destination, next.ref), 'https://serg1210.github.io/swarm/');
+  if (runner === 'codex') address.searchParams.set('runner', runner);
+  const link = address.href;
   return `<p class="lead-s">${esc(destination)} · ${esc(next.ref)}</p>
     <p class="next-task">${esc(next.outcome || next.title)}</p>
     <label>Use <select id="runner"><option value="claude">Claude Code</option><option value="codex"${runner === 'codex' ? ' selected' : ''}>Codex</option></select></label>
@@ -219,7 +233,7 @@ export function trailerView(p) {
     <div class="video" id="slide"></div>
     <div class="v-actions"><button type="button" class="btn quiet" id="previous">Previous</button>
       <button type="button" class="btn primary" id="play">Play</button>
-      <button type="button" class="btn quiet" id="next-slide">Next</button>${vision(p)}${p.open ? contribute(p) : suggest(p)}</div>`;
+      <button type="button" class="btn quiet" id="next-slide">Next</button>${vision(p)}${p.open ? contribute(p) : reviewLink(p) || suggest(p)}</div>`;
 }
 
 function issue(title, body) {
