@@ -338,6 +338,8 @@ async function guidedPreflight(runner, config, { connecting = false } = {}) {
   const profile = guidedRunners.get(name);
   if (!profile && runner.quota !== 'none') throw new Error('Choose a supported runner for a first contribution.');
   if (!(await which(name))) throw Error('Install and sign in to ' + name + ' first.');
+  const outdated = await runner.checkVersion?.();
+  if (outdated) throw new Error(outdated);
   // No sign-in status or quota to read: a bad key or provider fails the run before it starts.
   if (runner.quota === 'none') return;
   const auth = await run(name, profile.status, { timeoutMs: 10_000, maxBuffer: 0 }).catch(() => null);

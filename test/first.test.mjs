@@ -83,6 +83,7 @@ for (const plan of ['dual', 'weekly']) test('local board with stub Codex and Doc
   write(path.join(home, 'config.json'), '{"sandbox":"docker"}');
   write(path.join(root, 'codex'), `#!/bin/sh
 if [ "$*" = "login status" ]; then exit "\${STUB_LOGIN_STATUS:-0}"; fi
+if [ "$1" = --version ]; then echo "codex-cli \${STUB_VERSION:-0.131.0}"; exit 0; fi
 if [ "$1" = app-server ]; then
   read -r one; echo '{"id":1,"result":{}}'
   read -r two; read -r three; echo '{"id":2,"error":{"code":-32601}}'
@@ -108,6 +109,9 @@ exit 1
         ? { limit_id: 'codex', plan_type: 'pro', primary: win(10080), secondary: null }
         : { primary: win(300), secondary: win(10080) } }));
   };
+  env.STUB_VERSION = '0.130.9';
+  assert.match(first(...args).stderr, /Update Codex to 0\.131\.0 or later \(this is 0\.130\.9\)/);
+  delete env.STUB_VERSION;
   env.STUB_LOGIN_STATUS = '1';
   assert.match(first(...args).stderr, /codex login/);
   delete env.STUB_LOGIN_STATUS;
