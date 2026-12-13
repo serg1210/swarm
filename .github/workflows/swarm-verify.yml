@@ -35,9 +35,19 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v4
         with:
-          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          ref: ${{ github.event.pull_request.head.sha }}
           path: pr
           fetch-depth: 0
+          persist-credentials: false
+
+      # Signed work is tied to the exact PR head. Regression tests also need
+      # fixes already landed on main, so use this event's merge commit for them.
+      - name: Check out the proposed merge for delivered task tests
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: merged
           persist-credentials: false
 
       - uses: actions/setup-node@v4
@@ -69,7 +79,7 @@ jobs:
       # break a delivered task unnoticed. Skipped until the base has the script.
       - name: Delivered task tests
         if: hashFiles('base/scripts/delivered-tests.mjs') != ''
-        working-directory: ${{ github.event_name == 'pull_request' && 'pr' || 'base' }}
+        working-directory: ${{ github.event_name == 'pull_request' && 'merged' || 'base' }}
         run: node "$GITHUB_WORKSPACE/base/scripts/delivered-tests.mjs"
 
       - name: Plugin snapshot freshness (informational)
