@@ -71,6 +71,34 @@ At the deadline record on time, late or still undelivered. A late fix preserves 
 Count all originally due releases, including unfinished and withdrawn ones. With one
 pilot report the actual times and counts. A single outcome cannot establish forecast accuracy.
 
+<details>
+<summary>Copy this into the first task log before anyone claims work</summary>
+
+```markdown
+### Checklist pilot
+
+We are adding Copy checklist to Swarm core → Versions.
+Try the result at https://serg1210.github.io/swarm/ when the live checks pass.
+
+- [ ] Record the scope permalink, merge UTC and original due UTC (+72 hours)
+- [ ] Record the initial estimate or unknown, then append any revisions with reasons
+- [ ] Link formatter PR, receipt and credit
+- [ ] Link board PR, receipt and credit
+- [ ] Record deployment run, exact revision and independent reviewer
+- [ ] Verify two different versions paste separately
+- [ ] Verify only merged work is checked
+- [ ] Verify denied clipboard access offers a usable fallback
+- [ ] Verify the action at 375px without sign-in
+- [ ] Append live evidence, acceptance UTC, first working check UTC and known defects
+- [ ] Record deadline result, manual interventions, waits, retries and cost if known
+- [ ] Link the result back to both task logs and credit the people who helped
+- [ ] Record voluntary confirmations within 48 hours and repeat contributions within seven days
+
+Product delivery, collaboration and contributor return are each unproven until evidence is linked.
+```
+
+</details>
+
 ## P1 · Automate what the pilot exposed
 
 Record even a failed or inconclusive pilot, then promote only tasks whose prerequisites
