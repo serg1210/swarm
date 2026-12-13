@@ -664,6 +664,7 @@ const commands = {
     };
     await checkTarget();
     const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
+    if (preview.start) preview.start += ' --runner ' + runner;
     log(renderFirst(preview));
     if (!preview.task) return;
     if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
