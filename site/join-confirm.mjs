@@ -1,9 +1,12 @@
 import { validRepo, validRef } from './target-command.mjs';
 
+// A first run syncs the repository and checks quota before it claims.
+export const CONFIRM_MS = 60000;
+
 export function joinState(selection, events, now) {
   const { sentAt, repo, ref, login } = selection || {};
   if (!Number.isSafeInteger(sentAt) || !Number.isSafeInteger(now) || sentAt > now) return 'unconfirmed';
-  const fallback = now - sentAt < 15000 ? 'waiting' : 'unconfirmed';
+  const fallback = now - sentAt < CONFIRM_MS ? 'waiting' : 'unconfirmed';
   if (!validRepo(repo) || !validRef(ref) || typeof login !== 'string' || !login.trim() || !Array.isArray(events)) return fallback;
   const states = { claimed: 'running', progress: 'running', released: 'stopped', submitted: 'submitted' };
   let last;

@@ -111,7 +111,7 @@ try {
   assert.equal(location.hash,'');
   assert.match(get('dock').innerHTML,/Agree and start/);
   const timer = globalThis.setTimeout;
-  globalThis.setTimeout = (fn, ms, ...args) => ms === 15100 ? undefined : timer(fn,ms,...args);
+  globalThis.setTimeout = (fn, ms, ...args) => ms === 60100 ? undefined : timer(fn,ms,...args);
   await Promise.all([boardTest.work(),boardTest.work()]);
   await new Promise(resolve=>setImmediate(resolve));
   globalThis.setTimeout = timer;

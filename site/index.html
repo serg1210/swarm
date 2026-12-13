@@ -799,7 +799,7 @@ input, textarea { min-width: 0; }
 <script type="importmap">
 {
   "imports": {
-    "./activity-budget.mjs": "./activity-budget.mjs?v=d5a8d7329df1",
+    "./activity-budget.mjs": "./activity-budget.mjs?v=67b74489ae6e",
     "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
     "./activity.mjs": "./activity.mjs?v=20386659d8a0",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
@@ -811,7 +811,7 @@ input, textarea { min-width: 0; }
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./help.mjs": "./help.mjs?v=6c90af1d9fbd",
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
-    "./join-confirm.mjs": "./join-confirm.mjs?v=a02598e3c56d",
+    "./join-confirm.mjs": "./join-confirm.mjs?v=dd594281cb89",
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
     "./join-project.mjs": "./join-project.mjs?v=5c6fcd40ece6",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
@@ -842,7 +842,7 @@ input, textarea { min-width: 0; }
 </script>
 <script type="module">
   import { contribute, pairedLauncher } from './join-project.mjs';
-  import { joinState } from './join-confirm.mjs';
+  import { joinState, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
   import { resumeSelection } from './join-resume.mjs';
   import { makeLauncher } from './join-launch.mjs';
@@ -1361,7 +1361,7 @@ input, textarea { min-width: 0; }
       running: active ? 'Running · GitHub confirmed the claim.' : 'Claim seen. Waiting for fresh activity.',
       waiting: 'Sent to your computer. Waiting for GitHub confirmation…',
       // The page reads GitHub at most 12 times an hour; without a read after the window, nothing is known yet.
-      unconfirmed: freshness(source(pending.repo)).syncedAt < pending.sentAt + 15000
+      unconfirmed: freshness(source(pending.repo)).syncedAt < pending.sentAt + CONFIRM_MS
         ? 'Sent to your computer. This page has not checked GitHub since; your terminal shows progress.'
         : 'Start unconfirmed. Check your terminal for sign-in, quota or permission prompts.',
       stopped: 'Task released. Check the result in your terminal.',
@@ -1402,7 +1402,7 @@ input, textarea { min-width: 0; }
     if (result.state === 'sent') {
       paired = null;
       S.pending = { ...choice, sentAt, login: S.login };
-      setTimeout(render, 15100);
+      setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
       S.joinStatus = 'Connection unconfirmed. If your browser blocked local network access, allow it and start again. Otherwise check your terminal.';
     }
@@ -1956,10 +1956,12 @@ input, textarea { min-width: 0; }
   function save() {
     try { localStorage.setItem(cacheKey, JSON.stringify({ samples, external: Object.fromEntries([...sources].filter(([repo]) => repo !== REPO)), until: holdUntil })); } catch {}
   }
+  // For ten minutes after a start, spend extra reads where the visitor is waiting.
+  const readLimit = () => S.pending && Date.now() - S.pending.sentAt < 600000 ? 24 : 12;
   // Each sort=updated page has its own validator, including older open PRs.
   const pages = new Map();
   async function get(kind, path, repo) {
-    if (!reservePage(localStorage, { now: Date.now(), hidden: document.hidden, until: holdUntil })) throw Error('Poll paused');
+    if (!reservePage(localStorage, { now: Date.now(), hidden: document.hidden, until: holdUntil, limit: readLimit() })) throw Error('Poll paused');
     const key = repo + path;
     if (Date.now() < holdUntil) throw Error('Waiting for GitHub');
     const cached = pages.get(key);
@@ -1986,7 +1988,7 @@ input, textarea { min-width: 0; }
         const now = Date.now(), key = repo + ':' + kind;
         let requests;
         try { requests = JSON.parse(localStorage.getItem(budgetKey) || '[]'); } catch { continue; }
-        const policy = { now, hidden: document.hidden, until: holdUntil, requests };
+        const policy = { now, hidden: document.hidden, until: holdUntil, requests, limit: readLimit() };
         if (state[kind]?.at > now) delete state[kind];
         if (now < nextTry[key] || !nextRead(manual ? [] : [state[kind]], policy, freshFor[kind]).poll) continue;
         nextTry[key] = now + 30000;
