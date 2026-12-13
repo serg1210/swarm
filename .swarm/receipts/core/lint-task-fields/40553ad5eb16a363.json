@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "lint-task-fields",
+  "base": "0c7ad0b760f3adf4570833956183314f18ba04f7",
+  "work": "bc29b81bbcc538438593991a9a6bde4fe79f16ab",
+  "tree": "70438104a3dea8860aab38257da7f71c96b465bf",
+  "diffSha256": "9e4204ec6bf2007253bb77294de478ce19b2a2912223ddd5958529a8f062f5e0",
+  "filesChanged": 2,
+  "linesChanged": 62,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 275025,
+    "outputTokens": 5479,
+    "costUsd": 0.40167919999999996,
+    "turns": 14,
+    "durationMs": 45310
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 105401,
+      "outputSha256": "38281629f67f5f2bdbbcda83b0d77df8c2369ba095bfb6b3165e5b2840e049d2"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/lint-task-fields.test.mjs",
+      "exit": 0,
+      "ms": 182,
+      "outputSha256": "7a5a57c3577e66d6dc83cfcff6ebf64c39e8d8bc14a084e442a5be1b141d5d72"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Grep": 7,
+      "Read": 3,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "27615fc09e216f9895177dfaa073d2a2a86f8970f2c95fa59d03eafaab67714f",
+    "approach": "- **Same pattern as the existing status check:** a module-level `SIZES` set next to `STATUSES`, and problems pushed as `{ file, problem }` in `lintTask`. No new dependencies.\n- **Duplicated size list:** `src/task-template.mjs` has its own `SIZES` list but doesn't export it. That file is outside the paths this task allows me to edit, so `lint.mjs` keeps its own copy.\n- **No change to what the loader accepts.** These checks only reject inputs that `loadTasks` / `parseFrontmatter` would silently mishandle or crash on.\n- **Effect on the repository's own tasks:** searching them found no sizes outside S/M/L and no object-style `verify` entries, so I don't expect any to start failing lint.\n- **Tests in `test/lint-task-fields.test.mjs`:**\n  - Sizes `s`, `XL` and `1` are reported, with the exact message. `S`, `M`, `L` and a missing size pass.\n  - These `verify` values are reported: a string, a single object, `[42]`, a blank command, a step with no `run`, and a step with no `name`. A list of commands, a mix of steps and commands, an empty list and a missing `verify` all pass.\n  - A string `verify` really does make `loadProjects` throw `map is not a function`, and lint now reports it."
+  },
+  "ts": "2026-12-13T19:59:39.579Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "TJs2xvhvfJdOPNAS1lFLj0cyZiPkYiG7E/O0StkZEf4SwCwcZHIVZxHbjAo6w5JYFImvOZZsy0vYd2JTADrCDw=="
+}
