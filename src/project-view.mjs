@@ -40,6 +40,9 @@ export function projectView(snapshot, { task, run, github } = {}) {
     tasks.find(t => t.state === 'working') || tasks.find(t => t.state === 'review') ||
     tasks.find(t => t.state === 'open' && t.milestone) || tasks.find(t => t.state === 'open') || tasks.at(-1);
   if (task && !focus) throw new Error('The task is outside this project.');
+  // A task can have several attempts. Its current PR and this run's PR
+  // can differ even when the ledger already credits a successful attempt.
+  let focusPr = run ? undefined : focus?.pr;
   let status = '';
   let stage = 0;
   if (run && focus) {
@@ -52,22 +55,25 @@ export function projectView(snapshot, { task, run, github } = {}) {
       if (run.status === 'submitted') {
         const prefix = 'https://github.com/' + snapshot.repo + '/pull/';
         const number = run.pullRequest?.startsWith(prefix) ? Number(run.pullRequest.slice(prefix.length)) : null;
-        if (positive(number)) focus.pr = number;
+        if (positive(number)) focusPr = number;
         stage = 4;
         status = 'Local checks passed. Submitted for review.';
-        if (focus.state !== 'done' && !github?.closed) Object.assign(focus, { state: 'review', mine: true });
+        if (!github?.closed && !github?.merged && focus.state !== 'done' && (!focus.pr || focus.pr === focusPr)) {
+          Object.assign(focus, { state: 'review', mine: true, pr: focusPr });
+        }
       }
     }
   }
-  if (focus?.state === 'done' && (!run || run.status === 'submitted')) status = 'Merged';
-  else if (github?.reason) status = github.reason;
+  if (focusPr && github?.reason) status = github.reason;
+  else if (!run && focus?.state === 'done' && !focusPr) status = 'Merged';
+  else if (!run && focusPr) status = 'In review';
   const merged = tasks.filter(t => t.state === 'done');
   const mine = merged.filter(t => t.mine).length;
   const m = snapshot.milestone;
   const text = [
     `${snapshot.name} · ${merged.length} of ${tasks.length} tasks merged · ${mine} yours`,
-    focus && [focus.title, status || ({ review: 'In review', working: 'In progress', open: 'Open', other: 'Unavailable' })[focus.state], focus.pr && snapshot.repo && `https://github.com/${snapshot.repo}/pull/${focus.pr}`].filter(Boolean).join(' · '),
+    focus && [focus.title, status || ({ review: 'In review', working: 'In progress', open: 'Open', other: 'Unavailable' })[focus.state], focusPr && snapshot.repo && `https://github.com/${snapshot.repo}/pull/${focusPr}`].filter(Boolean).join(' · '),
     m && `${m.title} · ${m.percent}% ready` + (m.estimate ? ' · estimated ' + m.estimate : ''),
   ].filter(Boolean).join('\n');
-  return { ...snapshot, tasks, focus: focus?.ref, status, stage, running: Boolean(run?.running), submitted: run?.status === 'submitted', mine, text };
+  return { ...snapshot, tasks, focus: focus?.ref, focusPr, status, stage, running: Boolean(run?.running), submitted: run?.status === 'submitted', mine, text };
 }

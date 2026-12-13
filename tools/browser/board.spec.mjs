@@ -243,7 +243,7 @@ base('Claude project board follows the current run and explores tasks inline', a
       if (msg.method === 'ui/notifications/initialized') respond({ method: 'ui/notifications/tool-result', params: { structuredContent: data } });
       if (msg.method === 'tools/call') {
         window.calls.push(msg.params);
-        Object.assign(data, { running: false, submitted: true, stage: 4, status: 'GitHub verification is pending.' });
+        Object.assign(data, { running: false, submitted: true, stage: 4, focusPr: 244, status: 'GitHub verification is pending.' });
         Object.assign(data.tasks[0], { state: 'review', pr: 244 });
         respond({ id: msg.id, result: { structuredContent: data } });
       }

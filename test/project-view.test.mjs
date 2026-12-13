@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectSnapshot, projectView } from '../src/project-view.mjs';
 import { projectHtml } from '../src/project-app.mjs';
+import { jobProgress } from '../src/briefing.mjs';
 import { runResult } from '../src/run-result.mjs';
 import { nextOffers } from '../src/offers.mjs';
 import { handle } from '../src/mcp.mjs';
@@ -65,4 +66,36 @@ test('the MCP App is discoverable, self-contained, and does not interpolate repo
   assert.equal(html.match(/<script>/g).length, 1);
   assert.equal(html.match(/<\/script>/g).length, 1);
   assert.equal((await call('tools/call', { name: 'swarm_project', arguments: { repo: '../local' } })).isError, true);
+});
+
+test('maintenance checks and outbox replays cannot advance a task before its claim', () => {
+  for (const log of [
+    '› Re-verifying core/schedule-hours-cap (241) in seatbelt sandbox\n›   unit-tests: node --test',
+    '✓ Submitted earlier work core/schedule-hours-cap → https://github.com/serg1210/swarm/pull/241',
+  ]) {
+    const v = projectView(snapshot(), { task: ref, run: { running: true, ...jobProgress(log) } });
+    assert.equal(v.status, 'Preparing the run');
+    assert.equal(v.tasks[0].mine, false);
+    assert.equal(v.focusPr, undefined);
+    assert.equal(jobProgress(log + '\n› Claiming core/catalog-title-clean: Clean').step, 4);
+  }
+});
+
+test('task credit cannot turn a closed attempt into a merge or another PR into this worker’s result', () => {
+  const data = snapshot();
+  const github = { closed: true, reason: 'Closed without merging.' };
+  data.tasks[0].state = 'done';
+  const v = projectView(data, { task: ref, run: runResult('submitted', pr.replace('244', '236')), github });
+  assert.equal(v.status, github.reason);
+  assert.equal(v.focusPr, 236);
+  assert.equal(v.tasks[0].pr, undefined);
+  Object.assign(data.tasks[0], { state: 'review', pr: 244 });
+  for (const status of ['held', 'empty', 'failed', 'lost-claim']) {
+    const run = runResult(status);
+    const view = projectView(data, { task: ref, run, github });
+    assert.equal(view.status, run.report);
+    assert.equal(view.focusPr, undefined);
+    assert.equal(view.tasks[0].pr, 244);
+    assert.doesNotMatch(view.text, /pull\/244/);
+  }
 });

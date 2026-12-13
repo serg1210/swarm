@@ -167,7 +167,7 @@ function projectApp(initial) {
       write('eyebrow', data.running ? 'Your run' : data.submitted ? 'Your submission' : focus.mine ? 'Your work' : 'Task spotlight');
       write('title', focus.title);
       write('status', data.status || labels[focus.state]);
-      link('pr', focus);
+      link('pr', { pr: data.focusPr });
       el('track').hidden = !data.running && !data.submitted;
       el('track').replaceChildren();
       ['Claim', 'Build', 'Check', 'Submit'].forEach((label, i) => {

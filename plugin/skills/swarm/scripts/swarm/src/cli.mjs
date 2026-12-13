@@ -458,9 +458,8 @@ export async function gatherProject({ repo, project, task, run, cwd }) {
   if (!p) throw new Error('No matching Swarm project.');
   const snapshot = projectSnapshot(repo, p, { claims, receipts, rows, worker: identity?.id });
   const view = projectView(snapshot, { task, run });
-  const focus = view.tasks.find(t => t.ref === view.focus);
-  if (focus?.pr && board?.pullState && !run?.running) {
-    const github = await board.pullState(focus.pr).catch(() => null);
+  if (view.focusPr && board?.pullState && !run?.running) {
+    const github = await board.pullState(view.focusPr).catch(() => null);
     if (github) return projectView(snapshot, { task, run, github });
   }
   return view;
@@ -693,6 +692,7 @@ const commands = {
     };
     await checkTarget();
     const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
+    if (preview.start) preview.start += ' --runner ' + runner;
     log(renderFirst(preview));
     if (!preview.task) return;
     if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
