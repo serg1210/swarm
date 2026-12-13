@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "nightly-digest",
+  "base": "09ccf444413c94f76dc8b3547b57013b6ffac2fd",
+  "work": "18baf5aa77b593443a0698eb60f5e5f75f3fcf0c",
+  "tree": "9df208be84e3b1120449d39caa58168550ef6014",
+  "diffSha256": "c5afb7551f3b5c90cc72e40690f6701e98811dccfa82a6635804fb1b0ae99689",
+  "filesChanged": 3,
+  "linesChanged": 96,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 269382
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 87730,
+      "outputSha256": "ad0bdf726ec7de0ca426b29195e5448339359c60d600d71b05d95be0b30cd8aa"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/nightly-digest.test.mjs",
+      "exit": 0,
+      "ms": 102,
+      "outputSha256": "9b3a022608d4a46ca41a1690be8614529bec563d6eda5a0e6b13e8268db7fe93"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "e8edec1b1e6e5b49687ec0b1a803d3837ff11b8e8b5c66cb421fef607e1dab9d",
+    "approach": "No new dependencies. Reused completions() (shared by forecast and pace) for counting and readLedger/loadProjects for the CLI, with the same checkout resolution and --out handling as swarm badge. Tested with the pinned task test plus test/digest.test.mjs: the headline equals pace().day on the same history, including the exact 24-hour and now boundaries and unparseable timestamps; empty and over-long handles; a project not in the list is counted but not listed; and swarm digest --out on an empty checkout. Pinned test and npm test (516 tests) pass locally."
+  },
+  "ts": "2026-12-13T18:31:25.117Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "0071ZCUxRkq44Q2u7K0d5GjlUy6hwB2U394WFLpGIk/6TvOxfms5ubxPsQybJeT7Fbtlkz/lTF8CL0L9yPuHDg=="
+}
