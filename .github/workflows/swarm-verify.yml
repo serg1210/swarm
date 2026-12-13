@@ -65,6 +65,13 @@ jobs:
         working-directory: base
         run: node bin/swarm.mjs verify --unsafe-no-sandbox
 
+      # Pinned tests of every delivered task, listed by the base's script, so a later change cannot
+      # break a delivered task unnoticed. Skipped until the base has the script.
+      - name: Delivered task tests
+        if: hashFiles('base/scripts/delivered-tests.mjs') != ''
+        working-directory: ${{ github.event_name == 'pull_request' && 'pr' || 'base' }}
+        run: node "$GITHUB_WORKSPACE/base/scripts/delivered-tests.mjs"
+
       - name: Plugin snapshot freshness (informational)
         if: github.event_name == 'push'
         working-directory: base
