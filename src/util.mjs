@@ -50,8 +50,10 @@ export function run(cmd, args = [], opts = {}) {
     child.stderr.on('data', (d) => (stderr = cap(stderr, d.toString())));
     // A command can exit before reading all its input. Keep its actual exit
     // status and diagnostics, but surface unrelated failures writing to stdin.
+    let inputError;
     child.stdin.on('error', err => {
-      if (err.code !== 'EPIPE' && err.code !== 'ECONNRESET') reject(err);
+      if (err.code !== 'EPIPE' && err.code !== 'ECONNRESET') return reject(err);
+      inputError = err;
     });
     const timer = timeoutMs
       ? setTimeout(() => {
@@ -66,6 +68,8 @@ export function run(cmd, args = [], opts = {}) {
     });
     child.on('close', (code) => {
       if (timer) clearTimeout(timer);
+      // Even a zero exit cannot confirm success if we failed to send the input.
+      if (inputError && code === 0 && !timedOut) return reject(new Error(`Could not send input to ${cmd}: ${inputError.message}`));
       resolve({ code: code ?? 1, stdout, stderr, timedOut });
     });
     if (input !== undefined) child.stdin.write(input);

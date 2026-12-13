@@ -127,6 +127,7 @@ exit 1
   assert.equal(JSON.parse(first('--json').stdout).task, 'demo/a');
   // A runner with no readable quota starts with a plain notice instead of the windows check.
   write(path.join(root, 'opencode'), `#!/bin/sh
+cat >/dev/null
 echo ok > change.txt
 echo '{"type":"step_finish","part":{"tokens":{"input":1,"output":1},"cost":0.01}}'
 `);
