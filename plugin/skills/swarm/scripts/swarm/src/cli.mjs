@@ -7,9 +7,12 @@ import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
 import { loadProjects, findTask, completedTasks } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
-import { getRunner, detectRunners } from './runners/index.mjs';
+import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
+import { projectSnapshot, projectView } from './project-view.mjs';
+import { projectHtml } from './project-app.mjs';
+import { runResult } from './run-result.mjs';
 import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
@@ -20,7 +23,7 @@ import { catalogEntries, currentRepository, registryProjects, validTask } from '
 import { pairTask } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
-import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
+import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { ownerMayApprove } from './quorum.mjs';
@@ -31,6 +34,7 @@ import { leaderboard, renderLeaderboard, receiptImpact, personalLedgerNote } fro
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
+import { dailyDigest } from './digest.mjs';
 import { lintRepo, overlapWarnings, agentOverlapWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
@@ -54,11 +58,11 @@ import { scheduleSnippet } from './schedule.mjs';
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
 const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent']);
 
-const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
+const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
   swarm supply [--json]
-  swarm connect --repo owner/name --task project/task --runner claude|codex
+  swarm connect --repo owner/name --task project/task --runner ${guidedNames.join('|')}
   swarm first [--repo <repo>] [--task <project/task>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -71,7 +75,7 @@ ${c.bold('Volunteer')}
   swarm sponsor-work read|finish|abandon|patch --session <id>   finish requires --changes <json-file>
   swarm sponsor <owner/name> [--dry-run] [--json]  preview issues or save a signed local snapshot
   swarm tasks [--repo <repo>]                    list tasks and their state
-  swarm run [--task <project/task>] [options]    review waiting work (all of it if you maintain the repo), then do a task
+  swarm run [--task <project/task>] [--json] [options]    review waiting work (all of it if you maintain the repo), then do a task
   swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project]
                                                  put an amount (at most $500) on a project, feature or
                                                  task now, on top of leftovers; --unlimited runs until
@@ -79,6 +83,7 @@ ${c.bold('Volunteer')}
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
   swarm forecast --backtest [--project <id>] [--json]   check past milestone estimates against receipts
+  swarm project [--repo owner/name] [--project id] [--task project/task] [--html file]   explore project progress
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
   swarm stats --models                           scorecard per author model: merge rate, cost per merge, review scores
   swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
@@ -88,7 +93,7 @@ ${c.bold('Volunteer')}
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
   swarm task begin [--task <project/task>] [--agent <name>]   claim a task, get a clone and instructions
   swarm task finish --session <id> --summary <text>            verify, sign, open the pull request
-  swarm presence start|watch [--agent codex|claude|other]      publicly check in on serg1210/swarm#120
+  swarm presence start|watch [--agent ${agentNames.join('|')}|other]      publicly check in on serg1210/swarm#120
   swarm presence pulse|stop --session <number>                 refresh or end your check-in
   swarm task abandon --session <id> [--reason <text>]          give the task back
 
@@ -117,13 +122,14 @@ ${c.bold('Maintainer')}
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
+  swarm digest [--out <file>]                    Markdown digest of the last 24 hours: merges, versions, who
   swarm practices --base <sha> [--head <sha>] [--json]   check a signed submission against npm
   swarm ci --base <sha>                         verification entry point for CI
 
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
   --project <id>                     only tasks from this project
-  --runner <claude|codex|mock>       agent CLI to use (default: first one installed)
+  --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: first one installed)
   --model <name>                     model passed to the agent CLI
   --max-tasks <n>                    stop after n tasks (default 1)
   --budget-usd <n>                   API-equivalent spend cap per agent run (default 3)
@@ -174,7 +180,7 @@ export function parseArgs(argv) {
 }
 
 export function checkBoostBudget(value) {
-  if (!Number.isFinite(value) || value < 0.25) throw new RangeError('--budget-usd must be at least $0.25 for a boost.');
+  if (!Number.isFinite(value) || value < BOOST_MIN_USD) throw new RangeError(`--budget-usd must be at least $${BOOST_MIN_USD.toFixed(2)} for a boost.`);
   return value;
 }
 
@@ -235,10 +241,28 @@ async function runOptions(args, config, project) {
   };
 }
 
-async function pickRunner(args, config) {
+/**
+ * `use`: 'guided' (first --start), 'unattended' (run, review, maintain, lint) or 'info' (quota).
+ * Capabilities decide, not names: a runner held from guided starts is refused there, and one whose
+ * quota Swarm can neither read nor stop at a dollar amount never runs unattended.
+ */
+async function pickRunner(args, config, use = 'unattended') {
   const name = args.runner || config.runner || (await detectRunners())[0];
-  if (!name) throw new Error('No agent CLI found. Install Claude Code (`claude`) or Codex (`codex`) and log in.');
-  return getRunner(name);
+  if (!name) throw new Error(`No agent CLI found. Install one of ${agentNames.join(', ')} and sign in.`);
+  const runner = getRunner(name);
+  if (use === 'guided' && runner.guided === false) throw new Error(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.`);
+  if (use === 'unattended' && runner.quota === 'none') {
+    if (!runner.stopsAtBudget) throw new Error(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.`);
+    warn(`Swarm can't read ${name}'s quota, so it does not check it. Your provider bills each attempt, and Swarm stops each one at the --budget-usd cap.`);
+  }
+  return runner;
+}
+
+/** What a first contribution says instead of a quota check, for a runner billed by API key or provider. */
+export function quotaUnknown(runner, config = {}) {
+  // The same per-attempt limits `first --start` uses (runOptions with the config only).
+  const limit = runner.stopsAtBudget ? `Swarm stops it at ${fmtUsd(Number(config.budgetUsd ?? 3))}` : 'it is limited to 30 minutes, not a dollar amount';
+  return `Swarm can't read ${runner.name}'s quota, so it does not check it. Your provider bills this one attempt; ${limit}.`;
 }
 
 function describeWindow(label, w) {
@@ -269,6 +293,65 @@ const MIN_PACED_SHARE = 0.02;
 /** Pacing is on unless the config says `"pace": false` or the command line says --no-pace. */
 export const paceOn = (args = {}, config = {}) => config.pace !== false && !args['no-pace'];
 
+function guidedReserve(config) {
+  const value = config.reserve ?? 0.2;
+  const reserve = typeof value === 'string' && value.trim() ? Number(value) : value;
+  if (!Number.isFinite(reserve) || reserve < 0 || reserve > 1) throw new Error('Invalid quota reserve. Set reserve between 0 and 1 in config.json.');
+  return reserve;
+}
+
+// Guided starts require evidence for every applicable window. Only the guided Codex
+// reader can distinguish an explicitly weekly-only plan from an incomplete reading.
+export function guidedQuotaDecision(runnerName, limits, config = {}, now = new Date()) {
+  const { weekly, fiveHour, weeklyOnly, status } = limits ?? {};
+  if ([status, weekly?.status, fiveHour?.status].includes('rejected')) {
+    return { go: false, reason: 'You are currently rate limited. Wait for your quota to reset and retry.' };
+  }
+  const single = runnerName === 'codex' && weeklyOnly === true && fiveHour == null;
+  const current = w => Number.isFinite(w?.utilization) && w.utilization >= 0 && w.utilization <= 1 &&
+    typeof w.resetsAt === 'string' && Date.parse(w.resetsAt) > now;
+  if (!current(weekly) || (!single && !current(fiveHour))) {
+    const reason = runnerName === 'codex'
+      ? 'Need both current quota windows or a confirmed weekly-only Codex plan. Check `codex login status` and your connection, then retry. After using Codex, `swarm quota --runner codex` shows the local estimate for 15 minutes.'
+      : 'Need both current quota windows. Check your login and run `swarm quota --runner claude` before retrying.';
+    return { go: false, reason };
+  }
+  // One explicitly approved attempt can use available quota above the reserve.
+  // Forecast pacing still governs ordinary runs, including automated donations.
+  return quotaDecision(limits, { reserve: guidedReserve(config), pace: false, now });
+}
+
+// Sign-in and probe capabilities are shared by connect and first --start.
+const guidedRunners = new Map([
+  ['codex', { status: ['login', 'status'], login: 'codex login', freeProbe: true }],
+  ['claude', { status: ['auth', 'status'], login: 'claude auth login', freeProbe: false }],
+]);
+
+async function guidedPreflight(runner, config, { connecting = false } = {}) {
+  const { name } = runner;
+  const profile = guidedRunners.get(name);
+  if (!profile && runner.quota !== 'none') throw new Error('Choose a supported runner for a first contribution.');
+  if (!(await which(name))) throw Error('Install and sign in to ' + name + ' first.');
+  // No sign-in status or quota to read: a bad key or provider fails the run before it starts.
+  if (runner.quota === 'none') return;
+  const auth = await run(name, profile.status, { timeoutMs: 10_000, maxBuffer: 0 }).catch(() => null);
+  if (auth?.code !== 0 || auth.timedOut) {
+    throw new Error('Could not confirm sign-in. Run `' + profile.login + '`, then retry.');
+  }
+  guidedReserve(config); // Reject bad configuration before a paid Claude probe.
+  if (connecting && !profile.freeProbe) return; // Only Start authorizes a paid request.
+  step('Checking your quota');
+  let limits;
+  try {
+    limits = await runner.probeQuota({
+      guided: true, checkLocal: sample => guidedQuotaDecision(name, sample, config).go,
+    });
+  }
+  catch { limits = null; } // Give the same recovery steps without echoing private runner output.
+  const decision = guidedQuotaDecision(name, limits, config);
+  if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
+}
+
 function flatDecision(rateLimit, { reserve, onlyIfExpiringHours, now }) {
   if (!rateLimit) return { go: true, reason: 'quota windows unknown for this runner' };
   if (rateLimit.status === 'rejected') return { go: false, reason: 'you are currently rate limited' };
@@ -289,7 +372,7 @@ function flatDecision(rateLimit, { reserve, onlyIfExpiringHours, now }) {
  * user chose, and what is open in each. Reaching a repository can fail; that project is then
  * listed as unreachable instead of failing the whole briefing.
  */
-export async function gatherBriefing({ args = {}, probeQuota = true, identity } = {}) {
+export async function gatherBriefing({ args = {}, probeQuota = true, identity, onProject } = {}) {
   const config = loadConfig();
   const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
   const reserve = Number(args.reserve ?? config.reserve ?? 0.2);
@@ -319,10 +402,13 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       // never started, and so the reason given is this one rather than whatever fails next.
       access[spec] = await board.access();
       const claims = await board.claims(mirror.projects);
-      for (const p of projectSummaries(mirror.dir, readLedger(mirror.dir), { claims, times: await pullTimes(board) })) {
+      const receipts = readLedger(mirror.dir);
+      const rows = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected });
+      for (const p of projectSummaries(mirror.dir, receipts, { claims, times: await pullTimes(board) })) {
         if (p.milestone) milestones[`${spec}#${p.id}`] = p.milestone;
+        if (onProject && chosenRepo(spec)) onProject(spec, projectSnapshot(spec, p, { claims, receipts, rows, worker: identity?.id }));
       }
-      tasksByRepo[spec] = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }).map((r) => ({
+      tasksByRepo[spec] = rows.map((r) => ({
         project: r.project.id,
         projectName: r.project.name,
         projectDescription: r.project.description,
@@ -356,6 +442,28 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, milestones, access, waiting: held().length });
   // A newer release than the installed plugin is running: its instructions come with it.
   return { ...briefing, agenda, ...(update ? { skillUpdate: update } : {}) };
+}
+
+// An explicit refresh reads one repository and never probes the volunteer's plan.
+export async function gatherProject({ repo, project, task, run, cwd }) {
+  const identity = loadIdentity();
+  const { mirror, board } = cwd ? { mirror: { dir: cwd } } : await openRepo(repo, identity);
+  const receipts = readLedger(mirror.dir);
+  const claims = await board?.claims(mirror.projects).catch(() => null);
+  const times = board ? await pullTimes(board) : new Map();
+  const rows = claims ? openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }) : [];
+  const id = project || task?.split('/')[0];
+  const projects = projectSummaries(mirror.dir, receipts, { claims: claims || new Map(), times });
+  const p = id ? projects.find(p => p.id === id) : projects[0];
+  if (!p) throw new Error('No matching Swarm project.');
+  const snapshot = projectSnapshot(repo, p, { claims, receipts, rows, worker: identity?.id });
+  const view = projectView(snapshot, { task, run });
+  const focus = view.tasks.find(t => t.ref === view.focus);
+  if (focus?.pr && board?.pullState && !run?.running) {
+    const github = await board.pullState(focus.pr).catch(() => null);
+    if (github) return projectView(snapshot, { task, run, github });
+  }
+  return view;
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -421,7 +529,7 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
       fail(`${sub.taskRef} (${sub.id}): ${err.message.split('\n')[0]}`);
     }
   }
-  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.conflicting} closed for conflicts, ${done.refused} not mergeable.`);
+  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for review or checks, ${done.closed} closed after rejection, ${done.conflicting} closed for conflicts, ${done.refused} not mergeable.`);
   return done;
 }
 
@@ -432,7 +540,8 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
 export function projectSummaries(root, receipts, { now = new Date(), claims = new Map(), times = new Map() } = {}) {
   return loadProjects(root).map((p) => {
     const done = completedTasks(root, p.id);
-    const history = receiptHistory(p, receipts, now).map((entry) => {
+    const promiseHistory = receiptHistory(p, receipts, now);
+    const history = promiseHistory.map((entry) => {
       const mergedAt = times.get(entry.ref)?.mergedAt;
       return Date.parse(mergedAt) <= +now ? { ...entry, mergedAt } : entry;
     });
@@ -444,7 +553,7 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       const since = review ? times.get(t.ref)?.openedAt : (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
       return { ...t, state, since };
     });
-    const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, now });
+    const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, promiseHistory, now });
     const current = plan.milestones.find((m) => m.id === plan.current) || null;
     return {
       id: p.id,
@@ -573,10 +682,10 @@ const commands = {
   async connect(args) {
     const { repo, task, runner } = args;
     const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
-    if (!entry || !['codex','claude'].includes(runner)) {
+    if (!entry || !guidedNames.includes(runner)) {
       throw Error('Choose a listed project, a task and an installed runner from the project page.');
     }
-    if (!(await which(runner))) throw Error('Install and sign in to ' + runner + ' first.');
+    await guidedPreflight(getRunner(runner), loadConfig(), { connecting: true });
     const { mirror, board, available } = await inspectBoard(repo);
     const checkTarget = async () => {
       const meta = await board.api('GET', board.repoPath);
@@ -586,6 +695,7 @@ const commands = {
     const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
     log(renderFirst(preview));
     if (!preview.task) return;
+    if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
     const login = await board.login();
     const pair = await pairTask({ repo, ref: task, runner, login }, async () => {
       await checkTarget();
@@ -675,7 +785,7 @@ const commands = {
       check(gh && auth.code === 0, 'gh logged in', 'needed for GitHub-hosted projects');
     }
     const found = await detectRunners();
-    check(found.length > 0, `agent CLI: ${found.join(', ') || 'none'}`, 'claude or codex, logged in with your own plan');
+    check(found.length > 0, `agent CLI: ${found.join(', ') || 'none'}`, `${agentNames.join(', ')}, signed in with your own plan or key`);
     try {
       const mode = await pickSandbox({});
       // A cloud session's VM is the sandbox: there is nothing inside it to isolate from, so the
@@ -733,7 +843,8 @@ const commands = {
   },
 
   async quota(args) {
-    const runner = await pickRunner(args, loadConfig());
+    const runner = await pickRunner(args, loadConfig(), 'info');
+    if (runner.quota === 'none') return warn(`${runner.name} does not share its quota with Swarm.`);
     step(runner.name === 'codex' ? 'Reading local Codex quota windows' : `Asking ${runner.name} for your rate-limit windows (one tiny request)`);
     const rl = await runner.probeQuota();
     if (!rl) return warn(`${runner.name} does not report quota windows here.`);
@@ -750,6 +861,7 @@ const commands = {
     const briefing = await gatherBriefing({ args, probeQuota: !args['no-quota'], identity });
     if (args.json) return log(JSON.stringify(briefing, null, 2));
     for (const line of briefing.text) log(line);
+    if (briefing.blocked) log(`Reason: ${briefing.blocked.reason}`);
     log('');
     for (const p of briefing.projects) {
       const count = p.openTasks == null ? 'unreachable' : `${p.openTasks} open`;
@@ -894,7 +1006,14 @@ const commands = {
       for (const row of available) rows.push({ ...row, repo: repo.github || repo.url, github: repo.github, base: mirror.base });
     }
     const preview = firstPreview(rows);
-    if (!starting) return log(args.json ? JSON.stringify(preview, null, 2) : renderFirst(preview));
+    if (!starting) {
+      const chosen = args.runner && getRunner(args.runner);
+      if (chosen && preview.start) preview.start += ' --runner ' + chosen.name;
+      if (chosen?.quota === 'none' && preview.task) preview.quota = quotaUnknown(chosen, loadConfig());
+      log(args.json ? JSON.stringify(preview, null, 2) : renderFirst(preview));
+      if (preview.quota && !args.json) warn(preview.quota);
+      return;
+    }
 
     // Starting always requires one explicit repo, task and revision. Skip maintenance,
     // reviews and pending outbox entries, even when the volunteer owns the project.
@@ -902,16 +1021,10 @@ const commands = {
     const { project, task } = rows[0];
     const opts = await runOptions({ attempts: 1 }, ctx.config, project);
     if (!['seatbelt', 'bwrap', 'docker'].includes(opts.sandbox)) throw new Error('A local sandbox is required for a first contribution.');
-    const runner = await pickRunner(args, ctx.config);
-    const reserve = Number(ctx.config.reserve ?? 0.2);
-    if (!(reserve >= 0 && reserve <= 1)) throw new Error('Invalid quota reserve.');
-    step('Checking your quota');
-    const limits = await runner.probeQuota();
-    const decision = quotaDecision(limits, { reserve, pace: paceOn(args, ctx.config) });
-    if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
-    if (![limits?.weekly, limits?.fiveHour].every(w => Number.isFinite(w?.utilization) && w.utilization >= 0 && w.status !== 'rejected' && Date.parse(w.resetsAt) > Date.now())) {
-      throw new Error('Need both current quota windows. Use swarm quota to check your runner.');
-    }
+    const runner = await pickRunner(args, ctx.config, 'guided');
+    // A runner billed by API key or provider has no quota to read: say so plainly instead.
+    if (runner.quota === 'none') warn(quotaUnknown(runner, ctx.config));
+    await guidedPreflight(runner, ctx.config);
     ctx.identity ??= createIdentity({ handle: await defaultHandle() });
     ctx.board.identity = ctx.identity;
     const access = await ctx.board.access({ prepare: true });
@@ -955,11 +1068,16 @@ const commands = {
       const rl = await runner.probeQuota();
       if (rl) log(c.dim(`  ${describeWindow('5-hour', rl.fiveHour)}; ${describeWindow('weekly', rl.weekly)}`));
       const d = guard(rl);
-      if (!d.go) return warn(`Not donating now: ${d.reason}. Use --force to override.`);
+      if (!d.go) {
+        warn(`Not donating now: ${d.reason}. Use --force to override.`);
+        return runResult('quota');
+      }
     }
 
     // Work verified on an earlier run that could not be submitted then goes out first.
-    if (!args['dry-run']) await flushOutbox({ identity: ctx.identity });
+    const earlier = args['dry-run'] ? [] : (await flushOutbox({ identity: ctx.identity })).submitted;
+    const outcomes = [];
+    let idle = 'empty';
 
     const maxTasks = Number(args['max-tasks'] ?? 1);
     const total = { submitted: 0, failed: 0, held: 0, reviewed: 0, costUsd: 0 };
@@ -974,6 +1092,7 @@ const commands = {
       // Nobody's quota goes into a task whose result could not be submitted from here.
       const access = args['dry-run'] ? { ok: true } : await here.board.access({ prepare: true });
       if (!access.ok) {
+        idle = 'blocked';
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
@@ -1016,6 +1135,7 @@ const commands = {
         const opts = await runOptions(args, here.config, pick.project);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
+        outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
         total.costUsd += res.usage?.costUsd || 0;
         if (res.status === 'submitted' || res.status === 'dry-run') total.submitted++;
         else if (res.status === 'held') total.held++;
@@ -1040,6 +1160,8 @@ const commands = {
       }
     }
     log(`\n${c.bold('Session')}: ${total.reviewed ? `${total.reviewed} reviewed, ` : ''}${total.submitted} submitted, ${total.held ? `${total.held} kept for the next run, ` : ''}${total.failed} failed, ${fmtUsd(total.costUsd)} API-equivalent quota used.`);
+    const last = outcomes.at(-1) || runResult(idle);
+    return { ...last, outcomes, earlierWorkSubmitted: earlier.map(s => runResult('submitted', s.where).pullRequest).filter(Boolean) };
   },
 
   /**
@@ -1083,7 +1205,7 @@ const commands = {
       if (!access.ok) return warn(`Cannot submit from here: ${access.reason}. Nothing was spent.`);
     }
     // A boost promises a dollar amount, so every run must report what it cost.
-    if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex cost is only estimated from tokens, so boosts are Claude-only: use --runner claude.');
+    if (!['claude', 'mock'].includes(runner.name)) throw new Error(`A boost needs a runner that reports what each run costs. ${runner.name} cost is not measured by the plan, so boosts are Claude-only: use --runner claude.`);
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
     const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
     // A window at 100% stops a boost with no limit before the plan has to refuse a run.
@@ -1097,9 +1219,12 @@ const commands = {
       // Each attempt may spend up to the run's budget, so the budget is shared by the attempts:
       // the whole run can never spend more than what is left of the boost.
       const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * attempts });
-      if (left === null) break;
-      const budget = unlimited ? perRunCap : Math.floor((left / attempts) * 100) / 100;
-      if (budget < 0.25) break;
+      if (left === null) {
+        log(`Stopping: less than ${fmtUsd(BOOST_MIN_USD)} of the boost is left, the least one run starts with.`);
+        break;
+      }
+      const split = unlimited ? { attempts, budgetUsd: perRunCap } : splitRun(left, attempts, perRunCap);
+      if (split.attempts < attempts) log(`${fmtUsd(left)} left: ${split.attempts} attempt(s) instead of ${attempts}, since each needs at least ${fmtUsd(BOOST_MIN_USD)}.`);
       if (runner.name !== 'mock') {
         const rl = await runner.probeQuota().catch(() => null);
         if (planStopped(rl)) {
@@ -1115,7 +1240,7 @@ const commands = {
         break;
       }
       const pick = pickTask(candidates, { siblings: rows });
-      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: budget, boost: true };
+      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
       tried.add(pick.task.ref);
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
       total.runs++;
@@ -1364,6 +1489,19 @@ const commands = {
     log(svg);
   },
 
+  /** One day's heartbeat in Markdown: what merged in the last 24 hours, by project and version. */
+  async digest(args) {
+    if (!args.out) setProgressSink((line) => process.stderr.write(line + '\n'));
+    const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
+    const receipts = readLedger(root).filter((r) => r.valid && r.kind === 'receipt');
+    const text = dailyDigest({ receipts, projects: loadProjects(root) });
+    if (args.out) {
+      fs.writeFileSync(path.resolve(args.out), text);
+      return ok(`Wrote ${args.out}`);
+    }
+    process.stdout.write(text);
+  },
+
   async forecast(args) {
     if (!args.backtest) throw new Error('Usage: swarm forecast --backtest [--cwd <path>] [--project <id>] [--json]');
     const local = args.cwd || (!args.repo && !process.env.SWARM_REPO && fs.existsSync('.swarm/projects'));
@@ -1396,6 +1534,17 @@ const commands = {
       return ok(`Wrote ${args.out}`);
     }
     log(JSON.stringify(data, null, 2));
+  },
+
+  async project(args) {
+    setProgressSink(line => process.stderr.write(line + '\n'));
+    const target = targets(args, loadConfig())[0];
+    const view = await gatherProject({ ...target, ...(args.cwd ? { repo: args.repo, cwd: path.resolve(args.cwd) } : {}), task: args.task });
+    if (args.html) {
+      fs.writeFileSync(path.resolve(args.html), projectHtml(view));
+      return ok(`Wrote ${path.resolve(args.html)}`);
+    }
+    log(args.json ? JSON.stringify(view) : view.text);
   },
 
   /** Progress bars for the projects you chose, where you stand, and what the swarm did this week. */
@@ -1456,6 +1605,16 @@ export async function main(argv) {
     fail(`Unknown command "${name}".`);
     log(HELP);
     process.exitCode = 2;
+    return;
+  }
+  if (name === 'run' && args.json) {
+    const restore = setLogSink(line => process.stderr.write(line + '\n'));
+    try {
+      const result = await cmd(args);
+      process.stdout.write(JSON.stringify(result) + '\n');
+    } finally {
+      setLogSink(restore);
+    }
     return;
   }
   await cmd(args);

@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter, matchesAny } from './util.mjs';
 import { ALWAYS_PROTECTED, reviewTarget, loadProjects, completedTasks } from './project.mjs';
+import { isoDate, validMove } from './promise.mjs';
 
 const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
+const SIZES = new Set(['S', 'M', 'L']);
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Returns [{ file, problem }] for everything wrong under <root>/.swarm/projects. Never throws. */
@@ -74,6 +76,9 @@ function lintMilestones(milestones, taskIds, file, problems) {
     if (typeof m.benefit !== 'string' || !m.benefit.trim()) problems.push({ file, problem: `${label} needs a "benefit": one line on what reaching it gives users` });
     else if (m.benefit.trim().length > 120) problems.push({ file, problem: `${label}: benefit is longer than 120 characters` });
     if (m.target !== undefined && (typeof m.target !== 'string' || Number.isNaN(Date.parse(m.target)))) problems.push({ file, problem: `${label}: target must be a date such as 2026-12-31` });
+    if (m.opened !== undefined && !isoDate(m.opened)) problems.push({ file, problem: `${label}: opened must be an ISO date` });
+    const move = m.promise;
+    if (move !== undefined && !validMove(move)) problems.push({ file, problem: `${label}: promise needs promiseAt, at and a reason` });
     if (!Array.isArray(m.tasks) || !m.tasks.length) return problems.push({ file, problem: `${label} needs "tasks": the task ids it is made of` });
     for (const id of m.tasks) {
       if (!taskIds.has(id)) problems.push({ file, problem: `${label} lists task "${id}", which does not exist` });
@@ -126,6 +131,13 @@ function lintTask(root, file, abs, problems, protect = []) {
   if (typeof meta.outcome === 'string' && meta.outcome.trim().length > 120) problems.push({ file, problem: 'outcome is longer than 120 characters' });
   if (typeof meta.feature === 'string' && meta.feature.trim().length > 60) problems.push({ file, problem: 'feature is longer than 60 characters' });
   if (!body.trim()) problems.push({ file, problem: 'empty body' });
+  // The loader reads size as-is and maps verify, so a typo here drops a starter or breaks loading the project.
+  if (meta.size !== undefined && !SIZES.has(meta.size)) problems.push({ file, problem: `size "${meta.size}" must be S, M or L` });
+  if (meta.verify !== undefined) {
+    const step = (v) => (typeof v === 'string' && v.trim()) || (v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && v.name.trim() && typeof v.run === 'string' && v.run.trim());
+    if (!Array.isArray(meta.verify)) problems.push({ file, problem: 'verify must be a list of commands or { name, run } steps' });
+    else meta.verify.forEach((v, i) => { if (!step(v)) problems.push({ file, problem: `verify[${i}] must be a command or a { name, run } step` }); });
+  }
   const verify = Array.isArray(meta.verify) ? meta.verify : [];
   if (meta.sourceIssue !== undefined && (meta.status ?? 'ready') === 'ready') {
     const text = s => typeof s === 'string' && s.trim();

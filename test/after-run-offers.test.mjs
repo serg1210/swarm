@@ -19,8 +19,9 @@ const words = (s) => s.split(/\s+/).length;
 test('full set: three offers, then the invite', () => {
   const o = nextOffers({ briefing: briefing(), stats: { week: { tasks: 5 }, me: { tasks: 3 } }, site });
   assert.deepEqual(o.map((x) => x.kind), ['another', 'boost', 'explore', 'invite']);
-  assert.equal(o[0].label, 'Do one more: Write per-channel review…');
-  assert.deepEqual(o[0].action, { tool: 'swarm_donate', args: { task: 'gtm/review-rubrics', max_tasks: 1 } });
+  assert.equal(o[0].label, 'Do one more');
+  assert.equal(o[0].detail, 'Write per-channel review rubrics for copy');
+  assert.deepEqual(o[0].action, { tool: 'swarm_donate', args: { repo: 'serg1210/swarm', project: 'gtm', task: 'gtm/review-rubrics', max_tasks: 1 } });
   assert.equal(o[1].label, 'Boost Swarm GTM harness');
   assert.deepEqual(o[1].choices.map((c) => c.label), ['$5', '$20', '$50', 'No limit']);
   assert.deepEqual(o[1].choices[0].action, { tool: 'swarm_donate', args: { boost_usd: 5, repo: 'serg1210/swarm', project: 'gtm' } });
@@ -34,12 +35,12 @@ test('full set: three offers, then the invite', () => {
   for (const x of o) assert.ok(words(x.label) <= 7, x.label);
 });
 
-test('outcome wins over title, and the milestone fills a free slot', () => {
+test('the full task title explains the action, and the milestone fills a free slot', () => {
   const b = briefing({ projects: [] });
   b.next.outcome = 'Copy reviewers agree on what good looks like';
   const o = nextOffers({ briefing: b, stats: { week: { tasks: 1 }, me: { tasks: 1 } }, site, boostChoices: [10, 120] });
   assert.deepEqual(o.map((x) => x.kind), ['another', 'boost', 'milestone', 'invite']);
-  assert.equal(o[0].label, 'Do one more: Copy reviewers agree…');
+  assert.equal(o[0].detail, b.next.title);
   assert.equal(o[1].label, 'Boost Swarm GTM harness');
   assert.deepEqual(o[1].choices.map((c) => c.action.args.boost_usd ?? 'none'), [10, 120, 'none']);
   assert.equal(o[2].label, 'Swarm merged 1 task this week');
@@ -68,7 +69,7 @@ test('the briefing carries its offers', () => {
   });
   assert.ok(Array.isArray(b.after));
   assert.deepEqual(b.after.map((x) => x.kind), ['another', 'boost', 'invite']);
-  assert.equal(b.after[0].label, 'Do one more: Do a thing');
+  assert.equal(b.after[0].detail, 'Do a thing');
 });
 
 test('invites keep the contact lookup optional and fit long names on a phone', async () => {

@@ -26,6 +26,7 @@ const selfCounts = (ctx, receipt, project) => ownerMayApprove(project) && receip
 /** Returns { merged: true } or { merged: false, reason, waiting }, with `rejected` and the receipt when a review blocks it. */
 export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = false, runChecks = true }) {
   const head = await ctx.board.fetchSubmission(sub);
+  if (head !== sub.head) return { merged: false, waiting: true, reason: 'The submission changed. It needs a fresh review.' };
   if (runChecks) step(`Re-verifying ${sub.taskRef} (${sub.id}) in ${sandbox} sandbox`);
   const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox, runChecks });
   if (r.workDir) fs.rmSync(r.workDir, { recursive: true, force: true });
@@ -46,6 +47,7 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
   }
   if (dryRun) return { merged: false, waiting: true, reason: 'Ready to merge (dry run, nothing merged).' };
   const merged = await ctx.board.merge(sub);
+  if (merged.merged === false) return merged;
   ok(`Merged ${sub.taskRef} → ${merged.where}`);
   return { merged: true };
 }

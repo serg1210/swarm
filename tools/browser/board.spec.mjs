@@ -216,3 +216,56 @@ test('@vendor stale task links never target another task', async ({ page, board 
   await expect(page.locator('.driver-popover, #cmd, #work')).toHaveCount(0);
   expect(board.launches).toEqual([]);
 });
+
+// Exercise the shipped view in a sandboxed MCP host. No external service,
+// browser account, local connector, donation or public GitHub write is needed.
+base('Claude project board follows the current run and explores tasks inline', async ({ page }) => {
+  const { projectHtml } = await import('../../plugin/skills/swarm/scripts/swarm/src/project-app.mjs');
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const data = {
+    repo, name: 'Swarm core', at: new Date().toISOString(), boardAvailable: true,
+    focus: 'core/title', running: true, stage: 2, status: 'Writing changes', refresh: { job: 'demo' },
+    milestone: { title: 'v1.0 Promises', done: 1, total: 2, percent: 28, benefit: 'See the forecast' },
+    tasks: [
+      { ref: 'core/title', state: 'working', title: 'Remove invisible characters from task titles', mine: true },
+      { ref: 'core/draft', state: 'open', title: 'Keep hidden characters out of task drafts', milestone: true },
+      { ref: 'core/done', state: 'done', title: '<b>Plain text</b>', milestone: true },
+    ],
+  };
+  await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}iframe{width:100%;border:none;height:780px}</style><iframe sandbox="allow-scripts"></iframe>');
+  await page.evaluate(({ html, data }) => {
+    const frame = document.querySelector('iframe');
+    window.calls = [];
+    window.addEventListener('message', ({ data: msg }) => {
+      const respond = m => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...m }, '*');
+      if (msg.method === 'ui/initialize') respond({ id: msg.id, result: { hostContext: { theme: 'dark' } } });
+      if (msg.method === 'ui/notifications/initialized') respond({ method: 'ui/notifications/tool-result', params: { structuredContent: data } });
+      if (msg.method === 'tools/call') {
+        window.calls.push(msg.params);
+        Object.assign(data, { running: false, submitted: true, stage: 4, status: 'GitHub verification is pending.' });
+        Object.assign(data.tasks[0], { state: 'review', pr: 244 });
+        respond({ id: msg.id, result: { structuredContent: data } });
+      }
+    });
+    frame.srcdoc = html;
+  }, { html: projectHtml(), data });
+  const card = page.frameLocator('iframe');
+  await expect(card.locator('h1')).toHaveText('Swarm core');
+  await expect(card.locator('#track .now')).toHaveText('Build');
+  await expect(card.locator('#percent')).toHaveText('28%');
+  await card.locator('#release').click();
+  await expect(card.locator('.tile')).toHaveCount(2);
+  await card.locator('.tile.done').click();
+  await expect(card.locator('#selected')).toHaveText('<b>Plain text</b>');
+  await expect(card.locator('#selected b')).toHaveCount(0);
+  await card.locator('#mine').click();
+  await expect(card.locator('.tile')).toHaveCount(1);
+  await card.locator('#refresh').click();
+  await expect(card.locator('#pr')).toHaveAttribute('href', 'https://github.com/serg1210/swarm/pull/244');
+  await expect(card.locator('#track .past')).toHaveCount(4);
+  await expect(card.locator('#status')).toContainText('verification is pending');
+  expect(await card.locator('body').evaluate(b => b.scrollWidth <= b.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => window.calls)).toEqual([{ name: 'swarm_project', arguments: { job: 'demo' } }]);
+  expect(errors).toEqual([]);
+});

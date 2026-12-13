@@ -26,6 +26,19 @@ The skill carries its own copy of the Swarm CLI, so it works in Claude Code on y
 in Claude Code cloud sessions and scheduled tasks. The plugin also adds a local connector, which
 is what submits work from Cowork sessions that run on your computer. Chat alone cannot run it.
 
+## See the project in Claude
+
+Ask “Show my Swarm project” or “What am I helping ship?” An interactive host shows
+a board in the conversation. Watch the current task move through checks and submission,
+select any square to read the task, and switch between the whole project, its current
+milestone and your own work. A purple square means the change is in review. Green means
+it reached the project ledger. The board never starts another task.
+
+The local connector supplies the inline view on hosts with MCP Apps support. Other
+sessions can show an HTML snapshot or a short text summary. During a run the board
+checks local progress every 15 seconds. Refresh checks GitHub after the run. Scheduled
+reports keep to the link or a single reason nothing was submitted.
+
 ## Data
 
 Swarm reads public repositories of the projects you chose and writes to GitHub as you: signed
