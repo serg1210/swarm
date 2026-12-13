@@ -11,7 +11,8 @@
 //
 // "review": { "ownerMayApprove": true } lets a maintainer's own review count for their own
 // submissions, for projects with too few workers to review each other. It counts as one
-// approval, so a tier that needs two still needs a second worker.
+// approval, so a tier that needs two still needs a second worker, unless ownerAgentReview
+// (below) lets a recorded agent review stand in for it.
 import { matchesAny } from './util.mjs';
 
 const MAX_REJECTIONS = 3;
@@ -24,6 +25,13 @@ export function maxRejections(project) {
 
 /** Whether a maintainer's review of their own submission counts. Off unless the project says so. */
 export const ownerMayApprove = (project) => project?.review?.ownerMayApprove === true;
+
+/**
+ * "review": { "ownerAgentReview": true } lets an agent's review, recorded by the owner, stand in for
+ * the second account on the owner's own sensitive changes. It needs ownerMayApprove, adds at most
+ * one approval, and never counts for anyone else's change.
+ */
+export const ownerAgentReview = (project) => ownerMayApprove(project) && project?.review?.ownerAgentReview === true;
 
 export function requiredQuorum(project, files = []) {
   const base = Number(project?.review?.quorum) || 1;

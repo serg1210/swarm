@@ -99,7 +99,7 @@ export async function publish(number, request = api) {
     console.log(line);
     if (request === api && process.env.GITHUB_STEP_SUMMARY) {
       const hint = result.state === 'pending' ? '\n\nThe owner can comment `Swarm approve ' + pr.head.sha +
-        '`. Additional approvals require a different trusted account. See [review policy](' + pr.base.repo.html_url +
+        '`. Additional approvals require a different trusted account or, on the owner\'s own change where the project allows it, an agent review recorded as `Swarm agent approve ' + pr.head.sha + '`. See [review policy](' + pr.base.repo.html_url +
         '/blob/main/docs/REVIEW.md).' : '';
       fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + hint + '\n');
     }
