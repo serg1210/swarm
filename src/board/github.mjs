@@ -214,9 +214,28 @@ export class GitHubBoard {
     throw new Error(`Your fork ${name} was requested but is not ready yet. Wait a minute and run again.`);
   }
 
+  // Availability must include late claims, issues and PRs. Never offer work on a partial read.
+  async #pages(path) {
+    const result = [], seen = new Set();
+    for (let page = 1; page <= 100; page++) {
+      const batch = await this.api('GET', page === 1 ? path : path + '&page=' + page);
+      if (!Array.isArray(batch) || batch.length > 100) break;
+      for (const row of batch) {
+        const key = row?.number ?? row?.id;
+        if (!Number.isSafeInteger(key) || key < 1 || seen.has(key)) {
+          throw Error('GitHub returned an incomplete or unstable board. Retry before choosing a task.');
+        }
+        seen.add(key);
+        result.push(row);
+      }
+      if (batch.length < 100) return result;
+    }
+    throw Error('Incomplete GitHub board. Retry before choosing a task.');
+  }
+
   /** Task issues opened by a maintainer (or by the repository's own Actions bot), by task ref. */
   async #taskIssues() {
-    const list = await this.api('GET', `${this.repoPath}/issues?state=open&per_page=100&sort=created&direction=asc`);
+    const list = await this.#pages(`${this.repoPath}/issues?state=open&per_page=100&sort=created&direction=asc`);
     const issues = new Map();
     for (const n of list) {
       if (n.pull_request) continue; // the issues endpoint also returns pull requests
@@ -231,12 +250,12 @@ export class GitHubBoard {
 
   /** The comments on a task issue, oldest first, each marked with whether a maintainer wrote it. */
   async #log(number) {
-    const comments = await this.api('GET', `${this.repoPath}/issues/${number}/comments?per_page=100`);
+    const comments = await this.#pages(`${this.repoPath}/issues/${number}/comments?per_page=100`);
     return comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, trusted: isTrusted(c), login: c.user?.login }));
   }
 
   async #openPrs() {
-    return this.#swarmPrs(await this.api('GET', `${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`));
+    return this.#swarmPrs(await this.#pages(`${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`));
   }
 
   /** Recently closed Swarm submissions, newest first, with whether each was merged. */
