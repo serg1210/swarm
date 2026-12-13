@@ -108,11 +108,33 @@ small to try. The [original pilot](PILOT.md) needs enough ready tasks for each p
    of a verified submission after connectivity loss.
 3. Do not add a scheduler, automatic project switching, third-party publication or
    tracking. A preview is a point-in-time recommendation. Another worker can claim it.
-4. The guided start needs both current quota windows and respects pacing and the
-   configured reserve. For Codex, read only a bounded tail of the newest local session
-   log and ignore stale samples and expired windows. An ordinary run keeps its policy
-   for unknown quota. Claude may use a small request to probe quota. Codex has no
-   enforceable dollar cap here.
+4. Check login before pairing and again at start. Check Codex limits at both
+   steps. Check the latest fresh local sample and request account limits without
+   starting a turn. Respect a refusal from either source. Only an explicit
+   unsupported-method response permits a fresh local sample alone. Wait for start approval before
+   making Claude's potentially billable quota probe. For one approved first task,
+   enforce the reserve and current limits even if forecast pacing is disabled.
+   The forecast alone can defer ordinary donations but cannot block this attempt.
+   Codex estimates cost and cannot enforce a dollar cap.
+   Require both current windows unless the Codex bucket explicitly reports
+   `self_serve_business_prolite`, a live weekly window and a null companion.
+   Missing data, rejection and expired windows cannot establish that exception.
+
+### Evidence for the Codex start in [#228](https://github.com/serg1210/swarm/issues/228)
+
+For SWARM-DOD-1.0 A1, record the candidate SHA, browser, CLI version and plan
+type. Use a fresh pairing on the reported weekly-only plan. Record UTC times
+for page load, preview, approval, GitHub claim, visible board update and passing
+Swarm verification. Keep the task and repository fixed. Require exactly one
+matching claim, board visibility within 60 seconds of the GitHub event, a signed
+receipt and a passing check on the submitted PR revision. Link the claim, PR and
+check. A local submission, delivery message or exit code alone leaves this unproven.
+Keep failed attempts. Omit pairing secrets and raw account or session output.
+
+An independent reviewer should reproduce the refusal cases in
+`test/guided-quota.test.mjs` and the local submissions in `test/first.test.mjs`.
+These tests cover a subset of A2. The full A1 benchmark needs two fresh pairings
+per runner and a verified PR for each runner.
 
 ## Decision signals
 

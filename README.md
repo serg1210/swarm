@@ -313,8 +313,10 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
   that name a sandbox image (both starter projects do). With neither, Swarm refuses to run verify
   commands unless you pass `--unsafe-no-sandbox`. All three sandboxes (macOS, bubblewrap, Docker)
   are run through the same isolation checks on every push to main.
-- **Codex quota is a local estimate.** Swarm reads recent session data. A regular run
-  may proceed with unknown quota. A guided first task requires both current windows.
+- **Codex quota is an estimate.** Regular runs use recent local sessions and may
+  proceed with unknown quota. Guided starts require current limits and can ask
+  the Codex CLI for account limits without starting a model turn. Only a confirmed
+  weekly-only plan can proceed without a five-hour window.
   Codex also works through a shell inside its own sandbox, where the Claude runner gets file
   tools only.
 - **The agent cannot run code.** That is deliberate, and it makes hard tasks harder. Tasks need to
