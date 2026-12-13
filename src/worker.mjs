@@ -7,6 +7,7 @@ import { completedTasks, protectedGlobs, verifySteps, receiptPath, projectContex
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices, dependencyRule } from './practices.mjs';
 import { buildReceipt } from './receipt.mjs';
+import { refuseSecrets } from './secrets.mjs';
 import { buildReport } from './report.mjs';
 import { saveTail } from './history.mjs';
 import { makeWorkDir } from './repo.mjs';
@@ -136,6 +137,8 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
 
 /** Commit the verified change, then commit a signed receipt for it. Returns the receipt. */
 export async function sealWork({ workDir, project, task, base, diff, agent, usage, verify, sandbox, attempts, identity, report }) {
+  // Every submit path (worker, connector session, and the outbox, which only holds sealed work) passes here.
+  refuseSecrets(await git(workDir, ['diff', '--cached', '--no-renames', '--text', '-U0', base], { maxBuffer: 64 * 1024 * 1024 }), identity);
   await git(workDir, ['commit', '--quiet', '-m', `${task.title}\n\nSwarm-Task: ${task.ref}\nSwarm-Worker: ${identity.id}`]);
   const work = (await git(workDir, ['rev-parse', 'HEAD'])).trim();
   const tree = (await git(workDir, ['rev-parse', 'HEAD^{tree}'])).trim();
