@@ -70,6 +70,7 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
       <a href="${esc(taskLink(repo, task.ref))}">Link to this task</a>
     </div>
     <h2>${esc(task.title)}</h2>
+    ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
     ${target ? `<p>${esc(target)}</p>` : ''}
     <p>Paste the request into Claude Code or Codex. Review the plan before spending AI quota or posting to GitHub.</p>
     <div class="actions"><button type="button" id="ask-ai" data-repo="${esc(repo)}" data-preview="${task.ref}" aria-controls="ai-note">Copy request for my AI</button></div>

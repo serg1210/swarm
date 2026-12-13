@@ -96,7 +96,8 @@ test('the tour, panel, start button and terminal preview name a task by its titl
   const panel = projectLayers(project, { active: 'Contribute', paired: true });
   assert.match(panel, /class="next-task">Keep submitted changes visible after a refresh</);
   assert.match(panel, /aria-label="Agree and start this task: Keep submitted changes visible after a refresh"/);
-  assert.doesNotMatch(firstCard([project]) + panel, /A contributor sees/);
+  assert.match(firstCard([project]), /refresh<\/h2>\n\s*<p>A contributor sees the same result after a refresh<\/p>/);
+  assert.match(panel, /refresh<\/p>\n\s*<p class="small">A contributor sees the same result after a refresh<\/p>/);
   const terminal = renderFirst({ repo: project.repo, task: task.ref, size: 'S', title: task.title, outcome: task.outcome,
     paths: [], checks: [], publication: '', start: '' }).split('\n');
   assert.equal(terminal[3], task.title);

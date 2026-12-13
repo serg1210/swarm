@@ -185,6 +185,7 @@ function join(p, picked, runner, paired) {
   const link = address.href;
   return `<p class="lead-s">${esc(destination)} · ${esc(next.ref)}</p>
     <p class="next-task">${esc(next.title)}</p>
+    ${next.outcome ? `<p class="small">${esc(next.outcome)}</p>` : ''}
     <label>Use <select id="runner"><option value="claude">Claude Code</option><option value="codex"${runner === 'codex' ? ' selected' : ''}>Codex</option></select></label>
     <p class="small">Starting uses your AI quota and may publish a fork, updates and a public pull request under your GitHub account.</p>
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
