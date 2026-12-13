@@ -161,6 +161,10 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
         ? [crowd, quota.line, 'Nothing open, nothing spent']
         : [crowd, quota.line, boost, `Claim task: ${shortTitle(next.title)}`, 'Agent writes the change', 'Checks run in sandbox', 'Pull request opens'];
 
+  // A suggestion is for the person at the keyboard. It never becomes a runnable task.
+  const idle = quota.go && !blocked && !next && mine.some(p => p.canSubmit && p.openTasks === 0);
+  if (idle && !suggestion) steps.push('Review a change or suggest a refactor');
+
   const choice = (p) => ({
     id: p.id,
     label: short(p.name, 28),
@@ -179,6 +183,16 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
     text.push([`${milestone.title} · ${milestone.eta || 'no pace yet'}`, reason].filter(Boolean).join(' · '));
   }
   if (others.length) text.push(`Also open: ${short(others[0].name, 28)} (${others[0].openTasks})${others.length > 1 ? `, +${others.length - 1}` : ''}`);
+  // Nothing to claim, but submissions in the chosen projects may still wait for a review. Only
+  // says they exist; whether this viewer may approve one is decided elsewhere.
+  if (quota.go && !blocked && !next) {
+    const finishing = (p) => {
+      const n = activity[p.id]?.finishing;
+      return Number.isInteger(n) && n > 0 ? n : 0;
+    };
+    const pending = mine.filter((p) => p.openTasks != null && p.canSubmit).reduce((sum, p) => sum + finishing(p), 0);
+    if (pending > 0) text.push(`${pending} submission${pending === 1 ? '' : 's'} awaiting review`);
+  }
 
   const briefing = {
     quota,

@@ -14,6 +14,10 @@ import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
+import { supply } from './refill-queue.mjs';
+import { buildCatalog } from './publish-catalog.mjs';
+import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
+import { pairTask } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
 import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
@@ -53,6 +57,8 @@ const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
+  swarm supply [--json]
+  swarm connect --repo owner/name --task project/task --runner claude|codex
   swarm first [--repo <repo>] [--task <project/task>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -97,6 +103,7 @@ ${c.bold('Maintainer')}
   swarm lint                                     check .swarm/projects manifests and task files
   swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
+                 [--outcome <text>] [--feature <text>]
                                                  print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
   swarm maintain                                 for an agent on a schedule: re-test, review and merge open submissions,
@@ -289,7 +296,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
     if (name) rateLimit = await getRunner(name).probeQuota().catch(() => null);
   }
   const decision = rateLimit ? quotaDecision(rateLimit, { reserve, pace: paceOn(args, config) }) : null;
-  const { projects: registry } = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
+  const registry = registryProjects(registryFile());
   const list = targets(args, config);
   const chosen = list.map((t) => (t.project ? `${t.repo}#${t.project}` : t.repo));
   const usingDefault = !(args.repo || process.env.SWARM_REPO) && !(config.chosen || []).length;
@@ -520,7 +527,52 @@ function printPractices(task, findings, json) {
   for (const f of findings) (f.level === 'fail' ? fail : f.level === 'warn' ? warn : step)(f.code + ': ' + f.message);
 }
 
+const registryFile = () => readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
+
+async function inspectBoard(repoSpec) {
+  const { mirror, board } = await context({}, { needsIdentity: false, repoSpec });
+  const claims = await board.claims(mirror.projects);
+  return { mirror, board, available: openTasks(mirror.projects, mirror.dir, claims, {
+    unpublished: board.unpublished, rejected: board.rejected,
+  }) };
+}
+
 const commands = {
+  async supply(args) {
+    const report = await supply(catalogEntries(registryFile()), inspectBoard);
+    if (args.json) return log(JSON.stringify(report, null, 2));
+    log(report.count + ' verified starters across ' + report.repositories + ' repositories. Shortfall against 20 is ' + report.shortage + '.');
+    for (const repo of report.unreachable) warn('Unavailable board, excluded from count — ' + repo);
+    for (const repo of report.incomplete) warn('Issue suggestions unavailable — ' + repo);
+    for (const row of report.suggestions) log(row.preview);
+    for (const url of report.candidates) log('Review for possible import — ' + url);
+  },
+
+  async connect(args) {
+    const { repo, task, runner } = args;
+    const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
+    if (!entry || !['codex','claude'].includes(runner)) {
+      throw Error('Choose a listed project, a task and an installed runner from the project page.');
+    }
+    if (!(await which(runner))) throw Error('Install and sign in to ' + runner + ' first.');
+    const { mirror, board, available } = await inspectBoard(repo);
+    const checkTarget = async () => {
+      const meta = await board.api('GET', board.repoPath);
+      if (!currentRepository(entry, meta)) throw Error('The listed repository changed or is unavailable. Check the project page again.');
+    };
+    await checkTarget();
+    const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
+    log(renderFirst(preview));
+    if (!preview.task) return;
+    const login = await board.login();
+    const pair = await pairTask({ repo, ref: task, runner, login }, async () => {
+      await checkTarget();
+      await commands.first({ _: [], repo, task, runner, start: preview.base });
+    });
+    log('Open this private link on this computer within 10 minutes. Do not share it. Ctrl+C cancels pairing.');
+    log(pair.url);
+  },
+
   async presence(args) {
     console.log(JSON.stringify(await presence(args)));
   },
@@ -687,7 +739,7 @@ const commands = {
 
   /** Projects that opted in, from the registry shipped with this release. */
   async projects(args) {
-    const { projects } = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), 'registry.json'));
+    const projects = registryProjects(registryFile());
     if (args.json) return log(JSON.stringify(projects, null, 2));
     log(c.bold('Projects that opted in to Swarm') + c.dim('  (choose one with: swarm choose <repo>#<project>)\n'));
     for (const p of projects) log(`  ${`${p.repo}#${p.project}`.padEnd(28)} ${p.name}: ${p.description}`);
@@ -1009,7 +1061,7 @@ const commands = {
       if (!access.ok) return warn(`Cannot submit from here: ${access.reason}. Nothing was spent.`);
     }
     // A boost promises a dollar amount, so every run must report what it cost.
-    if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex does not yet, so use --runner claude.');
+    if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex cost is only estimated from tokens, so boosts are Claude-only: use --runner claude.');
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
     const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
     // A window at 100% stops a boost with no limit before the plan has to refuse a run.
@@ -1074,7 +1126,7 @@ const commands = {
     const summary = summarizeHistory(entries);
     if (args.json) return log(JSON.stringify(summary, null, 2));
     log(`${c.bold('Donated')}: ${summary.submitted} submitted, ${summary.failed} failed, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);
-    for (const [name, r] of Object.entries(summary.byRunner)) log(c.dim(`  ${name}: ${r.submitted} submitted, ${r.failed} failed, ${fmtUsd(r.costUsd)}`));
+    for (const [name, r] of Object.entries(summary.byRunner)) log(c.dim(`  ${name}: ${r.submitted} submitted, ${r.failed} failed, ${fmtUsd(r.costUsd)}${r.costEstimated ? ' (estimated)' : ''}`));
     if (!entries.length) return log(c.dim('Nothing yet. Try `swarm run`.'));
     log(`\n${c.bold('Most recent')}`);
     for (const e of entries.slice(-10).reverse()) log(`  ${String(e.ts || '').slice(0, 19)}  ${String(e.status || '?').padEnd(10)} ${e.task || ''} ${c.dim(e.repo || '')}`);
@@ -1298,7 +1350,10 @@ const commands = {
     const root = path.resolve(args.cwd || '.');
     const receipts = readLedger(root);
     const board = leaderboard(receipts);
-    const data = { ...board, impact: receiptImpact(receipts), projects: projectSummaries(root, receipts), fame: hallOfFame(board) };
+    const local = projectSummaries(root, receipts);
+    const projects = args.cwd || !fs.existsSync(path.join(root, 'src/registry.json')) ? local
+      : await buildCatalog(registryFile(), local);
+    const data = { ...board, impact: receiptImpact(receipts), projects, fame: hallOfFame(board) };
     if (args.out) {
       writeJson(path.resolve(args.out), data);
       return ok(`Wrote ${args.out}`);
@@ -1322,7 +1377,7 @@ const commands = {
   async 'new-task'(args) {
     const paths = args.paths === undefined ? [] : String(args.paths).split(',').map((p) => p.trim()).filter(Boolean);
     const verify = args.verify === undefined ? [] : [String(args.verify)];
-    log(taskTemplate({ title: args.title, size: args.size, paths, verify }).trimEnd());
+    log(taskTemplate({ title: args.title, size: args.size, paths, verify, outcome: args.outcome, feature: args.feature }).trimEnd());
   },
 
   /** Print a timer that runs `swarm run --only-if-expiring` hourly. Only prints; installs nothing. */

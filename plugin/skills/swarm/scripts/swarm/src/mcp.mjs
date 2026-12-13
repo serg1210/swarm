@@ -172,7 +172,7 @@ const REPO = str('Project repository as owner/name, a git URL or a local path. D
 export const TOOLS = [
   {
     name: 'swarm_status',
-    description: 'Check that this machine is ready to donate: identity, chosen projects, available agent CLIs, sandbox, any unfinished session or running job. Set probe_quota to also read the Claude plan windows (costs one tiny request). Call this first.',
+    description: 'Check that this machine is ready to donate: identity, chosen projects, available agent CLIs, sandbox, any unfinished session or running job, and why the last run failed (lastRunProblem, with the local file holding the end of the agent output). Set probe_quota to also read the Claude plan windows (costs one tiny request). Call this first.',
     inputSchema: S({ probe_quota: { type: 'boolean', description: 'Also ask the Claude CLI for the 5-hour and weekly quota windows.' } }),
     readOnly: true,
     async run(a) {
