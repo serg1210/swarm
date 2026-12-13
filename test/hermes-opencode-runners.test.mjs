@@ -67,10 +67,35 @@ test('Hermes may write only in the clone, or nowhere useful when read-only', () 
   const env = hermes.buildEnv({ cwd: '/work/clone', emptyDir: '/tmp/empty' }, { PATH: '/bin' });
   assert.deepEqual(env, { PATH: '/bin', HERMES_WRITE_SAFE_ROOT: '/work/clone', HERMES_ENABLE_PROJECT_PLUGINS: '0' });
   assert.equal(hermes.buildEnv({ cwd: '/work/clone', readOnly: true, emptyDir: '/tmp/empty' }, {}).HERMES_WRITE_SAFE_ROOT, '/tmp/empty');
+  const own = hermes.buildEnv({ cwd: '/c', emptyDir: '/e', home: '/tmp/h' }, { HERMES_HOME: '/u/.hermes', HERMES_TUI_GATEWAY_URL: 'ws://x' });
+  assert.equal(own.HERMES_HOME, '/tmp/h');
+  assert.ok(!('HERMES_TUI_GATEWAY_URL' in own), 'an explicit gateway URL would skip the private home');
 });
 
 test('the Hermes runner passes the prompt on stdin and takes the cost from the usage file', async (t) => {
+  // The volunteer's Hermes home: Swarm copies only what a run needs into a private one.
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-home-'));
+  t.after(() => fs.rmSync(source, { recursive: true, force: true }));
+  for (const f of ['config.yaml', '.env', 'auth.json']) fs.writeFileSync(path.join(source, f), 'from ' + f);
+  fs.writeFileSync(path.join(source, 'gateway.lock'), 'a running gateway');
+  fs.mkdirSync(path.join(source, 'sessions'));
+  const log = path.join(source, 'calls.log');
+  const saved = { home: process.env.HERMES_HOME, url: process.env.HERMES_TUI_GATEWAY_URL, log: process.env.STUB_LOG };
+  Object.assign(process.env, { HERMES_HOME: source, HERMES_TUI_GATEWAY_URL: 'ws://127.0.0.1:1', STUB_LOG: log });
+  t.after(() => {
+    for (const [k, v] of [['HERMES_HOME', saved.home], ['HERMES_TUI_GATEWAY_URL', saved.url], ['STUB_LOG', saved.log]]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
   stub(t, 'hermes', `
+echo "$1 $HERMES_HOME" >> "$STUB_LOG"
+if [ "$1" = gateway ]; then test "$2 $3" = "stop -y" || exit 5; exit 0; fi
+test -z "$HERMES_TUI_GATEWAY_URL" || exit 4
+case "$HERMES_HOME" in "$PWD"*|"$(dirname "$STUB_LOG")") exit 3;; esac
+test "$(ls -A "$HERMES_HOME" | sort | tr '\\n' ' ')" = ".env auth.json config.yaml " || exit 2
+test "$(cat "$HERMES_HOME/.env")" = "from .env" || exit 2
+test -z "$(find "$HERMES_HOME" -type f -perm +077)" && test -z "$(find "$HERMES_HOME" -maxdepth 0 -perm +077)" || exit 1
 while [ "$#" -gt 0 ]; do [ "$1" = --usage-file ] && usage="$2"; shift; done
 test "$HERMES_ENABLE_PROJECT_PLUGINS" = 0 || exit 9
 if [ -n "$READ_ONLY" ]; then
@@ -91,6 +116,14 @@ echo '{"type":"result","exit_code":0,"text":"done","tokens":{"input":3,"output":
   t.after(() => delete process.env.READ_ONLY);
   const review = await hermes.runAgent({ cwd: work, prompt: 'Read the task', timeoutMs: 10_000, readOnly: true });
   assert.equal(review.ok, true, review.error + review.transcript);
+  // Each attempt: its own home, then that home's gateway is stopped and the home removed.
+  const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split(' '));
+  assert.deepEqual(calls.map(([cmd]) => cmd), ['--usage-file', 'gateway', '--usage-file', 'gateway']);
+  assert.equal(calls[0][1], calls[1][1]);
+  assert.equal(calls[2][1], calls[3][1]);
+  assert.notEqual(calls[0][1], calls[2][1]);
+  for (const [, home] of calls) assert.equal(fs.existsSync(home), false, 'the private home is removed');
+  assert.deepEqual(fs.readdirSync(work), [], 'nothing lands in the clone');
 });
 
 test('OpenCode is denied the shell, the web and files outside the clone, and ignores the repository config', () => {

@@ -6,8 +6,9 @@
 //   --ignore-rules      no memory, skills, SOUL.md or the repository's AGENTS.md injected
 //   --max-turns         a ceiling on tool iterations
 // Hermes executes tools in its local gateway process, so Swarm cannot wrap them in an OS sandbox.
-// HERMES_WRITE_SAFE_ROOT limits writes to the clone only in a gateway this run starts: a gateway
-// already running keeps its own environment. Reads are not confined. Swarm runs verify commands.
+// There is one gateway per HERMES_HOME, and it reads HERMES_WRITE_SAFE_ROOT from the environment it
+// started with. Each attempt therefore gets its own temporary home, so its gateway is always one this
+// run starts and the write limit always applies. Reads are not confined. Swarm runs verify commands.
 // Held from first contributions (`guided = false`), and refused for unattended runs because it
 // cannot be stopped at a dollar amount, until a real run is verified.
 // Hermes bills an API key or provider, not a plan, and reports no quota windows or per-step cost:
@@ -83,10 +84,38 @@ export function applyUsageReport(parsed, report) {
 /**
  * Hermes's own write guard: file tools may write only under HERMES_WRITE_SAFE_ROOT. That is the
  * clone, or for a read-only run an empty directory nobody reads. A repository's .hermes/plugins
- * never load.
+ * never load. `home` is this attempt's private HERMES_HOME; an explicit gateway URL would bypass it.
  */
-export function buildEnv({ cwd, readOnly = false, emptyDir }, base = process.env) {
-  return { ...base, HERMES_WRITE_SAFE_ROOT: readOnly ? emptyDir : cwd, HERMES_ENABLE_PROJECT_PLUGINS: '0' };
+export function buildEnv({ cwd, readOnly = false, emptyDir, home }, base = process.env) {
+  const env = { ...base, HERMES_WRITE_SAFE_ROOT: readOnly ? emptyDir : cwd, HERMES_ENABLE_PROJECT_PLUGINS: '0' };
+  if (home) env.HERMES_HOME = home;
+  delete env.HERMES_TUI_GATEWAY_URL;
+  return env;
+}
+
+// What a run needs from the volunteer's Hermes: the model choice and the provider credentials.
+// Sessions, memory, skills, cron and kanban stay behind.
+const HOME_FILES = ['config.yaml', '.env', 'auth.json'];
+
+/**
+ * A private HERMES_HOME under `dir` (outside the clone), holding owner-only copies of HOME_FILES.
+ * Hermes keys its gateway by home, so no gateway already running can serve this attempt.
+ */
+export function privateHome(dir, base = process.env) {
+  const source = base.HERMES_HOME || path.join(os.homedir(), '.hermes');
+  const home = path.join(dir, 'home');
+  fs.mkdirSync(home, { mode: 0o700 });
+  for (const file of HOME_FILES) {
+    let data;
+    try {
+      data = fs.readFileSync(path.join(source, file));
+    } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      throw e;
+    }
+    fs.writeFileSync(path.join(home, file), data, { mode: 0o600 });
+  }
+  return home;
 }
 
 export async function runAgent({ cwd, prompt, model, effort, timeoutMs, readOnly }) {
@@ -94,8 +123,9 @@ export async function runAgent({ cwd, prompt, model, effort, timeoutMs, readOnly
   const usageFile = path.join(dir, 'usage.json');
   const emptyDir = path.join(dir, 'no-writes');
   fs.mkdirSync(emptyDir);
+  let env;
   try {
-    const env = buildEnv({ cwd, readOnly, emptyDir });
+    env = buildEnv({ cwd, readOnly, emptyDir, home: privateHome(dir) });
     const res = await run('hermes', buildArgs({ model, effort, usageFile }), { cwd, env, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
     const parsed = parseStream(res.stdout);
     try {
@@ -109,6 +139,8 @@ export async function runAgent({ cwd, prompt, model, effort, timeoutMs, readOnly
     if (!parsed.ok && !parsed.error) parsed.error = res.stderr.trim().split('\n').slice(-3).join(' ') || `hermes exited ${res.code}`;
     return { ...parsed, runner: name };
   } finally {
+    // The gateway this run started would otherwise idle on for minutes in a deleted home.
+    if (env) await run('hermes', ['gateway', 'stop', '-y'], { cwd: dir, env, timeoutMs: 60_000 }).catch(() => {});
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
