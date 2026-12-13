@@ -16,8 +16,8 @@ Swarm shows public repositories in **Projects** next to projects that have opted
 
 ## Verify a release
 
-1. Open [Swarm](https://serg1210.github.io/swarm/) with clean browser storage. Find **Projects → OpenRA/OpenRA → Explore work**. Compare with [the direct profile](https://serg1210.github.io/swarm/?project=openra%2Fopenra&repositoryId=959908). Confirm that the owner links to [OpenRA](https://github.com/OpenRA).
-2. Paste [the OpenRA organization](https://github.com/OpenRA) into **Add a project** and select **Check project**. Choose **OpenRA/OpenRA**. Both routes should reach the same listing with no duplicate proposal. Compare the description, default branch, milestone and guide with GitHub. Try **All work**, **Closed**, **Pull requests**, **Milestones** and **Owner’s boards**. A board with no accessible items must not be confused with a failed request.
+1. Open [Swarm](https://serg1210.github.io/swarm/) with clean browser storage. Find **Projects → excalidraw/excalidraw → Explore work**. Compare with [the direct profile](https://serg1210.github.io/swarm/?project=excalidraw%2Fexcalidraw&repositoryId=231283452). Confirm that the owner links to [excalidraw](https://github.com/excalidraw).
+2. Paste [the excalidraw organization](https://github.com/excalidraw) into **Add a project** and select **Check project**. Choose **excalidraw/excalidraw**. Both routes should reach the same listing with no duplicate proposal. Compare the description, default branch, milestone and guide with GitHub. Try **All work**, **Closed**, **Pull requests**, **Milestones** and **Owner’s boards**. A board with no accessible items must not be confused with a failed request.
 3. Open an issue. Expand **Prepare a contribution** on a suggested starting point to review the plan. It sends nothing. Recheck availability, related PRs and the project's AI policy before starting. Discuss any work with the upstream maintainers.
 4. For a new repository, review the generated proposal. Only **Create** on GitHub publishes an issue in **serg1210/swarm**. For an authorized test, use a consenting test repository, keep the generated title and identity marker, then verify the project appears in a clean second browser. Close the proposal and refresh to verify removal. Cancelling the draft publishes nothing.
 5. Maintainers interested in automation can follow [Adopting Swarm](ADOPTING.md).
@@ -28,7 +28,7 @@ Run `node --test test/launch-page.test.mjs test/submit-project.test.mjs test/sit
 
 | Stage | Pass condition |
 | --- | --- |
-| Directory | Render one OpenRA row with no external fetch. Find a suggestion after 300 other Swarm items. A conflicting ID cannot replace a catalog entry. A registered external project keeps its upstream link. |
+| Directory | Render one catalog row with no external fetch. Find a suggestion after 300 other Swarm items. A conflicting ID cannot replace a catalog entry. A registered external project keeps its upstream link. |
 | Discovery | Offer a choice for an organization. Prefer an exact match. Exclude unrelated, private and archived results. |
 | Profile | Confirm slug and immutable ID. Link owner, repository, milestone and guide. Distinguish an outage from no milestones. |
 | Full backlog | Reach item 101 through both sequential paging and **Last**. Preserve closed, assigned, locked and merged work. Filter by a closed milestone. A cached repeat costs zero additional requests. |
@@ -37,7 +37,13 @@ Run `node --test test/launch-page.test.mjs test/submit-project.test.mjs test/sit
 | Proposal | Verify a matching open proposal in a second browser. Closing it removes the pending row. Cancelling, duplicate clicks and interrupted reads cannot create a second submission. |
 | Failures | A changed repository ID stops the flow. A failed read displays an error. A late response cannot overwrite another selection. All external requests use public GET with credentials omitted. |
 
-## OpenRA evaluation
+## Choosing listed projects
+
+List a repository only when its published rules allow AI-assisted contributions. Read its `AGENTS.md`, `CLAUDE.md` and contribution guide first. [Excalidraw](https://github.com/excalidraw/excalidraw) (ID 231283452) publishes agent guidelines, a [UX Priorities](https://github.com/excalidraw/excalidraw/milestone/4) milestone and labelled good first issues.
+
+OpenRA was the first evaluation project and is no longer listed: its [AGENTS.md](https://github.com/OpenRA/OpenRA/blob/bleed/AGENTS.md) does not permit automated agents to contribute. The evaluation below is kept as a record.
+
+## OpenRA evaluation (December 12, 2026)
 
 The public repository [OpenRA/OpenRA](https://github.com/OpenRA/OpenRA) has ID 959908. It is a real-time strategy engine. Its default branch is `bleed`. Read [the build instructions](https://github.com/OpenRA/OpenRA/blob/bleed/INSTALL.md) and [the contribution guide](https://github.com/OpenRA/OpenRA/blob/bleed/CONTRIBUTING.md) before proposing a patch.
 
