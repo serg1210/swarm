@@ -10,7 +10,8 @@ on:
   issue_comment:
     types: [created, edited, deleted]
   workflow_run:
-    workflows: [swarm-review-event]
+    # A push can deploy before sync creates the issues that make new tasks claimable.
+    workflows: [swarm-review-event, swarm-sync]
     types: [completed]
   workflow_dispatch:
 

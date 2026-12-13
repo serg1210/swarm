@@ -1,3 +1,4 @@
+import { markPublished, publishedTasks } from './board/task-logs.mjs';
 import { catalogEntries, currentRepository, home } from './catalog-entries.mjs';
 import { catalogSnapshot } from './catalog-snapshot.mjs';
 import { publicTasks } from './catalog-tasks.mjs';
@@ -22,7 +23,10 @@ async function loadPublic(entry) {
   if (!currentRepository(entry, meta)) return null;
   const feed = await readPublic(`https://raw.githubusercontent.com/${repo}/HEAD/.swarm/site-data.json`, signal);
   const row = feed.projects.find(p => p?.id === project);
-  return row && { ...row, repo, repoId: meta.id };
+  if (!row) return null;
+  // The external manifest cannot authorize itself. Read the public board without upstream credentials.
+  const logs = await publishedTasks(path => readPublic('https://api.github.com/repos/' + repo + path, signal));
+  return { ...row, repo, repoId: meta.id, logs };
 }
 
 export async function buildCatalog(registry, local, load = loadPublic) {
@@ -37,7 +41,8 @@ export async function buildCatalog(registry, local, load = loadPublic) {
       const row = await load(entry);
       if (row?.id !== entry.project || typeof row.repo !== 'string' || row.repo.toLowerCase() !== entry.repo ||
           (entry.repoId && row.repoId !== entry.repoId) || row.available === false || !Array.isArray(row.tasks)) return null;
-      return { repo: entry.repo, id: entry.project, tasks: publicTasks(entry.project, row.tasks),
+      const tasks = publicTasks(entry.project, row.tasks);
+      return { repo: entry.repo, id: entry.project, tasks: row.logs instanceof Set ? markPublished(tasks, row.logs) : tasks,
         ...(Number.isSafeInteger(row.repoId) && row.repoId > 0 ? { repoId: row.repoId } : {}) };
     } catch { return null; }
   }));

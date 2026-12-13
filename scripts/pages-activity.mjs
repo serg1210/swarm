@@ -1,5 +1,7 @@
 // Only main builds the public Pages feed. No secrets or full API responses enter the artifact.
 import fs from 'node:fs';
+import { home } from '../src/catalog-entries.mjs';
+import { markPublished, publishedTasks } from '../src/board/task-logs.mjs';
 import { pathToFileURL } from 'node:url';
 import { feeds, readActivity } from '../site/activity.mjs';
 
@@ -23,7 +25,16 @@ export async function withActivity(ledger, request = get) {
       console.warn('::warning::Could not refresh ' + kind + '. Browsers will retry GitHub directly.');
     }
   }));
-  return { ...ledger, activity };
+  const local = p => (p.repo || home) === home && p.tasks?.some(t => t.state === 'open');
+  if (!ledger.projects?.some(local)) return { ...ledger, activity };
+  let logs;
+  try {
+    logs = await publishedTasks(request);
+  } catch {
+    console.warn('::warning::Could not verify published task logs. Task availability is unknown.');
+  }
+  const projects = ledger.projects.map(p => local(p) ? { ...p, tasks: markPublished(p.tasks, logs) } : p);
+  return { ...ledger, projects, activity };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

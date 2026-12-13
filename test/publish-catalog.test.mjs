@@ -36,3 +36,23 @@ test('same listed pairs reach CLI and board, changed IDs cannot inherit tasks or
   assert.equal((await trackProposal({ repo: entry.repo, id: 28 }, async () => [], approved)).state, 'missing');
   assert.equal((await trackProposal({ repo: entry.repo, id: 27 }, async () => [], approved)).state, 'listed');
 });
+
+test('external starter tasks need a trusted log in their own repository', async t => {
+  const { buildCatalog } = await import('../src/publish-catalog.mjs');
+  const registry = {projects: [{repo: 'org/app', project: 'core', name: 'App', repoId: 27}]};
+  const tasks = ['fix','wait'].map(id => ({ref: 'core/' + id, title: id, state: 'open', published: true}));
+  let fail = false;
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([url, options.headers]);
+    if (url === 'https://api.github.com/repos/org/app') return Response.json({ full_name: 'org/app', private: false, archived: false, disabled: false, id: 27 });
+    if (url === 'https://raw.githubusercontent.com/org/app/HEAD/.swarm/site-data.json') return Response.json({projects: [{id: 'core', tasks}]});
+    if (fail || !url.startsWith('https://api.github.com/repos/org/app/issues?')) throw Error('No board');
+    return Response.json([{number: 9, title: '[swarm] core/fix: Fix', author_association: 'COLLABORATOR'}]);
+  });
+  const [app] = await buildCatalog(registry, []);
+  assert.deepEqual(app.tasks.map(t => [t.ref, t.published]), [['core/fix',true],['core/wait',false]]);
+  assert.ok(calls.length === 3 && calls.every(([, headers]) => !headers));
+  fail = true;
+  assert.equal((await buildCatalog(registry, []))[0].available, false);
+});

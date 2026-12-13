@@ -43,7 +43,9 @@ test('PR and review events only notify, trusted workflows fetch main independent
   assert.doesNotMatch(notify, /checkout|github\.token|secrets\./);
   for (const name of ['swarm-review', 'pages']) {
     const job = workflow(name);
-    assert.match(job, /workflow_run:\s+workflows: \[swarm-review-event\]/);
+    assert.match(job, name === 'pages'
+      ? /workflow_run:\s+(?:#[^\n]*\s+)*workflows: \[swarm-review-event, swarm-sync\]/
+      : /workflow_run:\s+workflows: \[swarm-review-event\]/);
     assert.match(job, /ref: refs\/heads\/main\s+persist-credentials: false/);
     assert.doesNotMatch(job, /pull_request_target|download-artifact|github\.event\.workflow_run\.head/);
   }
@@ -53,4 +55,36 @@ test('PR and review events only notify, trusted workflows fetch main independent
   assert.match(workflow('pages'), /github\.event\.repository\.private == false/);
   assert.match(workflow('pages'), /github\.event\.issue\.number == 120/);
   assert.match(workflow('pages'), /node scripts\/pages-activity\.mjs/);
+});
+
+test('a task stays unavailable until sync publishes its trusted log, including on page two', async () => {
+  const { liveProject } = await import('../site/cards.mjs');
+  const task = { ref: 'core/fix', title: 'Fix', state: 'open', size: 'S' };
+  const local = { id: 'core', repo: 'serg1210/swarm', tasks: [task] };
+  const external = { ...local, repo: 'org/other', tasks: [{ ...task, published: false }] };
+  const ledger = { projects: [local, external] };
+  const issue = { number: 101, title: '[swarm] core/fix: do not copy this text', author_association: 'OWNER' };
+  const first = Array.from({ length: 100 }, (_, i) => ({ number: i + 1, title: 'unrelated' }));
+  async function board(last) {
+    const result = await withActivity(ledger, async path => {
+      if (!path.startsWith('/issues?')) return [];
+      if (!path.endsWith('&page=2')) return first;
+      if (!last) throw Error('offline');
+      return last;
+    });
+    assert.equal(local.tasks[0].published, undefined);
+    assert.equal(result.projects[1].tasks[0].published, false);
+    assert.doesNotMatch(JSON.stringify(result), /do not copy/);
+    return liveProject(result.projects[0], { now: Date.now(), forecast: () => null });
+  }
+  for (const rows of [[], [{ ...issue, pull_request: {} }], [{ ...issue, author_association: 'NONE' }]]) {
+    const p = await board(rows);
+    assert.equal(p.open, 0);
+    assert.equal(p.tasks[0].state, 'u');
+  }
+  assert.equal((await board([issue])).open, 1);
+  assert.equal((await board([{ ...issue, author_association: 'NONE', user: { type: 'Bot', login: 'github-actions[bot]' } }])).open, 1);
+  const failed = await board(null);
+  assert.equal(failed.availabilityKnown, false);
+  assert.equal(failed.open, 0);
 });
