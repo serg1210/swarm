@@ -497,6 +497,7 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .plist tr.upstream-row td { border-color: var(--color-border); font-size: 14px; }
 .upstream-row small { display: block; color: var(--color-text-muted); font-size: 13px; }
 .upstream-row .pname { min-height: auto; }
+.plist th[scope=rowgroup] { white-space: normal; height: auto; padding-block: 8px; text-align: left; }
 @media (max-width: 800px) {
   .plist tr.upstream-row:first-child { border-top: 1px solid var(--color-border); }
   .plist .upstream-row .c-act { grid-column: 1 / -1; justify-self: start; }
@@ -1606,19 +1607,26 @@ input, textarea { min-width: 0; }
         const panel = $('project-profile');
         panel.hidden = false;
         // Loaded on request: the profile costs about five unauthenticated GitHub requests.
-        panel.innerHTML = '<button type="button" class="btn quiet sm" data-load-profile>Show milestones, contribution guide and starting points</button>';
-        panel.focus();
-        workBrowser = browseWork(metadata, $('upstream'), proposalRequest, lookupMessage);
-        loadProfile = () => {
+        const offer = (note = '') => {
+          panel.innerHTML = (note ? `<p>${esc(note)}</p>` : '') +
+            '<button type="button" class="btn quiet sm" data-load-profile>Show milestones, contribution guide and starting points</button>';
+          loadProfile = load;
+        };
+        const load = () => {
           panel.textContent = 'Reading milestones and unassigned issues…';
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
           inspectProject(metadata, publicRead({ ...options, signal })).then(profile => {
             if (controller.signal.aborted) return;
             panel.innerHTML = profileView(profile);
+            panel.focus();
           }).catch(() => {
-            if (!controller.signal.aborted) panel.textContent = lookupMessage('Could not load the project profile. Try again.');
+            if (!controller.signal.aborted) offer(lookupMessage('Could not load the project profile. Try again.'));
+            panel.focus();
           });
         };
+        offer();
+        panel.focus();
+        workBrowser = browseWork(metadata, $('upstream'), proposalRequest, lookupMessage);
       }
       // Opening a visible suggestion needs no search through the entire Swarm history.
       const listed = listedSuggestions.find(p => p.repo === result.repo && p.id === result.id);
