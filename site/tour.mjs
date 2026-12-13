@@ -77,7 +77,7 @@ export function setupTour(doc, { load = loadDriver, prepare, start }) {
           { element: contribute, popover: { title: 'Choose a project',
             description: 'Click Contribute to see one open task. You can review it before you use any AI quota.' } },
           { element: '#first-task', popover: { title: 'Preview your task',
-            description: 'Copy the request to try it in Claude Code or Codex. You decide whether to run it.' } },
+            description: 'Copy the request to try it in Claude Code, Codex, Hermes or OpenCode. You decide whether to run it.' } },
           { element: '#signals', onHighlightStarted() { activity.open = true; },
             popover: { title: 'Follow the work',
               description: 'See what’s in progress and what shipped. Open your task setup next. Nothing runs until you approve.' } },

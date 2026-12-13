@@ -45,7 +45,7 @@ export function run(cmd, args = [], opts = {}) {
     child.stdout.on('data', (d) => {
       const s = d.toString();
       stdout = cap(stdout, s);
-      if (onStdout) onStdout(s);
+      if (onStdout) onStdout(s, child);
     });
     child.stderr.on('data', (d) => (stderr = cap(stderr, d.toString())));
     const timer = timeoutMs

@@ -7,7 +7,7 @@ import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
 import { loadProjects, findTask, completedTasks } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
-import { getRunner, detectRunners } from './runners/index.mjs';
+import { getRunner, detectRunners, agentNames } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
@@ -55,11 +55,11 @@ import { scheduleSnippet } from './schedule.mjs';
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
 const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent']);
 
-const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex quota to work on verified open-source tasks
+const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
   swarm supply [--json]
-  swarm connect --repo owner/name --task project/task --runner claude|codex
+  swarm connect --repo owner/name --task project/task --runner ${agentNames.join('|')}
   swarm first [--repo <repo>] [--task <project/task>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -89,7 +89,7 @@ ${c.bold('Volunteer')}
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
   swarm task begin [--task <project/task>] [--agent <name>]   claim a task, get a clone and instructions
   swarm task finish --session <id> --summary <text>            verify, sign, open the pull request
-  swarm presence start|watch [--agent codex|claude|other]      publicly check in on serg1210/swarm#120
+  swarm presence start|watch [--agent ${agentNames.join('|')}|other]      publicly check in on serg1210/swarm#120
   swarm presence pulse|stop --session <number>                 refresh or end your check-in
   swarm task abandon --session <id> [--reason <text>]          give the task back
 
@@ -125,7 +125,7 @@ ${c.bold('Maintainer')}
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
   --project <id>                     only tasks from this project
-  --runner <claude|codex|mock>       agent CLI to use (default: first one installed)
+  --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: first one installed)
   --model <name>                     model passed to the agent CLI
   --max-tasks <n>                    stop after n tasks (default 1)
   --budget-usd <n>                   API-equivalent spend cap per agent run (default 3)
@@ -239,8 +239,14 @@ async function runOptions(args, config, project) {
 
 async function pickRunner(args, config) {
   const name = args.runner || config.runner || (await detectRunners())[0];
-  if (!name) throw new Error('No agent CLI found. Install Claude Code (`claude`) or Codex (`codex`) and log in.');
+  if (!name) throw new Error(`No agent CLI found. Install one of ${agentNames.join(', ')} and sign in.`);
   return getRunner(name);
+}
+
+/** What a first contribution says instead of a quota check, for a runner billed by API key or provider. */
+export function quotaUnknown(runner, opts) {
+  const limit = runner.stopsAtBudget ? `Swarm stops it at ${fmtUsd(opts.budgetUsd)}` : `it is limited to ${opts.timeoutMinutes} minutes, not a dollar amount`;
+  return `Swarm can't read ${runner.name}'s quota, so it does not check it. Your provider bills this one attempt; ${limit}.`;
 }
 
 function describeWindow(label, w) {
@@ -576,7 +582,7 @@ const commands = {
   async connect(args) {
     const { repo, task, runner } = args;
     const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
-    if (!entry || !['codex','claude'].includes(runner)) {
+    if (!entry || !agentNames.includes(runner)) {
       throw Error('Choose a listed project, a task and an installed runner from the project page.');
     }
     if (!(await which(runner))) throw Error('Install and sign in to ' + runner + ' first.');
@@ -678,7 +684,7 @@ const commands = {
       check(gh && auth.code === 0, 'gh logged in', 'needed for GitHub-hosted projects');
     }
     const found = await detectRunners();
-    check(found.length > 0, `agent CLI: ${found.join(', ') || 'none'}`, 'claude or codex, logged in with your own plan');
+    check(found.length > 0, `agent CLI: ${found.join(', ') || 'none'}`, `${agentNames.join(', ')}, signed in with your own plan or key`);
     try {
       const mode = await pickSandbox({});
       // A cloud session's VM is the sandbox: there is nothing inside it to isolate from, so the
@@ -737,6 +743,7 @@ const commands = {
 
   async quota(args) {
     const runner = await pickRunner(args, loadConfig());
+    if (runner.quota === 'none') return warn(`${runner.name} does not share its quota with Swarm.`);
     step(runner.name === 'codex' ? 'Reading local Codex quota windows' : `Asking ${runner.name} for your rate-limit windows (one tiny request)`);
     const rl = await runner.probeQuota();
     if (!rl) return warn(`${runner.name} does not report quota windows here.`);
@@ -909,12 +916,17 @@ const commands = {
     const runner = await pickRunner(args, ctx.config);
     const reserve = Number(ctx.config.reserve ?? 0.2);
     if (!(reserve >= 0 && reserve <= 1)) throw new Error('Invalid quota reserve.');
-    step('Checking your quota');
-    const limits = await runner.probeQuota();
-    const decision = quotaDecision(limits, { reserve, pace: paceOn(args, ctx.config) });
-    if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
-    if (![limits?.weekly, limits?.fiveHour].every(w => Number.isFinite(w?.utilization) && w.utilization >= 0 && w.status !== 'rejected' && Date.parse(w.resetsAt) > Date.now())) {
-      throw new Error('Need both current quota windows. Use swarm quota to check your runner.');
+    // A runner that cannot report quota (API key or provider billing) is told so plainly; the
+    // others must show both current windows.
+    if (runner.quota === 'none') warn(quotaUnknown(runner, opts));
+    else {
+      step('Checking your quota');
+      const limits = await runner.probeQuota();
+      const decision = quotaDecision(limits, { reserve, pace: paceOn(args, ctx.config) });
+      if (!decision.go) throw new Error('Not donating now: ' + decision.reason);
+      if (![limits?.weekly, limits?.fiveHour].every(w => Number.isFinite(w?.utilization) && w.utilization >= 0 && w.status !== 'rejected' && Date.parse(w.resetsAt) > Date.now())) {
+        throw new Error('Need both current quota windows. Use swarm quota to check your runner.');
+      }
     }
     ctx.identity ??= createIdentity({ handle: await defaultHandle() });
     ctx.board.identity = ctx.identity;
@@ -1087,7 +1099,7 @@ const commands = {
       if (!access.ok) return warn(`Cannot submit from here: ${access.reason}. Nothing was spent.`);
     }
     // A boost promises a dollar amount, so every run must report what it cost.
-    if (runner.name === 'codex') throw new Error('A boost needs a runner that reports what each run costs. Codex cost is only estimated from tokens, so boosts are Claude-only: use --runner claude.');
+    if (!['claude', 'mock'].includes(runner.name)) throw new Error(`A boost needs a runner that reports what each run costs. ${runner.name} cost is not measured by the plan, so boosts are Claude-only: use --runner claude.`);
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
     const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
     // A window at 100% stops a boost with no limit before the plan has to refuse a run.

@@ -12,7 +12,7 @@ GitHub draft. Only you can submit it. Without an account, send the result to the
 person who invited you. For another volunteer use **Invite a friend** or **Copy invite**.
 The invitation always goes to the general board check, even when a task is taken.
 
-**Copy request for my AI** gives Claude Code or Codex a request to preview one named
+**Copy request for my AI** gives your AI agent a request to preview one named
 task. The preview command checks the live queue. Pasting a request uses your assistant
 and may download Swarm. The request asks your assistant to wait for approval. Read
 the plan before allowing any work. The start step can spend quota and post publicly.
@@ -42,5 +42,7 @@ with the usual verification, signing and review.
 
 The start needs both current quota windows and keeps your reserve. With Codex, Swarm
 reads them from your newest local Codex session, so use Codex in the last 15 minutes
-first. `swarm quota --runner codex` shows what it found. Neither runner can promise
-that one task fits in the quota you have left.
+first. `swarm quota --runner codex` shows what it found. No runner can promise
+that one task fits in the quota you have left. Hermes Agent and OpenCode bill your
+provider and report no quota, so Swarm says it cannot check and starts anyway:
+OpenCode stops at the per-attempt budget ($3.00), Hermes after 30 minutes.

@@ -15,7 +15,7 @@ src/project.mjs          manifests and task files (.swarm/projects/<id>/)
 src/repo.mjs             local mirror, fresh work clones, rules as of a given commit
 src/board/github.mjs     claims and submissions as pull requests, via gh
 src/board/git.mjs        the same over plain git refs
-src/runners/*.mjs        claude, codex, mock
+src/runners/*.mjs        claude, codex, hermes, opencode, mock
 src/mcp.mjs              MCP connector over stdio (`swarm mcp`): tools, background jobs
 src/session.mjs          connector sessions and their confined file tools
 plugin/                  Claude plugin: one skill that carries a pinned copy of the CLI, plus connector config

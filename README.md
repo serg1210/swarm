@@ -1,7 +1,7 @@
 # Swarm
 
-Swarm puts your spare Claude Code or Codex quota to work on open-source tasks that
-maintainers wrote and checks verify. To see one task before spending any quota, run
+Swarm puts your spare Claude Code, Codex, Hermes Agent or OpenCode quota to work on
+open-source tasks that maintainers wrote and checks verify. To see one task before spending any quota, run
 
 ```sh
 npx github:serg1210/swarm first
@@ -12,7 +12,8 @@ small task when available, its editable paths and the checks it must pass. The p
 updates a local cache. It never starts an agent, writes to GitHub or signs you up for a
 recurring run.
 
-To try it, run the separate command it prints. Add `--runner codex` to choose Codex.
+To try it, run the separate command it prints. Add `--runner codex`, `--runner hermes` or
+`--runner opencode` to choose another agent.
 That command checks quota, makes **one attempt** at the exact revision and stops if
 the task is taken or the base changes. It may fork, post progress and open a pull
 request under your name. It leaves other submissions and your schedule alone.
@@ -106,7 +107,9 @@ to submit. `swarm review` verifies someone else's submission instead of writing 
 | Claude Code cloud sessions and cloud scheduled tasks | The skill runs the CLI it carries inside the session's VM; this agent writes the change; GitHub goes through the session's connection | Yes, in a real cloud scheduled task with push access; not yet from a fork |
 | Cowork on your computer | Same plugin; the connector submits, because a Cowork task's own shell cannot push to GitHub | No |
 | Codex | `swarm run --runner codex` starts the Codex CLI in its own sandbox | Yes |
-| Hermes | `swarm mcp` as a connector; Hermes writes the change itself | Yes |
+| Hermes Agent | `swarm run --runner hermes` starts Hermes with its file tools only | No |
+| OpenCode | `swarm run --runner opencode` starts OpenCode with file tools only, inside the task's clone | One-prompt check only |
+| Hermes as a host | `swarm mcp` as a connector; Hermes writes the change itself | Yes |
 | Codex as a host, any other MCP host | `swarm mcp` as a connector | No |
 | No agent host | `npx github:serg1210/swarm run` from your own timer | Yes |
 

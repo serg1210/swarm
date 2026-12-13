@@ -1,12 +1,13 @@
 import { slug, validTask } from './catalog-entries.mjs';
 import { createServer } from 'node:http';
+import { agentNames } from './runners/index.mjs';
 import { randomBytes } from 'node:crypto';
 
 const origin = 'https://serg1210.github.io';
 
 // The local preview fixes every execution parameter before the browser gets a one-use capability.
 export async function pairTask({ repo, ref, runner, login }, start, ttl = 600000) {
-  if (!slug(repo) || !validTask(ref) || !['codex', 'claude'].includes(runner) || !login) throw Error('Invalid pairing');
+  if (!slug(repo) || !validTask(ref) || !agentNames.includes(runner) || !login) throw Error('Invalid pairing');
   const token = randomBytes(32).toString('hex');
   let used = false, timer;
   const expires = Date.now() + ttl;

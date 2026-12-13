@@ -9,14 +9,17 @@ that project's maintainers wrote. This page covers each place it can run.
 | Claude Code cloud session or cloud scheduled task | The session's own agent, in its VM | No; scheduled before the weekly reset | Yes, with push access; not yet from a fork |
 | Cowork on your computer | The official CLI if installed, else Cowork's agent through the connector | Only with the CLI installed | No |
 | Codex | The Codex CLI, started by Swarm in Codex's own sandbox | Recent local estimates | Yes |
-| Hermes | Hermes itself, through the connector | No | Yes |
+| Hermes Agent | The Hermes CLI, started by Swarm with file tools only | No; bills your provider | No |
+| OpenCode | The OpenCode CLI, started by Swarm with file tools only | No; bills your provider | One-prompt check only |
+| Hermes as a host | Hermes itself, through the connector | No | Yes |
 
 Wherever it runs, Swarm does the claim, the path-policy check, the project's verify steps, the
 signed receipt and the pull request, under your own GitHub identity.
 
 ## Start one task from the project board
 
-On a computer with Node 20+, Git, GitHub CLI and Claude Code or Codex, sign in to
+On a computer with Node 20+, Git, GitHub CLI and Claude Code, Codex, Hermes Agent or
+OpenCode, sign in to
 GitHub CLI and your chosen agent. Select **Contribute**, choose your runner and
 copy the connection command from the project page into Terminal. On a phone use
 **Copy desktop link** to carry the selection to your computer.
@@ -151,6 +154,28 @@ Daily run, from your own crontab (`crontab -e`):
 OpenAI's documentation recommends API keys rather than a ChatGPT login for automation, so read
 your plan's terms before putting a subscription on a timer.
 
+## Hermes Agent or OpenCode as the runner
+
+Both bill an API key or provider you set up in them, not a plan Swarm can read. Sign in and pick
+a model in the tool first (`hermes setup`, or `opencode auth login`), then:
+
+```bash
+swarm run --runner hermes      # or --runner opencode
+```
+
+- **Quota.** Neither reports quota windows, so Swarm cannot keep a reserve. A first contribution
+  says so and makes its one attempt anyway.
+- **Spend.** OpenCode reports each step's cost, and Swarm stops it at `--budget-usd` (default
+  $3.00; it can overshoot by one step). Hermes reports cost only at the end, so it is limited by
+  time (`--timeout-minutes`, default 30) and 100 tool turns, not by dollars. Boosts stay Claude-only.
+- **Boxing in.** OpenCode gets read, search and edit permissions only; shell, web, subagents
+  and files outside the clone are denied, and the repository's own OpenCode config and plugins
+  are ignored. Hermes gets its `file` toolset only (no terminal, code, web, browser or MCP) and
+  no injected memory or rules. Hermes runs tools in its own gateway, and its file tools are not
+  confined to the clone the way Claude Code's and OpenCode's are.
+- **Cost in receipts.** OpenCode's is the sum of its step costs. Hermes's is its own estimate,
+  marked `usage.costEstimated`.
+
 Codex can also be the host, with Swarm as a connector. This route is written from the Codex
 documentation and not yet tested by the maintainers:
 
@@ -233,7 +258,8 @@ Run the CLI from your own timer. This line does nothing unless your weekly windo
 
 - **It starts the official CLI** (`swarm run`, or `swarm_donate` through the connector). The CLI
   runs boxed in: no shell, no network, files only. This is the cheapest way and the only one
-  that reads your quota windows and keeps a reserve. Needs Claude Code or Codex on the machine.
+  that reads your quota windows and keeps a reserve (Claude Code and Codex only). Needs Claude
+  Code, Codex, Hermes Agent or OpenCode on the machine.
 - **Your agent writes it through the connector** (`swarm_begin`, the file tools, `swarm_finish`).
   For hosts with no agent CLI. The file tools refuse absolute paths, `..`, `.git`, symlinks that
   leave the clone, protected files and anything outside the task's allowed paths.

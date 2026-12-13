@@ -138,7 +138,7 @@ export function taskActivity(tasks, updates) {
 // distinguishes concurrent agents behind one login. GitHub owns both clocks.
 export function checkIns(comments, now = Date.now()) {
   const sessions = new Map();
-  const labels = { codex: 'Codex', claude: 'Claude', other: 'Agent' };
+  const labels = { codex: 'Codex', claude: 'Claude', hermes: 'Hermes', opencode: 'OpenCode', other: 'Agent' };
   for (const c of comments || []) {
     if (c?.issue_url !== 'https://api.github.com/repos/serg1210/swarm/issues/120') continue;
     if (!Number.isSafeInteger(c.id) || c.id < 1 || !str(c.user?.login)) continue;
@@ -146,7 +146,7 @@ export function checkIns(comments, now = Date.now()) {
     const at = Date.parse(c.updated_at || c.created_at);
     if (!Number.isFinite(at) || at > now || now - at >= FRESH_MS || previous?.time >= at) continue;
     // Newer edits replace earlier versions, including a stop or a removed signal.
-    const match = /^Swarm active (core|gtm) (codex|claude|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.exec(String(c.body || '').trim());
+    const match = /^Swarm active (core|gtm) (codex|claude|hermes|opencode|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.exec(String(c.body || '').trim());
     const row = match && {
       project: match[1], direct: true, key: String(c.id), who: c.user.login,
       ref: match[1] + '/session-' + c.id, phase: match[3], status: labels[match[2]] + ' · ' + match[3],

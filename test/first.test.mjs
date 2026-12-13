@@ -108,4 +108,13 @@ exit 1
   assert.match(git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm'), /^refs\/heads\/swarm\/demo\/b\/[a-f0-9]+$/);
   assert.match(first(...args).stderr, /Task unavailable/);
   assert.equal(JSON.parse(first('--json').stdout).task, 'demo/a');
+  // A runner with no readable quota starts with a plain notice instead of the windows check.
+  write(path.join(root, 'opencode'), `#!/bin/sh
+echo ok > change.txt
+echo '{"type":"step_finish","part":{"tokens":{"input":1,"output":1},"cost":0.01}}'
+`);
+  const other = first('--task', 'demo/a', '--start', JSON.parse(first('--json').stdout).base, '--runner', 'opencode');
+  assert.equal(other.status, 0, other.stderr + other.stdout);
+  assert.match(other.stderr + other.stdout, /can't read opencode's quota[^]*stops it at \$3\.00/);
+  assert.match(other.stdout, /Submitted demo\/a/);
 });

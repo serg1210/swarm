@@ -18,7 +18,7 @@ import { SWARM_HOME, ensureDir, readJson, writeJson, run, which, setLogSink, tai
 import { loadIdentity, createIdentity } from './identity.mjs';
 import { resolveRepo } from './repo.mjs';
 import { pickSandbox } from './sandbox.mjs';
-import { detectRunners, getRunner } from './runners/index.mjs';
+import { detectRunners, getRunner, agentNames } from './runners/index.mjs';
 import { openRepo } from './open.mjs';
 import { openTasks } from './worker.mjs';
 import { jobProgress, statusLine } from './briefing.mjs';
@@ -334,9 +334,9 @@ export const TOOLS = [
       only_if_expiring_hours: { type: 'number', description: 'Do nothing unless the weekly quota window resets within this many hours.' },
       budget_usd: { type: 'number', description: 'API-equivalent spend cap per agent run (default 3).' },
       model: str('Model name passed to the agent CLI.'),
-      runner: { type: 'string', enum: ['claude', 'codex'] },
+      runner: { type: 'string', enum: agentNames },
       dry_run: { type: 'boolean', description: 'Do everything locally and push nothing.' },
-      boost_usd: { type: 'number', exclusiveMinimum: 0, maximum: BOOST_MAX_USD, description: `Boost: spend this many dollars (at most ${BOOST_MAX_USD}) right now, on top of leftover quota, ignoring the leftover rules. Claude runner only (Codex reports no cost). Only when the user asked for it and confirmed the amount and scope. Not with boost_unlimited.` },
+      boost_usd: { type: 'number', exclusiveMinimum: 0, maximum: BOOST_MAX_USD, description: `Boost: spend this many dollars (at most ${BOOST_MAX_USD}) right now, on top of leftover quota, ignoring the leftover rules. Claude runner only (the others report no plan cost). Only when the user asked for it and confirmed the amount and scope. Not with boost_unlimited.` },
       boost_unlimited: { type: 'boolean', description: 'Boost with no dollar limit: run tasks one after another right now until the plan is rate limited or a window is used up, the scope has nothing open, or two runs in a row fail. Claude runner only. Only when the user asked for it and confirmed the scope. Not with boost_usd.' },
       feature: str('With boost_usd or boost_unlimited: only tasks of this feature.'),
       milestone: str('With boost_usd or boost_unlimited: only tasks of this milestone (its id, as swarm_stats shows it).'),
@@ -344,7 +344,7 @@ export const TOOLS = [
     async run(a) {
       const args = donateArgs(a);
       await identity();
-      if (!(await detectRunners()).length && !a.runner) throw new Error('No agent CLI (claude or codex) found on this machine. Use swarm_begin instead: you do the task yourself through the swarm_* file tools.');
+      if (!(await detectRunners()).length && !a.runner) throw new Error(`No agent CLI (${agentNames.join(', ')}) found on this machine. Use swarm_begin instead: you do the task yourself through the swarm_* file tools.`);
       return startJob('donate', args);
     },
   },
@@ -354,7 +354,7 @@ export const TOOLS = [
     inputSchema: S({ task: str('Review this task\'s submission, as project/task or the pull request number.'), repo: REPO, model: str('Model name passed to the agent CLI.'), dry_run: { type: 'boolean' } }),
     async run(a) {
       await identity();
-      if (!(await detectRunners()).length) throw new Error('Reviewing needs an agent CLI (claude or codex) on this machine.');
+      if (!(await detectRunners()).length) throw new Error(`Reviewing needs an agent CLI (${agentNames.join(', ')}) on this machine.`);
       return startJob('review', ['review', ...runArgs(a)]);
     },
   },
@@ -364,7 +364,7 @@ export const TOOLS = [
     inputSchema: S({ repo: REPO, model: str('Model name passed to the agent CLI.'), dry_run: { type: 'boolean', description: 'Review nothing and merge nothing; just report.' } }),
     async run(a) {
       await identity();
-      if (!(await detectRunners()).length) throw new Error('Maintaining needs an agent CLI (claude or codex) on this machine.');
+      if (!(await detectRunners()).length) throw new Error(`Maintaining needs an agent CLI (${agentNames.join(', ')}) on this machine.`);
       return startJob('maintain', ['maintain', ...runArgs(a)]);
     },
   },
