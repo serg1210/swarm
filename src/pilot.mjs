@@ -1,6 +1,7 @@
 import { verifySteps, protectedGlobs } from './project.mjs';
 import { matchesAny } from './util.mjs';
 import { previewCommand } from './first.mjs';
+import { SITE } from './offers.mjs';
 
 export const PILOT_SIZE = 5;
 const text = x => typeof x === 'string' && x.trim().length > 0;
@@ -27,12 +28,20 @@ export function pilotPlan(repo, rows) {
   return { repo, tasks, shortage: PILOT_SIZE - tasks.length };
 }
 
+// The public board opens one task from ?task=<ref>. Only this repository's tasks are on it.
+const BOARD_REPO = 'serg1210/swarm';
+const BOARD_REF = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
+
 export function renderPilot(plan) {
+  const board = plan.repo === BOARD_REPO;
   const lines = [plan.tasks.length + ' of 5 previews available. No tasks reserved or messages sent.'];
   if (plan.shortage) lines.push('Add ' + plan.shortage + ' more small tasks before inviting a full group.');
   for (const [i, item] of plan.tasks.entries()) {
-    lines.push('', (i + 1) + '. ' + item.task + ' — ' + String(item.title).replace(/\p{C}/gu, ' '), item.preview);
+    lines.push('', (i + 1) + '. ' + item.task + ' — ' + String(item.title).replace(/\p{C}/gu, ' '));
+    if (board && BOARD_REF.test(item.task)) lines.push(SITE + '?task=' + item.task);
+    lines.push(item.preview);
   }
+  if (board && plan.shortage) lines.push('', 'Anyone without a slot can test Swarm in a browser: ' + SITE + '#help');
   return lines.join('\n');
 }
 

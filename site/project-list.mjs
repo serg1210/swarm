@@ -136,14 +136,23 @@ const roadmap = p => (p.milestones || []).map(ms =>
     <span class="t"><b>${esc(ms.title)}</b> · ${ms.done}/${ms.total}${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
       ${ms.complete ? '' : `<span class="sub">${esc(forecastText(ms.forecast))}</span>`}</span></li>`);
 
+// PR numbers are local to the selected repository. Never follow a URL from a task.
+function waiting(p, destination) {
+  const n = !p.reviewsUnknown && p.tasks.find(t => t.state === 'r' && !t.pr?.draft &&
+    !t.pr?.closed && !t.pr?.merged && Number.isSafeInteger(t.pr?.n) && t.pr.n > 0)?.pr.n;
+  if (n) return '<a href="https://github.com/' + destination + '/pull/' + n + '">Read pull request #' + n + '</a>';
+  return '<a href="' + base + '/blob/main/docs/ADOPTING.md">Add a task</a>';
+}
+
 function join(p, picked, runner, paired, cta) {
-  const destination = p.repo || repo;
+  const destination = p.repo ?? repo;
+  if (!validRepo(destination) || p.available === false) return '<p class="pad">Project data unavailable. Check again later.</p>';
   if (p.availabilityKnown === false) return `<p class="pad">Checking task availability on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
   const next = selectedTask(p, picked);
   const reset = picked ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
   const request = taskRequest(p.id, picked, destination);
-  if (!next || !request || p.available === false) return `<p class="pad">${picked ? 'Your task is no longer open.' : 'No open task right now.'}
-    <a href="https://github.com/${esc(destination)}/pulls">Review a change</a> or find a small bug, missing test or refactor to suggest.</p>${reset}`;
+  if (!next || !request) return `<p class="pad">${picked ? 'Your task is no longer open.' : 'No open task right now.'}
+    ${picked ? `<a href="https://github.com/${esc(destination)}/pulls">Review a change</a>` : waiting(p, destination)} or find a small bug, missing test or refactor to suggest.</p>${reset}`;
   const command = `npx github:${repo} connect --repo ${destination} --task ${next.ref} --runner ${runner}`;
   const link = 'https://serg1210.github.io/swarm/' + taskLink(destination, next.ref);
   return `<p class="lead-s">${esc(destination)} · ${esc(next.ref)}</p>
