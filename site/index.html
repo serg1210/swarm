@@ -497,6 +497,7 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .plist tr.upstream-row td { border-color: var(--color-border); font-size: 14px; }
 .upstream-row small { display: block; color: var(--color-text-muted); font-size: 13px; }
 .upstream-row .pname { min-height: auto; }
+.plist th[scope=rowgroup] { white-space: normal; height: auto; padding-block: 8px; text-align: left; }
 @media (max-width: 800px) {
   .plist tr.upstream-row:first-child { border-top: 1px solid var(--color-border); }
   .plist .upstream-row .c-act { grid-column: 1 / -1; justify-self: start; }
@@ -794,7 +795,7 @@ input, textarea { min-width: 0; }
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=cf1533f3488e",
     "./community-catalog.mjs": "./community-catalog.mjs?v=00baa2a07f31",
-    "./discovery-view.mjs": "./discovery-view.mjs?v=9cc17f08f30f",
+    "./discovery-view.mjs": "./discovery-view.mjs?v=fea0381603c8",
     "./discovery.mjs": "./discovery.mjs?v=be5e1de3c630",
     "./first.mjs": "./first.mjs?v=f698280fb9e1",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
@@ -1435,7 +1436,7 @@ input, textarea { min-width: 0; }
   });
 
   const add = $('add-url'), goal = $('project-goal'), checkProject = $('check-project');
-  let lookupController, profileController, workBrowser, returning = false;
+  let lookupController, profileController, workBrowser, loadProfile, returning = false;
   $('upstream').addEventListener('click', event => {
     const button = event.target.closest('[data-browse]');
     if (button) workBrowser?.select(button.dataset);
@@ -1457,7 +1458,7 @@ input, textarea { min-width: 0; }
     lookupController?.abort();
     profileController?.abort();
     workBrowser?.stop();
-    workBrowser = null;
+    workBrowser = loadProfile = null;
     $('owner-choices').hidden = $('project-profile').hidden = true;
     lookupController = null;
     checkProject.disabled = false;
@@ -1494,7 +1495,9 @@ input, textarea { min-width: 0; }
       // A suggestion cannot replace a reviewed identity or change the GitHub owner.
       if (!page.has(p.repo)) page.set(p.repo, p);
     }
-    put('community-list', directoryView([...page.values()]));
+    const rows = [...page.values()], pending = rows.filter(p => p.number);
+    put('community-list', directoryView(rows.filter(p => !p.number)) + (pending.length
+      ? '<tr class="upstream-row"><th colspan="7" scope="rowgroup">Visitor suggestions · not reviewed by Swarm or the repository owner</th></tr>' + directoryView(pending) : ''));
   }
   drawDirectory();
   async function refreshSuggestions(more = false) {
@@ -1519,6 +1522,12 @@ input, textarea { min-width: 0; }
     }
   }
   window.addEventListener('load', () => refreshSuggestions(), { once: true });
+  $('project-profile').addEventListener('click', event => {
+    if (!event.target.closest('[data-load-profile]') || !loadProfile) return;
+    const load = loadProfile;
+    loadProfile = null;
+    load();
+  });
   $('community-refresh').addEventListener('click', () => refreshSuggestions());
   $('community-more').addEventListener('click', () => refreshSuggestions(true));
   for (const id of ['owner-choices', 'community-list', 'project-rows']) {
@@ -1597,15 +1606,27 @@ input, textarea { min-width: 0; }
         profileController = controller;
         const panel = $('project-profile');
         panel.hidden = false;
-        panel.textContent = 'Reading milestones and unassigned issues…';
+        // Loaded on request: the profile costs about five unauthenticated GitHub requests.
+        const offer = (note = '') => {
+          panel.innerHTML = (note ? `<p>${esc(note)}</p>` : '') +
+            '<button type="button" class="btn quiet sm" data-load-profile>Show milestones, contribution guide and starting points</button>';
+          loadProfile = load;
+        };
+        const load = () => {
+          panel.textContent = 'Reading milestones and unassigned issues…';
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+          inspectProject(metadata, publicRead({ ...options, signal })).then(profile => {
+            if (controller.signal.aborted) return;
+            panel.innerHTML = profileView(profile);
+            panel.focus();
+          }).catch(() => {
+            if (!controller.signal.aborted) offer(lookupMessage('Could not load the project profile. Try again.'));
+            panel.focus();
+          });
+        };
+        offer();
         panel.focus();
         workBrowser = browseWork(metadata, $('upstream'), proposalRequest, lookupMessage);
-        inspectProject(metadata, publicRead(options)).then(profile => {
-          if (controller.signal.aborted) return;
-          panel.innerHTML = profileView(profile);
-        }).catch(() => {
-          if (!controller.signal.aborted) panel.textContent = lookupMessage('Could not load the project profile. Try again.');
-        });
       }
       // Opening a visible suggestion needs no search through the entire Swarm history.
       const listed = listedSuggestions.find(p => p.repo === result.repo && p.id === result.id);
