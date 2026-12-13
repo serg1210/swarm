@@ -21,11 +21,15 @@ import { pickSandbox } from './sandbox.mjs';
 import { detectRunners, getRunner, agentNames } from './runners/index.mjs';
 import { openRepo } from './open.mjs';
 import { openTasks } from './worker.mjs';
+import { projectHtml } from './project-app.mjs';
+import { projectView } from './project-view.mjs';
+import { runResult } from './run-result.mjs';
+import { slug, validId, validTask } from './catalog-entries.mjs';
 import { jobProgress, statusLine } from './briefing.mjs';
 import { BOOST_MAX_USD, BOOST_MIN_USD, parseBoostAmount } from './boost.mjs';
 import { skillUpdate } from './update.mjs';
 import { readHistory, lastProblem } from './history.mjs';
-import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherStats, paceOn, checkBoostBudget } from './cli.mjs';
+import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherProject, gatherStats, paceOn, checkBoostBudget } from './cli.mjs';
 import { sponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 import { renderStats } from './stats.mjs';
@@ -37,7 +41,10 @@ import { held } from './outbox.mjs';
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
+const PROJECT_UI = { uri: 'ui://swarm/project-' + PKG.version + '.html', name: 'Swarm project', mimeType: 'text/html;profile=mcp-app' };
+let inlineProject = false;
 const INSTRUCTIONS = [
+  'Show swarm_project once with the job or session ID when interactive work starts. It follows the task inline. Use it for project progress too. For unattended runs use unattended=true and return just the report.',
   'Swarm spends spare agent quota on open-source tasks from projects the user chose. Tasks are written by those projects\' maintainers.',
   'For a local sponsored session ID supplied by the volunteer use only swarm_sponsor_work. It produces a local patch. Never submit it or start another run.',
   'For native Swarm tasks start with swarm_status. If canSubmit.ok is false, stop: nothing done here could be submitted, so do no task, by any route, and ask the user for nothing. If it lists an agent CLI, prefer swarm_donate and poll swarm_job. Otherwise use swarm_begin, do the task with the swarm_* file tools, and call swarm_finish.',
@@ -61,10 +68,15 @@ const alive = (pid) => {
   }
 };
 
-function jobStatus(id) {
+function readJob(id) {
   if (!/^[a-z0-9-]+$/.test(String(id))) throw new Error('Invalid job id.');
   const job = readJson(path.join(jobsDir(), `${id}.json`), null);
   if (!job) throw new Error(`No job "${id}".`);
+  return job;
+}
+
+function jobStatus(id, { preview = false } = {}) {
+  const job = readJob(id);
   const log = fs.existsSync(job.log) ? fs.readFileSync(job.log, 'utf8') : '';
   const running = job.exit === undefined && alive(job.pid);
   const status = { job: id, kind: job.kind, state: running ? 'running' : 'finished', exitCode: job.exit ?? null, startedAt: job.startedAt };
@@ -76,17 +88,39 @@ function jobStatus(id) {
     const shownFile = path.join(jobsDir(), `${id}.shown.json`);
     const line = statusLine(progress, { elapsedMs: Date.now() - new Date(job.startedAt).getTime(), previous: readJson(shownFile, null) });
     status.progress = { ...progress, status: line.text };
-    if (running) writeJson(shownFile, { now: progress.now, showedElapsed: line.showedElapsed });
+    if (running && !preview && !job.unattended) writeJson(shownFile, { now: progress.now, showedElapsed: line.showedElapsed });
   }
+  if (job.resultFile && !running) {
+    // Separate stdout from diagnostic logs. A crashed worker cannot turn a
+    // review or a previous submission in the log into this run's result.
+    let outcome;
+    try { outcome = readJson(job.resultFile); } catch { /* interrupted */ }
+    status.result = outcome || runResult('interrupted');
+    status.report = status.result.report;
+    const { pullRequest, status: end } = status.result;
+    if (end !== 'submitted' || pullRequest) {
+      const now = end === 'submitted' ? 'Pull request opened' : status.report;
+      status.progress = { step: end === 'submitted' || end === 'held' || end === 'dry-run' ? 7 : 0, done: true, now, status: now, ...(pullRequest ? { pullRequest } : {}) };
+    }
+  }
+  if (job.unattended) return { ...status, unattended: true };
   return { ...status, log: tail(log, 40) };
 }
 
 // Keep just the public project context from this host session. Never cache invite inputs.
+// The current briefing already paid for a full board read. Reuse it while
+// a worker owns the mirror. Polling reads local job/session metadata only.
+const snapshots = new Map();
+const snapshotKey = (repo, project) => JSON.stringify([repo, project]);
 let inviteProjects;
 let selectionVersion = 0;
 async function projectBriefing(args, probeQuota) {
   const version = selectionVersion;
-  const briefing = await gatherBriefing({ args, probeQuota, identity: await identity() });
+  const briefing = await gatherBriefing({ args, probeQuota, identity: await identity(), onProject(repo, snapshot) {
+    if (snapshots.size >= 32) snapshots.delete(snapshots.keys().next().value);
+    snapshots.set(snapshotKey(repo, snapshot.project), snapshot);
+  } });
+  briefing.inlineProject = inlineProject;
   // A choice made while gathering the briefing must also invalidate this result.
   if (version !== selectionVersion) return briefing;
   const { next, projects } = briefing;
@@ -104,6 +138,40 @@ async function afterRun() {
   return nextOffers({ briefing, stats });
 }
 
+async function showProject(a) {
+  if (a.job && a.session) throw new Error('Choose one job or session.');
+  if ((a.repo && !slug(a.repo)) || (a.project && !validId(a.project)) || (a.task && !validTask(a.task))) throw new Error('Invalid project selection.');
+  const selected = targets({ repo: a.repo, project: a.project }, loadConfig())[0];
+  let target = { ...selected, task: a.task }, run;
+  let refresh = { ...(a.repo && { repo: a.repo }), ...(a.project && { project: a.project }), ...(a.task && { task: a.task }) };
+  if (a.job) {
+    const job = readJob(a.job);
+    if (!job.scope) throw new Error('This job has no single project to display.');
+    const status = jobStatus(a.job, { preview: true });
+    target = job.scope;
+    run = status.result || { running: true, step: status.progress?.step };
+    refresh = { job: a.job };
+  } else if (a.session) {
+    const s = sessions.loadSession(a.session);
+    target = { repo: s.repoSpec, task: s.taskRef };
+    run = s.status === 'active' ? (Date.parse(s.expiresAt) > Date.now() ? { running: true, step: 5 } : runResult('interrupted')) : runResult(s.status, s.result?.where);
+    refresh = { session: a.session };
+  }
+  const project = target.project || target.task?.split('/')[0];
+  const snapshot = snapshots.get(snapshotKey(target.repo, project));
+  const args = { ...target, project, run };
+  let view;
+  if (run?.running && snapshot) view = projectView(snapshot, args);
+  else {
+    try { view = await gatherProject(args); }
+    catch {
+      if (!snapshot) throw new Error('Swarm could not load the selected project.');
+      view = { ...projectView(snapshot, args), stale: true };
+    }
+  }
+  return { ...view, refresh };
+}
+
 function runningJob() {
   if (!fs.existsSync(jobsDir())) return null;
   for (const f of fs.readdirSync(jobsDir()).filter((x) => x.endsWith('.json') && !x.endsWith('.shown.json'))) {
@@ -113,7 +181,7 @@ function runningJob() {
   return null;
 }
 
-function startJob(kind, args) {
+function startJob(kind, args, options = {}) {
   const busy = runningJob();
   if (busy) return { ...jobStatus(busy), note: 'A Swarm job is already running; only one runs at a time.' };
   ensureDir(jobsDir());
@@ -121,9 +189,13 @@ function startJob(kind, args) {
   const log = path.join(jobsDir(), `${id}.log`);
   const meta = path.join(jobsDir(), `${id}.json`);
   const fd = fs.openSync(log, 'a');
-  const child = spawn(process.execPath, [process.argv[1], ...args], { detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, NO_COLOR: '1' } });
+  const resultFile = args[0] === 'run' ? path.join(jobsDir(), id + '.result') : null;
+  const out = resultFile ? fs.openSync(resultFile, 'w') : fd;
+  if (resultFile) args.push('--json');
+  const child = spawn(process.execPath, [process.argv[1], ...args], { detached: true, stdio: ['ignore', out, fd], env: { ...process.env, NO_COLOR: '1' } });
+  if (out !== fd) fs.closeSync(out);
   fs.closeSync(fd);
-  const job = { id, kind, pid: child.pid, args, log, startedAt: new Date().toISOString() };
+  const job = { id, kind, pid: child.pid, args, log, resultFile, ...options, startedAt: new Date().toISOString() };
   writeJson(meta, job);
   child.on('exit', (code) => writeJson(meta, { ...job, exit: code ?? 1, endedAt: new Date().toISOString() }));
   child.unref();
@@ -219,6 +291,14 @@ export const TOOLS = [
       }
       return out;
     },
+  },
+  {
+    name: 'swarm_project',
+    description: 'Show one interactive project board in chat. Pass job or session from this run, or repo and project for a status visit. No work starts. Use the text fallback if inline apps are unavailable.',
+    inputSchema: S({ job: str('Single-task donation job.'), session: SESSION, repo: str('GitHub owner/name.'), project: str('Project id.'), task: str('Focus project/task.') }),
+    readOnly: true,
+    ui: PROJECT_UI.uri,
+    run: showProject,
   },
   {
     name: 'swarm_brief',
@@ -330,6 +410,7 @@ export const TOOLS = [
       task: str('A specific task as project/task. Omit to pick an open one at random.'),
       project: str('Only tasks from this project id.'),
       repo: REPO,
+      unattended: { type: 'boolean', description: 'Scheduled run. Return one report without logs or follow-up offers.' },
       max_tasks: { type: 'integer', minimum: 1, maximum: 5, description: 'Stop after this many tasks (default 1).' },
       only_if_expiring_hours: { type: 'number', description: 'Do nothing unless the weekly quota window resets within this many hours.' },
       budget_usd: { type: 'number', description: 'API-equivalent spend cap per agent run (default 3).' },
@@ -345,7 +426,9 @@ export const TOOLS = [
       const args = donateArgs(a);
       await identity();
       if (!(await detectRunners()).length && !a.runner) throw new Error(`No agent CLI (${agentNames.join(', ')}) found on this machine. Use swarm_begin instead: you do the task yourself through the swarm_* file tools.`);
-      return startJob('donate', args);
+      const picks = targets({ repo: a.repo, project: a.project }, loadConfig());
+      const scope = args[0] === 'run' && picks.length === 1 && a.task && (a.max_tasks ?? 1) === 1 ? { ...picks[0], task: a.task } : null;
+      return startJob('donate', args, { scope, unattended: a.unattended === true });
     },
   },
   {
@@ -376,7 +459,7 @@ export const TOOLS = [
     async run(a) {
       const status = jobStatus(a.job);
       // A finished run is the moment to offer what comes next.
-      if (status.kind === 'donate' && status.state === 'finished') {
+      if (!status.unattended && status.kind === 'donate' && status.state === 'finished') {
         // Worked out once when the run is over, then kept with the job.
         const file = path.join(jobsDir(), `${a.job}.after.json`);
         let after = readJson(file, null);
@@ -481,9 +564,10 @@ export async function handle(msg) {
   if (id === undefined || id === null) return null; // notifications get no reply
   switch (method) {
     case 'initialize':
+      inlineProject = params?.capabilities?.extensions?.['io.modelcontextprotocol/ui']?.mimeTypes?.includes(PROJECT_UI.mimeType) === true;
       return reply({
         protocolVersion: PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: {} },
         serverInfo: { name: 'swarm', title: 'Swarm', version: PKG.version },
         instructions: INSTRUCTIONS,
       });
@@ -491,20 +575,24 @@ export async function handle(msg) {
       return reply({});
     case 'tools/list':
       return reply({
-        tools: TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: Boolean(t.readOnly), openWorldHint: !t.readOnly } })),
+        tools: TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, ...(t.ui ? { _meta: { ui: { resourceUri: t.ui }, 'ui/resourceUri': t.ui } } : {}), annotations: { readOnlyHint: Boolean(t.readOnly), openWorldHint: !t.readOnly } })),
       });
     case 'tools/call': {
       const tool = TOOLS.find((t) => t.name === params?.name);
       if (!tool) return error(-32602, `Unknown tool: ${params?.name}`);
       try {
         const result = await tool.run(params.arguments || {});
+        if (tool.ui) return reply({ structuredContent: result, content: [{ type: 'text', text: result.text }], isError: false });
         return reply({ content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], isError: false });
       } catch (err) {
         return reply({ content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true });
       }
     }
     case 'resources/list':
-      return reply({ resources: [] });
+      return reply({ resources: [PROJECT_UI] });
+    case 'resources/read':
+      if (params?.uri !== PROJECT_UI.uri) return error(-32602, 'Unknown resource.');
+      return reply({ contents: [{ ...PROJECT_UI, text: projectHtml(), _meta: { ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } } } }] });
     case 'prompts/list':
       return reply({ prompts: [] });
     default:

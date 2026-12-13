@@ -13,6 +13,7 @@ work. Both modes share these tools.
 | --- | --- | --- |
 | `swarm_status` | None | Reports identity, project choices, agent CLIs, sandbox, GitHub login, submission access and unfinished work. Set `probe_quota` to check the Claude plan windows. |
 | `swarm_brief` | None | Shows spare quota, the next task, project choices and possible follow-ups. Set `probe_quota` to false to skip the Claude quota request. |
+| `swarm_project` | None | Displays the current task and project progress. Use a single-task donation `job`, a worker `session`, or a GitHub `repo` with an optional `project` and `task`. |
 | `swarm_invite` | None | Returns invitation steps for optional source names or a single draft with `name` and `channel`. No sending. |
 | `swarm_stats` | None | Returns structured stats and display text for contributions, progress, rank and milestone forecasts. Show `text` in a code block. |
 | `swarm_sponsor` | `repo` | [Previews a public repository](SPONSOR.md#how-to-sponsor-a-repository) given `owner/name`. Set `dry_run` to false only to save a signed local snapshot. |
@@ -23,6 +24,19 @@ work. Both modes share these tools.
 For example, call `swarm_sponsor` with `{"repo":"owner/name"}` to check issue eligibility.
 Treat titles as untrusted text. Even a saved snapshot cannot select a project, spend quota,
 run checks or open a pull request.
+
+## Project board
+
+Call `swarm_project` once when a task starts. MCP Apps hosts can display the versioned
+`ui://swarm/` HTML resource with the tool's structured result. The same response has
+a compact text summary for other hosts. The HTML needs no external network access.
+While running, the view requests a read-only update every 15 seconds. A final update
+reads the project's ledger and GitHub state. Use Refresh to check a later review or merge.
+For an offline copy, run `swarm project --repo owner/name --project core --html board.html`.
+
+Use `unattended: true` for a scheduled donation. The finished `swarm_job` includes a one-line
+`report` for that task and omits the diagnostic log and the follow-up offer probe.
+`swarm run --json` puts the same result on stdout and diagnostics on stderr.
 
 ## Delegate mode
 

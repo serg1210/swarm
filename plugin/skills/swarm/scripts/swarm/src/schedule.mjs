@@ -36,6 +36,7 @@ function taskCount(value, fallback, name) {
 export function scheduleSnippet({ platform, nodePath, binPath, hours, maxTasks, envPath } = {}) {
   if (!nodePath || !binPath) throw new Error('scheduleSnippet needs nodePath and binPath');
   const h = positive(hours, 12, 'hours');
+  if (h > 168) throw new Error(`--hours must be at most 168 (got "${hours}").`);
   const m = taskCount(maxTasks, 1, 'max-tasks');
   const args = [nodePath, binPath, 'run', '--only-if-expiring', String(h), '--max-tasks', String(m)];
 
