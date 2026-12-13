@@ -67,7 +67,7 @@ function fakeGitHub() {
   };
 }
 
-const review = (receipt, verdict, by) => signDoc({ v: 1, kind: 'review', work: receipt.work, verdict, notes: 'n', agent: { runner: 'mock', model: 'm' }, ts: new Date().toISOString() }, by);
+const review = (receipt, verdict, by, notes = 'n', ts = new Date().toISOString()) => signDoc({ v: 1, kind: 'review', work: receipt.work, verdict, notes, agent: { runner: 'mock', model: 'm' }, ts }, by);
 const state = async (board) => openTasks([project], '/nonexistent', await board.claims([project]), { unpublished: board.unpublished, rejected: board.rejected })[0].state;
 
 test('github: only a rejection from an account with push access closes a submission', async () => {
@@ -80,7 +80,7 @@ test('github: only a rejection from an account with push access closes a submiss
   const [sub] = await m.submissions();
 
   // A stranger signs a rejection, and forges the markers a maintainer would write. Nothing closes.
-  await s.postReview(sub, review(receipt, 'reject', stranger));
+  await s.postReview(sub, review(receipt, 'reject', stranger, 'stranger notes'));
   assert.deepEqual(await withdrawIfRejected({ board: m }, sub, { receipt, project }), { withdrawn: false });
   assert.equal(await s.withdraw(sub), null);
   await assert.rejects(s.reopen(task), /needs push access/);
@@ -90,6 +90,8 @@ test('github: only a rejection from an account with push access closes a submiss
   // The maintainer's own rejection closes it, and the task is open at once: the submitter's
   // claim, still inside its 90 minutes, does not hold it.
   await m.postReview(sub, review(receipt, 'reject', maintainer));
+  // A stranger's newer rejection would win on time alone; it must not supply the notes.
+  await s.postReview(sub, review(receipt, 'reject', stranger, 'stranger notes', '2999-01-01T00:00:00.000Z'));
   const out = await withdrawIfRejected({ board: m }, sub, { receipt, project });
   assert.deepEqual(out, { withdrawn: true, rejections: 1, stuck: false });
   assert.equal(hub.gh.pulls[0].state, 'closed');

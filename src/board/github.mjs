@@ -85,7 +85,8 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
       if (steps.has(doc.failedStep)) failures[doc.failedStep] = (failures[doc.failedStep] || 0) + 1;
     } else if (doc.kind === 'reject' && c.trusted) {
       if (typeof doc.work === 'string') rejected.add(doc.work);
-      if (typeof doc.reason === 'string' && doc.reason.trim()) reason = doc.reason.trim().slice(0, REASON_MAX);
+      // Every rejection replaces the note, so an older submission's reason never outlives a newer rejection.
+      reason = typeof doc.reason === 'string' && doc.reason.trim() ? doc.reason.trim().slice(0, REASON_MAX) : null;
       // A worker's claim is not released when it submits, so it would otherwise hold the task
       // until it lapsed, long after the submission it stood for was closed.
       live = live.filter((x) => x.worker !== doc.worker);

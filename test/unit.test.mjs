@@ -174,6 +174,21 @@ test('review tally: distinct signers, not the submitter, exact work commit, late
   assert.equal(tallyReviews([rv(submitter, 'reject')], receipt, { allowSelf: true }).rejections, 1);
 });
 
+test('review tally: the reason told to the next worker comes from a rejection the tally counted', () => {
+  const submitter = identity('s');
+  const a = identity('a');
+  const b = identity('b');
+  const receipt = signDoc({ kind: 'receipt', work: 'abc' }, submitter);
+  const rv = (id, verdict, ts, notes) => signDoc({ kind: 'review', work: 'abc', verdict, ts, notes }, id);
+  // A rejected, then changed its mind; B's rejection is the one that counts, even though A's reject is newer than B's.
+  const t = tallyReviews([rv(b, 'reject', '2026-01-02', 'B: missed the empty case'), rv(a, 'reject', '2026-01-03', 'A: flaky'), rv(a, 'approve', '2026-01-04', 'ok')], receipt);
+  assert.deepEqual([t.rejections, t.rejectNotes], [1, 'B: missed the empty case']);
+  // A submitter's own rejection is not counted, so its notes are not used either.
+  assert.equal(tallyReviews([rv(b, 'reject', '2026-01-02', 'B'), rv(submitter, 'reject', '2026-01-05', 'self')], receipt).rejectNotes, 'B');
+  assert.equal(tallyReviews([rv(b, 'reject', '2026-01-02', 42)], receipt).rejectNotes, null);
+  assert.equal(tallyReviews([rv(b, 'approve', '2026-01-02', 'fine')], receipt).rejectNotes, null);
+});
+
 test('leaderboard counts only valid receipts', () => {
   const r = (id, handle, cost, valid = true) => ({ kind: 'receipt', valid, project: 'p', task: 't', signer: { id, handle }, usage: { costUsd: cost }, agent: { runner: 'claude' }, linesChanged: 5, ts: '2026-01-01' });
   const b = leaderboard([r('1', 'ann', 1.5), r('1', 'ann', 0.5), r('2', 'bob', 9), r('3', 'eve', 99, false)]);
@@ -295,6 +310,8 @@ test('rejections carry the latest trusted review notes, capped, until a maintain
   assert.equal(resolveClaims(trusted(log([reject('w1', 'first'), 9], [mark('reopen', a), 8])), opts).reason, null);
   assert.equal(resolveClaims(trusted(log([reject('w1', 'x'.repeat(5000)), 9])), opts).reason.length, 1500);
   assert.equal(resolveClaims(trusted(log([reject('w1', 42), 9])), opts).reason, null);
+  // A newer rejection without notes (an older CLI, or empty notes) clears the older reason.
+  assert.equal(resolveClaims(trusted(log([reject('w1', 'first'), 9], [reject('w2', undefined), 8])), opts).reason, null);
 });
 
 test('rejections: counted once per work commit, only from maintainers, until a maintainer reopens', () => {

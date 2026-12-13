@@ -213,9 +213,13 @@ export function tallyReviews(reviews, receipt, { allowSelf = false } = {}) {
     if (!prev || String(rv.ts) > String(prev.ts)) bySigner.set(rv.signer.id, rv);
   }
   const latest = [...bySigner.values()];
+  const rejects = latest.filter((r) => r.verdict === 'reject').sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+  const notes = rejects.at(-1)?.notes;
   return {
     approvals: latest.filter((r) => r.verdict === 'approve').length,
-    rejections: latest.filter((r) => r.verdict === 'reject').length,
+    rejections: rejects.length,
     reviewers: latest.map((r) => ({ id: r.signer.id, verdict: r.verdict })),
+    // The newest counted rejection's notes: the reason the next worker is told.
+    rejectNotes: typeof notes === 'string' ? notes : null,
   };
 }

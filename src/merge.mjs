@@ -65,11 +65,9 @@ export async function withdrawIfRejected(ctx, sub, { receipt, project }) {
   const reviews = await ctx.board.reviews(sub, { trustedOnly: true });
   const tally = tallyReviews(reviews, receipt, { allowSelf: selfCounts(ctx, receipt, project) });
   if (!tally.rejections) return { withdrawn: false };
-  // The latest trusted rejection's notes travel with the task, so the next worker learns why.
-  const reason = reviews.filter((r) => r.kind === 'review' && r.verdict === 'reject' && r.work === receipt.work && typeof r.notes === 'string' && verifyDoc(r).ok)
-    .sort((a, b) => String(a.ts).localeCompare(String(b.ts))).at(-1)?.notes;
   // The worker and the commit come from the signed receipt, not from what the submission says about itself.
-  const out = await ctx.board.withdraw(sub, { worker: receipt.signer.id, work: receipt.work, reason });
+  // The notes of the newest rejection the tally counted travel with the task, so the next worker learns why.
+  const out = await ctx.board.withdraw(sub, { worker: receipt.signer.id, work: receipt.work, reason: tally.rejectNotes });
   if (!out) return { withdrawn: false };
   const stuck = out.rejections >= maxRejections(project);
   fail(`Closed ${sub.taskRef} (${sub.id}): rejected in review. ${stuck ? `That is ${out.rejections} rejections, so the task is parked. Fix the task, then run: swarm reopen ${sub.taskRef}` : 'The task is open for another attempt.'}`);
