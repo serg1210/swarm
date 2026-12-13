@@ -16,9 +16,19 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'plugin', 'skills', 'swarm', 'scripts', 'swarm');
 const check = process.argv.includes('--check');
 
-/** The site/ modules that src/ imports, by file name. */
-const siteImports = (files) => new Set([...files].flatMap(([rel, buf]) => rel.startsWith('src/')
-  ? [...String(buf).matchAll(/from '(?:\.\.\/)+site\/([\w-]+\.mjs)'/g)].map((m) => m[1]) : []));
+/** The site/ modules src/ imports, and the site/ modules those import in turn, by file name. */
+function siteImports(files) {
+  const names = new Set();
+  const scan = (text, pattern) => {
+    for (const [, name] of String(text).matchAll(pattern)) {
+      if (names.has(name)) continue;
+      names.add(name);
+      scan(fs.readFileSync(path.join(root, 'site', name)), /(?:from|import)\s*\(?\s*['"]\.\/([\w-]+\.mjs)['"]/g);
+    }
+  };
+  for (const [rel, buf] of files) if (rel.startsWith('src/')) scan(buf, /(?:from|import)\s*\(?\s*['"](?:\.\.\/)+site\/([\w-]+\.mjs)['"]/g);
+  return names;
+}
 
 function plan() {
   const files = new Map();

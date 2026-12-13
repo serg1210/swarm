@@ -5,13 +5,20 @@ import path from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
 
-test('the npm package ships every site/ module that src/ imports', () => {
+test('the npm package ships every site/ module that src/ imports, directly or through another site/ module', () => {
   const needed = new Set();
+  const follow = (text, pattern) => {
+    for (const [, name] of text.matchAll(pattern)) {
+      if (needed.has('site/' + name)) continue;
+      needed.add('site/' + name);
+      follow(fs.readFileSync(path.join(root, 'site', name), 'utf8'), /(?:from|import)\s*\(?\s*['"]\.\/([\w-]+\.mjs)['"]/g);
+    }
+  };
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, e.name);
       if (e.isDirectory()) walk(file);
-      else if (e.name.endsWith('.mjs')) for (const m of fs.readFileSync(file, 'utf8').matchAll(/from '(?:\.\.\/)+site\/([\w-]+\.mjs)'/g)) needed.add('site/' + m[1]);
+      else if (e.name.endsWith('.mjs')) follow(fs.readFileSync(file, 'utf8'), /(?:from|import)\s*\(?\s*['"](?:\.\.\/)+site\/([\w-]+\.mjs)['"]/g);
     }
   };
   walk(path.join(root, 'src'));
