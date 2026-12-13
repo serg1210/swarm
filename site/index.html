@@ -465,8 +465,10 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .zero, .thumb span { opacity: 1; }
 .who-what { flex: 1; overflow-wrap: anywhere; }
 #task-tip { z-index: 12; }
-#preview, .ov-actions, .v-actions { align-items: center; flex-wrap: wrap; }
-#preview .t { flex: 1 1 240px; }
+.preview, .ov-actions, .v-actions { align-items: center; flex-wrap: wrap; }
+.preview .t { flex: 1 1 240px; overflow-wrap: anywhere; }
+.preview .btn { white-space: normal; text-align: center; }
+#add-msg:empty { display: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; }
 a.btn:hover { text-decoration: none; }
 input, textarea { min-width: 0; }
@@ -556,15 +558,15 @@ input, textarea { min-width: 0; }
     <label for="add-url">Add a project</label>
     <input id="add-url" type="text" placeholder="Paste a GitHub URL or owner/repo" aria-describedby="add-msg" autocomplete="off" autocapitalize="off" spellcheck="false">
     <label for="project-goal">Volunteer goal</label>
-    <input id="project-goal" maxlength="280" placeholder="What could volunteers help build?">
-    <button type="submit" class="btn primary">Check project</button>
+    <input id="project-goal" type="text" aria-describedby="proposal-status" autocomplete="off" maxlength="280" placeholder="What could volunteers help build?">
+    <button type="submit" class="btn primary" id="check-project">Check project</button>
   </form>
   <p class="add-msg" id="add-msg" role="status"></p>
   <div class="preview" id="project-preview" hidden>
     <div class="t"><b><a id="repo-link"></a></b>
       <p id="proposal-status" role="status"></p>
       <code hidden id="share-project"></code></div>
-    <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener">Review proposal on GitHub</a>
+    <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener noreferrer">Review proposal on GitHub</a>
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
@@ -757,15 +759,21 @@ input, textarea { min-width: 0; }
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=f57e54eed824",
     "./project-list.mjs": "./project-list.mjs?v=5fb4a04d8539",
+    "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
+    "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
+    "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
+    "./proposal-history.mjs": "./proposal-history.mjs?v=7b1ec48cc272",
+    "./proposal-record.mjs": "./proposal-record.mjs?v=8328fb2d86de",
+    "./proposal-repo.mjs": "./proposal-repo.mjs?v=a7bbf3aa1e8b",
     "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
     "./route-project.mjs": "./route-project.mjs?v=0753ba320976",
     "./story.mjs": "./story.mjs?v=d828e4f36a5d",
     "./stream.mjs": "./stream.mjs?v=8389880f9887",
-    "./submit-project.mjs": "./submit-project.mjs?v=619000712f0f",
+    "./submit-project.mjs": "./submit-project.mjs?v=b3603ba0deaf",
     "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
     "./target-command.mjs": "./target-command.mjs?v=ebf8d502e610",
     "./target-links.mjs": "./target-links.mjs?v=b378a2c42347",
-    "./track-project.mjs": "./track-project.mjs?v=55847e974614"
+    "./track-project.mjs": "./track-project.mjs?v=128b6cfea2a1"
   }
 }
 </script>
@@ -787,7 +795,7 @@ input, textarea { min-width: 0; }
   import { ctaText, whoBuildsWhat } from './story.mjs';
   import { liveProject, selectedTask, pieceTip } from './cards.mjs';
   import { connectStreams, elapsed } from './stream.mjs';
-  import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, projectProposal, suggestionLink } from './project-list.mjs';
+  import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
   import { firstCard } from './first.mjs';
   import { impactSummary } from './impact.mjs';
@@ -1359,68 +1367,115 @@ input, textarea { min-width: 0; }
     openDock(S.selected, tabs[(to + tabs.length) % tabs.length], S.pickedRef);
   });
 
-  const add = $('add-url');
-  const goal = $('project-goal');
-  let request = 0;
-  let displayedRepo = '';
+  const add = $('add-url'), goal = $('project-goal'), checkProject = $('check-project');
+  let lookupController, returning = false;
+  let sharedProject = params.get('project');
+
+  function projectAddress(repo) {
+    const address = new URL(location.href);
+    if (repo) address.searchParams.set('project', repo);
+    else address.searchParams.delete('project');
+    history.replaceState(null, '', address);
+  }
+
   function clearProposal() {
-    request++;
-    displayedRepo = '';
+    sharedProject = null;
+    lookupController?.abort();
+    lookupController = null;
+    checkProject.disabled = false;
+    returning = false;
     $('project-preview').hidden = true;
     $('project-draft').removeAttribute('href');
     $('add-msg').textContent = '';
+    add.removeAttribute('aria-invalid');
+    goal.removeAttribute('aria-invalid');
   }
+
   async function previewProject() {
+    if (lookupController) return;
     clearProposal();
-    const current = request;
-    const messages = {invalid:'Enter a GitHub repository URL or owner/repo.', archived:'This repository is archived.',
-      unavailable:'GitHub could not verify a public, enabled repository at this address.', moved:'Use the current repository address.',
-      retry:'GitHub is unavailable. Check again in a moment.'};
+    const controller = lookupController = new AbortController();
+    const options = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) };
+    checkProject.disabled = true;
     $('add-msg').textContent = 'Checking GitHub…';
-    const options = {cache:'no-store', signal:AbortSignal.timeout(20000)};
-    const result = await prepareProposal(add.value, goal.value || 'Help maintain this project.', async slug => {
-      const response = await fetch(API + slug, options);
-      return {status:response.status, data:response.ok ? await response.json() : null};
-    });
-    if (request !== current) return;
-    if (result.state !== 'draft') {
-      $('add-msg').textContent = messages[result.state] || 'Enter a goal of up to 280 characters without HTML comments.';
-      return;
+    const messages = {
+      invalid: 'Enter a GitHub repository URL or owner/repo.',
+      archived: 'This repository is archived. Choose an active repository.',
+      unavailable: 'This repository may be private, disabled or missing. Check its public GitHub address.',
+      moved: 'This repository moved. Enter its current GitHub address to confirm.',
+      retry: 'GitHub is unavailable. Check the project again in a moment.',
+    };
+    try {
+      const result = await prepareProposal(add.value, goal.value, async slug => {
+        const response = await fetch(API + slug, options);
+        return { status: response.status, data: response.ok ? await response.json() : null };
+      });
+      if (controller.signal.aborted) return;
+      if (!result.repo) {
+        $('add-msg').textContent = messages[result.state];
+        if (result.state !== 'retry') add.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      const approved = (S.data?.projects || []).filter(p => p.repoId).map(p => ({ repo: p.repo, id: p.repoId }));
+      const prior = await trackProposal(result, async page => {
+        const path = '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + page;
+        const response = await fetch(API + REPO + path, options);
+        if (!response.ok) throw Error('GitHub unavailable');
+        return response.json();
+      }, approved);
+      if (controller.signal.aborted) return;
+      const state = prior.state === 'missing' ? result.state : prior.state;
+      const link = $('project-draft');
+      const href = prior.url || (state === 'draft' ? result.url : null);
+      link.hidden = !href;
+      if (href) link.href = href;
+      link.textContent = state === 'listed' ? 'View repository on GitHub' :
+        state === 'draft' ? 'Review draft on GitHub' : 'View proposal on GitHub';
+      $('proposal-status').textContent = {
+        pending: 'Saved on GitHub. Awaiting maintainer review.',
+        closed: 'This proposal was closed. See the issue for the decision.',
+        listed: 'This project is listed.',
+        unknown: 'Could not verify proposal history. Check again before submitting.',
+        goal: 'No saved proposal found. Enter a goal of up to 280 characters without HTML comments and check again.',
+        draft: 'No saved proposal found. Sign in and select Create on GitHub to publish a public issue in serg1210/swarm. Keep the title and first line unchanged.',
+      }[state];
+      if (state === 'goal') goal.setAttribute('aria-invalid', 'true');
+      $('repo-link').href = 'https://github.com/' + result.repo;
+      $('repo-link').textContent = result.repo;
+      $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo);
+      $('project-preview').hidden = false;
+      $('add-msg').textContent = '';
+      projectAddress(result.repo);
+    } finally {
+      if (controller === lookupController) {
+        lookupController = null;
+        checkProject.disabled = false;
+      }
     }
-    const approved = (S.data?.projects || []).filter(p => p.available !== false && p.repoId)
-      .map(p => ({repo:p.repo, id:p.repoId}));
-    const prior = await trackProposal(result, async page => {
-      const response = await fetch(API + REPO + '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + page, options);
-      if (!response.ok) throw Error('GitHub unavailable');
-      return response.json();
-    }, approved);
-    if (request !== current) return;
-    displayedRepo = result.repo;
-    const link = $('project-draft');
-    link.hidden = prior.state === 'unknown';
-    if (!link.hidden) link.href = prior.url || result.url;
-    link.textContent = prior.state === 'missing' ? 'Submit proposal on GitHub' : prior.state === 'listed' ? 'View repository' : 'View saved proposal';
-    $('proposal-status').textContent = {pending:'Saved on GitHub and awaiting maintainer review.', closed:'This proposal was closed. See the issue for the decision.',
-      listed:'This project is listed.', unknown:'Could not confirm submission history. Check again before submitting.',
-      missing:'Sign in and select Create on GitHub to save your public proposal. Return here to see its status.'}[prior.state];
-    $('repo-link').href = 'https://github.com/' + result.repo;
-    $('repo-link').textContent = result.repo;
-    $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo);
-    $('project-preview').hidden = false;
-    $('add-msg').textContent = '';
-    const address = new URL(location.href);
-    address.searchParams.set('project', result.repo);
-    history.replaceState(null, '', address);
   }
-  add.addEventListener('input', clearProposal);
+  add.addEventListener('input', () => {
+    clearProposal();
+    if (new URLSearchParams(location.search).has('project')) projectAddress(null);
+  });
   goal.addEventListener('input', clearProposal);
   $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(); });
   $('cancel-project').addEventListener('click', () => {
-    clearProposal(); add.value = ''; goal.value = ''; add.focus();
-    const address = new URL(location.href); address.searchParams.delete('project'); history.replaceState(null, '', address);
+    clearProposal();
+    add.value = goal.value = '';
+    projectAddress(null);
+    add.focus();
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && displayedRepo) previewProject(); });
-  if (params.get('project')) add.value = params.get('project');
+  // One handoff per check. Opening a draft is not proof that GitHub saved it.
+  $('project-draft').addEventListener('click', event => {
+    if (returning) return event.preventDefault();
+    returning = true;
+  });
+  function checkReturn() {
+    if (returning && !document.hidden) previewProject();
+  }
+  document.addEventListener('visibilitychange', checkReturn);
+  window.addEventListener('focus', checkReturn);
 
   let timer;
   function stopPlayer() {
@@ -1736,11 +1791,12 @@ input, textarea { min-width: 0; }
       put('project-rows', '<tr><td colspan="7">' + fallback + '</td></tr>');
       return;
     }
-    // Check a shared proposal against the loaded catalog unless the visitor has edited the form.
-    if (request === 0 && params.get('project')) previewProject();
+    // Read a shared proposal once, when the first usable catalog arrives.
+    if (sharedProject && add.value === sharedProject && !goal.value) previewProject();
     await sync();
   }
   restore();
+  if (sharedProject) add.value = sharedProject;
   poll();
   // Watch for a shared feed between GitHub reads. Keep idle tabs at the normal cadence.
   let nextIdle = Date.now() + 20000;

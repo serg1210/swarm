@@ -1,8 +1,18 @@
-export function proposalHistory(key, rows, complete) {
-  if (!complete) return {state:'unknown', record:null};
-  const matches = rows.filter(row => row.repo === key.repo && row.id === key.id).sort((a,b) => a.number - b.number);
-  const pending = matches.find(row => row.state === 'open');
-  if (pending) return {state:'pending', record:pending};
-  if (matches.length) return {state:'closed', record:matches.at(-1)};
-  return {state:'missing', record:null};
+import { canonical, positiveId } from './proposal-repo.mjs';
+
+export function proposalHistory(key, records, complete) {
+  if (!canonical(key?.repo) || !positiveId(key.id) || !Array.isArray(records)) {
+    return { state: 'unknown', record: null };
+  }
+  const seen = new Set();
+  let pending, closed;
+  for (const row of records) {
+    if (row?.repo !== key.repo || row.id !== key.id || !positiveId(row.number) || seen.has(row.number)) continue;
+    seen.add(row.number);
+    if (row.state === 'open' && (!pending || row.number < pending.number)) pending = row;
+    if (row.state === 'closed' && (!closed || row.number > closed.number)) closed = row;
+  }
+  if (pending) return { state: 'pending', record: pending };
+  if (closed) return { state: 'closed', record: closed };
+  return { state: complete === true ? 'missing' : 'unknown', record: null };
 }

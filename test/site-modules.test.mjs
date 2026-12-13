@@ -11,13 +11,19 @@ test('the page requests the matching version of every local module', async () =>
   assert.ok(map && map.index < page.indexOf('<script type="module">'), 'load the import map before the module script');
   const { imports } = JSON.parse(map[1]);
   const expected = {};
-  for (const [, names, path] of page.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"](\.\/[^'"]+\.mjs)['"]/g)) {
-    const file = new URL(path, site);
-    const hash = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 12);
-    expected[path] = path + '?v=' + hash;
-    const mod = await import(file.href);
-    for (const name of names.split(',')) assert.ok(Object.hasOwn(mod, name.trim()), `${path} must export ${name.trim()}`);
+  async function visit(source) {
+    for (const [, names, path] of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"](\.\/[^'"]+\.mjs)['"]/g)) {
+      const file = new URL(path, site);
+      const mod = await import(file.href);
+      for (const name of names.split(',')) assert.ok(Object.hasOwn(mod, name.trim()), path + ' must export ' + name.trim());
+      if (Object.hasOwn(expected, path)) continue;
+      const body = readFileSync(file, 'utf8');
+      const hash = createHash('sha256').update(body).digest('hex').slice(0, 12);
+      expected[path] = path + '?v=' + hash;
+      await visit(body);
+    }
   }
+  await visit(page);
   assert.ok(Object.keys(expected).length, 'expected local module imports');
   assert.deepEqual(imports, expected, 'Update the import map in site/index.html to ' + JSON.stringify(expected, null, 2));
 });

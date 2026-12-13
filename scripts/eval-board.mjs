@@ -65,7 +65,7 @@ globalThis.fetch=async (url,opts)=>{
     return {ok:true, json:async()=>structuredClone(data)};
   }
   if (url === 'https://api.github.com/repos/serg1210/swarm') {
-    return Response.json({ full_name: 'serg1210/swarm', id: 1461940868, private: false, disabled: false });
+    return Response.json({ full_name: 'serg1210/swarm', id: 1461940868, private: false, disabled: false, archived: false });
   }
   if (url === 'https://api.github.com/repos/org/app') {
     return Response.json({ full_name: 'Org/App', id: 71, private: false, disabled: false, archived: false });
@@ -75,7 +75,7 @@ globalThis.fetch=async (url,opts)=>{
     historyRequests.push(endpoint.pathname);
     if (endpoint.pathname !== '/repos/serg1210/swarm/issues') return new Response(null, { status: 404 });
     const page = Number(endpoint.searchParams.get('page'));
-    return Response.json(page === 1 ? Array(100).fill({ pull_request: {} }) : proposals);
+    return Response.json(page === 1 ? Array.from({ length: 100 }, (_, i) => ({ number: i + 1, pull_request: {} })) : proposals);
   }
   const comments=url.includes('/issues/comments');
   if(phase==='304') {
@@ -163,14 +163,15 @@ try {
   assert.equal(get('project-draft').hidden, false);
   assert.match(get('proposal-status').textContent, /select Create/);
 
-  // Simulate GitHub saving the exact form contents while the visitor is away.
+  // Follow the public draft link before simulating a saved issue and returning.
+  get('project-draft').click({ preventDefault() { assert.fail('First draft click was blocked'); } });
   const receipt = 'https://github.com/serg1210/swarm/issues/205';
   proposals.push({ number: 205, state: 'open', html_url: receipt,
     title: draft.searchParams.get('title'), body: draft.searchParams.get('body') });
   pageEvents.dispatchEvent(new Event('visibilitychange'));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(get('project-draft').href, receipt);
-  assert.match(get('proposal-status').textContent, /awaiting maintainer review/);
+  assert.equal(get('proposal-status').textContent, 'Saved on GitHub. Awaiting maintainer review.');
   assert.equal(get('share-project').textContent, 'https://serg1210.github.io/swarm/?project=org%2Fapp');
   console.log('Project form read the second page of Swarm issues and recovered the saved proposal on return.');
   const repo = 'org/app', ref = 'core/pace-metric';
