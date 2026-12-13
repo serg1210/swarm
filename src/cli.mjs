@@ -432,7 +432,8 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
 export function projectSummaries(root, receipts, { now = new Date(), claims = new Map(), times = new Map() } = {}) {
   return loadProjects(root).map((p) => {
     const done = completedTasks(root, p.id);
-    const history = receiptHistory(p, receipts, now).map((entry) => {
+    const promiseHistory = receiptHistory(p, receipts, now);
+    const history = promiseHistory.map((entry) => {
       const mergedAt = times.get(entry.ref)?.mergedAt;
       return Date.parse(mergedAt) <= +now ? { ...entry, mergedAt } : entry;
     });
@@ -444,7 +445,7 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       const since = review ? times.get(t.ref)?.openedAt : (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
       return { ...t, state, since };
     });
-    const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, now });
+    const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, promiseHistory, now });
     const current = plan.milestones.find((m) => m.id === plan.current) || null;
     return {
       id: p.id,

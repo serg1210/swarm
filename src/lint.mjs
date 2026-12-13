@@ -74,6 +74,10 @@ function lintMilestones(milestones, taskIds, file, problems) {
     if (typeof m.benefit !== 'string' || !m.benefit.trim()) problems.push({ file, problem: `${label} needs a "benefit": one line on what reaching it gives users` });
     else if (m.benefit.trim().length > 120) problems.push({ file, problem: `${label}: benefit is longer than 120 characters` });
     if (m.target !== undefined && (typeof m.target !== 'string' || Number.isNaN(Date.parse(m.target)))) problems.push({ file, problem: `${label}: target must be a date such as 2026-12-31` });
+    const isoDate = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v) && !Number.isNaN(Date.parse(v));
+    if (m.opened !== undefined && !isoDate(m.opened)) problems.push({ file, problem: `${label}: opened must be an ISO date` });
+    const move = m.promise;
+    if (move !== undefined && !(isoDate(move?.promiseAt) && isoDate(move.at) && typeof move.reason === 'string' && move.reason.trim())) problems.push({ file, problem: `${label}: promise needs promiseAt, at and a reason` });
     if (!Array.isArray(m.tasks) || !m.tasks.length) return problems.push({ file, problem: `${label} needs "tasks": the task ids it is made of` });
     for (const id of m.tasks) {
       if (!taskIds.has(id)) problems.push({ file, problem: `${label} lists task "${id}", which does not exist` });
