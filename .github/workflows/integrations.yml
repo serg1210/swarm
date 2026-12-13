@@ -1,0 +1,71 @@
+name: Swarm integrations
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Check ${{ matrix.tool }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [browser, inspector, receipts, repomix, osv, semver]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Build the exact assets served by Pages and exercise both viewports
+        if: matrix.tool == 'browser'
+        run: |
+          npm install --prefix tools/web --ignore-scripts --no-audit --no-fund
+          npm run --prefix tools/web build
+          cd tools/browser
+          npm install --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/playwright install --with-deps chromium
+          npm test
+      - name: Check both MCP entry points with an independent client
+        if: matrix.tool == 'inspector'
+        working-directory: tools/inspector
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run smoke
+      - name: Validate the full ledger and reject malformed samples
+        if: matrix.tool == 'receipts'
+        working-directory: tools/receipts
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run smoke
+      - name: Check the optional outline against real Repomix
+        if: matrix.tool == 'repomix'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/context" --ignore-scripts --no-fund --no-audit --no-save repomix@1.19.0
+          node --test test/context.test.mjs
+          node tools/repomix/smoke.mjs "$RUNNER_TEMP/context/node_modules/repomix/bin/repomix.cjs"
+      - name: Confirm that a new finding fails and an unchanged one passes
+        if: matrix.tool == 'osv'
+        run: node tools/osv/smoke.mjs
+      - name: Rebuild the checked-in npm range parser and compare bytes
+        if: matrix.tool == 'semver'
+        run: |
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP" semver@7.8.6
+          node tools/semver/build.mjs "$RUNNER_TEMP/semver-7.8.6.tgz"
+          git diff --exit-code src/vendor/semver.mjs
+          node --test test/practices*.test.mjs

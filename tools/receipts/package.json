@@ -1,0 +1,12 @@
+{
+  "name": "swarm-receipt-check",
+  "private": true,
+  "scripts": {
+    "test": "node --test receipts.test.mjs",
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1"
+  }
+}

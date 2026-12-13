@@ -1,0 +1,11 @@
+{
+  "name": "swarm-inspector-check",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "^22.23.4 || ^24.22.1 || >=26.12.1" },
+  "scripts": {
+    "test": "node --test contract.test.mjs",
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": { "@modelcontextprotocol/inspector": "2.19.0" }
+}

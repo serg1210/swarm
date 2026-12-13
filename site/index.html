@@ -490,6 +490,8 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 #project-profile, #upstream { background: var(--color-surface); border: 1px solid var(--color-border); padding: 16px; border-radius: 12px; }
 #owner-choices ul { max-height: 280px; overflow: auto; }
 .projects-heading { margin: 12px 0 4px; font-size: 19px; }
+.project-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+#project-search { width: min(100%, 24rem); min-height: 40px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0 var(--space-3); font: 16px var(--font-family-sans); background: var(--color-bg); color: var(--color-text); }
 #upstream ul { max-height: min(55vh, 36rem); overflow-y: auto; }
 .work-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; }
 .work-tools [aria-pressed="true"] { background: var(--color-brand); color: white; }
@@ -587,7 +589,10 @@ input, textarea { min-width: 0; }
 
 <main>
   <h1>Choose a project for your spare AI quota.</h1>
-  <p class="lead">Let Claude Code or Codex take one task, run the checks and open a pull request under your GitHub name. No coding needed. <a href="#help">Try a browser check without installing anything.</a></p>
+  <p class="lead">Let Claude Code or Codex take one task, run the checks and open a pull request under your GitHub name. No coding needed. <a href="#help">Try a browser check without installing anything.</a>
+    <button type="button" class="link" id="tour">Take a quick tour</button>
+    <span id="tour-status" role="status"></span>
+  </p>
   <form class="add" id="add-form">
     <label for="add-url">Add a project</label>
     <input id="add-url" type="text" placeholder="GitHub organization or owner/repo" aria-describedby="add-msg" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -608,6 +613,11 @@ input, textarea { min-width: 0; }
   </div>
   <section class="discovery" id="upstream" aria-label="GitHub work" tabindex="-1" hidden></section>
   <h2 class="projects-heading">Projects</h2>
+  <div class="project-filter">
+    <label class="sr" for="project-search">Search loaded projects and tasks</label>
+    <input type="search" id="project-search" placeholder="Search projects and tasks" autocomplete="off" maxlength="100" aria-controls="rows">
+    <span class="muted" id="project-matches" role="status"></span>
+  </div>
   <div class="toolbar">
     <span class="legend"><i class="lg m"></i>Done <i class="lg r"></i>In review <i class="lg w"></i>Being worked on <i class="lg o"></i>Open <i class="lg q"></i>Quiet claim</span>
     <button class="info" id="legend-help" type="button" aria-label="About task squares" data-info="Each square is a task. Underlined tasks belong to the next goal. A quiet claim means someone took the task but has no recent progress signal. Select a square to see the task and who is working on it." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
@@ -807,6 +817,7 @@ input, textarea { min-width: 0; }
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=f57e54eed824",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
+    "./position.mjs": "./position.mjs?v=c1a0586cad09",
     "./project-list.mjs": "./project-list.mjs?v=70be2b268846",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
@@ -816,12 +827,14 @@ input, textarea { min-width: 0; }
     "./proposal-repo.mjs": "./proposal-repo.mjs?v=a7bbf3aa1e8b",
     "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
     "./route-project.mjs": "./route-project.mjs?v=0753ba320976",
+    "./search.mjs": "./search.mjs?v=478c98f7921d",
     "./story.mjs": "./story.mjs?v=d828e4f36a5d",
     "./stream.mjs": "./stream.mjs?v=8389880f9887",
     "./submit-project.mjs": "./submit-project.mjs?v=b3603ba0deaf",
     "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
     "./target-command.mjs": "./target-command.mjs?v=ebf8d502e610",
     "./target-links.mjs": "./target-links.mjs?v=b378a2c42347",
+    "./tour.mjs": "./tour.mjs?v=cd541c920053",
     "./track-project.mjs": "./track-project.mjs?v=128b6cfea2a1",
     "./upstream.mjs": "./upstream.mjs?v=419c7e613d0f"
   }
@@ -830,6 +843,7 @@ input, textarea { min-width: 0; }
 <script type="module">
   import { contribute, pairedLauncher } from './join-project.mjs';
   import { joinState } from './join-confirm.mjs';
+  import { followTip } from './position.mjs';
   import { resumeSelection } from './join-resume.mjs';
   import { makeLauncher } from './join-launch.mjs';
   import { routeProject } from './route-project.mjs';
@@ -844,6 +858,7 @@ input, textarea { min-width: 0; }
   import { trackProposal } from './track-project.mjs';
   import { githubOwner, repositories, suggestions, inspectProject } from './discovery.mjs';
   import { communityCatalog } from './community-catalog.mjs';
+  import { projectSearch } from './search.mjs';
   import { browseWork } from './upstream.mjs';
   import { ownerView, directoryView, profileView } from './discovery-view.mjs';
   import { adoptCommand } from './adopt.mjs';
@@ -853,6 +868,7 @@ input, textarea { min-width: 0; }
   import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
   import { firstCard } from './first.mjs';
+  import { setupTour, recommendedRef } from './tour.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
   import { pace, ago } from './pace.mjs';
@@ -886,6 +902,7 @@ input, textarea { min-width: 0; }
     $('add-form').before(welcome);
   }
   setupHelp(document, navigator);
+  const touring = setupTour(document);
 
   /** A signed Swarm comment carries its document as base64 inside an HTML comment. */
   function marker(body, kind) {
@@ -1055,6 +1072,7 @@ input, textarea { min-width: 0; }
   }
 
   const rows = $('project-rows'), dock = $('dock'), modal = $('modal');
+  const search = projectSearch($('project-search'), $('project-matches'), rows, $('community-list'));
   const tip = $('task-tip'), paper = tip.querySelector('.tip-paper');
   const square = '.sq[data-ref], [data-info]';
   let currentModel;
@@ -1066,21 +1084,12 @@ input, textarea { min-width: 0; }
     el?.focus({ preventScroll: true });
     restoringFocus = false;
   }
-  function positionTip() {
-    if (!anchor) return;
-    const rect = anchor.getBoundingClientRect();
-    const { clientWidth: width, clientHeight: height } = document.documentElement;
-    if (!rect.width || rect.bottom <= 0 || rect.top >= height) return closeTip();
-    const above = rect.top, below = height - rect.bottom;
-    paper.style.maxHeight = Math.max(80, Math.max(above, below) - 24) + 'px';
-    const x = rect.left + (rect.width - tip.offsetWidth) / 2;
-    const y = below >= tip.offsetHeight || below >= above ? rect.bottom : rect.top - tip.offsetHeight;
-    tip.style.left = Math.max(12, Math.min(x, width - tip.offsetWidth - 12)) + 'px';
-    tip.style.top = Math.max(0, Math.min(y, height - tip.offsetHeight)) + 'px';
-  }
+  let stopFollowing;
   function closeTip(restore = false) {
     clearTimeout(hideTimer);
     if (!anchor) return;
+    stopFollowing?.();
+    stopFollowing = null;
     if (restore) restoreFocus(anchor);
     anchor.setAttribute('aria-expanded', 'false');
     anchor = null;
@@ -1100,7 +1109,8 @@ input, textarea { min-width: 0; }
       `<strong id="piece-title">${esc(el.getAttribute('aria-label'))}</strong><p>${esc(el.dataset.info)}</p>`);
     tip.hidden = false;
     if (focusAction && !active.isConnected) restoreFocus($('tip-body').querySelector(active.localName) || $('close-tip'));
-    positionTip();
+    stopFollowing?.();
+    stopFollowing = followTip(el, tip, paper, closeTip);
   }
   function leaveTip(ev) {
     if (!anchor || ev.pointerType === 'touch' || ev.relatedTarget === anchor || tip.contains(ev.relatedTarget)) return;
@@ -1131,6 +1141,7 @@ input, textarea { min-width: 0; }
     if (ev.target !== anchor && !tip.contains(ev.target)) closeTip();
   });
   document.addEventListener('keydown', (ev) => {
+    if (touring()) return;
     if (ev.key === 'Escape' && anchor) {
       ev.preventDefault();
       closeTip(tip.contains(ev.target));
@@ -1156,8 +1167,6 @@ input, textarea { min-width: 0; }
     }
   });
   $('close-tip').addEventListener('click', () => closeTip(true));
-  addEventListener('scroll', positionTip, { passive: true, capture: true });
-  addEventListener('resize', positionTip);
   // Live updates can reorder squares or replace the maps completely. Track the task
   // and which map the visitor was using, never its old index in the bar.
   function sameSquare(el) {
@@ -1198,6 +1207,7 @@ input, textarea { min-width: 0; }
     const projects = sortProjects(m.projects, S.sort, S.direction);
     put('project-rows', projects.map(p => projectCard(p, m.live, p === selected)).join('') ||
       '<tr><td colspan="7">No projects yet. Suggest one above.</td></tr>');
+    search.apply();
     dock.inert = !selected;
     dock.classList.toggle('on', Boolean(selected));
     if (selected) {
@@ -1408,9 +1418,13 @@ input, textarea { min-width: 0; }
   $('sort-by').addEventListener('change', e => sortBy(e.target.value, false));
   $('direction').addEventListener('click', () => sortBy(S.sort));
 
-  function openDock(id, layer = 'Overview', pickedRef = null) {
+  function openDock(id, layer = 'Overview', pickedRef = null, reset = false) {
     closeTip();
     if (modal.open) modal.close();
+    if (layer === 'Contribute' && !reset && !pickedRef) {
+      pickedRef = recommendedRef(id, S, $('first-task').querySelector('[data-preview]')?.dataset,
+        resolveTarget(S.previewQuery || location.search, S.data.projects));
+    }
     Object.assign(S, { selected: id, layer, pickedRef, all: false, joinStatus: '' });
     render();
     if (!S.selected) return;
@@ -1498,6 +1512,7 @@ input, textarea { min-width: 0; }
     const rows = [...page.values()], pending = rows.filter(p => p.number);
     put('community-list', directoryView(rows.filter(p => !p.number)) + (pending.length
       ? '<tr class="upstream-row"><th colspan="7" scope="rowgroup">Visitor suggestions · not reviewed by Swarm or the repository owner</th></tr>' + directoryView(pending) : ''));
+    search.update(S.data?.projects || [], rows);
   }
   drawDirectory();
   async function refreshSuggestions(more = false) {
@@ -1779,7 +1794,7 @@ input, textarea { min-width: 0; }
     if (el.matches(square)) return showTip(el);
     if (el.id === 'close-dock') return closeDock();
     if (el.id === 'work') return work();
-    if (el.id === 'reset-pick') return openDock(S.selected, 'Contribute');
+    if (el.id === 'reset-pick') return openDock(S.selected, 'Contribute', null, true);
     if (el.id === 'show-more') {
       S.all = !S.all;
       render();
