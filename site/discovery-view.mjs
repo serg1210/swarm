@@ -1,6 +1,6 @@
-const esc = s => String(s ?? '').replace(/[&<>"']/g, ch =>
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, ch =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const link = (url, title) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>`;
+export const link = (url, title) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>`;
 
 export function ownerView(owner, rows) {
   const choices = rows.map(row => `<li><button type="button" class="link" data-repository="${esc(row.repo)}" data-repo-id="${row.id}">${esc(row.name)}</button>
@@ -11,8 +11,18 @@ export function ownerView(owner, rows) {
 }
 
 export function directoryView(rows) {
-  return rows.map(row => `<li><a href="?project=${encodeURIComponent(row.repo)}&amp;repositoryId=${row.id}" data-repository="${esc(row.repo)}" data-repo-id="${row.id}">${esc(row.repo)}</a>
-    <small>${link(row.url, 'Swarm suggestion #' + row.number)}</small></li>`).join('');
+  return rows.map(row => {
+    const name = row.name || row.repo;
+    const owner = name.split('/')[0];
+    const attrs = `href="?project=${encodeURIComponent(row.repo)}&amp;repositoryId=${row.id}" data-repository="${esc(row.repo)}" data-repo-id="${row.id}"`;
+    return `<tr class="prow upstream-row">
+      <td class="c-proj"><a class="pname" ${attrs}>${esc(name)}</a>
+        <small>${row.number ? 'Suggested owner' : 'GitHub owner'} · ${link('https://github.com/' + owner, owner)}</small></td>
+      <td colspan="5" class="c-prog">Public GitHub · Issues, pull requests and milestones
+        <small>${row.number ? link(row.url, 'Swarm suggestion #' + row.number) : 'Community listing'} · ${link('https://github.com/' + row.repo, 'Repository ↗')} · No automated tasks</small></td>
+      <td class="c-act"><a class="btn quiet sm" ${attrs}>Explore work</a></td>
+    </tr>`;
+  }).join('');
 }
 
 // The plan uses canonical coordinates and fixed instructions. Issue bodies, titles
@@ -48,13 +58,15 @@ export function profileView(p) {
   }).join('');
   const status = !p.hasIssues ? 'Issues are disabled for this repository.' :
     !p.opportunities ? 'Issue availability could not be verified.' : 'No unassigned candidates found in this sample.';
-  return `<h2>${link(root, p.name)}</h2><p>${esc(p.summary)}</p><small>${info}</small>
+  return `<h2>${link(root, p.name)}</h2>
+    <p>GitHub owner · ${link('https://github.com/' + p.name.split('/')[0], p.name.split('/')[0])} · <a href="#upstream">Browse all work ↓</a></p>
+    <p>${esc(p.summary)}</p><small>${info}</small>
     <div class="discovery-split"><div><h3>Milestones</h3>
     ${goals ? '<ul>' + goals + '</ul>' : `<p>${p.goals ? 'No open milestones found.' : 'Milestones are unavailable.'}</p>`}
     ${link(root + '/milestones', 'All milestones ↗')}
     <h3>Before contributing</h3><p>Check the discussion and recent PRs. Confirm the scope with the maintainer and follow the project’s rules for AI use.</p>
     ${link(p.guideUrl || root + '#readme', p.guideUrl ? 'Contribution guide ↗' : 'Project README ↗')}</div>
-    <div><h3>Ways to help</h3>
+    <div><h3>Suggested starting points</h3>
     ${tasks ? `<p>Unassigned when checked. Up to 100 recent open PRs were screened for issue references.</p><ul>${tasks}</ul>` : '<p>' + status + '</p>'}
     ${p.hasIssues ? link(root + '/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee', 'Browse unassigned issues ↗') : ''}</div></div>
     <p class="muted">Work directly with the project on GitHub. Suggestions don’t enable Swarm automation or earn verified task credit.</p>`;

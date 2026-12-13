@@ -487,11 +487,20 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .discovery summary { cursor: pointer; color: var(--moss); font-weight: 600; }
 .discovery pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: 10px; border-radius: 8px; background: var(--color-bg); }
 .discovery-split { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 24px; }
-#project-profile { background: var(--color-surface); border: 1px solid var(--color-border); padding: 16px; border-radius: 12px; }
+#project-profile, #upstream { background: var(--color-surface); border: 1px solid var(--color-border); padding: 16px; border-radius: 12px; }
 #owner-choices ul { max-height: 280px; overflow: auto; }
-#community-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px,100%),1fr)); gap: 0 16px; }
-#community-projects h2 { font-size: 16px; }
-#community-projects .link { float: right; }
+.projects-heading { margin: 12px 0 4px; font-size: 19px; }
+#upstream ul { max-height: min(55vh, 36rem); overflow-y: auto; }
+.work-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; }
+.work-tools [aria-pressed="true"] { background: var(--color-brand); color: white; }
+.plist tr.upstream-row { cursor: auto; overflow-wrap: anywhere; }
+.plist tr.upstream-row td { border-color: var(--color-border); font-size: 14px; }
+.upstream-row small { display: block; color: var(--color-text-muted); font-size: 13px; }
+.upstream-row .pname { min-height: auto; }
+@media (max-width: 800px) {
+  .plist tr.upstream-row:first-child { border-top: 1px solid var(--color-border); }
+  .plist .upstream-row .c-act { grid-column: 1 / -1; justify-self: start; }
+}
 @media (max-width: 650px) { .discovery-split { grid-template-columns: 1fr; gap: 0; } }
 .btn { display: inline-flex; align-items: center; justify-content: center; }
 a.btn:hover { text-decoration: none; }
@@ -596,12 +605,8 @@ input, textarea { min-width: 0; }
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
-  <section class="discovery" id="community-projects" aria-labelledby="community-title" hidden>
-    <button type="button" class="link" id="community-refresh">Refresh suggestions</button>
-    <h2 id="community-title">Community suggestions</h2>
-    <p id="community-status" class="muted" role="status"></p>
-    <ul id="community-list"></ul>
-  </section>
+  <section class="discovery" id="upstream" aria-label="GitHub work" tabindex="-1" hidden></section>
+  <h2 class="projects-heading">Projects</h2>
   <div class="toolbar">
     <span class="legend"><i class="lg m"></i>Done <i class="lg r"></i>In review <i class="lg w"></i>Being worked on <i class="lg o"></i>Open <i class="lg q"></i>Quiet claim</span>
     <button class="info" id="legend-help" type="button" aria-label="About task squares" data-info="Each square is a task. Underlined tasks belong to the next goal. A quiet claim means someone took the task but has no recent progress signal. Select a square to see the task and who is working on it." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
@@ -622,7 +627,13 @@ input, textarea { min-width: 0; }
       <th scope="col"><span class="sr">Action</span></th>
     </tr></thead>
     <tbody id="project-rows"><tr><td colspan="7">Loading projects… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></td></tr></tbody>
+    <tbody id="community-list" aria-label="Public GitHub projects"></tbody>
   </table>
+  <div id="community-projects" class="work-tools">
+    <span id="community-status" class="muted" role="status"></span>
+    <button type="button" class="link" id="community-more" hidden>More suggestions</button>
+    <button type="button" class="link" id="community-refresh">Refresh suggestions</button>
+  </div>
   <details class="how"><summary>How this is calculated</summary>
     <p>Progress counts merged tasks. Each underlined square belongs to the next version. Forecasts use task size, work in progress and the past 14 days of merges, with more weight on recent merges. Weekly quota is usage since Monday at API prices. Some runs lack cost data.</p>
     <p>Pace counts tasks merged in the last hour, in 24 hours and since launch, the same for every reader.</p>
@@ -782,7 +793,8 @@ input, textarea { min-width: 0; }
     "./activity.mjs": "./activity.mjs?v=20386659d8a0",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=cf1533f3488e",
-    "./discovery-view.mjs": "./discovery-view.mjs?v=7bb4fdd55138",
+    "./community-catalog.mjs": "./community-catalog.mjs?v=00baa2a07f31",
+    "./discovery-view.mjs": "./discovery-view.mjs?v=9cc17f08f30f",
     "./discovery.mjs": "./discovery.mjs?v=be5e1de3c630",
     "./first.mjs": "./first.mjs?v=f698280fb9e1",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
@@ -794,7 +806,7 @@ input, textarea { min-width: 0; }
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=f57e54eed824",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
-    "./project-list.mjs": "./project-list.mjs?v=fa81604013a7",
+    "./project-list.mjs": "./project-list.mjs?v=70be2b268846",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
@@ -809,7 +821,8 @@ input, textarea { min-width: 0; }
     "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
     "./target-command.mjs": "./target-command.mjs?v=ebf8d502e610",
     "./target-links.mjs": "./target-links.mjs?v=b378a2c42347",
-    "./track-project.mjs": "./track-project.mjs?v=128b6cfea2a1"
+    "./track-project.mjs": "./track-project.mjs?v=128b6cfea2a1",
+    "./upstream.mjs": "./upstream.mjs?v=419c7e613d0f"
   }
 }
 </script>
@@ -829,6 +842,8 @@ input, textarea { min-width: 0; }
   import { proposalRepo, positiveId } from './proposal-repo.mjs';
   import { trackProposal } from './track-project.mjs';
   import { githubOwner, repositories, suggestions, inspectProject } from './discovery.mjs';
+  import { communityCatalog } from './community-catalog.mjs';
+  import { browseWork } from './upstream.mjs';
   import { ownerView, directoryView, profileView } from './discovery-view.mjs';
   import { adoptCommand } from './adopt.mjs';
   import { ctaText, whoBuildsWhat } from './story.mjs';
@@ -1420,7 +1435,11 @@ input, textarea { min-width: 0; }
   });
 
   const add = $('add-url'), goal = $('project-goal'), checkProject = $('check-project');
-  let lookupController, profileController, returning = false;
+  let lookupController, profileController, workBrowser, returning = false;
+  $('upstream').addEventListener('click', event => {
+    const button = event.target.closest('[data-browse]');
+    if (button) workBrowser?.select(button.dataset);
+  });
   let expectedRepoId = params.has('repositoryId') ? Number(params.get('repositoryId')) : null;
   let sharedProject = params.get('project');
 
@@ -1437,6 +1456,8 @@ input, textarea { min-width: 0; }
     sharedProject = null;
     lookupController?.abort();
     profileController?.abort();
+    workBrowser?.stop();
+    workBrowser = null;
     $('owner-choices').hidden = $('project-profile').hidden = true;
     lookupController = null;
     checkProject.disabled = false;
@@ -1464,42 +1485,53 @@ input, textarea { min-width: 0; }
     if (!r.ok) throw Error('Problem reading public GitHub data');
     return r.json();
   };
-  let directoryVersion = 0, listedSuggestions = [];
-  function showDirectory(rows, status) {
-    $('community-status').textContent = status || 'Explore the project and help on GitHub. Automated tasks require maintainer opt-in.';
-    $('community-list').innerHTML = directoryView(rows);
-    $('community-projects').hidden = !rows.length && !status;
+  let directoryVersion = 0, listedSuggestions = [], directoryPage = 1;
+  function drawDirectory() {
+    const page = new Map();
+    const registered = new Set((S.data?.projects || []).map(p => p.repo.toLowerCase() + '#' + p.repoId));
+    for (const p of [...communityCatalog, ...listedSuggestions]) {
+      if (registered.has(p.repo + '#' + p.id)) continue;
+      // A suggestion cannot replace a reviewed identity or change the GitHub owner.
+      if (!page.has(p.repo)) page.set(p.repo, p);
+    }
+    put('community-list', directoryView([...page.values()]));
   }
-  async function refreshSuggestions() {
+  drawDirectory();
+  async function refreshSuggestions(more = false) {
     const version = ++directoryVersion;
+    const page = more ? directoryPage + 1 : 1;
+    $('community-more').disabled = true;
     const read = publicRead({ cache: 'no-cache', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(12000) });
-    const issues = [];
-    let complete = false;
     try {
-      for (let page = 1; page <= 3; page++) {
-        const batch = await read('repos/' + REPO + '/issues?state=open&sort=created&direction=desc&per_page=100&page=' + page);
-        if (!Array.isArray(batch) || version !== directoryVersion) break;
-        issues.push(...batch);
-        if (batch.length < 100) { complete = true; break; }
-      }
-    } catch { /* A partial directory cannot prove a proposal is missing. */ }
-    if (version !== directoryVersion) return;
-    listedSuggestions = suggestions(issues, S.data?.projects);
-    showDirectory(listedSuggestions, complete ? '' : lookupMessage('Suggestions may be incomplete. Try refreshing.'));
+      const batch = await read('repos/' + REPO + '/issues?state=open&sort=created&direction=desc&per_page=100&page=' + page);
+      if (version !== directoryVersion) return;
+      if (!Array.isArray(batch)) throw Error('Bad response');
+      directoryPage = page;
+      listedSuggestions = [...(more ? listedSuggestions : []), ...suggestions(batch, S.data?.projects)];
+      drawDirectory();
+      $('community-more').hidden = batch.length < 100;
+      $('community-status').textContent = batch.length === 100 ? 'Older suggestions may be on the next page.' :
+        'Public projects stay under their GitHub owners’ control.';
+    } catch {
+      if (version === directoryVersion) $('community-status').textContent = lookupMessage('Suggestions may be incomplete. Try refreshing.');
+    } finally {
+      if (version === directoryVersion) $('community-more').disabled = false;
+    }
   }
-  window.addEventListener('load', refreshSuggestions, { once: true });
-  $('community-refresh').addEventListener('click', refreshSuggestions);
-  for (const id of ['owner-choices', 'community-list']) {
+  window.addEventListener('load', () => refreshSuggestions(), { once: true });
+  $('community-refresh').addEventListener('click', () => refreshSuggestions());
+  $('community-more').addEventListener('click', () => refreshSuggestions(true));
+  for (const id of ['owner-choices', 'community-list', 'project-rows']) {
     $(id).addEventListener('click', event => {
       const choice = event.target.closest('[data-repository]');
       if (!choice || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       clearProposal();
-      if (id === 'community-list') goal.value = '';
+      if (id !== 'owner-choices') goal.value = '';
       add.value = choice.dataset.repository;
       expectedRepoId = Number(choice.dataset.repoId);
       projectAddress(add.value);
-      previewProject();
+      previewProject(id === 'community-list');
     });
   }
 
@@ -1508,7 +1540,7 @@ input, textarea { min-width: 0; }
     return 'GitHub has paused requests. Retry after ' + new Date(holdUntil).toLocaleTimeString() + '.';
   }
 
-  async function previewProject() {
+  async function previewProject(fromDirectory = false) {
     if (lookupController) return;
     clearProposal();
     const controller = lookupController = new AbortController();
@@ -1556,7 +1588,8 @@ input, textarea { min-width: 0; }
         if (result.state !== 'retry') add.setAttribute('aria-invalid', 'true');
         return;
       }
-      if (expectedRepoId !== null && result.id !== expectedRepoId) {
+      const catalogEntry = communityCatalog.find(p => p.repo === result.repo);
+      if ((expectedRepoId !== null && result.id !== expectedRepoId) || (catalogEntry && result.id !== catalogEntry.id)) {
         $('add-msg').textContent = 'The repository identity changed. Check the current owner before suggesting it again.';
         return;
       }
@@ -1565,6 +1598,8 @@ input, textarea { min-width: 0; }
         const panel = $('project-profile');
         panel.hidden = false;
         panel.textContent = 'Reading milestones and unassigned issues…';
+        panel.focus();
+        workBrowser = browseWork(metadata, $('upstream'), proposalRequest, lookupMessage);
         inspectProject(metadata, publicRead(options)).then(profile => {
           if (controller.signal.aborted) return;
           panel.innerHTML = profileView(profile);
@@ -1572,22 +1607,26 @@ input, textarea { min-width: 0; }
           if (!controller.signal.aborted) panel.textContent = lookupMessage('Could not load the project profile. Try again.');
         });
       }
-      const prior = await trackProposal(result, async page => {
+      // Opening a visible suggestion needs no search through the entire Swarm history.
+      const listed = listedSuggestions.find(p => p.repo === result.repo && p.id === result.id);
+      const known = [...approved, ...communityCatalog].some(p => p.repo === result.repo && p.id === result.id);
+      const prior = fromDirectory && listed && !known ? { state: 'pending', url: listed.url } : await trackProposal(result, async page => {
         const path = '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + page;
         const response = await proposalRequest('repos/' + REPO + path, options);
         if (!response.ok) throw Error('GitHub unavailable');
         return response.json();
-      }, approved);
+      }, approved.concat(communityCatalog));
       if (controller.signal.aborted) return;
       const state = prior.state === 'missing' ? result.state : prior.state;
       if (state !== 'unknown') {
         const same = r => r.repo === result.repo && r.id === result.id;
-        if (state === 'pending' || listedSuggestions.some(same)) {
+        if ((!listed && state === 'pending') || (listed && state !== 'pending')) {
           directoryVersion++;
           listedSuggestions = listedSuggestions.filter(row => !same(row));
           if (state === 'pending') listedSuggestions.unshift({ repo: result.repo, id: result.id,
             number: Number(prior.url.split('/').pop()), url: prior.url });
-          showDirectory(listedSuggestions);
+          $('community-more').disabled = false;
+          drawDirectory();
         }
       }
       const link = $('project-draft');
@@ -1748,7 +1787,7 @@ input, textarea { min-width: 0; }
       return showDialog(p, action);
     }
     const row = el.closest('tr.prow');
-    if (row && !el.closest('a')) return row.dataset.pid === S.selected ? closeDock() : openDock(row.dataset.pid);
+    if (row?.dataset.pid && !el.closest('a')) return row.dataset.pid === S.selected ? closeDock() : openDock(row.dataset.pid);
   });
 
   // Install tabs: one panel at a time, arrow keys move between tabs, the choice is remembered.
@@ -1952,6 +1991,7 @@ input, textarea { min-width: 0; }
           return { ...p, repo, project: p.id, key: repo + '#' + p.id, available: p.available !== false };
         });
         S.data = data;
+        drawDirectory();
       }
       if (newer || changed) render();
     } catch { /* Keep the previous ledger during a transient outage. */ }
@@ -1961,14 +2001,14 @@ input, textarea { min-width: 0; }
     if (document.hidden || readingSnapshot) return;
     readingSnapshot = true;
     try { await snapshot(); } finally { readingSnapshot = false; }
+    // A direct public project link works even during a ledger outage.
+    if (sharedProject && add.value === sharedProject && !goal.value && (S.data || communityCatalog.some(p => p.repo === sharedProject))) previewProject();
     if (!S.data) {
       const fallback = `<p class="muted">Retrying the project list… <a href="https://github.com/${REPO}/tree/main/.swarm/projects">Browse tasks on GitHub</a>.</p>`;
       put('first-task', fallback);
       put('project-rows', '<tr><td colspan="7">' + fallback + '</td></tr>');
       return;
     }
-    // Read a shared proposal once, when the first usable catalog arrives.
-    if (sharedProject && add.value === sharedProject && !goal.value) previewProject();
     await sync();
   }
   restore();
