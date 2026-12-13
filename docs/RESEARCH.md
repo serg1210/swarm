@@ -11,7 +11,7 @@ existing ones has a verification pipeline or meaningful adoption.
 | Project | Stars | What it does | What we took |
 |---|---|---|---|
 | [imbue-ai/mngr](https://github.com/imbue-ai/mngr) | 431 | Cron checks usage and launches a Claude skill when quota is spare. No task board. | The idea of pacing against the reset time |
-| [orzelig/givebackai](https://github.com/orzelig/givebackai) | 0 | Paste a prompt into Claude Code; partner repos opt in with a label; PR under your GitHub. | Maintainer opt-in |
+| orzelig/givebackai (no longer public) | 0 | Paste a prompt into Claude Code; partner repos opt in with a label; PR under your GitHub. | Maintainer opt-in |
 | [ImsBrosLabs/prompt-for-good](https://github.com/ImsBrosLabs/prompt-for-good) | 1 | Hub with issue queue, claims and scoring, plus a Docker runner. Uses API credits. | Nothing directly |
 | [AFFFPupu/spare-quota](https://github.com/AFFFPupu/spare-quota) | 0 | Reads Claude and Codex quota without credentials; finds labelled issues. | Where Codex stores rate limits |
 | [autoresearch-at-home](https://github.com/mutable-state-inc/autoresearch-at-home) | 497 | SETI@home-style fork of autoresearch. Donates GPU time, not quota. Dormant. | Claims with expiry |

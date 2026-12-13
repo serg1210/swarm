@@ -75,3 +75,62 @@ visit through the first passing check, including queue time. Run
 locally. The same attempts can feed [the repeat-request study](ISSUE-TO-REPEAT.md). This trusts the organizer's checks and performs no network lookup.
 Continue when all five report, four preview unaided and three reach verified
 PRs. Otherwise address the most common blocker before inviting more people.
+
+## Why one task first
+
+Give a new volunteer one small, verifiable change to consider and a separate action to
+start it. Keep the normal donation loop for people who want to help on several fronts.
+When the queue runs low, a new volunteer can install successfully and find nothing
+small to try. The [original pilot](PILOT.md) needs enough ready tasks for each participant.
+
+## What we borrowed
+
+- [GitHub's first contribution guide](https://docs.github.com/en/get-started/exploring-projects-on-github/contributing-to-open-source)
+  starts with work a maintainer has identified for outside help. Recommend an open
+  task from the volunteer's selected projects, with small tasks first.
+- [GitHub's agent guidance](https://docs.github.com/en/copilot/tutorials/cloud-agent/get-the-best-results)
+  calls for clear scope, files and acceptance criteria. Show the editable paths and
+  checks in the preview. Pin a test outside the worker's write scope for each new task.
+- [OpenHands](https://docs.openhands.dev/openhands/usage/cloud/github-installation)
+  separates working on a specific issue from working on the resulting pull request.
+  Keep a single-task start separate from reviewing, merging and flushing queued work.
+
+## Contract
+
+1. `swarm first` reads the normal repository mirror and live board. It can update the
+   local cache. It creates no identity, claim, fork or schedule and calls no agent.
+   Show the task, outcome, size, paths, checks, destination and what becomes public.
+   Support `--json`, project selection and a specific task. Explain an empty queue.
+2. The suggested command includes the repository, full task reference and base commit.
+   On start, resync and require those three to match. Stop on an unavailable task,
+   failed quota check, missing sandbox, access failure or lost claim. Use the normal
+   worker for one attempt. Preserve verification, signing, review rules and recovery
+   of a verified submission after connectivity loss.
+3. Do not add a scheduler, automatic project switching, third-party publication or
+   tracking. A preview is a point-in-time recommendation. Another worker can claim it.
+4. The guided start needs both current quota windows and respects pacing and the
+   configured reserve. For Codex, read only a bounded tail of the newest local session
+   log and ignore stale samples and expired windows. An ordinary run keeps its policy
+   for unknown quota. Claude may use a small request to probe quota. Codex has no
+   enforceable dollar cap here.
+
+## Decision signals
+
+Record previews, starts, verified pull requests, first independent reviews and
+merges separately. Ask for elapsed time to the preview and which step blocked them.
+A decline is useful feedback. Avoid collecting prompts or home paths.
+
+| Decision | Proposed signal | Action |
+| --- | --- | --- |
+| Invite the next five | At least four can preview without help and three reach a verified PR | Refill small tasks before inviting |
+| Pause invitations | Fewer unclaimed small tasks than new volunteers | Ask maintainers to scope more work or review the queue |
+| Pause automatic runs | A stale start spends quota or touches another submission | Reproduce it in the local board tests and fix it |
+| Add a second repository | The owner supplies three scoped tasks, offline checks and a reviewer | Run one fork contribution before listing broadly |
+
+These are pilot targets. The ledger measures completed work and cannot tell us how
+many people abandoned setup. Prioritize a maintainer import from labelled issues
+only after a second owner has tried writing three tasks. Keep any import as drafts
+until a maintainer supplies the paths and approves the checks.
+
+See [the next pilot and task list](ISSUE-TO-REPEAT.md) for the path from an
+outside maintainer's first issue to a second request.

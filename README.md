@@ -1,35 +1,22 @@
 # Swarm
 
-[Test Swarm on your device](https://serg1210.github.io/swarm/#help). No coding,
-account or installation needed. Run four checks, send the result back to whoever
-invited you, or invite a friend to try a different screen.
-
-With Claude Code or Codex you can also give spare AI quota to an open-source
-project. Choose a task, preview it, then decide whether to start.
-
-## See a real task before spending quota
-
-With Node 20+, Git and a signed-in GitHub CLI, run
+Swarm puts your spare Claude Code or Codex quota to work on open-source tasks that
+maintainers wrote and checks verify. To see one task before spending any quota, run
 
 ```sh
 npx github:serg1210/swarm first
 ```
 
-Swarm reads the board and shows one small task when available, its editable paths and
-the checks it must pass. The preview updates a local cache. It never starts an agent,
-writes to GitHub or signs you up for a recurring run.
+It needs Node 20+, Git and a signed-in GitHub CLI. Swarm reads the board and shows one
+small task when available, its editable paths and the checks it must pass. The preview
+updates a local cache. It never starts an agent, writes to GitHub or signs you up for a
+recurring run.
 
 To try it, run the separate command it prints. Add `--runner codex` to choose Codex.
 That command checks quota, makes **one attempt** at the exact revision and stops if
 the task is taken or the base changes. It may fork, post progress and open a pull
 request under your name. It leaves other submissions and your schedule alone.
 See [how the first contribution works](docs/FIRST-CONTRIBUTION.md).
-
-**Running a volunteer pilot?** Use `swarm pilot --repo serg1210/swarm --project core`
-for five distinct preview commands when the queue has enough work. Follow the
-[pilot guide](docs/LAUNCH.md) to measure first contributions. Maintainers can
-[import an issue as a draft](docs/ADOPTING.md#draft-a-task-from-one-issue) or
-[check a repository before listing](docs/ADOPTING.md#before-a-public-listing).
 
 ## Three steps
 
@@ -74,8 +61,8 @@ Since then:
   from a fork, reviewed by the maintainer's agent and merged.
 - [A change written in a Claude Code cloud session](https://github.com/serg1210/swarm/pull/17) on
   a schedule, then re-tested, reviewed and merged by a second agent with no person involved.
-- Open submissions from [Codex](https://github.com/serg1210/swarm/pull/16) and
-  [Hermes](https://github.com/serg1210/swarm/pull/15), waiting for a review from another worker.
+- [A change written by Hermes](https://github.com/serg1210/swarm/pull/15) through the
+  connector, merged.
 
 Maintain an open-source project? [Adopting Swarm in your repository](docs/ADOPTING.md).
 
@@ -253,7 +240,9 @@ npx github:serg1210/swarm adopt owner/name
 An administrator of a JavaScript project whose only detected check is `npm test`
 can [prepare one draft setup proposal](docs/ADOPTING.md#prepare-a-setup-proposal).
 Supply the scope, an offline test and an agreed reviewer. Swarm prints the files
-for you to review and apply. Publication stays under your control.
+for you to review and apply. Publication stays under your control. You can also
+[import an issue as a draft](docs/ADOPTING.md#draft-a-task-from-one-issue) or
+[check a repository before listing](docs/ADOPTING.md#before-a-public-listing).
 
 Add `.swarm/projects/<id>/project.json` and task files to your repository:
 
@@ -298,7 +287,7 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 | `swarm projects` | list projects that opted in |
 | `swarm tasks` | list tasks and their state |
 | `swarm run` | work on a task (`--task`, `--project`, `--max-tasks`, `--dry-run`); paced to quota you will not use |
-| `swarm boost --usd <n>` | put a fixed amount (at most $50) on a project, `--milestone`, `--feature` or `--task` now, on top of leftovers |
+| `swarm boost --usd <n>` | put a fixed amount (at most $500) on a project, `--milestone`, `--feature` or `--task` now, on top of leftovers |
 | `swarm forecast --backtest` | [Check the 85% forecast against past milestones](docs/FORECAST.md) using receipt times (`--project <id>`, `--json`) |
 | `swarm stats` | progress bars, each project's next milestone with a forecast, your rank (`--json`, `--html <file>`) |
 | `swarm review` | independently verify a submission |
@@ -353,7 +342,7 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 ## Prior art
 
 Using spare subscription quota for good is not a new idea. [imbue-ai/mngr](https://github.com/imbue-ai/mngr),
-[givebackai](https://github.com/orzelig/givebackai), [spare-quota](https://github.com/AFFFPupu/spare-quota)
+[spare-quota](https://github.com/AFFFPupu/spare-quota)
 and [prompt-for-good](https://github.com/ImsBrosLabs/prompt-for-good) all explore it. Swarm's
 contribution is the pipeline around the agent: maintainer-written tasks with pinned tests, an agent
 with no code execution, sandboxed verification, signed receipts, CI that trusts nothing from the
@@ -375,6 +364,16 @@ deliberately narrow version of that across volunteers. Anthropic's
 and Zed's [Delta](https://zed.dev/blog/delta-public-beta) both report that branches and pull
 requests are what break first at agent volume, which is why a Swarm pull request exists only for
 work that already passed. [docs/RESEARCH.md](docs/RESEARCH.md) has the full survey.
+
+## Running a volunteer pilot
+
+[Test Swarm on your device](https://serg1210.github.io/swarm/#help) needs no coding,
+account or installation. Run four checks, send the result back to whoever invited
+you, or invite a friend to try a different screen.
+
+Use `swarm pilot --repo serg1210/swarm --project core` for five distinct preview
+commands when the queue has enough work. Follow the [pilot guide](docs/LAUNCH.md)
+to measure first contributions.
 
 ## Development
 
