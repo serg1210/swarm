@@ -1728,8 +1728,8 @@ body.driver-active .dock.on { display:none; }
       const identity = metadata?.default_branch ? '&repositoryId=' + result.id : '';
       $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo) + identity;
       const launch = new URLSearchParams({ project: result.repo, repositoryId: String(result.id) });
-      if (goal.value.trim().length <= 60) launch.set('scope', goal.value.trim());
-      $('launch-kit').href = './launch.html?' + launch;
+      if (goal.value?.trim() && goal.value.trim().length <= 60) launch.set('scope', goal.value.trim());
+      if ($('launch-kit')) $('launch-kit').href = './launch.html?' + launch;
       $('project-preview').hidden = false;
       if (location.hash === '#project-preview' && params.get('project') === result.repo) {
         const match = (S.data?.projects || []).find(p =>
