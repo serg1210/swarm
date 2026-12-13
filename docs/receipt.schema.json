@@ -71,8 +71,8 @@
           "description": "How agent.model was learned; the same values as report.modelSource."
         },
         "version": {
-          "type": "string",
-          "description": "The version of the agent CLI that ran."
+          "type": ["string", "null"],
+          "description": "The version of the agent CLI that ran, or null when the runner could not read it."
         },
         "selfReported": {
           "type": "boolean",
