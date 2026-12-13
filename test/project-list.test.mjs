@@ -142,3 +142,27 @@ test('the deployed board waits for live data and keeps direct PR activity separa
   assert.ok(page.includes("$('live').textContent = S.live ? 'Checked ' + age"));
   assert.doesNotMatch(page, /function fixtures\(|core\/demo-stream|sample-0/);
 });
+
+test('an empty project directs visitors to a real review in that repository or to the maintainer guide', () => {
+  const row = (n, extra = {}) => ({ ref: 'core/a', title: 'Fix', state: 'r', pr: { n, ...extra } });
+  const project = { ...p, repo: 'org/away', open: 0, tasks: [row(5, { draft: true }), row(-1),
+    row('not-a-number'), row(14, { url: 'https://example.org/' }), row(15)] };
+  const panel = (extra = {}, picked = null) => projectLayers({ ...project, ...extra }, { active: 'Contribute', picked });
+  for (const html of [projectCard(project, []), panel()]) {
+    assert.match(html, /https:\/\/github.com\/org\/away\/pull\/14">Read pull request #14/);
+    assert.doesNotMatch(html, /example\.org|pull\/5|pull\/15|id="work"/);
+  }
+  assert.match(panel({ tasks: [] }), /ADOPTING.md">Add a task/);
+  assert.doesNotMatch(panel({ availabilityKnown: false }), /Read pull request|Add a task/);
+  assert.doesNotMatch(panel({ available: false }), /Read pull request|Add a task/);
+  assert.doesNotMatch(panel({}, 'core/gone'), /Read pull request|Add a task|connect --repo/);
+});
+
+test('copying a desktop link retains the Codex selection and never shares a pairing secret', () => {
+  const html = projectLayers({ ...p, repo: 'org/away' }, { active: 'Contribute', runner: 'codex', paired: true });
+  const url = new URL(html.match(/id="desktop-link">([^<]+)/)[1].replaceAll('&amp;', '&'));
+  assert.equal(url.searchParams.get('runner'), 'codex');
+  assert.equal(url.searchParams.get('task'), 'core/t4');
+  assert.equal(url.searchParams.get('projectKey'), 'org/away#core');
+  assert.equal(url.hash, '');
+});

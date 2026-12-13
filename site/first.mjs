@@ -1,3 +1,5 @@
+import { homeRepo, targetCommand, validRepo } from './target-command.mjs';
+import { taskLink, resolveTarget } from './target-links.mjs';
 // A page recommendation only. The CLI checks the live queue before offering a start.
 import { responseTarget } from './cards.mjs';
 
@@ -13,7 +15,7 @@ const noteField = `<div id="ai-note" hidden>
 
 // Use only a number from an open GitHub PR. Never put third-party titles, URLs or bodies into the prompt.
 function findWork(projects, otherPulls, draw, reason) {
-  const tasks = projects.flatMap(p => p.tasks || []);
+  const tasks = projects.filter(p => (p.repo || homeRepo) === homeRepo).flatMap(p => p.tasks || []);
   const reviews = tasks.filter(t => t.state === 'r').map(t => t.pr).concat(otherPulls)
     .filter(p => Number.isSafeInteger(p?.n) && p.n > 0 && !p.closed && !p.merged && !p.draft);
   const pr = reviews[Math.floor(draw * reviews.length)]?.n;
@@ -39,7 +41,10 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
   if (refs.length > 1) return unavailable('This link specifies more than one task.');
   if (refs.length && !refPattern.test(refs[0])) return unavailable('This link has an invalid task reference.');
 
-  const open = projects.flatMap(project => (project.tasks || [])
+  const entries = projects.map(p => ({ project: p.id, repo: p.repo || homeRepo }));
+  const choice = resolveTarget(search, entries);
+  if (new URLSearchParams(search).has('projectKey') && !choice) return unavailable('This project is unavailable.');
+  const open = projects.filter(p => p.available !== false && validRepo(p.repo || homeRepo)).flatMap(project => (project.tasks || [])
     .filter(t => t.state === 'o' && typeof t.ref === 'string' && refPattern.test(t.ref) && t.ref.split('/')[0] === project.id)
     .map(task => ({ project, task })));
   if (!open.length) {
@@ -48,7 +53,7 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
   }
   let pick;
   if (refs.length) {
-    pick = open.find(({ task }) => task.ref === refs[0]);
+    pick = open.find(({ project, task }) => task.ref === choice?.ref && (project.repo || homeRepo) === choice.repo);
     if (!pick) return unavailable('The linked task is missing or no longer open.');
   } else {
     const best = open.reduce((n, { task }) => Math.min(n, rank(task.size)), Infinity);
@@ -57,19 +62,20 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
   }
 
   const { project, task } = pick;
+  const repo = project.repo || homeRepo;
   const target = responseTarget(task);
   const size = task.size === 'S' ? 'Small' : task.size === 'M' ? 'Medium' : task.size === 'L' ? 'Large' : 'Unestimated';
   return `<div class="first-meta">
       <span>${esc(project.name || project.id)} · ${size} task</span>
-      <a href="?task=${task.ref}">Link to this task</a>
+      <a href="${esc(taskLink(repo, task.ref))}">Link to this task</a>
     </div>
     <h2>${esc(task.outcome || task.title)}</h2>
     ${target ? `<p>${esc(target)}</p>` : ''}
     <p>Have Claude Code or Codex on a computer? Paste this request there. Review the plan before using your AI quota or posting to GitHub.</p>
-    <div class="actions"><button type="button" id="ask-ai" data-preview="${task.ref}" aria-controls="ai-note">Copy request for my AI</button></div>
+    <div class="actions"><button type="button" id="ask-ai" data-repo="${esc(repo)}" data-preview="${task.ref}" aria-controls="ai-note">Copy request for my AI</button></div>
     ${noteField}
     <details><summary>Terminal preview &amp; requirements</summary>
-    <div class="cmd"><code id="c-first">npx github:serg1210/swarm first --repo serg1210/swarm --task ${task.ref}</code>
+    <div class="cmd"><code id="c-first">${esc(targetCommand({ repo, ref: task.ref, runner: 'claude' }))}</code>
       <button type="button" data-copy="c-first">Copy preview</button></div>
     <p class="first-note">A separate start command may open a public PR under your name. For Codex, add <code>--runner codex</code> when you start. <a href="#requirements">What you need</a></p></details>`;
 }

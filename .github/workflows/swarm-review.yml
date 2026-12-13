@@ -3,9 +3,6 @@ name: swarm-review-policy
 # Never check out a PR, download artifacts, or execute contributor input in this workflow.
 # Only the final step can publish statuses, always on the current head read from GitHub.
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, edited, ready_for_review]
   issue_comment:
     types: [created, edited, deleted]
   workflow_run:

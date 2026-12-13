@@ -138,3 +138,17 @@ test('a failed refresh stays unconfirmed after restore and future timestamps can
   assert.equal(freshness(state, now + 1).live, true);
   assert.equal(checkIns(state.comments.rows, now + 1).length, 0);
 });
+
+test('a failed read crosses tabs without advancing the timestamp, older results cannot revive it', () => {
+  const a = { at: now, source: 'pages', rows: [signal(4)] };
+  const state = {};
+  accept(state, { comments: a }, now);
+  assert.ok(accept(state, { comments: { ...a, failed: true } }, now + 1));
+  assert.equal(state.comments.at, now);
+  assert.equal(accept(state, { comments: a }, now + 1), false);
+  assert.equal(freshness(state, now + 1).signals, false);
+  assert.ok(accept(state, { comments: { ...a, rows: [], at: now + 2 } }, now + 2));
+  assert.equal(freshness(state, now + 2).signals, true);
+  assert.equal(accept(state, { comments: { ...a, failed: true } }, now + 3), false);
+  assert.deepEqual(state.comments.rows, []);
+});
