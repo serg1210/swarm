@@ -274,6 +274,7 @@ test('organization to published suggestion to a different browser and the correc
   await settle();
   assert.equal(a.get('project-draft').href, suggestion.html_url);
   assert.match(a.get('community-list').innerHTML, /Swarm suggestion #211/);
+  assert.match(a.get('community-list').innerHTML, /Visitor suggestions · not reviewed[\s\S]*Visitor suggestion · GitHub owner/);
   const b = await client(base(), request);
   b.window.fire('load');
   await settle();
@@ -282,7 +283,13 @@ test('organization to published suggestion to a different browser and the correc
   directory.closest = choices.closest;
   directory.fire('click');
   await settle();
-  const profile = b.get('project-profile').innerHTML;
+  const panel = b.get('project-profile');
+  assert.match(panel.innerHTML, /data-load-profile/);
+  assert.ok(!urls.some(url => url.includes('/milestones?state=open')), 'the profile waits for a request');
+  panel.closest = () => ({});
+  panel.fire('click');
+  await settle();
+  const profile = panel.innerHTML;
   assert.match(profile, /Default branch · bleed/);
   assert.match(profile, /milestone\/36.*Next Release/);
   assert.match(profile, /4 open · 12 closed/);
@@ -405,6 +412,9 @@ test('a public listing is in Projects without per-project reads and opens the fu
   assert.ok(calls[0].startsWith(api + 'serg1210/swarm/issues?'));
   list.closest = () => ({dataset:{repository:'openra/openra',repoId:'959908'}});
   list.fire('click');
+  await settle();
+  tab.get('project-profile').closest = () => ({});
+  tab.get('project-profile').fire('click');
   await settle();
   assert.equal(tab.location.href, upstreamLink);
   assert.equal(tab.get('project-draft').href, 'https://github.com/openra/openra');

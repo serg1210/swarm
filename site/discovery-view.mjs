@@ -17,7 +17,7 @@ export function directoryView(rows) {
     const attrs = `href="?project=${encodeURIComponent(row.repo)}&amp;repositoryId=${row.id}" data-repository="${esc(row.repo)}" data-repo-id="${row.id}"`;
     return `<tr class="prow upstream-row">
       <td class="c-proj"><a class="pname" ${attrs}>${esc(name)}</a>
-        <small>${row.number ? 'Suggested owner' : 'GitHub owner'} · ${link('https://github.com/' + owner, owner)}</small></td>
+        <small>${row.number ? 'Visitor suggestion · GitHub owner' : 'GitHub owner'} · ${link('https://github.com/' + owner, owner)}</small></td>
       <td colspan="5" class="c-prog">Public GitHub · Issues, pull requests and milestones
         <small>${row.number ? link(row.url, 'Swarm suggestion #' + row.number) : 'Community listing'} · ${link('https://github.com/' + row.repo, 'Repository ↗')} · No automated tasks</small></td>
       <td class="c-act"><a class="btn quiet sm" ${attrs}>Explore work</a></td>
