@@ -246,6 +246,7 @@ export function parseOverlapVerdict(text) {
  * start (which stops the run), and tasks left unchecked.
  */
 export async function agentOverlapWarnings(root, runner, { taskRef, model, budgetUsd, timeoutMs, onTask, maxTasks = 10 } = {}) {
+  if (!Number.isSafeInteger(maxTasks) || maxTasks < 1) throw new Error('--max-tasks must be a whole number of at least 1.');
   const warnings = [];
   const queue = [];
   for (const project of loadProjects(root)) {
@@ -267,6 +268,11 @@ export async function agentOverlapWarnings(root, runner, { taskRef, model, budge
       res = await runner.runAgent({ cwd: root, prompt: overlapPrompt(project, task, done), model, budgetUsd, timeoutMs, readOnly: true });
     } catch (e) {
       warnings.push({ file: task.file, problem: `agent check stopped: ${e.message}` });
+      break;
+    }
+    // A runner that could not start (not logged in, out of quota) will not start for the next task either.
+    if (res.started === false) {
+      warnings.push({ file: task.file, problem: `agent check stopped: ${res.error || 'the agent did not start'}` });
       break;
     }
     const v = res.ok ? parseOverlapVerdict(res.summary) : null;

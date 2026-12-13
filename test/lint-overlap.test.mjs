@@ -110,4 +110,9 @@ test('agent checks stop on a runner that cannot start, stop at --max-tasks, and 
   assert.match(capped[0].problem, /not checked: --max-tasks 2 reached \(1 left\)/);
 
   assert.deepEqual(await agentOverlapWarnings(root, ok, { taskRef: 'p/nope' }), [{ file: 'p/nope', problem: 'no such task to check' }]);
+  for (const maxTasks of [NaN, 0, 1.5, -1]) await assert.rejects(agentOverlapWarnings(root, ok, { maxTasks }), /--max-tasks/);
+  calls = 0;
+  const loggedOut = { name: 'claude', async runAgent() { calls++; return { ok: false, started: false, error: 'not logged in' }; } };
+  assert.deepEqual((await agentOverlapWarnings(root, loggedOut, {})).map((w) => w.problem), ['agent check stopped: not logged in']);
+  assert.equal(calls, 1);
 });
