@@ -46,3 +46,16 @@ test('swarm digest --out writes the digest for a checkout', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('names and titles are one line of inert Markdown, and an unknown task id is escaped, not dropped', () => {
+  const evil = [{ id: 'core', name: 'Core\n# [x](y)', tasks: [{ id: 'a', title: 'Ping @everyone *now*\n<b>' }],
+    milestones: [{ id: 'm', title: '## v1 | `x`', tasks: ['a'] }] }];
+  const text = dailyDigest({ receipts: [r('core', 'a', 'x', '2026-12-12T22:00:00Z'), r('core', 'b_[1]', 'x', '2026-12-12T22:10:00Z')], projects: evil, now });
+  assert.equal(text, [
+    '# Swarm, 2026-12-12: 2 tasks merged', '',
+    '## Core \\# \\[x\\]\\(y\\)',
+    '- Ping @​everyone \\*now\\* \\<b\\> (x)',
+    '- b\\_\\[1\\] (x)', '',
+    '\\#\\# v1 \\| \\`x\\`: 1 task today', '',
+  ].join('\n'));
+});

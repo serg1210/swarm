@@ -17,8 +17,15 @@ test('gh signed out or missing: one plain line, not the raw command', async () =
       return true;
     });
 
+    // An expired or revoked token: exit 1 with HTTP 401.
+    fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\necho "HTTP 401: Bad credentials (https://api.github.com/repos/a/b/issues)" >&2\nexit 1\n', { mode: 0o755 });
+    await assert.rejects(must('gh', ['api', 'repos/a/b/issues']), (err) => {
+      assert.equal(err.message, 'GitHub CLI login has expired. Run `gh auth login`, then retry.');
+      return true;
+    });
+
     fs.rmSync(path.join(bin, 'gh'));
-    await assert.rejects(must('gh', ['api', 'repos/a/b/issues']), /need the `gh` CLI \(https:\/\/cli\.github\.com\), logged in\.$/);
+    await assert.rejects(must('gh', ['api', 'repos/a/b/issues']), /need the `gh` CLI \(https:\/\/cli\.github\.com\), signed in\.$/);
   } finally {
     process.env.PATH = PATH;
     fs.rmSync(bin, { recursive: true, force: true });

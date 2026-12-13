@@ -68,3 +68,26 @@ test('a session that checked in from the future is not active', () => {
   const r = byKey(run({ checkins: [{ session: 'f', agent: 'codex', project: 'core', phase: 'coding', at: new Date(NOW + 60000).toISOString() }] }));
   assert.equal(r['session:f'].state, 'stopped');
 });
+
+test('a live claim on an open task leaves it open', () => {
+  const r = byKey(run({ tasks: [{ project: 'core', id: 'o', title: 'O', state: 'open' }], claims: [{ task: 'core/o', worker: 'w', agent: 'claude', at: ago(5) }] }));
+  assert.deepEqual([r['task:core/o'].state, r['task:core/o'].section, r['task:core/o'].plan, r['task:core/o'].agent], ['open', 'left', null, undefined]);
+});
+
+test('plan is always present on tasks and changes, null when none', () => {
+  const r = byKey(run({ tasks: [{ project: 'core', id: 'o', title: 'O', state: 'open' }], pulls: [pull({ number: 3, title: 'P' })] }));
+  assert.equal(r['task:core/o'].plan, null);
+  assert.equal(r['pr:3'].plan, null);
+});
+
+test('a session title is agent and phase; the note goes only in plan; the newest session names the pull request', () => {
+  const r = byKey(run({
+    pulls: [pull({ number: 4, title: 'P' })],
+    checkins: [
+      { session: 'old', agent: 'claude', project: 'core', phase: 'testing', at: ago(6), pr: 4, note: 'Older plan' },
+      { session: 'new', agent: 'codex', project: 'core', phase: 'coding', at: ago(2), pr: 4, note: 'Newer plan' },
+    ],
+  }));
+  assert.deepEqual([r['session:new'].title, r['session:new'].plan], ['codex coding', 'Newer plan']);
+  assert.deepEqual([r['pr:4'].agent, r['pr:4'].plan], ['codex', 'Newer plan']);
+});
