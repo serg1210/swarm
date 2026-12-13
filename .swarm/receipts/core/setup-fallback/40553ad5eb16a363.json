@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "setup-fallback",
+  "base": "3730b399f91a875ce0c934050a5a5890e4f8ab3a",
+  "work": "2b7f2d70f21afde51f7d88f85e9cd83d54a64825",
+  "tree": "c505d0c1ff3c2b14616732c2eca8fb6398affb24",
+  "diffSha256": "bd6efcd335117f1cc3cd61e0ac52ce994be343c3b4edb474da430666be22d96e",
+  "filesChanged": 1,
+  "linesChanged": 6,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 103279
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 87580,
+      "outputSha256": "68ebb11450eff2ace57937308c692b6cb3ded56943add2e3bfa47ac292ec757f"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/setup-fallback.test.mjs",
+      "exit": 0,
+      "ms": 107,
+      "outputSha256": "a9a1eaec66b3ec83f86c1590d149505eca8a46165c050bf46f1ad07d26e6cd8b"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "72e27dad121a4d8df76659c8b5902f1b511a60429a32b5e5e53583b54bacb25b",
+    "approach": "A Markdown-only edit in the existing voice of the page: plain words, one paragraph, no new section, so the per-section rules of the docs-troubleshooting test are unaffected. The wording follows the button label in site/index.html and the privacy wording already used in docs/FIRST-CONTRIBUTION.md."
+  },
+  "ts": "2026-12-12T23:28:05.731Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "wue/wVozZt7p07IIwZxN2oaOwQjrmgEzSjFOtiSZuQOGVBge4uX+FFrNVvCX/eY7DgLoD5Ek4kE/qllCzuhFDA=="
+}
