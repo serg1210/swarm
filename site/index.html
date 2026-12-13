@@ -634,6 +634,7 @@ body.driver-active .dock.on { display:none; }
       <p id="proposal-status" role="status"></p>
       <code hidden id="share-project"></code></div>
     <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener noreferrer">Review proposal on GitHub</a>
+    <a class="btn quiet sm" href="./launch.html" id="launch-kit">Create launch kit</a>
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
@@ -1726,7 +1727,16 @@ body.driver-active .dock.on { display:none; }
       $('repo-link').textContent = result.repo;
       const identity = metadata?.default_branch ? '&repositoryId=' + result.id : '';
       $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo) + identity;
+      const launch = new URLSearchParams({ project: result.repo, repositoryId: String(result.id) });
+      if (goal.value.trim().length <= 60) launch.set('scope', goal.value.trim());
+      $('launch-kit').href = './launch.html?' + launch;
       $('project-preview').hidden = false;
+      if (location.hash === '#project-preview' && params.get('project') === result.repo) {
+        const match = (S.data?.projects || []).find(p =>
+          p.repo.toLowerCase() === result.repo && p.repoId === result.id && p.open);
+        const row = match && $('row-' + (match.key || match.id));
+        (row || $('project-preview')).scrollIntoView({ block: 'center' });
+      }
       $('add-msg').textContent = '';
       projectAddress(result.repo);
     } finally {
