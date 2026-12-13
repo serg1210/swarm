@@ -26,20 +26,15 @@ import { must, run } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
 import { git } from '../verify.mjs';
 import { reportMarkdown } from '../report.mjs';
+import { REVIEW_MARK, REVIEW_SECTION, reviewDocument } from './review-comment.mjs';
 import { rubricLine } from '../review.mjs';
 import { previewCommand } from '../first.mjs';
 import { validateRepo } from '../sponsor.mjs';
+import { TITLE, isTrusted, taskLogRef, readPages, openIssues } from './task-logs.mjs';
 
-const TITLE = /^\[swarm\] ([a-z0-9-]+)\/([a-z0-9-]+)/;
 const MARK = /<!-- swarm:(claim|release|reject|reopen|progress) ([A-Za-z0-9+/=]+) -->/;
-const REVIEW_MARK = '<!-- swarm:review -->';
 const WORKER_MARK = /<!-- swarm:worker ([0-9a-f]{16}) -->/;
-const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-
 const encode = (doc) => Buffer.from(JSON.stringify(doc)).toString('base64');
-
-/** Was this issue or comment written by someone with push access, or by the repository's own Actions bot? */
-const isTrusted = (n) => TRUSTED.has(n.author_association) || (n.user?.type === 'Bot' && n.user.login === 'github-actions[bot]');
 
 /** Parse a claim or release marker out of a comment body. Returns a verified doc or null. */
 export function parseMarker(body, taskRef) {
@@ -54,6 +49,9 @@ export function parseMarker(body, taskRef) {
   }
 }
 
+// Review notes carried in a reject note: enough to say why, short enough to stay a hint.
+const REASON_MAX = 1500;
+
 /**
  * Replay a task issue's comments, oldest first.
  * Returns the live claims in winning order, how often each verify step failed before, and how
@@ -66,6 +64,7 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
   let live = [];
   const failures = {};
   let rejected = new Set(); // work commits, so one submission is never counted twice
+  let reason = null; // the latest trusted rejection's review notes, shown to the next worker
   const steps = new Set([...knownSteps, 'policy', 'practices', 'agent']);
   for (const c of comments) {
     const doc = parseMarker(c.body, taskRef);
@@ -81,16 +80,18 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
       if (steps.has(doc.failedStep)) failures[doc.failedStep] = (failures[doc.failedStep] || 0) + 1;
     } else if (doc.kind === 'reject' && c.trusted) {
       if (typeof doc.work === 'string') rejected.add(doc.work);
+      if (typeof doc.reason === 'string' && doc.reason.trim()) reason = doc.reason.trim().slice(0, REASON_MAX);
       // A worker's claim is not released when it submits, so it would otherwise hold the task
       // until it lapsed, long after the submission it stood for was closed.
       live = live.filter((x) => x.worker !== doc.worker);
     } else if (doc.kind === 'reopen' && c.trusted) {
       rejected = new Set();
+      reason = null;
     }
     // `progress` only tells the site what a worker is doing; it changes no claim.
   }
   if (rejected.size) failures.review = rejected.size;
-  return { live, failures, rejections: rejected.size };
+  return { live, failures, rejections: rejected.size, reason };
 }
 
 const CLOUD = process.env.CLAUDE_CODE_REMOTE === 'true';
@@ -214,16 +215,17 @@ export class GitHubBoard {
     throw new Error(`Your fork ${name} was requested but is not ready yet. Wait a minute and run again.`);
   }
 
+  #pages(path) {
+    return readPages(path, endpoint => this.api('GET', endpoint));
+  }
+
   /** Task issues opened by a maintainer (or by the repository's own Actions bot), by task ref. */
   async #taskIssues() {
-    const list = await this.api('GET', `${this.repoPath}/issues?state=open&per_page=100&sort=created&direction=asc`);
+    const list = await this.#pages(this.repoPath + openIssues);
     const issues = new Map();
     for (const n of list) {
-      if (n.pull_request) continue; // the issues endpoint also returns pull requests
-      const m = TITLE.exec(n.title);
-      if (!m || !isTrusted(n)) continue;
-      const ref = `${m[1]}/${m[2]}`;
-      if (issues.has(ref)) continue; // the oldest issue for a task is the log
+      const ref = taskLogRef(n);
+      if (!ref || issues.has(ref)) continue; // the oldest issue for a task is the log
       issues.set(ref, { number: n.number, url: n.html_url, comments: n.comments ? await this.#log(n.number) : [] });
     }
     return issues;
@@ -231,12 +233,12 @@ export class GitHubBoard {
 
   /** The comments on a task issue, oldest first, each marked with whether a maintainer wrote it. */
   async #log(number) {
-    const comments = await this.api('GET', `${this.repoPath}/issues/${number}/comments?per_page=100`);
+    const comments = await this.#pages(`${this.repoPath}/issues/${number}/comments?per_page=100`);
     return comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, trusted: isTrusted(c), login: c.user?.login }));
   }
 
   async #openPrs() {
-    return this.#swarmPrs(await this.api('GET', `${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`));
+    return this.#swarmPrs(await this.#pages(`${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`));
   }
 
   /** Recently closed Swarm submissions, newest first, with whether each was merged. */
@@ -280,6 +282,7 @@ export class GitHubBoard {
     this.unpublished = new Set();
     this.failures = new Map();
     this.rejected = new Map();
+    this.reasons = new Map();
     const live = new Map();
     // shortcut: only the 100 most recently updated closed pull requests; an older one's claim simply runs out.
     const closed = await this.#closedPrs().catch(() => []);
@@ -293,6 +296,7 @@ export class GitHubBoard {
         const r = this.#resolve(project, task, issue, closed);
         this.failures.set(task.ref, r.failures);
         if (r.rejections) this.rejected.set(task.ref, r.rejections);
+        if (r.reason) this.reasons.set(task.ref, r.reason);
         if (r.live.length) live.set(task.ref, r.live.map((c) => ({ ...c, mine: c.worker === this.identity?.id })));
       }
     }
@@ -304,9 +308,10 @@ export class GitHubBoard {
     return live;
   }
 
-  /** How often each verify step failed for earlier workers on this task. */
+  /** How often each verify step failed for earlier workers on this task, and why review last rejected it. */
   hints(taskRef) {
-    return { failures: this.failures?.get(taskRef) || {} };
+    const review = this.reasons?.get(taskRef);
+    return { failures: this.failures?.get(taskRef) || {}, ...(review ? { review } : {}) };
   }
 
   branchFor(task) {
@@ -378,7 +383,7 @@ export class GitHubBoard {
       '### Receipt',
       '',
       `- worker \`${receipt.signer.id}\` (${receipt.signer.handle})`,
-      `- agent \`${receipt.agent.runner}\` / \`${receipt.agent.model}\`, ${receipt.attempts} attempt(s), API-equivalent cost $${receipt.usage.costUsd.toFixed(2)}`,
+      `- agent \`${receipt.agent.runner}\` / \`${receipt.agent.model}\`, ${receipt.attempts} attempt(s), ${costText(receipt.usage)}`,
       `- verified locally in \`${receipt.sandbox}\` sandbox: ${receipt.verify.map((v) => `\`${v.name}\``).join(', ')}`,
       `- ${receipt.filesChanged} file(s), ${receipt.linesChanged} line(s) changed`,
       '',
@@ -416,7 +421,7 @@ export class GitHubBoard {
       '',
       review.notes,
       '',
-      '<details><summary>Signed review</summary>',
+      REVIEW_SECTION,
       '',
       '```json',
       JSON.stringify(review, null, 2),
@@ -432,14 +437,9 @@ export class GitHubBoard {
     const comments = await this.api('GET', `${this.repoPath}/issues/${sub.id}/comments?per_page=100`);
     const docs = [];
     for (const c of comments) {
-      if (!c.body?.includes(REVIEW_MARK) || (trustedOnly && !isTrusted(c))) continue;
-      const m = /```json\n([\s\S]*?)\n```/.exec(c.body);
-      try {
-        const doc = m ? JSON.parse(m[1]) : null;
-        if (doc && typeof doc === 'object') docs.push(doc); // `null` is valid JSON and would trip every reader
-      } catch {
-        /* malformed review comments are ignored */
-      }
+      if ((trustedOnly && !isTrusted(c)) || c.created_at !== c.updated_at) continue;
+      const doc = reviewDocument(c.body);
+      if (doc) docs.push(doc);
     }
     return docs;
   }
@@ -465,12 +465,12 @@ export class GitHubBoard {
    * `worker` and `work` are the submitter and the work commit, as the signed receipt has them.
    * Returns how many submissions for the task have been rejected since it was last reopened.
    */
-  async withdraw(sub, { worker = sub.worker, work = sub.head } = {}) {
+  async withdraw(sub, { worker = sub.worker, work = sub.head, reason } = {}) {
     if (!(await this.canPush())) return null;
     const issue = (await this.#taskIssues()).get(sub.taskRef);
     let rejections = 0;
     if (issue) {
-      const fields = { task: sub.taskRef, work, submission: sub.id, worker };
+      const fields = { task: sub.taskRef, work, submission: sub.id, worker, ...(typeof reason === 'string' && reason.trim() ? { reason: reason.trim().slice(0, REASON_MAX) } : {}) };
       await this.#comment(issue, 'reject', fields, `Submission #${sub.id} from worker \`${worker}\` was rejected in review and closed. The task is open for another attempt.`);
       rejections = resolveClaims(await this.#log(issue.number), { taskRef: sub.taskRef, ttlMinutes: 0 }).rejections;
     }
@@ -479,6 +479,34 @@ export class GitHubBoard {
     await this.api('PATCH', `${this.repoPath}/pulls/${sub.id}`, { state: 'closed' });
     await this.#dropBranch(sub);
     return { where: sub.url, rejections };
+  }
+
+  /**
+   * Whether GitHub says the submission no longer merges into the base branch. A signed submission
+   * cannot be rebased (its receipt covers the work commit), so it can only be closed and redone.
+   * Still being computed (`mergeable: null`) counts as no: a later pass sees the answer.
+   */
+  async conflicts(sub) {
+    const pr = await this.api('GET', `${this.repoPath}/pulls/${sub.id}`);
+    // `dirty` is GitHub's state for merge conflicts; `false` alone is not documented to mean only that.
+    return pr.state === 'open' && pr.mergeable === false && pr.mergeable_state === 'dirty' && pr.head?.sha === sub.head;
+  }
+
+  /**
+   * Close a submission that conflicts with the base branch, so its task is offered again. Not a
+   * rejection: nothing is written to the task's log and it does not count toward parking the task.
+   * Closing ends the submitter's claim (see #resolve). Needs push access; returns null without it,
+   * and false when the submission changed or stopped conflicting since it was checked.
+   */
+  async retire(sub) {
+    if (!(await this.canPush())) return null;
+    // Read again just before closing: a push since the last check must not be closed unseen.
+    if (!(await this.conflicts(sub))) return false;
+    // Close first, so a pass that fails half way does not post the note again next time.
+    await this.api('PATCH', `${this.repoPath}/pulls/${sub.id}`, { state: 'closed' });
+    await this.api('POST', `${this.repoPath}/issues/${sub.id}/comments`, { body: `Closed by Swarm: this change conflicts with \`${this.mirror.branch}\`, and a signed submission cannot be rebased. This is not a rejection. Unless the task is already done, it is open for another attempt on the current code.` });
+    await this.#dropBranch(sub);
+    return { where: sub.url };
   }
 
   /** Maintainers: offer a parked task to workers again. The count of rejections starts over. */
@@ -529,4 +557,13 @@ export class GitHubBoard {
     }
     return result;
   }
+}
+
+/**
+ * The PR body's cost. An estimate reads "~$" so the site's `API-equivalent cost $N` parser
+ * leaves it out of the measured pace.
+ */
+export function costText(usage) {
+  const usd = (Number(usage?.costUsd) || 0).toFixed(2);
+  return usage?.costEstimated ? `API-equivalent cost ~$${usd} (estimated)` : `API-equivalent cost $${usd}`;
 }

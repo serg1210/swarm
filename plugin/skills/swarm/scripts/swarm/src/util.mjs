@@ -170,6 +170,9 @@ export function tail(text, lines = 40) {
   return text.trim().split('\n').slice(-lines).join('\n');
 }
 
+/** The end of an agent's output, at most 40 lines and 4 KB, kept locally in case the run fails. */
+export const keepTail = (text) => tail(String(text || ''), 40).slice(-4096);
+
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code) => (s) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : String(s));
 export const c = {

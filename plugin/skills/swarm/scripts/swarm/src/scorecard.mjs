@@ -46,6 +46,7 @@ export function modelScorecard({ receipts = [], reviews = [], pulls = [] }) {
       mergeRate: merged / list.length,
       avgAttempts: mean(list.map((r) => Number(r.attempts) || 1)),
       costPerMerged: merged ? cost / merged : null,
+      ...(list.some((r) => r.usage?.costEstimated) ? { costEstimated: true } : {}), // priced from tokens (Codex)
       rubric,
     };
   });
@@ -66,7 +67,7 @@ export function renderScorecard(rows) {
         `${r.merged}/${r.submitted ?? '?'}`.padStart(16),
         (r.mergeRate == null ? '–' : `${Math.round(r.mergeRate * 100)}%`).padStart(4),
         r.avgAttempts.toFixed(1).padStart(8),
-        (r.costPerMerged == null ? '–' : '$' + r.costPerMerged.toFixed(2)).padStart(8),
+        (r.costPerMerged == null ? '–' : `${r.costEstimated ? '~' : ''}$${r.costPerMerged.toFixed(2)}`).padStart(8),
         n(r.rubric.correctness).padStart(7),
         n(r.rubric.conventions).padStart(4),
         n(r.rubric.currentPractice).padStart(8),
