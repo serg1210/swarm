@@ -1,0 +1,61 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "checklist-text",
+  "base": "0088aac5ec5f6e3318aa1bc323ac9f943aae86b1",
+  "work": "775e2ccfa76f2bec9b3a4687995b57536c6ec2b0",
+  "tree": "b496aeaa6991617fc1a350822981719c21491c3b",
+  "diffSha256": "1f0268b3c99963ccce76c966a656df15b5707681967e0bf6e121ce8815c1db09",
+  "filesChanged": 2,
+  "linesChanged": 32,
+  "agent": {
+    "runner": "shell:codex",
+    "model": "GPT-6",
+    "selfReported": true
+  },
+  "usage": {
+    "durationMs": 135110
+  },
+  "attempts": 1,
+  "sandbox": "github-actions",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 25638,
+      "outputSha256": "1f39dbf1feeb24ae556126514006df6cfe0278f7982009659049ecdda993917f"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/checklist-text.test.mjs",
+      "exit": 0,
+      "ms": 63,
+      "outputSha256": "f69b1be76ec616dc45e314d48b58420a4bf99a5564ae2acedaf71fee60719b4c"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "GPT-6",
+    "modelSource": "self-reported",
+    "runner": "shell:codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "cbe99407768f8d067b4ad7cf5774042c485beec35112ec41b1c6833784e5ad26",
+    "approach": null
+  },
+  "ts": "2026-12-13T23:29:56.564Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "/iTttwRS9F45odLBxrjUYGasGD5Tf8oW0u4H8EOviPC9n6xIGmc7IivdzqTgvKl/O1gt9HOUedjCGevRjZRFDw=="
+}
