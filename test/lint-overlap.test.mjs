@@ -88,3 +88,26 @@ test('agentOverlapWarnings asks a read-only agent per ready, unfinished task', a
     delete process.env.SWARM_MOCK_CMD;
   }
 });
+
+test('a malformed paths field is left to lintRepo instead of crashing the overlap check', () => {
+  const root = repo([['a', 'Write a FAQ page', 'src/**', 'Answer questions.'], ['b', 'Write a FAQ page', [1, 'docs/faq.md'], 'Answer questions.']]);
+  assert.doesNotThrow(() => overlapWarnings(root));
+});
+
+test('agent checks stop on a runner that cannot start, stop at --max-tasks, and report an unknown task', async () => {
+  const tasks = ['x', 'y', 'z'].map((id) => [id, `Task ${id}`, [`src/${id}.mjs`], `Do ${id}.`]);
+  const root = repo(tasks);
+  let calls = 0;
+  const broken = { name: 'broken', async runAgent() { calls++; throw new Error('spawn codex ENOENT'); } };
+  const stopped = await agentOverlapWarnings(root, broken, {});
+  assert.equal(calls, 1, 'one failed start is enough');
+  assert.deepEqual(stopped.map((w) => w.problem), ['agent check stopped: spawn codex ENOENT']);
+
+  const ok = { name: 'ok', async runAgent() { calls++; return { ok: true, summary: 'OK: new' }; } };
+  calls = 0;
+  const capped = await agentOverlapWarnings(root, ok, { maxTasks: 2 });
+  assert.equal(calls, 2);
+  assert.match(capped[0].problem, /not checked: --max-tasks 2 reached \(1 left\)/);
+
+  assert.deepEqual(await agentOverlapWarnings(root, ok, { taskRef: 'p/nope' }), [{ file: 'p/nope', problem: 'no such task to check' }]);
+});

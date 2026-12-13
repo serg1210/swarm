@@ -166,8 +166,11 @@ function goal(body) {
 }
 
 // A path list overlaps another when a path in one, or a sample file under its glob, matches the other.
-function pathsOverlap(a, b) {
-  const probe = (p) => String(p).replace(/\*\*/g, 'swarm-probe').replace(/\*/g, 'swarm-probe');
+// A malformed `paths` (a string, or non-string entries) is already a lint problem: skip it here.
+function pathsOverlap(x, y) {
+  const list = (v) => (Array.isArray(v) ? v.filter((p) => typeof p === 'string') : []);
+  const [a, b] = [list(x), list(y)];
+  const probe = (p) => p.replace(/\*\*/g, 'swarm-probe').replace(/\*/g, 'swarm-probe');
   return a.some((p) => matchesAny(probe(p), b)) || b.some((p) => matchesAny(probe(p), a));
 }
 
@@ -237,22 +240,39 @@ export function parseOverlapVerdict(text) {
 }
 
 /**
- * Asks a read-only agent about each ready, unfinished task (or only `taskRef`). Spends quota, so
- * only `swarm lint --ask-agent` runs it. Returns [{ file, problem }] for ALREADY_DONE, OVERLAPS and no verdict.
+ * Asks a read-only agent about each ready, unfinished task (or only `taskRef`), at most `maxTasks`
+ * of them, since not every runner enforces `budgetUsd`. Spends quota, so only `swarm lint --ask-agent`
+ * runs it. Returns [{ file, problem }] for ALREADY_DONE, OVERLAPS, no verdict, a runner that fails to
+ * start (which stops the run), and tasks left unchecked.
  */
-export async function agentOverlapWarnings(root, runner, { taskRef, model, budgetUsd, timeoutMs, onTask } = {}) {
+export async function agentOverlapWarnings(root, runner, { taskRef, model, budgetUsd, timeoutMs, onTask, maxTasks = 10 } = {}) {
   const warnings = [];
+  const queue = [];
   for (const project of loadProjects(root)) {
     const done = completedTasks(root, project.id);
     for (const task of project.tasks) {
       if (taskRef ? task.ref !== taskRef && task.id !== taskRef : done.has(task.id) || task.status !== 'ready') continue;
-      onTask?.(task);
-      const res = await runner.runAgent({ cwd: root, prompt: overlapPrompt(project, task, done), model, budgetUsd, timeoutMs, readOnly: true });
-      const v = res.ok ? parseOverlapVerdict(res.summary) : null;
-      if (!v) warnings.push({ file: task.file, problem: `agent gave no verdict${res.error ? `: ${res.error}` : ''}` });
-      else if (v.verdict === 'already-done') warnings.push({ file: task.file, problem: `agent: the code already does this${v.reason ? `: ${v.reason}` : ''}` });
-      else if (v.verdict === 'overlaps') warnings.push({ file: task.file, problem: `agent: overlaps ${v.other}${v.reason ? `: ${v.reason}` : ''}` });
+      queue.push({ project, task, done });
     }
+  }
+  if (taskRef && !queue.length) return [{ file: taskRef, problem: 'no such task to check' }];
+  for (const [i, { project, task, done }] of queue.entries()) {
+    if (i >= maxTasks) {
+      warnings.push({ file: task.file, problem: `not checked: --max-tasks ${maxTasks} reached (${queue.length - i} left)` });
+      break;
+    }
+    onTask?.(task);
+    let res;
+    try {
+      res = await runner.runAgent({ cwd: root, prompt: overlapPrompt(project, task, done), model, budgetUsd, timeoutMs, readOnly: true });
+    } catch (e) {
+      warnings.push({ file: task.file, problem: `agent check stopped: ${e.message}` });
+      break;
+    }
+    const v = res.ok ? parseOverlapVerdict(res.summary) : null;
+    if (!v) warnings.push({ file: task.file, problem: `agent gave no verdict${res.error ? `: ${res.error}` : ''}` });
+    else if (v.verdict === 'already-done') warnings.push({ file: task.file, problem: `agent: the code already does this${v.reason ? `: ${v.reason}` : ''}` });
+    else if (v.verdict === 'overlaps') warnings.push({ file: task.file, problem: `agent: overlaps ${v.other}${v.reason ? `: ${v.reason}` : ''}` });
   }
   return warnings;
 }

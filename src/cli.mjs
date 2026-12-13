@@ -96,8 +96,9 @@ ${c.bold('Maintainer')}
   swarm pilot --reports <file> [--json]         score operator-confirmed pilot results locally
   swarm lint                                     check .swarm/projects manifests and task files,
                                                  and warn about tasks that look done or duplicated
-  swarm lint --ask-agent [--task <project/task>] [--runner <name>] [--budget-usd <n>]
-                                                 also ask a read-only agent per ready task (spends quota)
+  swarm lint --ask-agent [--task <project/task>] [--runner <name>] [--budget-usd <n>] [--max-tasks <n>]
+                                                 also ask a read-only agent per ready task, at most 10
+                                                 by default (spends quota)
   swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
   swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
                  [--outcome <text>] [--feature <text>]
@@ -1160,6 +1161,7 @@ const commands = {
         taskRef: args.task,
         model: args.model,
         budgetUsd: Number(args['budget-usd'] ?? 0.5),
+        maxTasks: Number(args['max-tasks'] ?? 10),
         timeoutMs: Number(args['timeout-minutes'] ?? 10) * 60_000,
         onTask: (t) => step(`Agent ${c.bold(runner.name)} checking ${t.ref}`),
       })));
