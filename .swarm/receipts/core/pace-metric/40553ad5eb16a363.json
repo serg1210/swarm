@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pace-metric",
+  "base": "93dadc467b40f4cafaa7fd0806d5b15d3869bea0",
+  "work": "9b7384bd1a4ab529f1cb587373fc7d888e55f6af",
+  "tree": "99cd00fc82299589809a62a6c3cb31e3f094c038",
+  "diffSha256": "b67650c97e4902c2af56a2df9330a3c57e75b47380ab8b80998feb1c65752f89",
+  "filesChanged": 9,
+  "linesChanged": 223,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 200992
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 76403,
+      "outputSha256": "fe8cc8d2c15500ebcd549266a4e1a51f7e0f4fd5b552fd8b6b74ec769ae3bdb2"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pace-metric.test.mjs",
+      "exit": 0,
+      "ms": 119,
+      "outputSha256": "65d5dd01ee1910dc38f98106001ed53de113edb9be67c501525a9bf6381e5144"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "90a130585631545f86f3cdf8463d72fa9dc93110b934b741b2ba97b60f490581",
+    "approach": "No new dependencies. `site/pace.mjs` follows the `site/forecast.mjs` pattern: one pure module shared by the browser and Node, reusing `completions` for once-per-task, earliest-time counting. The page reuses its tick loop and its `esc` and `dollars` helpers. The existing tests pinning stats output and the project list were updated. The full suite and the task test pass (484/484) on a trusted checkout of the current main, and the page's inline script passes `node --check`."
+  },
+  "ts": "2026-12-13T01:28:08.979Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "E3D5CBGVwrEtremDQV3LVNxEMXo6+38plGSOdrsTIaHeLnmj/LSsZ8vu2P/kvdG4mKxNLbDeESLzYahVibz/BQ=="
+}

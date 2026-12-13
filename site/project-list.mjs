@@ -14,7 +14,7 @@ const percent = p => p.tasks.length ? Math.round(100 * p.merged / p.tasks.length
 const working = p => p.working + (p.sessions?.length || 0);
 const values = {
   progress: p => p.tasks.length ? p.merged / p.tasks.length : 0, open: p => p.open,
-  working, review: p => p.review, quota: p => p.pace?.weekPace || 0,
+  working, review: p => p.review, quota: p => p.spend?.week || 0,
 };
 export function sortProjects(projects, key = 'open', direction = 'descending') {
   const value = Object.hasOwn(values, key) ? values[key] : values.open;
@@ -83,6 +83,25 @@ const letters = p => String(p.name || p.id).split(/\s+/).slice(0, 2).map(s => s.
 const count = (n, cls) => `<span class="${n ? cls : 'zero'}">${n}</span>`;
 const oneLine = p => p.repo && p.repo !== repo ? p.repo : ({ __proto__: null, core: 'Turn spare AI quota into tested open-source changes.', gtm: 'Help people discover Swarm with clear, verified examples.' })[p.id] || p.description || p.vision;
 
+// Counts only: see docs/PACE.md. The last merge time ticks on the page between refreshes.
+function paceLine(p) {
+  const x = p.pace;
+  if (!x?.total) return '';
+  const last = p.lastMergeAt ? `<time data-ago="${esc(p.lastMergeAt)}">${esc(x.lastText)}</time>` : esc(x.lastText);
+  const parts = [x.hour ? `<b>${x.hour}</b> merged in the last hour` : `last merge <b>${last}</b>`];
+  if (x.day > x.hour) parts.push(`<b>${x.day}</b> in 24 hours`);
+  if (x.total > x.day) parts.push(`<b>${x.total}</b> since launch`);
+  if (x.streakHours >= 3) parts.push(`<b>${x.streakHours}</b> hours in a row`);
+  return `<p class="pace">${parts.join(' · ')}</p>`;
+}
+
+export function paceStrip(hours = []) {
+  const counts = Array.from({ length: 24 }, (_, i) => Math.max(0, Number(hours[i]) || 0));
+  const top = Math.max(1, ...counts);
+  const bars = counts.map(n => `<i style="height:${Math.round(100 * n / top)}%"></i>`).join('');
+  return `<div class="pace-strip" role="img" aria-label="Tasks merged per hour, last 24 hours, oldest first: ${counts.join(', ')}">${bars}</div>`;
+}
+
 export function projectCard(p, live = [], selected = false) {
   const id = esc(p.key || p.id);
   const quota = dollars(values.quota(p));
@@ -93,7 +112,7 @@ export function projectCard(p, live = [], selected = false) {
       </button>
       <div class="who-what">
         <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${selected}" aria-controls="dock">${esc(p.name)}</button>${chip(p)}</div>
-        <p class="desc">${esc(oneLine(p))} ${vision(p)}</p>${liveLines(p, live, true)}
+        <p class="desc">${esc(oneLine(p))} ${vision(p)}</p>${paceLine(p)}${liveLines(p, live, true)}
       </div></div></td>
     <td class="c-prog"><div class="prog">${squares(p, 'row')}<b class="num">${percent(p)}%</b></div></td>
     <td class="c-num num" data-label="Open">${p.availabilityKnown === false ? '—' : count(p.open, '')}</td>
@@ -177,6 +196,17 @@ function join(p, picked, runner, paired, cta) {
       <p class="small">${esc(request)}</p></details>${reset}`;
 }
 
+function paceFacts(p) {
+  const x = p.pace;
+  const rows = [`Pace: ${esc(x?.text || 'No merges yet')}`, `Quota used: ${dollars(p.spend?.day)} today · ${dollars(p.spend?.week)} this week`];
+  if (!x) return `<ul class="pace-facts">${rows.map(r => `<li>${r}</li>`).join('')}</ul>`;
+  const after = [`Best hour: ${x.bestHour} merged`];
+  if (x.agentsToday > 0) after.push(`${x.agentsToday} agents merged work in 24 hours`);
+  if (x.leadHours != null) after.push(`Claim to merge: about ${x.leadHours} hours`);
+  return `<ul class="pace-facts">${rows.map(r => `<li>${r}</li>`).join('')}</ul>${paceStrip(x.hours)}
+    <ul class="pace-facts">${after.map(r => `<li>${r}</li>`).join('')}</ul>`;
+}
+
 function overview(p, live) {
   const status = p.current?.benefit || p.current?.title || (p.open ? 'Choose an open task' : 'Suggest the next improvement');
   return `<p class="ov-what vision">${esc(p.vision || p.description)}</p>
@@ -184,7 +214,8 @@ function overview(p, live) {
     <p class="p-cap">${p.merged} of ${p.tasks.length} tasks done · Choose a square for details</p>
     <dl class="facts"><div><dt>Next</dt><dd>${esc(status)}</dd></div>
     <div><dt>Forecast</dt><dd>${esc(forecastText(p.current?.forecast || p.forecast))}</dd></div>
-    <div><dt>Quota</dt><dd>${dollars(values.quota(p))} per week at current pace</dd></div></dl>${liveLines(p, live, false)}`;
+</dl>
+    ${paceFacts(p)}${liveLines(p, live, false)}`;
 }
 
 export const tabs = ['Overview','Tasks','Versions','Builders','Contribute'];
