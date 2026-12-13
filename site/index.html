@@ -652,7 +652,8 @@ input, textarea { min-width: 0; }
     <ul class="stream" id="stream" aria-live="polite"><li class="muted">Loading</li></ul>
     <div class="signals-note muted">
       <span id="source-times"></span>
-      <button type="button" id="check-now">Refresh from GitHub</button>
+      <button type="button" id="check-now">Refresh board</button>
+      <span id="refresh-note" role="status"></span>
       <span id="repo-pulls"></span>
       <a href="https://github.com/serg1210/swarm/issues">Open issues</a>
       <a href="https://github.com/serg1210/swarm/milestone/1">Public launch backlog</a>
@@ -742,9 +743,9 @@ input, textarea { min-width: 0; }
 <script type="importmap">
 {
   "imports": {
-    "./activity-budget.mjs": "./activity-budget.mjs?v=d5a8d7329df1",
-    "./activity-source.mjs": "./activity-source.mjs?v=d34e68543071",
-    "./activity.mjs": "./activity.mjs?v=5a3f865550d6",
+    "./activity-budget.mjs": "./activity-budget.mjs?v=1e5ddd939c6c",
+    "./activity-source.mjs": "./activity-source.mjs?v=74823f9d8c63",
+    "./activity.mjs": "./activity.mjs?v=3f56e93fd129",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=d8d674dc28d5",
     "./first.mjs": "./first.mjs?v=f698280fb9e1",
@@ -757,7 +758,7 @@ input, textarea { min-width: 0; }
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=f57e54eed824",
     "./project-list.mjs": "./project-list.mjs?v=5fb4a04d8539",
-    "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
+    "./refresh-board.mjs": "./refresh-board.mjs?v=c6c236c9f63b",
     "./route-project.mjs": "./route-project.mjs?v=0753ba320976",
     "./story.mjs": "./story.mjs?v=d828e4f36a5d",
     "./stream.mjs": "./stream.mjs?v=8389880f9887",
@@ -1596,12 +1597,15 @@ input, textarea { min-width: 0; }
   function tick(expire = true) {
     const now = Date.now();
     if (expire && (now >= S.expires || now < S.lastTick)) return render();
+    if (manualAfter && now >= manualAfter) {
+      manualAfter = 0;
+      $('refresh-note').textContent = '';
+    }
     S.lastTick = now;
     const check = $('check-now');
-    const retryIn = Math.ceil((Math.max(manualAfter, ...Object.values(nextTry)) - now) / 1000);
-    check.disabled = syncing || now < holdUntil || retryIn > 0;
-    check.textContent = syncing ? 'Checking GitHub…' : now < holdUntil
-      ? 'Retry after ' + new Date(holdUntil).toLocaleTimeString() : retryIn > 0 ? 'Refresh in ' + retryIn + 's' : 'Refresh from GitHub';
+    const retryIn = Math.ceil((manualAfter - now) / 1000);
+    check.disabled = syncing || readingSnapshot || retryIn > 0;
+    check.textContent = syncing || readingSnapshot ? 'Checking board…' : retryIn > 0 ? 'Refresh in ' + retryIn + 's' : 'Refresh board';
     for (const t of document.querySelectorAll('time[data-at]')) {
       t.textContent = elapsed(t.dataset.at, Date.now());
     }
@@ -1629,10 +1633,11 @@ input, textarea { min-width: 0; }
   let manualAfter = 0;
   $('check-now').addEventListener('click', async () => {
     const now = Date.now();
-    if (syncing || document.hidden || now < holdUntil || now < manualAfter) return;
+    if (syncing || readingSnapshot || document.hidden || now < manualAfter) return;
     manualAfter = now + 30000;
     $('check-now').disabled = true;
-    await sync(true);
+    $('refresh-note').textContent = 'Checking for new activity…';
+    await poll(true);
     tick();
   });
   function restore() {
@@ -1651,8 +1656,8 @@ input, textarea { min-width: 0; }
   }
   // Each sort=updated page has its own validator, including older open PRs.
   const pages = new Map();
-  async function get(kind, path, repo) {
-    if (!reservePage(localStorage, { now: Date.now(), hidden: document.hidden, until: holdUntil })) throw Error('Poll paused');
+  async function get(kind, path, repo, automatic) {
+    if (!reservePage(localStorage, { automatic, now: Date.now(), hidden: document.hidden, until: holdUntil })) throw Error('Poll paused');
     const key = repo + path;
     if (Date.now() < holdUntil) throw Error('Waiting for GitHub');
     const cached = pages.get(key);
@@ -1668,7 +1673,8 @@ input, textarea { min-width: 0; }
     else pages.delete(key);
     return rows;
   }
-  async function refresh(manual) {
+  async function refresh(manual = false) {
+    let checks = 0, failed = 0;
     if (restore()) render();
     const selected = currentModel?.projects.find(p => p.key === S.selected);
     const repos = new Set([S.pending?.repo, selected?.repo, REPO]);
@@ -1679,14 +1685,17 @@ input, textarea { min-width: 0; }
         const now = Date.now(), key = repo + ':' + kind;
         let requests;
         try { requests = JSON.parse(localStorage.getItem(budgetKey) || '[]'); } catch { continue; }
-        const policy = { now, hidden: document.hidden, until: holdUntil, requests };
+        const policy = { now, hidden: document.hidden, until: holdUntil, requests, automatic: !manual,
+          urgent: Boolean(S.pending || currentModel?.active || state[kind]?.failed) };
         if (state[kind]?.at > now) delete state[kind];
         if (now < nextTry[key] || !nextRead(manual ? [] : [state[kind]], policy, freshFor[kind]).poll) continue;
+        checks++;
         nextTry[key] = now + 30000;
         try {
-          const rows = await readActivity(kind, path => get(kind, path, repo), now, repo);
+          const rows = await readActivity(kind, path => get(kind, path, repo, !manual), now, repo);
           accept(state, { [kind]: { at: now, rows, source: 'github' } }, Date.now(), repo);
         } catch {
+          failed++;
           if (state[kind] && state[kind].at <= now) state[kind].failed = true;
         }
         restore();
@@ -1694,6 +1703,7 @@ input, textarea { min-width: 0; }
         render();
       }
     }
+    return { checks, failed };
   }
   async function sync(manual = false) {
     if (syncing || document.hidden) return;
@@ -1701,8 +1711,18 @@ input, textarea { min-width: 0; }
     try {
       let locks;
       try { locks = navigator.locks; } catch { /* Some private browsing modes disable locks. */ }
-      if (locks) await locks.request(cacheKey, () => refresh(manual));
       // Without a cross-tab lock rely on the shared snapshot alone.
+      if (locks) {
+        let acquired = false;
+        try {
+          return await locks.request(cacheKey, () => {
+            acquired = true;
+            return refresh(manual);
+          });
+        } catch (error) {
+          if (acquired) throw error;
+        }
+      }
     } finally { syncing = false; }
   }
   async function snapshot() {
@@ -1723,20 +1743,30 @@ input, textarea { min-width: 0; }
         S.data = data;
       }
       if (newer || changed) render();
+      return true;
     } catch { /* Keep the previous ledger during a transient outage. */ }
   }
   let readingSnapshot = false;
-  async function poll() {
+  async function poll(manual = false) {
     if (document.hidden || readingSnapshot) return;
     readingSnapshot = true;
-    try { await snapshot(); } finally { readingSnapshot = false; }
+    let shared;
+    try { shared = await snapshot(); } finally { readingSnapshot = false; }
     if (!S.data) {
+      if (manual) $('refresh-note').textContent = 'Shared data unavailable. Retrying automatically.';
       const fallback = `<p class="muted">Retrying the project list… <a href="https://github.com/${REPO}/tree/main/.swarm/projects">Browse tasks on GitHub</a>.</p>`;
       put('first-task', fallback);
       put('project-rows', '<tr><td colspan="7">' + fallback + '</td></tr>');
       return;
     }
-    await sync();
+    const direct = await sync(manual);
+    if (manual) {
+      const message = direct?.failed ? 'Some GitHub reads failed. Check the timestamps above.'
+        : direct?.checks ? 'Checked GitHub. See the latest timestamps above.'
+        : shared ? 'Checked the shared feed only.' : 'Shared feed unavailable.';
+      const retry = holdUntil > Date.now() ? ' GitHub can retry after ' + new Date(holdUntil).toLocaleTimeString() + '.' : '';
+      $('refresh-note').textContent = message + retry;
+    }
   }
   restore();
   poll();
@@ -1749,7 +1779,7 @@ input, textarea { min-width: 0; }
   }, 10000);
   setInterval(tick, 1000);
   window.addEventListener('storage', e => { if (e.key === cacheKey && restore()) render(); });
-  window.addEventListener('online', poll);
+  window.addEventListener('online', () => poll());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); poll(); } });
 </script>
 </body>

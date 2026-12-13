@@ -5,5 +5,5 @@ export function activitySource(samples, now, ttl) {
         !['pages', 'github'].includes(s.source)) continue;
     if (!sample || s.at > sample.at || (s.at === sample.at && s.source === 'pages')) sample = s;
   }
-  return { sample, state: !sample ? 'unknown' : now - sample.at < ttl ? 'fresh' : 'stale' };
+  return { sample, state: !sample ? 'unknown' : !sample.failed && now - sample.at < ttl ? 'fresh' : 'stale' };
 }

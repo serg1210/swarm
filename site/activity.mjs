@@ -92,7 +92,16 @@ export function accept(state, data, now = Date.now(), scope = repo) {
   let changed = false;
   for (const kind of feeds) {
     const sample = data?.[kind];
-    if (!Number.isSafeInteger(sample?.at) || sample.at < (state[kind]?.at || 0) ||
+    // Another tab can invalidate the same read without advancing its timestamp.
+    // An unchanged snapshot must not resurrect it. Only accept failure metadata.
+    const previous = state[kind];
+    if (previous && sample?.at === previous.at && sample.source === previous.source &&
+        sample.failed === true && !previous.failed) {
+      previous.failed = true;
+      changed = true;
+      continue;
+    }
+    if (!Number.isSafeInteger(sample?.at) || sample.at < (previous?.at || 0) ||
         (sample.at === state[kind]?.at && (sample.source !== 'pages' || state[kind].source === 'pages')) ||
         sample.at > now || now - sample.at >= 86400000) continue;
     try {
