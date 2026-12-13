@@ -38,10 +38,6 @@ export function run(cmd, args = [], opts = {}) {
   const { cwd, env, input, timeoutMs = 0, maxBuffer = 8 * 1024 * 1024, onStdout } = opts;
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
-    // A runner can refuse a job (e.g. expired login) before reading its prompt.
-    // Wait for the exit status and diagnostics instead of crashing on EPIPE.
-    let inputError;
-    child.stdin.on('error', err => { inputError = err; });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -52,6 +48,13 @@ export function run(cmd, args = [], opts = {}) {
       if (onStdout) onStdout(s, child);
     });
     child.stderr.on('data', (d) => (stderr = cap(stderr, d.toString())));
+    // A command can exit before reading all its input. Keep its actual exit
+    // status and diagnostics, but surface unrelated failures writing to stdin.
+    let inputError;
+    child.stdin.on('error', err => {
+      if (err.code !== 'EPIPE' && err.code !== 'ECONNRESET') return reject(err);
+      inputError = err;
+    });
     const timer = timeoutMs
       ? setTimeout(() => {
           timedOut = true;

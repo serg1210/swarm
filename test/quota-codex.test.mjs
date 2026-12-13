@@ -56,7 +56,9 @@ const event = (rate_limits, at = now) => JSON.stringify({
 
 test('only live parsing identifies the confirmed weekly-only Codex plan', () => {
   const expected = { status: 'allowed', fiveHour: null, weekly, weeklyOnly: true };
-  assert.deepEqual(normalizeCodexLimits(limits, now), expected);
+  for (const plan_type of [limits.plan_type, 'pro', 'team', 'unknown', undefined]) {
+    assert.deepEqual(normalizeCodexLimits({ ...limits, plan_type }, now), expected);
+  }
   assert.deepEqual(normalizeCodexLimits({ ...limits, primary: null, secondary: primary }, now), expected);
   assert.deepEqual(parseRollout(event(limits), { now }), expected);
   assert.deepEqual(parseRollout(event(limits)), { status: 'allowed', fiveHour: weekly, weekly: null });
@@ -68,7 +70,7 @@ test('only live parsing identifies the confirmed weekly-only Codex plan', () => 
 
 test('ambiguous metadata and broken or expired windows never prove weekly-only quota', () => {
   for (const change of [
-    { plan_type: 'pro' }, { plan_type: undefined }, { limit_id: undefined }, { limit_id: 'other' },
+    { limit_id: undefined }, { limit_id: 'other' },
     { secondary: undefined }, { secondary: {} }, { secondary: { ...primary, window_minutes: 300, resets_at: 1 } },
     { secondary: primary, primary: undefined }, { status: 'unknown' },
     ...[{ resets_at: 1 }, { resets_at: String(primary.resets_at) }, { used_percent: -1 },
@@ -100,7 +102,7 @@ test('the newest rollout wins across both formats, with no fallback on corruptio
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const plain = path.join(dir, 'rollout-a.jsonl'), archive = path.join(dir, 'rollout-b.jsonl.zst');
   const older = new Date(now - 60_000);
-  fs.writeFileSync(plain, event({ ...limits, plan_type: 'pro' }));
+  fs.writeFileSync(plain, event({ ...limits, limit_id: undefined }));
   fs.utimesSync(plain, older, older);
   fs.writeFileSync(archive, event(limits));
   assert.equal(latestRollout(dir), archive);

@@ -62,10 +62,10 @@ for (const plan of ['dual', 'weekly']) test('local board with stub Codex and Doc
   const base = git('rev-parse', 'HEAD');
   const pilot = spawnSync(process.execPath, [bin, 'pilot', '--repo', repo, '--project', 'demo', '--json'], { env, encoding: 'utf8' });
   assert.equal(pilot.status, 0, pilot.stderr);
-  const plan = JSON.parse(pilot.stdout);
-  assert.deepEqual(plan.tasks.map(t => t.task), ['demo/a', 'demo/b']);
-  assert.equal(plan.shortage, 3);
-  assert.ok(plan.tasks.every(t => !t.preview.includes('--start')));
+  const previewPlan = JSON.parse(pilot.stdout);
+  assert.deepEqual(previewPlan.tasks.map(t => t.task), ['demo/a', 'demo/b']);
+  assert.equal(previewPlan.shortage, 3);
+  assert.ok(previewPlan.tasks.every(t => !t.preview.includes('--start')));
   write(path.join(root, 'codex'), '#!/bin/sh\necho called > "$CODEX_HOME/runner-called"\nexit 1\n');
   const result = first('--json', '--task', 'demo/b');
   assert.equal(fs.existsSync(path.join(root, 'runner-called')), false);
@@ -105,7 +105,7 @@ exit 1
     const win = minutes => ({ used_percent: used, window_minutes: minutes, resets_at: Math.floor(Date.now() / 1000) + 600 });
     write(path.join(root, 'sessions/rollout-example.jsonl'), JSON.stringify({ timestamp: new Date().toISOString(), type: 'token_count',
       rate_limits: plan === 'weekly'
-        ? { limit_id: 'codex', plan_type: 'self_serve_business_prolite', primary: win(10080), secondary: null }
+        ? { limit_id: 'codex', plan_type: 'pro', primary: win(10080), secondary: null }
         : { primary: win(300), secondary: win(10080) } }));
   };
   env.STUB_LOGIN_STATUS = '1';

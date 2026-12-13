@@ -11,9 +11,33 @@ export { inWords, SIZE_WEIGHT } from './forecast.mjs';
 const weight = (task) => SIZE_WEIGHT[task?.size] ?? 2;
 const listed = (project) => Array.isArray(project.milestones) ? project.milestones.filter((m) => m && typeof m === 'object') : [];
 
+/** First unfinished version per project and the following version, skipping unloaded tasks. */
+export function versionFocus(projects, rows) {
+  const states = new Map(rows.map(({ task, state }) => [task.ref, state]));
+  const current = new Set();
+  const next = new Set();
+  for (const project of projects) {
+    let foundCurrent = false;
+    for (const m of listed(project)) {
+      if (!Array.isArray(m.tasks)) continue;
+      const refs = m.tasks.map((id) => `${project.id}/${id}`).filter((ref) => states.has(ref));
+      if (!refs.length) continue;
+      if (foundCurrent) {
+        for (const ref of refs) next.add(ref);
+        break;
+      }
+      if (refs.some((ref) => states.get(ref) !== 'done')) {
+        for (const ref of refs) current.add(ref);
+        foundCurrent = true;
+      }
+    }
+  }
+  return { current, next };
+}
+
 /**
  * Milestones of one project with their progress, in the order listed.
- * project: { tasks: [{ id, ref, title, size, outcome? }], milestones?: [{ id, title, benefit, tasks: [id], target? }] }
+ * project: { tasks: [{ id, ref, title, size, outcome? }], milestones?: [{ id, title, benefit, tasks: [id], target?, stage?, demo? }] }
  * state:   (task) => 'done' | 'review' | 'working' | 'open'
  */
 export function milestoneProgress(project, state) {
@@ -29,6 +53,8 @@ export function milestoneProgress(project, state) {
       title: m.title || m.id,
       benefit: m.benefit || '',
       target: m.target || null,
+      stage: m.stage ?? null,
+      demo: m.demo ?? null,
       tasks: tasks.map((t) => ({ ref: t.ref, title: t.title, outcome: t.outcome ?? null, size: t.size, state: t.state, ...(t.since && { since: t.since }) })),
       total: tasks.length,
       done,
@@ -114,7 +140,9 @@ export function roadmap(project, { state, history, promiseHistory, mergedAt = []
 /** The latest merge among a milestone's tasks, as recorded, or undefined when none is known. */
 function finishedAt(m, records) {
   const refs = new Set(m.tasks.map((t) => t.ref));
-  return records.filter((r) => refs.has(r.ref) && Number.isFinite(Date.parse(r.mergedAt)))
+  const valid = records.filter((r) => refs.has(r.ref) && Number.isFinite(Date.parse(r.mergedAt)));
+  if (new Set(valid.map(r => r.ref)).size !== refs.size) return undefined;
+  return valid
     .reduce((last, r) => (last && Date.parse(last) >= Date.parse(r.mergedAt) ? last : r.mergedAt), undefined);
 }
 
@@ -127,7 +155,9 @@ function addPromises(specs, milestones, records, now) {
   milestones.forEach((m, i) => {
     const opened = isoDate(specs[i].opened) ? Date.parse(specs[i].opened) : NaN;
     if (!Number.isFinite(opened) || !milestones.slice(0, i).every((p) => p.complete)) return;
-    const openedAt = new Date(Math.max(opened, i ? Date.parse(finishedAt(milestones[i - 1], records)) || 0 : 0));
+    const prior = i && finishedAt(milestones[i - 1], records);
+    if (i && !prior) return; // No defensible start time when a maintainer merge is undated.
+    const openedAt = new Date(Math.max(opened, prior ? Date.parse(prior) : 0));
     // forecast() ignores merges after `now`, so the promise only sees what was known at open.
     const f = forecast({ tasks: m.tasks.map((t) => ({ ...t, state: 'open' })), history: records, now: openedAt });
     let record = freezePromise({ id: m.id, openedAt, forecast: f });

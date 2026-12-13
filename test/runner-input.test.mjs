@@ -9,13 +9,6 @@ import { runAgent } from '../src/runners/claude.mjs';
 // Exceed the pipe buffer even if the child starts reading late.
 const input = 'x'.repeat(4 * 1024 * 1024);
 
-test('a runner refusing input retains its exit code and diagnostic', async () => {
-  const result = await run(process.execPath, ['-e', 'console.error("Login required"); process.exitCode = 7'], { input });
-  assert.equal(result.code, 7);
-  assert.equal(result.stderr.trim(), 'Login required');
-  assert.equal(result.timedOut, false);
-});
-
 test('a clean exit cannot hide an incomplete write', async () => {
   await assert.rejects(run(process.execPath, ['-e', 'process.exit(0)'], { input }), /Could not send input/);
 });

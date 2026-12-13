@@ -102,13 +102,40 @@ test('lint checks milestones', () => {
   assert.match(text([{ id: '1', benefit: 'x', tasks: ['a'], target: 'someday' }]), /target must be a date/);
 });
 
+test('the ten-task limit applies to each release independently', () => {
+  const ids = Array.from({ length: 11 }, (_, i) => `t${i}`);
+  const release = (id, tasks) => ({ id, benefit: 'Play', tasks });
+  const split = [release('1', ids.slice(0, 10)), release('2', ids.slice(10))];
+  assert.deepEqual(lintRepo(repo({ milestones: split }, ids)), []);
+  const [problem] = lintRepo(repo({ milestones: [release('1', ids)] }, ids));
+  assert.equal(problem.problem, 'milestone "1" has 11 tasks; split it so each version ships within about a week (10 at most)');
+});
+
+test('milestones accept only known stages and well-formed HTTPS demos without credentials', () => {
+  const errors = (stage, demo) => lintRepo(repo({ milestones: [{ id: '1', tasks: ['a'], benefit: 'Play', stage, demo }] }))
+    .map((item) => item.problem);
+  for (const stage of ['playable', 'vertical-slice', 'alpha', 'beta', '1.0']) {
+    assert.deepEqual(errors(stage, 'https://example.org/play?a=1&b=2'), []);
+  }
+  assert.deepEqual(errors(1), ['milestone "1": stage must be one of playable, vertical-slice, alpha, beta, 1.0']);
+  for (const demo of [null, 'https://', 'https:///example.org', 'https://user:pass@example.org', 'https://bad host', 'http://example.org']) {
+    assert.deepEqual(errors('alpha', demo), ['milestone "1": demo must be an https:// address']);
+  }
+  const [m] = milestoneProgress(project, () => 'open');
+  assert.equal(m.stage, null);
+  assert.equal(m.demo, null);
+});
+
 test('site-data and stats carry the milestones', () => {
-  const dir = repo({ milestones: [{ id: '1.0', title: 'v1.0', benefit: 'Drive', tasks: ['a', 'b'] }] }, ['a', 'b', 'c']);
+  const demo = 'https://example.org/play?a=1&b=2';
+  const dir = repo({ milestones: [{ id: '1.0', title: 'v1.0', benefit: 'Drive', tasks: ['a', 'b'], stage: 'beta', demo }] }, ['a', 'b', 'c']);
   const data = JSON.parse(execFileSync(process.execPath, [path.join(root, 'bin', 'swarm.mjs'), 'site-data', '--cwd', dir], { encoding: 'utf8' }));
   const p = data.projects[0];
   assert.equal(p.currentMilestone, '1.0');
   assert.equal(p.backlog, 1);
   assert.equal(p.milestones[0].total, 2);
+  assert.equal(p.milestones[0].stage, 'beta');
+  assert.equal(p.milestones[0].demo, demo);
   assert.equal(p.milestone.line, '0% ready, no pace yet. Drive');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-ms-home-'));
   const text = execFileSync(process.execPath, [path.join(root, 'bin', 'swarm.mjs'), 'stats', '--cwd', dir], { encoding: 'utf8', env: { ...process.env, SWARM_HOME: home } });

@@ -12,8 +12,12 @@ export const BOOST_CHOICES_USD = [5, 20, 50];
  * another project, this week's milestone, and always last an invite to share. The boost offer has
  * no single action: it carries `choices` `{ label, action }`, one per amount and one with no limit.
  */
-export function nextOffers({ briefing, stats = null, site = SITE, boostChoices = BOOST_CHOICES_USD }) {
+export function nextOffers({ briefing, stats = null, site = SITE, boostChoices = BOOST_CHOICES_USD, boostEffects = {}, shipped = [] }) {
   const offers = [];
+  if (shipped.length) {
+    const { text, share } = shipped[0];
+    offers.push({ kind: 'shipped', label: text, detail: share, copy: share, action: { copy: share } });
+  }
   const next = briefing?.next;
   if (next && !briefing.blocked) {
     const [repo, project] = String(next.project).split('#');
@@ -23,7 +27,17 @@ export function nextOffers({ briefing, stats = null, site = SITE, boostChoices =
       offers.push({ kind: 'another', label: 'Do one more', detail, action: { tool: 'swarm_donate', args: { repo, project, task: next.task, max_tasks: 1 } } });
     }
     const choices = [
-      ...boostChoices.map((usd) => ({ label: `$${usd}`, action: { tool: 'swarm_donate', args: { boost_usd: usd, repo, project } } })),
+      ...boostChoices.map((usd) => {
+        const choice = { label: `$${usd}`, action: { tool: 'swarm_donate', args: { boost_usd: usd, repo, project } } };
+        const hours = boostEffects?.[usd];
+        if (Number.isFinite(hours) && hours >= 0.5) {
+          if (briefing.boostMilestone) choice.action.args.milestone = briefing.boostMilestone;
+          const count = Math.round(hours < 36 ? hours : hours / 24);
+          const unit = hours < 36 ? 'hour' : 'day';
+          choice.detail = `likely about ${count} ${unit}${count === 1 ? '' : 's'} sooner`;
+        }
+        return choice;
+      }),
       { label: 'No limit', detail: 'runs until your plan stops it', action: { tool: 'swarm_donate', args: { boost_unlimited: true, repo, project } } },
     ];
     offers.push({ kind: 'boost', label: `Boost ${shortTitle(next.projectName, 3)}`, choices });

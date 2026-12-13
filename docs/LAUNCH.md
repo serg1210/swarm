@@ -116,8 +116,8 @@ small to try. The [original pilot](PILOT.md) needs enough ready tasks for each p
    enforce the reserve and current limits even if forecast pacing is disabled.
    The forecast alone can defer ordinary donations but cannot block this attempt.
    Codex estimates cost and cannot enforce a dollar cap.
-   Require both current windows unless the Codex bucket explicitly reports
-   `self_serve_business_prolite`, a live weekly window and a null companion.
+   Require both current windows unless the Codex bucket explicitly reports a
+   live weekly window with a null companion. The plan name does not determine eligibility.
    Missing data, rejection and expired windows cannot establish that exception.
 
 ### Evidence for the Codex start in [#228](https://github.com/serg1210/swarm/issues/228)

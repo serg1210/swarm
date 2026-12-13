@@ -1,7 +1,7 @@
 import { slug, validTask } from './catalog-entries.mjs';
 
 export const eligible = t => slug(t?.repo) && validTask(t.ref) && t.state === 'open' &&
-  t.size === 'S' && t.claimable === true && t.available !== false && !t.unpublished && !t.claims?.length;
+  t.size === 'S' && t.claimable === true && (!Object.hasOwn(t, 'published') || t.published === true) && t.available !== false && !t.unpublished && !t.claims?.length;
 
 export function starterCount(rows, target = 20) {
   const unique = new Set(), repos = new Set();
