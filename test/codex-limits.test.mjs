@@ -1,0 +1,71 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { accountQuota, readAccountQuota } from '../src/codex-limits.mjs';
+import { probeQuota } from '../src/runners/codex.mjs';
+
+const window = mins => ({ windowDurationMins: mins, usedPercent: 9, resetsAt: Math.floor(Date.now()/1000) + 600 });
+const lite = { limitId: 'codex', planType: 'self_serve_business_prolite', primary: window(10080), secondary: null };
+const account = { ordinaryUsageAllowed: true, rateLimitsByLimitId: { codex: lite } };
+
+test('use the Codex bucket and honor account refusals even with low utilization', () => {
+  const other = { ...lite, limitId: 'other' };
+  const old = { rateLimits: { ...lite, planType: 'plus', secondary: window(300) } };
+  assert.equal(accountQuota(old).fiveHour.utilization, 0.09);
+  assert.equal(accountQuota({ ...account, rateLimits: other }).weeklyOnly, true);
+  assert.equal(accountQuota({ ...old, rateLimitsByLimitId: { other } }), null);
+  assert.equal(accountQuota({ rateLimits: other }), null);
+  assert.equal(accountQuota({ ...account, ordinaryUsageAllowed: null }), null);
+  assert.equal(accountQuota({ ...account, ordinaryUsageAllowed: false }).status, 'rejected');
+  for (const refusal of [{ rateLimitReachedType: 'reached' }, { spendControlReached: true },
+    { individualLimit: { remainingPercent: 0 } }]) {
+    assert.equal(accountQuota({ rateLimits: { ...lite, ...refusal } }).status, 'rejected');
+  }
+  assert.equal(accountQuota({ rateLimits: { ...lite, secondary: undefined } }).weeklyOnly, undefined);
+  assert.equal(accountQuota({ rateLimits: { ...lite, primary: { ...lite.primary, resetsAt: 0 } } }), null);
+});
+
+function stub(t, body) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'limits-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'codex'), '#!/bin/sh\n[ "$*" = app-server ] || exit 1\n' + body, { mode: 0o755 });
+  return root;
+}
+
+test('guided cold start asks only for account limits, passive probes stay local', async t => {
+  const root = stub(t, `read -r one; echo "$one" >> "$CODEX_HOME/log"
+echo '{"method":"notice"}'
+echo '{"id":1,"result":{}}'
+read -r two; read -r three
+echo "$two" >> "$CODEX_HOME/log"
+echo "$three" >> "$CODEX_HOME/log"
+echo '${JSON.stringify({ id: 2, result: account })}'
+`);
+  const before = { ...process.env };
+  t.after(() => { process.env = before; });
+  process.env.CODEX_HOME = root;
+  process.env.PATH = root;
+  assert.equal(await probeQuota(), null);
+  const log = path.join(root, 'log');
+  assert.equal(fs.existsSync(log), false);
+  assert.equal((await probeQuota({ guided: true })).weeklyOnly, true);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line).method),
+    ['initialize', 'initialized', 'account/rateLimits/read']);
+  fs.mkdirSync(path.join(root, 'sessions'));
+  fs.writeFileSync(path.join(root, 'sessions/rollout-local.jsonl'), JSON.stringify({
+    timestamp: new Date().toISOString(), type: 'token_count', rate_limits: { status: 'rejected' },
+  }));
+  assert.equal((await probeQuota({ guided: true })).status, 'rejected');
+  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').length, 3);
+});
+
+test('missing, unresponsive, malformed and failed servers stop safely', async t => {
+  for (const body of ['read -r one; read -r two', 'echo malformed', 'echo \'{"id":1,"error":"private"}\'',
+    'while true; do echo 123456789012345678901234567890; done']) {
+    const executable = path.join(stub(t, body), 'codex');
+    assert.equal(await readAccountQuota({ executable, timeoutMs: 200 }), null);
+  }
+  assert.equal(await readAccountQuota({ executable: path.join(stub(t, ''), 'missing') }), null);
+});

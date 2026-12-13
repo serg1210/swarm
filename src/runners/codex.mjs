@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { run, keepTail } from '../util.mjs';
 import { readCodexQuota } from '../quota-codex.mjs';
+import { readAccountQuota } from '../codex-limits.mjs';
 import { codexModel } from '../report.mjs';
 
 export const name = 'codex';
@@ -129,6 +130,8 @@ function readConfig() {
   }
 }
 
-export async function probeQuota() {
-  return readCodexQuota(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'));
+export async function probeQuota({ guided = false } = {}) {
+  const local = readCodexQuota(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'));
+  // A guided refresh may fill a gap, never override an existing refusal.
+  return guided && !local ? readAccountQuota() : local;
 }

@@ -132,13 +132,15 @@ Three differences from the Claude runner:
 
 - Codex reads and edits through a shell inside its own sandbox (no network, writes confined to
   the task's clone). The Claude runner gets file tools and no shell at all.
-- Check `swarm quota --runner codex`. Swarm reads up to the last MiB of the newest
-  rollout under `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Only timestamps
-  and usage windows inform the estimate. Session text stays local. Samples older than
-  15 minutes and expired windows are ignored. Without a recent sample the command
-  prints `codex does not report quota windows here.`; use Codex once and try again.
-  A normal run can proceed with unknown quota. For a first contribution run `swarm first` and add `--runner codex` to the
-  start command. This requires both current windows and makes one attempt.
+- `swarm quota --runner codex` uses the newest plain or compressed rollout under
+  `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Swarm examines the last MiB,
+  ignores samples older than 15 minutes and discards expired windows. Compressed
+  input is limited to 8 MiB and 16 MiB decoded. Older Node versions need the
+  `zstd` executable to decode it. Session text stays local.
+  A regular run may proceed with unknown quota. For a guided first task, sign in
+  with `codex login` and add `--runner codex` to the start command. If there is
+  no recent reading, Swarm requests limits from the Codex CLI without starting
+  a turn. See [the guided start checks](FIRST-CONTRIBUTION.md).
 - Codex reports tokens, not cost. Swarm estimates the cost from OpenAI's list prices for
   known models and marks it `usage.costEstimated` in the receipt; other models show $0.00.
 

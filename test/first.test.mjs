@@ -33,7 +33,7 @@ test('recommend small verified work, keep other states out, never substitute a c
   }
 });
 
-test('a preview and an explicit start exercise a local board, with stub Codex and Docker CLIs', t => {
+for (const plan of ['dual', 'weekly']) test('local board with stub Codex and Docker, ' + plan + ' quota', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'first-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "repo with 'quote");
@@ -66,7 +66,9 @@ test('a preview and an explicit start exercise a local board, with stub Codex an
   assert.deepEqual(plan.tasks.map(t => t.task), ['demo/a', 'demo/b']);
   assert.equal(plan.shortage, 3);
   assert.ok(plan.tasks.every(t => !t.preview.includes('--start')));
+  write(path.join(root, 'codex'), '#!/bin/sh\necho called > "$CODEX_HOME/runner-called"\nexit 1\n');
   const result = first('--json', '--task', 'demo/b');
+  assert.equal(fs.existsSync(path.join(root, 'runner-called')), false);
   assert.equal(result.status, 0, result.stderr);
   const preview = JSON.parse(result.stdout);
   assert.equal(preview.task, 'demo/b');
@@ -80,6 +82,10 @@ test('a preview and an explicit start exercise a local board, with stub Codex an
   assert.notEqual(first(...args, '--force').status, 0);
   write(path.join(home, 'config.json'), '{"sandbox":"docker"}');
   write(path.join(root, 'codex'), `#!/bin/sh
+if [ "$*" = "login status" ]; then exit "\${STUB_LOGIN_STATUS:-0}"; fi
+if [ "$1" = app-server ]; then exit 1; fi
+if [ "$1" != exec ]; then exit 2; fi
+echo started >> "$CODEX_HOME/starts"
 cat >/dev/null
 echo ok > change.txt
 echo '{"type":"turn.completed","usage":{"input_tokens":1}}'
@@ -94,18 +100,25 @@ exit 1
   const quota = used => {
     const win = minutes => ({ used_percent: used, window_minutes: minutes, resets_at: Math.floor(Date.now() / 1000) + 600 });
     write(path.join(root, 'sessions/rollout-example.jsonl'), JSON.stringify({ timestamp: new Date().toISOString(), type: 'token_count',
-      rate_limits: { primary: win(300), secondary: win(10080) } }));
+      rate_limits: plan === 'weekly'
+        ? { limit_id: 'codex', plan_type: 'self_serve_business_prolite', primary: win(10080), secondary: null }
+        : { primary: win(300), secondary: win(10080) } }));
   };
+  env.STUB_LOGIN_STATUS = '1';
+  assert.match(first(...args).stderr, /codex login/);
+  delete env.STUB_LOGIN_STATUS;
   assert.match(first(...args).stderr, /both current quota windows/);
   quota(92);
   assert.match(first(...args).stderr, /reserve/);
   assert.equal(git('for-each-ref', 'refs/swarm'), '');
   assert.equal(fs.existsSync(path.join(home, 'identity.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'starts')), false);
   quota(5);
   const started = first(...args);
   assert.equal(started.status, 0, started.stderr + started.stdout);
   assert.match(started.stdout, /Submitted demo\/b/);
   assert.match(git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm'), /^refs\/heads\/swarm\/demo\/b\/[a-f0-9]+$/);
   assert.match(first(...args).stderr, /Task unavailable/);
+  assert.equal(fs.readFileSync(path.join(root, 'starts'), 'utf8'), 'started\n');
   assert.equal(JSON.parse(first('--json').stdout).task, 'demo/a');
 });
