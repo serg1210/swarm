@@ -20,8 +20,9 @@ nothing. See `docs/RELEASES.md`, "Three layers".
   - `receipts` are merged receipts (`project`, `task`, `ts`, `signer.handle`). Each task counts
     once, by its earliest receipt overall, and only when that receipt's `ts` is after
     `now - 24 hours` and not after `now`. Pace (`docs/PACE.md`, `site/pace.mjs`) counts merges
-    from the same history entries through `completions`; the digest uses `completions` too, so
-    its count matches pace's 24-hour count. A task first merged before the window does not count
+    from the same history entries through `completions`; the digest maps each receipt's `ts`
+    to `mergedAt` and uses `completions` too, so its count matches pace's 24-hour count on the
+    same history. A task first merged before the window does not count
     again today.
   - `projects` are `{ id, name, tasks: [{ id, title }], milestones?: [{ id, title, tasks: [id] }] }`.
   - The first line is `# Swarm, <YYYY-MM-DD of now in UTC>: <n> task|tasks merged`, or

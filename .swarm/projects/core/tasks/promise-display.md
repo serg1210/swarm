@@ -45,7 +45,10 @@ shared. See `docs/RELEASES.md`, steps 3 and 5.
 - `site/project-list.mjs` (the module `site/index.html` renders; `site/cards.mjs` `projectCard`
   is no longer shown): where it prints a version's forecast with `forecastText`, a version with a
   `promise` shows ` · <promiseLine>` after it; a shipped version shows its margin. Values are
-  HTML-escaped.
+  HTML-escaped. The page gets `promise` from the published site data: `roadmap` adds it to each
+  milestone, and `liveProject` in `site/cards.mjs` keeps it through `...ms`. The browser
+  recomputes the forecast, so `project-list.mjs` sets `likelyAt` itself from the version's live
+  `forecast.likely` hours at render time.
 - `site/project-list.mjs` imports `./promise.mjs`, and `site/index.html` lists it in the import
   map with a content hash, as `test/site-modules.test.mjs` asks.
 - Add unit tests under `test/`.

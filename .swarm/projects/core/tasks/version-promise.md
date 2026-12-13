@@ -62,7 +62,7 @@ branch, which only accepts reviewed pull requests.
   - A maintainer's `promise` on the milestone is applied with `movePromise`, so the move and its
     reason are kept.
   - The milestone's `promise` is `{ ...record, shippedAt?, ...promiseStatus(...) }`, using the
-    milestone's live `forecast.likely`, and for a complete milestone `shippedAt`, the latest
+    milestone's live `forecast.likely` (the `forecast` `roadmap` already returns for it), and for a complete milestone `shippedAt`, the latest
     `mergedAt` among its task refs.
   Milestones that do not qualify get no `promise` key, and everything else `roadmap` returns
   stays the same.
