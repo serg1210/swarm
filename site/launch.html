@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Launch studio · Swarm</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8f6;color:#102d26;font:15px/1.5 system-ui,sans-serif}
+header{background:white;border-bottom:1px solid #dde5e1}
+nav,main{width:min(1170px,92%);margin:auto}
+nav,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{height:72px}
+nav strong{font-size:22px;letter-spacing:-1px}
+i{display:inline-block;width:7px;height:20px;background:#09ad7b;transform:skew(-22deg);box-shadow:10px 0 #06845e,20px 0 #064d38;margin:0 30px -2px 4px}
+a{color:#076849;text-underline-offset:3px;font-weight:600}
+nav a{text-decoration:none;font-size:14px}
+h1{font-size:clamp(32px,4vw,46px);letter-spacing:-.05em;line-height:1.1;margin:40px 0 8px}
+p,small{color:#546a62;margin:0}
+.grid{display:grid;grid-template-columns:35% minmax(0,1fr);gap:26px;margin:30px 0 60px;align-items:start}
+form,section{background:white;border:1px solid #dae3de;padding:26px;border-radius:20px;box-shadow:0 4px 12px #123a2505;min-width:0}
+h2{font-size:19px;letter-spacing:-.03em;margin:0}
+label,b{display:block;margin:19px 0 6px;font-weight:600;font-size:14px}
+input,textarea,select,button{font:inherit;border-radius:9px;border:1px solid #cad8d1;padding:11px 12px;color:inherit;background:white;max-width:100%}
+input,textarea,select,form button{width:100%}
+textarea{resize:vertical;display:block}
+button{cursor:pointer;font-weight:600;font-size:14px}
+button:hover{background:#eff8f3}
+.primary{background:#07563f;color:white;border-color:#07563f}
+.primary:hover{background:#053e2e}
+form button{margin-top:22px}
+small{display:block;font-size:13px;margin-top:7px}
+.tag{background:#e1f7ec;color:#056047;font:600 12px monospace;padding:6px 10px;border-radius:20px}
+canvas{width:100%;display:block;border:1px solid #d2e0da;border-radius:13px;margin:18px 0 22px}
+#post{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px}
+#post a{font-weight:400}
+.actions{margin-top:20px;justify-content:flex-start;flex-wrap:wrap}
+.actions .primary{min-width:150px}
+#status{overflow-wrap:anywhere}
+[hidden]{display:none}
+@media(max-width:840px){.grid{grid-template-columns:1fr;gap:16px}form,section{padding:18px}h1{margin-top:25px}nav{height:60px}input,select,textarea{font-size:16px}.actions button{flex:auto}}
+</style>
+<header><nav><strong><i></i>Swarm</strong><a href="https://serg1210.github.io/swarm/">← Project board</a></nav></header>
+<main>
+<h1>Launch your Swarm</h1>
+<p>Show people what they’ll get and how their spare AI credits can help ship it sooner.</p>
+<div class="grid">
+<form id="brief">
+<h2>Project details</h2>
+<label for="repo">GitHub repository</label>
+<input id="repo" required maxlength="160" placeholder="owner/repository" autocomplete="off">
+<label for="scope">What are you building?</label>
+<input id="scope" required maxlength="60" placeholder="A multiplayer strategy game">
+<label for="benefit">What will people be able to do?</label>
+<textarea id="benefit" required maxlength="86" rows="3" placeholder="Play a five-minute match with friends in your browser."></textarea>
+<label for="eta">Current delivery estimate</label>
+<select id="eta"><option value="7">In a week</option><option value="14">In two weeks</option><option value="30">In a month</option><option value="3">In three days</option><option value="1">Tomorrow</option></select>
+<label for="target">With help, aim to ship</label>
+<select id="target"></select>
+<button class="primary" id="confirm">Confirm scope &amp; create kit →</button>
+<small id="status" role="status">Confirm your estimates before sharing. This won’t publish a post or register a repository.</small>
+</form>
+<section>
+<div class="row"><h2>Launch preview</h2><span class="tag" id="badge">Draft</span></div>
+<canvas id="banner" width="1200" height="628" role="img"></canvas>
+<div class="row"><h2>Post for X</h2><small id="count"></small></div>
+<div style="height:12px"></div>
+<div id="post"></div>
+<div id="kit" hidden>
+<div class="actions"><button class="primary" id="copy-all">Copy all</button><button id="download">Download PNG</button><button id="copy-text">Copy text</button></div>
+<small id="feedback" role="status">Copy all includes the image, post and link. If only one pastes, attach the PNG or copy the text separately.</small>
+</div>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const board='https://serg1210.github.io/swarm/';
+const query=new URLSearchParams(location.search);
+const supplied=query.get('project')?.slice(0,160);
+const sample='serg1210/swarm';
+el('repo').value=supplied||sample;
+el('scope').value=query.get('scope')?.slice(0,60)||(!supplied?'Swarm':'');
+el('benefit').value=!supplied?'Turn spare AI credits into pull requests for open source.':'';
+const times={0:'today',1:'tomorrow',3:'in three days',7:'in a week',14:'in two weeks',30:'in a month'};
+function options(){
+  el('target').replaceChildren(...Object.entries(times).filter(([d])=>+d<+el('eta').value).map(([d,t])=>new Option(t[0].toUpperCase()+t.slice(1),d)));
+  el('target').value=+el('eta').value===1?'0':'1';
+}
+options();
+const clean=id=>el(id).value.replace(/\s+/g,' ').trim();
+function slug(){
+  const s=clean('repo').replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/i,'');
+  return /^[a-z0-9][a-z0-9-]{0,38}\/[\w.-]{1,100}$/i.test(s)&&!s.endsWith('/.')&&!s.endsWith('/..')?s.toLowerCase():'';
+}
+const canvas=el('banner'), c=canvas.getContext('2d');
+function line(points,color,width=1){
+  c.beginPath();
+  for(const [x,y] of points)c.lineTo(x,y);
+  c.strokeStyle=color;c.lineWidth=width;c.stroke();
+}
+function pill(x,y,w,h,color){
+  c.beginPath();c.roundRect(x,y,w,h,h/2);c.fillStyle=color;c.fill();
+}
+function type(text,x,y,size,width,color='#082c23',font='Arial',weight=700){
+  c.font=weight+' '+size+'px '+font;
+  c.fillStyle=color;c.fillText(text,x,y,width);
+}
+function wrap(text,y,size,width,color){
+  const parts=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text),s=>s.segment);
+  let lines;
+  do{
+    c.font='bold '+size+'px Arial';
+    lines=[''];
+    for(const part of parts){
+      let row=lines.at(-1)+part;
+      if(c.measureText(row).width>width){
+        const split=row.lastIndexOf(' ')+1||row.length-part.length;
+        lines[lines.length-1]=row.slice(0,split).trimEnd();
+        row=row.slice(split).trimStart();lines.push(row);
+      }else lines[lines.length-1]=row;
+    }
+    if(lines.length<=2||size<=18)break;
+    size-=2;
+  }while(true);
+  lines.forEach((l,i)=>type(l,54,y+i*(size+6),size,width,color));
+  return y+(lines.length-1)*(size+6);
+}
+function artwork(){
+  c.fillStyle='#f9fcfa';c.fillRect(0,0,1200,628);
+  const glow=c.createRadialGradient(957,318,0,957,318,450);
+  glow.addColorStop(0,'#74efbf');glow.addColorStop(1,'#ddfff100');
+  c.fillStyle=glow;c.fillRect(0,0,1200,628);
+  c.save();c.translate(954,305);
+  for(let r of [72,143,220,273,327]){
+    c.beginPath();c.arc(0,0,r,0,7);c.strokeStyle='#175f4638';c.lineWidth=1.5;c.stroke();
+  }
+  let prev=[[0,0]];
+  for(let r of [72,143,220]){
+    const ring=Array.from({length:8},(_,i)=>{
+      const a=i*Math.PI/4+(r===143?Math.PI/8:0);
+      return [r*Math.cos(a),r*Math.sin(a)];
+    });
+    ring.forEach((p,i)=>{
+      line([prev[i%prev.length],p,ring[(i+1)%8],prev[(i+2)%prev.length]],'#12543f88',1.6);
+    });
+    for(const [x,y] of ring){pill(x-8,y-8,16,16,'#08533c');pill(x-6,y-6,12,12,'#61e5b5')}
+    prev=ring;
+  }
+  function plane(x,y,k){
+    c.save();c.translate(x,y);c.scale(k,k);
+    for(const [points,color] of [[[[0,0],[-74,13],[-46,26],[-41,50],[-31,34],[-15,42]],'#fff'],[[[0,0],[-46,26],[-41,50],[-36,31]],'#0ab782'],[[[0,0],[-36,31],[-15,42]],'#80f4cc']]){
+      line([...points,points[0]],'#063f31',3);c.fillStyle=color;c.fill();
+    }
+    c.restore();
+  }
+  for(let [x,y,k] of [[-172,192,.43],[-125,144,.7],[198,-210,.62],[145,-135,.42],[53,-38,1.46]]){
+    line([[x-100*k,y+52*k],[x-245*k,y+136*k]],'#eebe45',3);
+    plane(x,y,k);
+  }
+  c.restore();
+}
+function draw(repo,scope,benefit,eta,target){
+  artwork();
+  pill(52,46,114,42,'#d1f6e7');type('SWARM',72,74,22,83,'#045740','monospace');
+  type(repo,184,74,21,505,'#34554b','monospace');
+  type('I’m building',52,172,60,620);
+  const bottom=wrap(scope,248,72,645,'#007954');
+  wrap(benefit,bottom+53,32,625,'#285146');
+  type('Expected '+eta,55,476,26,610,'#35564c');
+  const action='Help ship it '+target+'  →';
+  c.font='bold 29px Arial';
+  pill(52,504,c.measureText(action).width+64,74,'#074e39');
+  type(action,84,551,29,590,'white');
+  type('JOIN ON SWARM',875,588,19,220,'#174a38','monospace');
+}
+let version=0, bundle=null;
+function render(id){
+  const repo=slug()||'owner/repository';
+  const scope=clean('scope').replace(/[.!?]+$/,'')||'Your project';
+  const raw=clean('benefit')||'Describe what people can do with it.';
+  const benefit=raw+(/[.!?]$/.test(raw)?'':'.');
+  const eta=times[el('eta').value], target=times[el('target').value];
+  const url=board+'?project='+encodeURIComponent(repo)+(id?'&repositoryId='+id:'')+'#project-preview';
+  const lead='I’m building '+scope+'. '+benefit+'\n\nExpected '+eta+'. Help ship it '+target+' with spare AI credits. Join my Swarm → ';
+  const text=lead+url;
+  const anchor=document.createElement('a');
+  anchor.href=url;anchor.textContent=url;anchor.target='_blank';anchor.rel='noopener noreferrer';
+  el('post').replaceChildren(lead,anchor);
+  const count=Array.from(lead).reduce((n,ch)=>n+(/^[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]$/.test(ch)?1:2),23);
+  el('count').textContent=count+' / 280';
+  draw(repo,scope,benefit,eta,target);
+  canvas.setAttribute('aria-label',lead);
+  return {text,url,count};
+}
+function invalidate(){
+  version++;bundle=null;
+  el('kit').hidden=true;el('badge').textContent='Draft';
+  el('confirm').disabled=false;
+  el('status').textContent='Confirm your estimates before sharing. This won’t publish a post or register a repository.';
+  render();
+}
+el('brief').oninput=e=>{
+  if(e.target===el('eta'))options();
+  if(e.target===el('repo')&&el('scope').value==='Swarm'&&slug()!==sample&&el('benefit').value==='Turn spare AI credits into pull requests for open source.'){
+    el('scope').value=el('benefit').value='';
+  }
+  invalidate();
+};
+invalidate();
+el('brief').onsubmit=async e=>{
+  e.preventDefault();
+  invalidate();
+  const token=version, repo=slug();
+  const status=msg=>{el('status').textContent=msg};
+  if(!repo)return status('Enter a public GitHub URL or owner/repository.');
+  if(!clean('scope').replace(/[.!?]+$/,'')||!clean('benefit')||!el('brief').checkValidity())return status('Describe the project and its benefit.');
+  if(render().count>280)return status('Shorten the project or benefit to fit X.');
+  el('confirm').disabled=true;
+  status('Checking GitHub…');
+  try{
+    const res=await fetch('https://api.github.com/repos/'+repo,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(12000)});
+    if(!res.ok)throw Error();
+    const data=await res.json();
+    if(token!==version)return;
+    if(data.full_name.toLowerCase()!==repo||data.private!==false||data.archived||data.disabled||!Number.isSafeInteger(data.id)||data.id<=0)
+      return status('Choose an active public GitHub repository.');
+    if(supplied?.toLowerCase()===repo&&query.has('repositoryId')&&String(data.id)!==query.get('repositoryId'))
+      return status('The repository identity changed. Check it again on the board.');
+    const result=render(data.id);
+    const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!png)throw Error();
+    if(token!==version)return;
+    bundle={...result,png};
+    el('badge').textContent='Ready to share';
+    el('kit').hidden=false;
+    el('feedback').textContent='Copy all includes the image, post and link. If only one pastes, attach the PNG or copy the text separately.';
+    status('Repository verified. The link opens this project on Swarm. Unlisted projects still need maintainer approval for automated tasks.');
+    el('copy-all').focus();
+  }catch{
+    if(token===version)status('Could not verify this repository. Check the public URL and your connection, then retry.');
+  }finally{if(token===version)el('confirm').disabled=false}
+};
+// Headless browsers can retrieve both formats even when clipboard access is denied.
+window.getSwarmLaunchKit=()=>bundle&&{text:bundle.text,url:bundle.url,image:canvas.toDataURL('image/png')};
+el('download').onclick=()=>{
+  if(!bundle)return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(bundle.png);a.download=slug().replace('/','-')+'-launch.png';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+async function copy(all){
+  const current=bundle;
+  if(!current)return;
+  try{
+    if(all)await navigator.clipboard.write([new ClipboardItem({
+      'text/plain':new Blob([current.text],{type:'text/plain'}),'image/png':current.png
+    })]);
+    else await navigator.clipboard.writeText(current.text);
+    if(bundle===current)el('feedback').textContent=all?'Copied image, post and link. If only one pastes, use Download PNG or Copy text.':'Copied post and link.';
+  }catch{
+    if(bundle===current){
+      const range=document.createRange();range.selectNodeContents(el('post'));
+      getSelection().removeAllRanges();getSelection().addRange(range);
+      el('feedback').textContent='Clipboard unavailable. Press ⌘C or Ctrl+C for the selected post, then download the PNG.';
+    }
+  }
+}
+el('copy-all').onclick=()=>copy(true);
+el('copy-text').onclick=()=>copy(false);
+</script>
+</html>
