@@ -1,0 +1,6 @@
+{
+  "name": "swarm-outline-check",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "dependencies": { "repomix": "1.19.0" }
+}
