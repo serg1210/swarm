@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "status-model",
+  "base": "09ccf444413c94f76dc8b3547b57013b6ffac2fd",
+  "work": "97d2a9bde87731b083d2927478f285198a18601d",
+  "tree": "e4d3b7bc4d33a081473532314c09ace361127c23",
+  "diffSha256": "7ce4ea6d03475644e313f88f3aa1cb6197186439bb4ce0693100746572a1a1c5",
+  "filesChanged": 3,
+  "linesChanged": 280,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 288647
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 82241,
+      "outputSha256": "ce1be53e497644974c964e3c967eb01b3333a8e4bb4a1773df75a0b594ab6ffd"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/status-model.test.mjs",
+      "exit": 0,
+      "ms": 113,
+      "outputSha256": "7321c990978f71dc2dc12eec1d0a674d4a1c8226b809fa1bd5126b3423b306ef"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "860cfc2df7e9a2a27ea5be4d379c42bf09d5b5767b2ab76582741250f2ce249b",
+    "approach": "Plain JavaScript with no imports and no dependencies, in the style of site/live.mjs and site/pace.mjs: Maps keyed by task ref for submissions, task-log issues, live claims and the latest check-in per session; regexes for [swarm] titles, task-file paths and Closes/Fixes/Resolves #n. Input is never mutated (the pinned test deep-freezes it). Items are sorted by section, then newest first with null last, then by key, so the same input always gives the same output. The 15-minute freshness window matches FRESH_MS in site/live.mjs. Checked with the pinned test (10/10), the new unit tests for duplicate task rows, rank precedence, pending checks, merged submissions, Fixes/Resolves, closed issues, queued-file dedupe and future check-ins (8/8), and npm test (521/521)."
+  },
+  "ts": "2026-12-13T18:31:35.471Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "25CZxvYjNnskwt7q3qYlgR5hPGxlwrJFHB4gqJPr4lnSdXoBAfnM2/6igYf6tkgqTZw8gdUI0pJ7LrLQPKnsAw=="
+}
