@@ -5,8 +5,11 @@
 //                       web, browser, MCP or delegation
 //   --ignore-rules      no memory, skills, SOUL.md or the repository's AGENTS.md injected
 //   --max-turns         a ceiling on tool iterations
-// Hermes executes tools in its local gateway process, so Swarm cannot wrap them in an OS sandbox,
-// and its file tools are not confined to the work directory. Swarm runs verify commands itself.
+// Hermes executes tools in its local gateway process, so Swarm cannot wrap them in an OS sandbox.
+// HERMES_WRITE_SAFE_ROOT limits writes to the clone only in a gateway this run starts: a gateway
+// already running keeps its own environment. Reads are not confined. Swarm runs verify commands.
+// Held from first contributions (`guided = false`), and refused for unattended runs because it
+// cannot be stopped at a dollar amount, until a real run is verified.
 // Hermes bills an API key or provider, not a plan, and reports no quota windows or per-step cost:
 // Swarm cannot stop it at a dollar amount. The cost comes from Hermes's own estimate afterwards.
 import fs from 'node:fs';
@@ -17,6 +20,8 @@ import { run, keepTail } from '../util.mjs';
 export const name = 'hermes';
 /** Hermes reports no plan quota windows: the first-contribution gate says so instead of checking. */
 export const quota = 'none';
+/** Held from first contributions and the site until one real run is verified; `true` enables it. */
+export const guided = false;
 const MAX_TURNS = 100;
 
 export function buildArgs({ model, effort, usageFile }) {
@@ -75,12 +80,22 @@ export function applyUsageReport(parsed, report) {
   return parsed;
 }
 
-export async function runAgent({ cwd, prompt, model, effort, timeoutMs }) {
+/**
+ * Hermes's own write guard: file tools may write only under HERMES_WRITE_SAFE_ROOT. That is the
+ * clone, or for a read-only run an empty directory nobody reads. A repository's .hermes/plugins
+ * never load.
+ */
+export function buildEnv({ cwd, readOnly = false, emptyDir }, base = process.env) {
+  return { ...base, HERMES_WRITE_SAFE_ROOT: readOnly ? emptyDir : cwd, HERMES_ENABLE_PROJECT_PLUGINS: '0' };
+}
+
+export async function runAgent({ cwd, prompt, model, effort, timeoutMs, readOnly }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-hermes-'));
   const usageFile = path.join(dir, 'usage.json');
+  const emptyDir = path.join(dir, 'no-writes');
+  fs.mkdirSync(emptyDir);
   try {
-    // A repository's own .hermes/plugins must never load.
-    const env = { ...process.env, HERMES_ENABLE_PROJECT_PLUGINS: '0' };
+    const env = buildEnv({ cwd, readOnly, emptyDir });
     const res = await run('hermes', buildArgs({ model, effort, usageFile }), { cwd, env, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
     const parsed = parseStream(res.stdout);
     try {

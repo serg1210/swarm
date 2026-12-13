@@ -39,11 +39,12 @@ export function buildEnv({ readOnly } = {}, base = process.env) {
   };
 }
 
-export function buildArgs({ cwd, prompt, model, effort }) {
+// The prompt goes on stdin (`opencode run` reads it when stdin is not a terminal), so it is never
+// parsed as an option and has no command-line size limit.
+export function buildArgs({ cwd, model, effort }) {
   const args = ['run', '--format', 'json', '--pure', '--dir', cwd];
   if (model) args.push('--model', model);
   if (effort) args.push('--variant', effort);
-  args.push(prompt);
   return args;
 }
 
@@ -86,23 +87,23 @@ export function parseStream(stdout) {
   return out;
 }
 
-/** Running cost from the step_finish events seen so far, for the budget stop. */
-export function costSoFar(stdout) {
-  return parseStream(stdout).usage.costUsd;
-}
-
 export async function runAgent({ cwd, prompt, model, effort, budgetUsd, timeoutMs, readOnly }) {
+  // The dollar stop is what lets OpenCode run without readable quota, so no run starts without it.
+  if (!(budgetUsd > 0)) return { ok: false, started: false, error: 'OpenCode needs a budget above $0: Swarm stops it there.', runner: name };
   const started = Date.now();
-  let seen = '';
+  let partial = ''; // a line split across chunks
+  let spent = 0;
   let overBudget = false;
   const onStdout = (chunk, child) => {
-    seen += chunk;
-    if (budgetUsd && !overBudget && chunk.includes('"step_finish"') && costSoFar(seen) >= budgetUsd) {
+    const lines = (partial + chunk).split('\n');
+    partial = lines.pop();
+    for (const line of lines) spent += parseStream(line).usage.costUsd;
+    if (!overBudget && spent >= budgetUsd) {
       overBudget = true;
       child.kill('SIGTERM');
     }
   };
-  const res = await run('opencode', buildArgs({ cwd, prompt, model, effort }), { cwd, env: buildEnv({ readOnly }), timeoutMs, maxBuffer: 256 * 1024 * 1024, onStdout });
+  const res = await run('opencode', buildArgs({ cwd, model, effort }), { cwd, env: buildEnv({ readOnly }), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024, onStdout });
   const parsed = parseStream(res.stdout);
   parsed.usage.durationMs = Date.now() - started;
   if (model) parsed.model = model;

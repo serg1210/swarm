@@ -55,6 +55,6 @@ A usage forecast can delay automatic donations. It does not block one explicitly
 approved first attempt. Codex cannot guarantee a dollar cap.
 No runner can promise that one task fits in the quota you have left.
 
-Hermes Agent and OpenCode bill your provider and report no quota or sign-in
-status, so Swarm says it cannot check and starts anyway. OpenCode stops at the
-per-attempt budget ($3.00), Hermes after 30 minutes.
+OpenCode bills your provider and reports no quota or sign-in status. The preview
+(with `--runner opencode`), `connect` and the start all say Swarm cannot check
+it. The attempt stops at the per-attempt budget ($3.00).

@@ -10,6 +10,9 @@ export const runners = { claude, codex, hermes, opencode, mock };
 /** The real agent CLIs a volunteer can use, in preference order. */
 export const agentNames = Object.keys(runners).filter((n) => n !== 'mock');
 
+/** The ones offered for a guided first contribution (`first`, `connect`, the site's picker). */
+export const guidedNames = agentNames.filter((n) => runners[n].guided !== false);
+
 export function getRunner(name) {
   const r = Object.hasOwn(runners, name) && runners[name];
   if (!r) throw new Error(`Unknown runner "${name}". Available: ${Object.keys(runners).join(', ')}`);

@@ -130,8 +130,18 @@ exit 1
 echo ok > change.txt
 echo '{"type":"step_finish","part":{"tokens":{"input":1,"output":1},"cost":0.01}}'
 `);
-  const other = first('--task', 'demo/a', '--start', JSON.parse(first('--json').stdout).base, '--runner', 'opencode');
+  const shown = first('--task', 'demo/a', '--runner', 'opencode');
+  assert.match(shown.stdout + shown.stderr, /can't read opencode's quota[^]*stops it at \$3\.00/, 'the preview says so before any start');
+  const start = shown.stdout.split('\n').find(line => line.includes(' --start '));
+  assert.match(start, / --runner opencode$/);
+  const other = first('--task', 'demo/a', '--start', start.match(/--start ([a-f0-9]+)/)[1], '--runner', 'opencode');
   assert.equal(other.status, 0, other.stderr + other.stdout);
   assert.match(other.stderr + other.stdout, /can't read opencode's quota[^]*stops it at \$3\.00/);
   assert.match(other.stdout, /Submitted demo\/a/);
+  // Hermes is held: no preview or start, and never unattended, since nothing caps its spend.
+  write(path.join(root, 'hermes'), '#!/bin/sh\necho called > "$CODEX_HOME/hermes-called"\n');
+  assert.match(first('--task', 'demo/a', '--runner', 'hermes').stderr, /Use swarm first/);
+  const held = spawnSync(process.execPath, [bin, 'run', '--repo', repo, '--runner', 'hermes'], { env, encoding: 'utf8' });
+  assert.match(held.stderr, /does not run hermes unattended/);
+  assert.equal(fs.existsSync(path.join(root, 'hermes-called')), false);
 });

@@ -72,11 +72,11 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
     <h2>${esc(task.title)}</h2>
     ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
     ${target ? `<p>${esc(target)}</p>` : ''}
-    <p>Paste the request into Claude Code, Codex, Hermes or OpenCode. Review the plan before spending AI quota or posting to GitHub.</p>
+    <p>Paste the request into Claude Code, Codex or OpenCode. Review the plan before spending AI quota or posting to GitHub.</p>
     <div class="actions"><button type="button" id="ask-ai" data-repo="${esc(repo)}" data-preview="${task.ref}" aria-controls="ai-note">Copy request for my AI</button></div>
     ${noteField}
     <details><summary>Terminal preview &amp; requirements</summary>
     <div class="cmd"><code id="c-first">${esc(targetCommand({ repo, ref: task.ref, runner: 'claude' }))}</code>
       <button type="button" data-copy="c-first">Copy preview</button></div>
-    <p class="first-note">A separate start command may open a public PR under your name. For Codex, Hermes or OpenCode, add <code>--runner codex</code>, <code>--runner hermes</code> or <code>--runner opencode</code> when you start. <a href="#requirements">What you need</a></p></details>`;
+    <p class="first-note">A separate start command may open a public PR under your name. For Codex or OpenCode, add <code>--runner codex</code> or <code>--runner opencode</code> when you start. <a href="#requirements">What you need</a></p></details>`;
 }

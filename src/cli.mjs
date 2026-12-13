@@ -7,7 +7,7 @@ import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
 import { loadProjects, findTask, completedTasks } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
-import { getRunner, detectRunners, agentNames } from './runners/index.mjs';
+import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { workOn, openTasks } from './worker.mjs';
@@ -59,7 +59,7 @@ const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex /
 
 ${c.bold('Volunteer')}
   swarm supply [--json]
-  swarm connect --repo owner/name --task project/task --runner ${agentNames.join('|')}
+  swarm connect --repo owner/name --task project/task --runner ${guidedNames.join('|')}
   swarm first [--repo <repo>] [--task <project/task>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -237,15 +237,27 @@ async function runOptions(args, config, project) {
   };
 }
 
-async function pickRunner(args, config) {
+/**
+ * `use`: 'guided' (first --start), 'unattended' (run, review, maintain, lint) or 'info' (quota).
+ * Capabilities decide, not names: a runner held from guided starts is refused there, and one whose
+ * quota Swarm can neither read nor stop at a dollar amount never runs unattended.
+ */
+async function pickRunner(args, config, use = 'unattended') {
   const name = args.runner || config.runner || (await detectRunners())[0];
   if (!name) throw new Error(`No agent CLI found. Install one of ${agentNames.join(', ')} and sign in.`);
-  return getRunner(name);
+  const runner = getRunner(name);
+  if (use === 'guided' && runner.guided === false) throw new Error(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.`);
+  if (use === 'unattended' && runner.quota === 'none') {
+    if (!runner.stopsAtBudget) throw new Error(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.`);
+    warn(`Swarm can't read ${name}'s quota, so it does not check it. Your provider bills each attempt, and Swarm stops each one at the --budget-usd cap.`);
+  }
+  return runner;
 }
 
 /** What a first contribution says instead of a quota check, for a runner billed by API key or provider. */
-export function quotaUnknown(runner, opts) {
-  const limit = runner.stopsAtBudget ? `Swarm stops it at ${fmtUsd(opts.budgetUsd)}` : `it is limited to ${opts.timeoutMinutes} minutes, not a dollar amount`;
+export function quotaUnknown(runner, config = {}) {
+  // The same per-attempt limits `first --start` uses (runOptions with the config only).
+  const limit = runner.stopsAtBudget ? `Swarm stops it at ${fmtUsd(Number(config.budgetUsd ?? 3))}` : 'it is limited to 30 minutes, not a dollar amount';
   return `Swarm can't read ${runner.name}'s quota, so it does not check it. Your provider bills this one attempt; ${limit}.`;
 }
 
@@ -641,7 +653,7 @@ const commands = {
   async connect(args) {
     const { repo, task, runner } = args;
     const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
-    if (!entry || !agentNames.includes(runner)) {
+    if (!entry || !guidedNames.includes(runner)) {
       throw Error('Choose a listed project, a task and an installed runner from the project page.');
     }
     await guidedPreflight(getRunner(runner), loadConfig(), { connecting: true });
@@ -654,6 +666,7 @@ const commands = {
     const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
     log(renderFirst(preview));
     if (!preview.task) return;
+    if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
     const login = await board.login();
     const pair = await pairTask({ repo, ref: task, runner, login }, async () => {
       await checkTarget();
@@ -801,7 +814,7 @@ const commands = {
   },
 
   async quota(args) {
-    const runner = await pickRunner(args, loadConfig());
+    const runner = await pickRunner(args, loadConfig(), 'info');
     if (runner.quota === 'none') return warn(`${runner.name} does not share its quota with Swarm.`);
     step(runner.name === 'codex' ? 'Reading local Codex quota windows' : `Asking ${runner.name} for your rate-limit windows (one tiny request)`);
     const rl = await runner.probeQuota();
@@ -964,7 +977,14 @@ const commands = {
       for (const row of available) rows.push({ ...row, repo: repo.github || repo.url, github: repo.github, base: mirror.base });
     }
     const preview = firstPreview(rows);
-    if (!starting) return log(args.json ? JSON.stringify(preview, null, 2) : renderFirst(preview));
+    if (!starting) {
+      const chosen = args.runner && getRunner(args.runner);
+      if (chosen && preview.start) preview.start += ' --runner ' + chosen.name;
+      if (chosen?.quota === 'none' && preview.task) preview.quota = quotaUnknown(chosen, loadConfig());
+      log(args.json ? JSON.stringify(preview, null, 2) : renderFirst(preview));
+      if (preview.quota && !args.json) warn(preview.quota);
+      return;
+    }
 
     // Starting always requires one explicit repo, task and revision. Skip maintenance,
     // reviews and pending outbox entries, even when the volunteer owns the project.
@@ -972,9 +992,9 @@ const commands = {
     const { project, task } = rows[0];
     const opts = await runOptions({ attempts: 1 }, ctx.config, project);
     if (!['seatbelt', 'bwrap', 'docker'].includes(opts.sandbox)) throw new Error('A local sandbox is required for a first contribution.');
-    const runner = await pickRunner(args, ctx.config);
+    const runner = await pickRunner(args, ctx.config, 'guided');
     // A runner billed by API key or provider has no quota to read: say so plainly instead.
-    if (runner.quota === 'none') warn(quotaUnknown(runner, opts));
+    if (runner.quota === 'none') warn(quotaUnknown(runner, ctx.config));
     await guidedPreflight(runner, ctx.config);
     ctx.identity ??= createIdentity({ handle: await defaultHandle() });
     ctx.board.identity = ctx.identity;
