@@ -1,16 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectLayers } from '../../../../site/cards.mjs';
+import { projectLayers } from '../../../../site/project-list.mjs';
 
-test('the empty project header points to real work or the guide', () => {
-  const header = tasks => projectLayers({ id: 'core', name: 'Demo', tasks }).split('<details')[0];
-  const review = (n, url) => ({ ref: 'core/t' + n, state: 'r', title: 'Review', pr: { n, url, who: 'a' } });
-  const good = review(4, 'https://github.com/a/b/pull/4');
-  const html = header([review(3, 'javascript:bad()'), good]);
-  assert.match(html, /Read pull request/i);
-  assert.match(html, /href="https:\/\/github.com\/a\/b\/pull\/4"/);
-  assert.doesNotMatch(html, /javascript:/i);
-  assert.match(header([]), /Add a task/i);
-  assert.match(header([]), /href="https:\/\/github.com\/serg1210\/swarm\/blob\/main\/docs\/ADOPTING.md"/);
-  assert.doesNotMatch(header([good, { ref: 'core/free', title: 'Open', state: 'o' }]), /Read pull request|Add a task/i);
+const project = (tasks) => ({
+  id: 'core', name: 'Demo', vision: 'Demo', tasks, milestones: [], current: null,
+  merged: tasks.filter((t) => t.state === 'm').length, review: tasks.filter((t) => t.state === 'r').length,
+  open: tasks.filter((t) => t.state === 'o').length, working: 0,
+});
+const contribute = (tasks, picked = null) => projectLayers(project(tasks), { active: 'Contribute', picked });
+const review = (n, title = 'Review') => ({ ref: 'core/t' + n, title, state: 'r', pr: { n, who: 'a' } });
+
+test('with every task taken, the Contribute tab points to one pull request to read', () => {
+  const html = contribute([{ ...review(3), pr: { n: 'javascript:x' } }, { ...review(-1) }, review(4), review(9)]);
+  assert.match(html, /Read pull request #4/);
+  assert.match(html, /href="https:\/\/github\.com\/serg1210\/swarm\/pull\/4"/);
+  assert.doesNotMatch(html, /pull request #9|pull request #3|javascript:|pull\/-1/i);
+  assert.match(html, /small bug, missing test or refactor/);
+});
+
+test('with nothing to review, it points to the guide for adding a task', () => {
+  for (const tasks of [[], [{ ref: 'core/m', title: 'Done', state: 'm' }], [{ ...review(0) }]]) {
+    const html = contribute(tasks);
+    assert.match(html, /Add a task/);
+    assert.match(html, /href="https:\/\/github\.com\/serg1210\/swarm\/blob\/main\/docs\/ADOPTING\.md"/);
+    assert.doesNotMatch(html, /Read pull request/);
+  }
+});
+
+test('an open task or a picked task keeps its own Contribute view', () => {
+  const open = { ref: 'core/free', title: 'Open <b>task</b>', state: 'o' };
+  const html = contribute([review(4), open]);
+  assert.doesNotMatch(html, /Read pull request|Add a task/);
+  assert.match(html, /Open &lt;b&gt;task&lt;\/b&gt;/);
+  const gone = contribute([review(4)], 'core/free');
+  assert.match(gone, /Your task is no longer open/);
+  assert.match(gone, /id="reset-pick"/);
+  assert.doesNotMatch(gone, /data-action="contribute"[^>]*>|claude plugin install/);
 });

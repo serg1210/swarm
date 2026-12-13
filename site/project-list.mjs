@@ -131,13 +131,19 @@ const roadmap = p => (p.milestones || []).map(ms =>
     <span class="t"><b>${esc(ms.title)}</b> · ${ms.done}/${ms.total}${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
       ${ms.complete ? '' : `<span class="sub">${esc(forecastText(ms.forecast))}</span>`}</span></li>`);
 
+// The link is built from a validated number only, never from a URL on the board.
+function waiting(p) {
+  const n = (p.tasks || []).find(t => t.state === 'r' && Number.isSafeInteger(t.pr?.n) && t.pr.n > 0)?.pr.n;
+  return n ? `<a href="${base}/pull/${n}">Read pull request #${n}</a>` : `<a href="${base}/blob/main/docs/ADOPTING.md">Add a task</a>`;
+}
+
 function join(p, picked, cta) {
   if (p.availabilityKnown === false) return '<p class="pad">Checking task availability on <a href="https://github.com/serg1210/swarm/pulls">GitHub</a>.</p>';
   const next = selectedTask(p, picked);
   const reset = picked ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
   const request = taskRequest(p.id, picked);
   if (!next || !request) return `<p class="pad">${picked ? 'Your task is no longer open.' : 'No open task right now.'}
-    <a href="${base}/pulls">Review a change</a> or find a small bug, missing test or refactor to suggest.</p>${reset}`;
+    ${picked ? `<a href="${base}/pulls">Review a change</a>` : waiting(p)} or find a small bug, missing test or refactor to suggest.</p>${reset}`;
   const command = 'claude plugin install swarm --marketplace ' + repo + '; claude "' + request + '"';
   return `<p class="lead-s">${picked ? 'Your selected task' : 'One open task, for example'}</p>
     <p class="next-task">${esc(next.outcome || next.title)}</p>
