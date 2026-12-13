@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "phone-invite",
+  "base": "3730b399f91a875ce0c934050a5a5890e4f8ab3a",
+  "work": "b662856ab07f29805648f064b634ee9f8c18cd2c",
+  "tree": "09f2905c4630f5b755add31cf25a4c1236a13a6f",
+  "diffSha256": "38351cbb5713918e912fa7998c8696556aec791cdfd8ee2cd77e3d03a8d946b1",
+  "filesChanged": 2,
+  "linesChanged": 46,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 174980
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 76889,
+      "outputSha256": "3372e2a97093caa4155b4a8b4791fa641fa2bcc2f66b1aeae81fb19a263141c7"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/phone-invite.test.mjs",
+      "exit": 0,
+      "ms": 108,
+      "outputSha256": "96ac0c5e241003319c5254856a875202e2c09742a1ca58cb34cb9eb3789d8daf"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "8ee93442682995f7e47365085c770b47b77e46ba76f74402cc518bc26fdc6e93",
+    "approach": "Kept the change inside `inviteMessage`: one comparison against the exported `SITE` constant from src/offers.mjs, which other offers already use. No new options or parameters. The wording follows docs/FIRST-CONTRIBUTION.md's description of the browser check."
+  },
+  "ts": "2026-12-12T23:31:19.724Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "tnjeZiRYxsRNXrQcEDtJpsZZExM6xfd1zkdrIsLQmnfkWPVSlXqho82ZwbsJu0KejOseGGlsUT0M338V/52rDQ=="
+}
