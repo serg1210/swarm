@@ -26,7 +26,9 @@ New module `src/status.mjs` with no side effects and no network calls, exporting
 `buildStatus({ now, claimTtlMinutes = 90, tasks, claims, pulls, issues, checkins })` returning
 `{ items, summary, warnings }`. It never mutates its input, and the same input gives the same output.
 
-Inputs are plain data the caller has already read and verified:
+Inputs are plain data the caller has already read and verified. A pull request titled `[swarm] <project>/<id>`
+is taken as that task's submission, so callers must pass such titles only for verified Swarm submissions.
+
 - `tasks`: `{ project, id, title, milestone?, state, mergedAt?, sourceIssue? }`, `state` one of
   `open`, `claimed`, `done`, `parked`.
 - `claims`: `{ task: 'project/id', worker, agent, at, heartbeat?, step?, plan? }`.
@@ -54,8 +56,9 @@ quiet, open.
 | | done, merged in the last 24 hours / earlier | `merged`, `shipped` / `merged`, `done` |
 | `change`, `pr:<n>` (open pull request that is not a Swarm submission) | draft | `working`, `now` |
 | | failing checks | `checks-failing`, `waiting` |
-| | review required or changes requested | `needs-approval`, `waiting` |
+| | review required, changes requested or none | `needs-approval`, `waiting` |
 | | approved, checks green | `ready-to-merge`, `waiting` |
+| | approved, checks still running | `checks-pending`, `waiting` |
 | | merged in the last 24 hours (older, or closed unmerged: not listed) | `merged`, `shipped` |
 | `queued-task`, `queued:<project>/<id>` | a `.swarm/projects/<project>/tasks/<id>.md` added in an open pull request, for a task not yet on `main` | `queued`, `left` |
 | `gap`, `issue:<n>` | an open issue of kind `other` that no task names as `sourceIssue` and no open pull request closes (`Closes`, `Fixes` or `Resolves #n`) | `missing`, `missing` |

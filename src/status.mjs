@@ -56,7 +56,8 @@ export function buildStatus({ now, claimTtlMinutes = 90, tasks = [], claims = []
   for (const t of tasks) {
     const ref = `${t.project}/${t.id}`;
     const pr = submissions.get(ref);
-    const claim = liveClaims.get(ref);
+    // Only a claimed task is in progress; a claim left on an open task is ignored.
+    const claim = t.state === 'open' ? undefined : liveClaims.get(ref);
     const signal = claim && (claim.heartbeat ?? claim.at);
     let state, section;
     if (t.state === 'done') [state, section] = ['merged', age(t.mergedAt) < DAY_MS ? 'shipped' : 'done'];
@@ -68,8 +69,8 @@ export function buildStatus({ now, claimTtlMinutes = 90, tasks = [], claims = []
       kind: 'task', key: `task:${ref}`, title: t.title, state, section,
       updatedAt: latest(t.state === 'done' && t.mergedAt, claim?.at, signal, pr?.updated_at),
       links: { ...(logs.has(ref) && { issue: logs.get(ref) }), ...(pr && { pr: pr.number }) },
-      project: t.project, milestone: t.milestone ?? null,
-      ...(claim && { agent: claim.agent, worker: claim.worker, plan: claim.plan ?? null, step: claim.step ?? null }),
+      project: t.project, milestone: t.milestone ?? null, plan: claim?.plan ?? null,
+      ...(claim && { agent: claim.agent, worker: claim.worker, step: claim.step ?? null }),
     };
     const prev = tasksByKey.get(item.key);
     if (!prev || TASK_RANK.indexOf(state) < TASK_RANK.indexOf(prev.state)) tasksByKey.set(item.key, item);
@@ -94,11 +95,13 @@ export function buildStatus({ now, claimTtlMinutes = 90, tasks = [], claims = []
     else if (p.review !== 'approved') [state, section] = ['needs-approval', 'waiting'];
     else if (p.checks === 'success') [state, section] = ['ready-to-merge', 'waiting'];
     else [state, section] = ['checks-pending', 'waiting'];
-    const session = [...sessions.values()].find((c) => c.pr === p.number && isActive(c));
+    // The newest active session on this pull request.
+    const session = [...sessions.values()].filter((c) => c.pr === p.number && isActive(c))
+      .reduce((a, c) => (a && time(a.at) >= time(c.at) ? a : c), undefined);
     items.push({
       kind: 'change', key: `pr:${p.number}`, title: p.title, state, section,
       updatedAt: latest(p.merged_at || p.updated_at), links: { pr: p.number },
-      ...(session && { agent: session.agent, plan: session.note ?? null }),
+      plan: session?.note ?? null, ...(session && { agent: session.agent }),
     });
   }
 
@@ -127,7 +130,7 @@ export function buildStatus({ now, claimTtlMinutes = 90, tasks = [], claims = []
   for (const c of sessions.values()) {
     const active = isActive(c);
     items.push({
-      kind: 'session', key: `session:${c.session}`, title: c.note || `${c.agent} ${c.phase}`,
+      kind: 'session', key: `session:${c.session}`, title: `${c.agent} ${c.phase}`,
       state: active ? 'active' : 'stopped', section: active ? 'now' : 'done',
       updatedAt: latest(c.at), links: { ...(c.pr != null && { pr: c.pr }) },
       agent: c.agent, project: c.project, plan: c.note ?? null, step: c.phase,

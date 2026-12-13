@@ -11,7 +11,7 @@ import { GitHubBoard } from './board/github.mjs';
  */
 export async function openRepo(spec, identity, { at } = {}) {
   const repo = resolveRepo(spec);
-  if (repo.kind === 'github' && !(await which('gh'))) throw new Error('GitHub repositories need the `gh` CLI (https://cli.github.com), logged in.');
+  if (repo.kind === 'github' && !(await which('gh'))) throw new Error('GitHub repositories need the `gh` CLI (https://cli.github.com), signed in.');
   let mirror;
   if (at) {
     const dir = path.join(SWARM_HOME, 'repos', repo.slug);

@@ -6,7 +6,7 @@
 // from contributions, so changing a milestone's scope is a maintainer's reviewed commit.
 
 import { forecast, SIZE_WEIGHT } from './forecast.mjs';
-import { freezePromise, movePromise, promiseStatus } from './promise.mjs';
+import { freezePromise, isoDate, movePromise, promiseStatus, validMove } from './promise.mjs';
 export { inWords, SIZE_WEIGHT } from './forecast.mjs';
 const weight = (task) => SIZE_WEIGHT[task?.size] ?? 2;
 const listed = (project) => Array.isArray(project.milestones) ? project.milestones.filter((m) => m && typeof m === 'object') : [];
@@ -125,16 +125,17 @@ function finishedAt(m, records) {
  */
 function addPromises(specs, milestones, records, now) {
   milestones.forEach((m, i) => {
-    const opened = Date.parse(specs[i].opened);
+    const opened = isoDate(specs[i].opened) ? Date.parse(specs[i].opened) : NaN;
     if (!Number.isFinite(opened) || !milestones.slice(0, i).every((p) => p.complete)) return;
     const openedAt = new Date(Math.max(opened, i ? Date.parse(finishedAt(milestones[i - 1], records)) || 0 : 0));
     // forecast() ignores merges after `now`, so the promise only sees what was known at open.
     const f = forecast({ tasks: m.tasks.map((t) => ({ ...t, state: 'open' })), history: records, now: openedAt });
     let record = freezePromise({ id: m.id, openedAt, forecast: f });
     if (!record) return;
-    if (specs[i].promise) record = movePromise(record, specs[i].promise);
+    // A move lint would reject is skipped, so one bad entry cannot break the whole page.
+    if (validMove(specs[i].promise)) record = movePromise(record, specs[i].promise);
     const shippedAt = m.complete ? finishedAt(m, records) : undefined;
-    m.promise = { ...record, ...(shippedAt && { shippedAt }), ...promiseStatus({ promiseAt: record.promiseAt, likelyHours: m.forecast?.likely, shippedAt, now }) };
+    m.promise = { ...record, ...(shippedAt && { shippedAt }), ...(m.complete && !shippedAt ? { status: 'unknown', marginHours: null } : promiseStatus({ promiseAt: record.promiseAt, likelyHours: m.forecast?.likely, shippedAt, now })) };
   });
 }
 
