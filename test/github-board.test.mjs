@@ -173,3 +173,28 @@ test('github: pull requests that are not submissions are listed for the maintain
   hub.submit(identity('w'), 'w1');
   assert.deepEqual(await hub.as(identity('m'), 'OWNER', true).otherPullRequests(), [{ number: 99, title: 'Release plugin 9.9.9', url: 'release' }]);
 });
+
+test('availability includes later pages of task logs, claims and open pull requests', async () => {
+  const worker = identity('worker');
+  const hub = fakeGitHub();
+  const board = hub.as(worker, 'OWNER', true);
+  await board.claim({ project, task });
+  const log = hub.gh.comments.get(1);
+  const noise = Array.from({ length: 100 }, (_, i) => ({ id: 101 + i, number: 101 + i, title: 'Unrelated' }));
+  const api = board.api;
+  board.api = async (method, endpoint) => {
+    if (endpoint.includes('state=closed')) return [];
+    if (!endpoint.includes('&page=2')) return noise;
+    return api(method, endpoint);
+  };
+  const claims = await board.claims();
+  assert.equal(claims.get(task.ref)[0].worker, worker.id);
+  assert.equal(board.unpublished.has(task.ref), false);
+  log.length = 0;
+  hub.submit(worker, 'work');
+  const submissions = await board.claims();
+  assert.equal(submissions.get(task.ref)[0].submitted, true);
+  assert.equal(await state(board), 'claimed');
+  board.api = async () => noise;
+  await assert.rejects(board.claims(), /incomplete or unstable/);
+});

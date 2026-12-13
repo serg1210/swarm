@@ -1,3 +1,4 @@
+import { validRepo } from './target-command.mjs';
 // Browser volunteers exercise the same board functions that render this release.
 // Fixtures never reach the task queue. A pass is local, not a vote or merge.
 import { firstCard } from './first.mjs';
@@ -9,11 +10,11 @@ const home = 'https://serg1210.github.io/swarm/';
 const issues = 'https://github.com/serg1210/swarm/issues';
 const validRef = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
 
-export function assistantNote(ref) {
-  if (!validRef.test(ref)) throw new Error('Choose an available task.');
+export function assistantNote(ref, repo = 'serg1210/swarm') {
+  if (!validRepo(repo) || !validRef.test(ref)) throw new Error('Choose an available task.');
   return [
-    'Help me contribute to serg1210/swarm. Preview only this task using',
-    'npx github:serg1210/swarm first --repo serg1210/swarm --task ' + ref,
+    'Help me contribute to ' + repo + '. Preview only this task using',
+    'npx github:serg1210/swarm first --repo ' + repo + ' --task ' + ref,
     'Explain the result, checks, quota use and public GitHub activity in everyday language.',
     'If setup is missing or this task is unavailable, stop and ask whether I want to review a change or find a small fix instead. Never substitute another task.',
     'Wait for my explicit approval before starting. Only then use the exact start command from the preview, once. For Codex append --runner codex to the start command only. Do not schedule anything. Return the pull request link or explain where it stopped.',
@@ -111,7 +112,7 @@ export function setupHelp(doc, nav) {
     const button = event.target.closest('button[data-preview],button[data-review],button[data-discover]');
     if (!button) return;
     const { preview, review } = button.dataset;
-    const text = preview ? assistantNote(preview) : discoveryNote(review === undefined ? undefined : Number(review));
+    const text = preview ? assistantNote(preview, button.dataset.repo) : discoveryNote(review === undefined ? undefined : Number(review));
     const note = $('ai-message');
     const status = $('ai-status');
     note.value = text;

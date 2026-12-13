@@ -1,8 +1,12 @@
-export function eligibility(repo, response) {
-  if (response?.status === 404 || response?.status === 410) return 'unavailable';
-  if (response?.status !== 200) return 'retry';
-  const data = response.data;
-  if (!Number.isSafeInteger(data?.id) || data.id < 1 || data.private !== false || data.disabled !== false) return 'unavailable';
-  if (data.archived) return 'archived';
-  return data.full_name?.toLowerCase() === repo ? 'eligible' : 'moved';
+import { canonical, positiveId } from './proposal-repo.mjs';
+
+export function eligibility(slug, response) {
+  const { status, data } = response || {};
+  if (status === 404 || status === 410 || status === 451) return 'unavailable';
+  if (status !== 200) return 'retry';
+  if (!canonical(slug) || !positiveId(data?.id) || data.private !== false ||
+      data.disabled !== false || typeof data.full_name !== 'string') return 'unavailable';
+  if (data.full_name.toLowerCase() !== slug) return 'moved';
+  if (data.archived === true) return 'archived';
+  return data.archived === false ? 'eligible' : 'unavailable';
 }

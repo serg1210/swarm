@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { bar, buildStats, renderStats, statsHtml } from '../src/stats.mjs';
+import { pace } from '../src/pace.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const now = new Date('2026-12-11T18:00:00Z');
@@ -41,10 +42,12 @@ test('buildStats', () => {
   const s = buildStats({ board, projects, me: 'bbbb2222', now });
   assert.deepEqual(s.totals, { tasks: 5, workers: 3, costUsd: 1.11 });
   assert.deepEqual(s.week, { tasks: 7 }, 'the 2026-12-04T17 bucket is older than 7 days');
+  const none = pace({ history: [], now });
   assert.deepEqual(s.projects, [
-    { id: 'core', name: 'Swarm core', done: 2, total: 4, fraction: 0.5, milestone: null },
-    { id: 'gtm', name: 'R&D <"GTM">', done: 0, total: 0, fraction: 0, milestone: null },
+    { id: 'core', name: 'Swarm core', done: 2, total: 4, fraction: 0.5, milestone: null, pace: none },
+    { id: 'gtm', name: 'R&D <"GTM">', done: 0, total: 0, fraction: 0, milestone: null, pace: none },
   ]);
+  assert.deepEqual(s.pace, none, 'projects without history have no merges yet');
   assert.deepEqual(s.me, { id: 'bbbb2222', handle: 'MariaPisnetz', rank: 2, tasks: 1, costUsd: 0.74, linesChanged: 80 });
   assert.deepEqual(buildStats({ board, projects, me: 'zzzz9999', now }).me, { id: 'zzzz9999', handle: null, rank: null, tasks: 0, costUsd: 0, linesChanged: 0 });
   assert.equal(buildStats({ board, projects, now }).me, null);
@@ -54,6 +57,8 @@ test('renderStats', () => {
   const text = renderStats(buildStats({ board, projects, me: 'aaaa1111', now }));
   assert.match(text, /Swarm: 5 tasks merged by 3 workers, \$1\.11 donated/);
   assert.match(text, /This week: 7 tasks merged/);
+  assert.match(text, /This week: 7 tasks merged\nPace: No merges yet\n/, 'pace follows the week line');
+  assert.match(text, /\n {11}  Pace: No merges yet/, 'and sits under each project bar');
   assert.match(text, new RegExp(`Swarm core.*${'█'.repeat(10)}${'░'.repeat(10)}.*2/4`));
   assert.match(text, /You: #1 of 2, 4 tasks, \$0\.37/, 'both serg1210 workers count as one person');
   assert.match(renderStats(buildStats({ board, projects, me: 'zzzz9999', now })), /You: not on the board yet\. One merged task puts you there\./);
@@ -82,7 +87,9 @@ test('swarm stats --json reads a checkout and creates no identity', () => {
   const res = spawnSync(process.execPath, [path.join(root, 'bin', 'swarm.mjs'), 'stats', '--json', '--cwd', dir], { encoding: 'utf8', env: { ...process.env, SWARM_HOME: home }, timeout: 20000 });
   assert.equal(res.status, 0, res.stderr);
   const s = JSON.parse(res.stdout);
-  assert.deepEqual(s.projects, [{ id: 'game', name: 'Racing game', done: 0, total: 1, fraction: 0, milestone: null }]);
+  assert.deepEqual(s.projects.map(({ pace, ...rest }) => rest), [{ id: 'game', name: 'Racing game', done: 0, total: 1, fraction: 0, milestone: null }]);
+  assert.equal(s.projects[0].pace.text, 'No merges yet');
+  assert.equal(s.pace.total, 0);
   assert.equal(s.totals.tasks, 0);
   assert.equal(s.me, null);
   assert.deepEqual(fs.readdirSync(home), []);

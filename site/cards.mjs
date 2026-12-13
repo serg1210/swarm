@@ -89,6 +89,8 @@ function remainingTask({ ref, size, state, pr, claim }) {
  * only carried the most recent receipts for the whole board.
  */
 export function liveProject(p, { forecast, now, receipts = new Map(), pulls = [], working = new Map(), live = true, prsFresh = live }) {
+  // A file can land on main before swarm-sync has published the issue used for claims.
+  const logsKnown = !p.tasks.some(t => t.state === 'open' && t.published === null);
   const snapshot = Array.isArray(p.history) ? p.history : [...receipts.values()].map((r) => ({ ref: r.task, mergedAt: r.ts }));
   const history = new Map();
   for (const event of snapshot) {
@@ -109,7 +111,7 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
     // second completion. Only a pull matching a known project task contributes to the rate.
     if (merged || receipt) history.set(t.ref, { ...receipt, ref: t.ref, size: t.size ?? receipt?.size, mergedAt: merged?.merged ?? receipt.mergedAt });
     // The manifest says a task exists. Only current claims and PRs can establish availability.
-    const state = t.state === 'done' || merged || receipt ? 'm' : open ? 'r' : claim?.quiet ? 'q' : claim ? 'w' : live ? 'o' : 'u';
+    const state = t.state === 'done' || merged || receipt ? 'm' : open ? 'r' : claim?.quiet ? 'q' : claim ? 'w' : live && logsKnown && t.published !== false ? 'o' : 'u';
     // Age is a reason to check this PR, never evidence that a reviewer has not replied.
     const checkPR = state === 'r' && checkWindow(t, open.created, now);
     return { ...t, state, checkPR, pr: state === 'm' ? merged : open, claim: state === 'w' || state === 'q' ? claim : null, receipt: receipts.get(t.ref) };
@@ -123,7 +125,7 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
   const ahead = new Map();
   const weight = (items) => items.reduce((sum, t) => sum + (t.size === 'S' ? 1 : t.size === 'L' ? 3 : 2), 0);
   const milestones = (p.milestones || []).map((ms) => {
-    const list = ms.tasks.map((t) => byRef.get(t.ref) || { ...t, state: t.state === 'done' ? 'm' : t.state === 'open' && live ? 'o' : 'u' });
+    const list = ms.tasks.map((t) => byRef.get(t.ref) || { ...t, state: t.state === 'done' ? 'm' : t.state === 'open' && live && logsKnown && t.published !== false ? 'o' : 'u' });
     for (const t of list) if (t.state !== 'm') ahead.set(t.ref, t);
     const done = list.filter((t) => t.state === 'm');
     const complete = list.length > 0 && done.length === list.length;
@@ -139,7 +141,7 @@ export function liveProject(p, { forecast, now, receipts = new Map(), pulls = []
   const scoped = new Set(milestones.flatMap((ms) => ms.tasks.map((t) => t.ref)));
   const backlog = p.tasks.filter((t) => !scoped.has(t.ref) && t.state !== 'done' && !history.has(t.ref)).length;
   return {
-    tasks, availabilityKnown: live, merged: count('m'), review: count('r'), working: count('w'), open: count('o'),
+    tasks, availabilityKnown: live && logsKnown, merged: count('m'), review: count('r'), working: count('w'), open: count('o'),
     milestones, current, backlog, forecast: estimate(remaining),
   };
 }
