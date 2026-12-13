@@ -2,6 +2,8 @@
 title: Count only confirmed, published starter tasks
 outcome: A maintainer can trust the number of starter tasks and preview links
 feature: First contribution
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["src/starter-count.mjs","test/starter-publication.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/starter-publication.test.mjs"]

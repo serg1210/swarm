@@ -5,7 +5,8 @@
 // past. `steps` is the run as a checklist; jobProgress() says which step a running job is on.
 import { fmtDuration } from './util.mjs';
 import { momentum } from './pick.mjs';
-import { nextOffers } from './offers.mjs';
+import { BOOST_CHOICES_USD, nextOffers } from './offers.mjs';
+import { boostEffect } from './boost.mjs';
 
 const SIZE_WORD = { S: 'small', M: 'medium', L: 'large' };
 const SIZE_ORDER = { S: 0, M: 1, L: 2 };
@@ -73,11 +74,12 @@ function quotaView({ rateLimit, decision, reserve, cloud, now, allowance }) {
  * registry:   [{ repo, project, name, description, languages }]   projects that opted in
  * chosen:     ['owner/repo#project' | 'owner/repo']               what the user picked
  * tasksByRepo: { [repo]: [{ project, projectName, projectDescription, ref, title, size, state }] | { error } }
+ * boostInputs: { [repo#project]: { tasks, history, usdPerUnit } }   current milestone only
  * access:     { [repo]: { ok, reason } }   whether a finished task could be submitted from here
  * waiting:    how many finished tasks from earlier runs still wait to be submitted
  * allowance:  paceAllowance() result, when pacing is on: what looks spare in each window
  */
-export function buildBriefing({ rateLimit = null, decision = null, allowance = null, reserve = 0.2, cloud = false, registry = [], chosen = [], usingDefault = false, tasksByRepo = {}, activity = {}, milestones = {}, access = {}, waiting = 0, now = new Date() }) {
+export function buildBriefing({ rateLimit = null, decision = null, allowance = null, reserve = 0.2, cloud = false, registry = [], chosen = [], usingDefault = false, tasksByRepo = {}, activity = {}, milestones = {}, shipped = [], boostInputs = {}, access = {}, waiting = 0, now = new Date() }) {
   const quota = quotaView({ rateLimit, decision, reserve, cloud, now, allowance });
 
   const isChosen = (repo, project) => chosen.some((c) => c === repo || c === `${repo}#${project}`);
@@ -177,6 +179,7 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
 
   const others = projects.filter((p) => !p.chosen && p.openTasks && p.canSubmit);
   const text = [...steps];
+  for (const notice of shipped) text.push(notice.text, notice.share);
   const milestone = focus && milestones[focus.id];
   if (milestone) {
     const reason = milestone.forecast?.basis?.[0];
@@ -204,6 +207,7 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
     waiting,
     agents: seen,
     ...(milestone ? { milestone } : {}),
+    ...(shipped.length ? { shipped } : {}),
     steps,
     next,
     suggestion,
@@ -213,7 +217,23 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
     text,
   };
   // What to offer once the run is over, so it never ends at a dead end.
-  return { ...briefing, after: nextOffers({ briefing }) };
+  const input = next && boostInputs[next.project];
+  const boostEffects = {};
+  if (input?.usdPerUnit > 0) {
+    // Keep work in progress in the forecast, but never sell an unavailable task.
+    const available = new Set(withWork._open.map((r) => r.ref));
+    const tasks = input.tasks.filter((t) => t.state !== 'done').map((t) =>
+      t.state === 'open' && !available.has(t.ref) ? { ...t, state: 'unavailable' } : t);
+    for (const usd of BOOST_CHOICES_USD) {
+      const { savedHours } = boostEffect({ ...input, tasks, now, usd });
+      if (savedHours > 0) boostEffects[usd] = savedHours;
+    }
+  }
+  if (Object.keys(boostEffects).length) {
+    briefing.boostEffects = boostEffects;
+    if (input.milestone) briefing.boostMilestone = input.milestone;
+  }
+  return { ...briefing, after: nextOffers({ briefing, boostEffects, shipped }) };
 }
 
 const STAGES = [

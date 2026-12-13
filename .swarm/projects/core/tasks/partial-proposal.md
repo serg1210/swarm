@@ -2,6 +2,8 @@
 title: Check for newer proposals before marking one closed
 outcome: An interrupted lookup cannot hide a newer open proposal behind an old closed issue
 feature: First contribution
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["site/proposal-history.mjs","site/index.html","test/partial-proposal.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/partial-proposal.test.mjs"]

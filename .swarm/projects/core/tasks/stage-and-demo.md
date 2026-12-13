@@ -2,6 +2,8 @@
 title: Show each release’s stage and where to try it
 outcome: Game and app projects say what stage each version reaches and where to try it
 feature: "Ship day"
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["src/lint.mjs", "src/milestones.mjs", "site/project-list.mjs", "site/index.html", "docs/ADOPTING.md", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/stage-and-demo.test.mjs"]

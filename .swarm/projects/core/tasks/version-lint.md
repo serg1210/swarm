@@ -2,6 +2,8 @@
 title: Help teams plan a release they can finish in a week
 outcome: Versions stay small enough to ship every few days, and a slipping version can drop its cut tasks instead of its date
 feature: "Promises"
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["src/lint.mjs", "src/task-template.mjs", "docs/ADOPTING.md", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/version-lint.test.mjs"]

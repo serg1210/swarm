@@ -48,6 +48,11 @@ export function run(cmd, args = [], opts = {}) {
       if (onStdout) onStdout(s, child);
     });
     child.stderr.on('data', (d) => (stderr = cap(stderr, d.toString())));
+    // A command can exit before reading all its input. Keep its actual exit
+    // status and diagnostics, but surface unrelated failures writing to stdin.
+    child.stdin.on('error', err => {
+      if (err.code !== 'EPIPE' && err.code !== 'ECONNRESET') reject(err);
+    });
     const timer = timeoutMs
       ? setTimeout(() => {
           timedOut = true;

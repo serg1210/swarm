@@ -3,12 +3,12 @@ title: Show each version's promise next to its live forecast, and how many promi
 outcome: Volunteers see "Promised Dec 19 · likely Dec 15 (4 days early)" and know their quota pulled the date in
 feature: "Promises"
 status: blocked
+deliveredBy: maintainer
 size: M
 paths: ["site/promise.mjs", "src/promise-line.mjs", "site/project-list.mjs", "site/index.html", "src/stats.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/promise-display.test.mjs"]
 ---
 
-Blocked until `core/version-promise` is merged: it reads the `promise` that task adds.
 ## Goal
 
 A version card and `swarm stats` show a moving forecast ("likely in about 8 hours") with no
