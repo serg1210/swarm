@@ -1,14 +1,14 @@
 // The Pages build and the anonymous browser fallback use exactly the same public data.
 // Never cache a whole GitHub response. Rebuild links from numeric IDs on every read.
 const repo = 'serg1210/swarm';
-const issue = 'https://api.github.com/repos/' + repo + '/issues/';
-const web = 'https://github.com/' + repo;
 const id = n => Number.isSafeInteger(n) && n > 0;
 const timestamp = s => typeof s === 'string' && Number.isFinite(Date.parse(s));
 const login = row => ({ login: String(row?.user?.login || '').slice(0, 80) });
 const pick = (s, regex) => regex.exec(s)?.[0] || '';
 
-function comment(c) {
+function comment(c, scope) {
+  const issue = 'https://api.github.com/repos/' + scope + '/issues/';
+  const web = 'https://github.com/' + scope;
   if (!id(c?.id) || !timestamp(c.updated_at) || !timestamp(c.created_at) || !c.issue_url?.startsWith(issue)) return;
   const n = Number(c.issue_url.slice(issue.length));
   if (!id(n) || c.issue_url !== issue + n) return;
@@ -16,7 +16,7 @@ function comment(c) {
   // Ignore arbitrary discussion, review notes and stopped sessions. This is a full
   // replacement on each successful read, so a stop or deletion removes the old row.
   let body;
-  if (n === 120) {
+  if (scope === repo && n === 120) {
     if (!/^Swarm active (core|gtm) (codex|claude|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.test(text)) return;
     body = text;
   } else if (text.includes('<!-- swarm:review -->')) {
@@ -30,7 +30,8 @@ function comment(c) {
     created_at: c.created_at, updated_at: c.updated_at, user: login(c), body: body.trim() };
 }
 
-function pull(p) {
+function pull(p, scope) {
+  const web = 'https://github.com/' + scope;
   if (!id(p?.number) || !timestamp(p.created_at) || !['open', 'closed'].includes(p.state)) throw Error('Invalid PR');
   const head = { ref: String(p.head?.ref || '') };
   const body = pick(p.body, /API-equivalent cost \$\d+(\.\d+)?/) + ' ' + pick(p.body, /\d+ line\(s\) changed/);
@@ -41,16 +42,16 @@ function pull(p) {
 
 // For conditional GitHub reads keep only public fields. A page of 100 unrelated
 // comments must still trigger the next page and retain its oldest update time.
-export function pageForReuse(kind, rows) {
+export function pageForReuse(kind, rows, scope = repo) {
   if (!Array.isArray(rows)) throw Error('Incomplete activity');
-  return rows.map(row => kind === 'pulls' ? pull(row) : comment(row) || { updated_at: row?.updated_at });
+  return rows.map(row => kind === 'pulls' ? pull(row, scope) : comment(row, scope) || { updated_at: row?.updated_at });
 }
 
-export function projectRows(kind, rows) {
+export function projectRows(kind, rows, scope = repo) {
   if (!Array.isArray(rows)) throw Error('Incomplete activity');
   const unique = new Map();
   for (const row of rows) {
-    const item = kind === 'pulls' ? pull(row) : comment(row);
+    const item = kind === 'pulls' ? pull(row, scope) : comment(row, scope);
     if (!item) continue;
     const key = item.number || item.id;
     if (!unique.has(key)) unique.set(key, item);
@@ -59,7 +60,7 @@ export function projectRows(kind, rows) {
 }
 
 // Never silently truncate live claims, check-ins, or open PRs at GitHub's page boundary.
-export async function readActivity(kind, get, now = Date.now()) {
+export async function readActivity(kind, get, now = Date.now(), scope = repo) {
   const path = kind === 'pulls' ? '/pulls?state=all&' : '/issues/comments?';
   const rows = [];
   for (let page = 1; page <= 20; page++) {
@@ -73,9 +74,9 @@ export async function readActivity(kind, get, now = Date.now()) {
       // An open PR can have been updated long before the latest hundred changes.
       if (openOnly) {
         const open = rows.slice(100);
-        return projectRows(kind, [...open, ...rows.slice(0, 100).filter(p => p.state === 'closed')]);
+        return projectRows(kind, [...open, ...rows.slice(0, 100).filter(p => p.state === 'closed')], scope);
       }
-      return projectRows(kind, rows);
+      return projectRows(kind, rows, scope);
     }
   }
   throw Error('Incomplete activity, too many pages');
@@ -87,14 +88,25 @@ export const freshFor = { comments: 120_000, pulls: 210_000 };
 
 // Sources may race. Each timestamp belongs to the successful read, never to a
 // re-render, a failed retry, a cache hit or the time a Pages deploy finished.
-export function accept(state, data, now = Date.now()) {
+export function accept(state, data, now = Date.now(), scope = repo) {
   let changed = false;
   for (const kind of feeds) {
     const sample = data?.[kind];
-    if (!Number.isSafeInteger(sample?.at) || sample.at <= (state[kind]?.at || 0) ||
+    const previous = state[kind];
+    if (!Number.isSafeInteger(sample?.at) || sample.at < (previous?.at || 0) ||
         sample.at > now || now - sample.at >= 86400000) continue;
+    if (previous?.at === sample.at) {
+      // Another open tab may have failed to refresh this exact sample. Keep the
+      // original timestamp and rows, and require a newer read to lift the failure.
+      if (sample.failed === true && !previous.failed && Array.isArray(sample.rows)) {
+        previous.failed = true;
+        changed = true;
+      }
+      if (previous.failed || sample.source !== 'pages' || previous.source === 'pages') continue;
+    }
     try {
-      state[kind] = { at: sample.at, rows: projectRows(kind, sample.rows) };
+      state[kind] = { at: sample.at, rows: projectRows(kind, sample.rows, scope), ...(sample.source ? { source: sample.source } : {}) };
+      if (sample.failed === true) state[kind].failed = true;
       changed = true;
     } catch { /* A broken source cannot erase another source's good data. */ }
   }
@@ -102,7 +114,7 @@ export function accept(state, data, now = Date.now()) {
 }
 
 export function freshness(state, now = Date.now()) {
-  const fresh = kind => Boolean(state[kind] && now - state[kind].at < freshFor[kind] && !state[kind].failed);
+  const fresh = kind => Boolean(state[kind] && now >= state[kind].at && now - state[kind].at < freshFor[kind] && !state[kind].failed);
   const signals = fresh('comments'), prs = fresh('pulls');
   const times = feeds.filter(k => state[k]).map(k => state[k].at);
   return { signals, prs, live: signals && prs, syncedAt: times.length ? Math.min(...times) : 0 };
@@ -116,8 +128,9 @@ export function openPulls(pulls) {
 export function retryAt(headers, status, now = Date.now()) {
   const remaining = headers.get('x-ratelimit-remaining');
   const reset = Number(headers.get('x-ratelimit-reset')) * 1000;
-  const retry = Number(headers.get('retry-after')) * 1000;
-  if (remaining === '0' && reset > now) return reset + 1000;
-  if (status === 403 || status === 429) return now + (retry > 0 ? retry : 60000);
-  return 0;
+  const raw = headers.get('retry-after');
+  const retry = Number.isFinite(Number(raw)) ? now + Number(raw) * 1000 : Date.parse(raw);
+  const blocked = status === 403 || status === 429;
+  const until = (remaining === '0' || blocked) && reset > now ? reset + 1000 : 0;
+  return Math.max(until, blocked ? (retry > now ? retry : until || now + 60000) : 0);
 }

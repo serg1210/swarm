@@ -119,3 +119,50 @@ test('a quiet claim remains unavailable without showing a spinner or calling the
   assert.doesNotMatch(row, /Finished|Old update|data-action="contribute"/);
   assert.doesNotMatch(projectLayers(quiet, { active: 'Tasks' }), /Work on this/);
 });
+
+test('an unconfirmed task cannot appear as available, completed or launchable in the list or detail pane', () => {
+  const stale = { ...p, tasks: [{ ...tasks[3], state: 'u' }], open: 0, merged: 0, review: 0, working: 0,
+    availabilityKnown: false, reviewsUnknown: true, offline: true };
+  const row = projectCard(stale);
+  assert.match(row, /Availability unknown/);
+  assert.doesNotMatch(row, /Finished|data-action="contribute"/);
+  for (const label of ['Open', 'Working', 'Review']) assert.ok(row.includes('data-label="' + label + '">—'));
+  for (const active of tabs) {
+    assert.doesNotMatch(projectLayers(stale, { active, picked: stale.tasks[0].ref }), /id="work"|id="cmd"|Work on this/);
+  }
+});
+
+test('the deployed board waits for live data and keeps direct PR activity separate from agent status', () => {
+  const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.match(page, /live: S.live, prsFresh: S.prs/);
+  assert.match(page, /!S.live \? pending : firstCard/);
+  assert.match(page, /if \(!freshness\(samples\).live\) return render\(\)/);
+  assert.match(page, /kind: 'opened'/);
+  assert.match(page, /presence watch --agent codex/);
+  assert.ok(page.includes("$('live').textContent = S.live ? 'Checked ' + age"));
+  assert.doesNotMatch(page, /function fixtures\(|core\/demo-stream|sample-0/);
+});
+
+test('an empty project directs visitors to a real review in that repository or to the maintainer guide', () => {
+  const row = (n, extra = {}) => ({ ref: 'core/a', title: 'Fix', state: 'r', pr: { n, ...extra } });
+  const project = { ...p, repo: 'org/away', open: 0, tasks: [row(5, { draft: true }), row(-1),
+    row('not-a-number'), row(14, { url: 'https://example.org/' }), row(15)] };
+  const panel = (extra = {}, picked = null) => projectLayers({ ...project, ...extra }, { active: 'Contribute', picked });
+  for (const html of [projectCard(project, []), panel()]) {
+    assert.match(html, /https:\/\/github.com\/org\/away\/pull\/14">Read pull request #14/);
+    assert.doesNotMatch(html, /example\.org|pull\/5|pull\/15|id="work"/);
+  }
+  assert.match(panel({ tasks: [] }), /ADOPTING.md">Add a task/);
+  assert.doesNotMatch(panel({ availabilityKnown: false }), /Read pull request|Add a task/);
+  assert.doesNotMatch(panel({ available: false }), /Read pull request|Add a task/);
+  assert.doesNotMatch(panel({}, 'core/gone'), /Read pull request|Add a task|connect --repo/);
+});
+
+test('copying a desktop link retains the Codex selection and never shares a pairing secret', () => {
+  const html = projectLayers({ ...p, repo: 'org/away' }, { active: 'Contribute', runner: 'codex', paired: true });
+  const url = new URL(html.match(/id="desktop-link">([^<]+)/)[1].replaceAll('&amp;', '&'));
+  assert.equal(url.searchParams.get('runner'), 'codex');
+  assert.equal(url.searchParams.get('task'), 'core/t4');
+  assert.equal(url.searchParams.get('projectKey'), 'org/away#core');
+  assert.equal(url.hash, '');
+});

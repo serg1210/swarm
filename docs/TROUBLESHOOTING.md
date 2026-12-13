@@ -4,6 +4,12 @@ When a run stops, it prints one line. This page lists the lines people hit most,
 means and what to do. Start with `swarm doctor`: it checks the tools, the login, the sandbox and
 whether a finished task could be submitted, and prints one line per check.
 
+Can't install anything, or stuck on setup? You can still help from a phone or a browser. Open
+[the help page](https://serg1210.github.io/swarm/#help) and choose **Test on my device**. The
+check needs no sign-in, and its results stay on your device unless you choose to share them.
+If the task you were sent has been taken, run `swarm first` for a fresh preview of an open task.
+Opening a public GitHub report about a problem needs a GitHub login.
+
 ## `No sandbox available`
 
 **What happened:** Swarm refused to run a project's verify commands, so no task was started.

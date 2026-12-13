@@ -31,8 +31,8 @@ export function ctaText(task) {
 const STATES = ['working', 'finishing', 'shipped'];
 const VERB = {
   working: ['is working on', 'are working on'],
-  finishing: ['is finishing', 'are finishing'],
-  shipped: ['just shipped', 'just shipped'],
+  finishing: ['has an open PR for', 'have open PRs for'],
+  shipped: ['shipped', 'shipped'],
 };
 
 /**
@@ -63,8 +63,10 @@ export function whoBuildsWhat({ tasks, claims = [], pulls = [], receipts = [], n
       const [one, many] = VERB[g.state];
       const what = g.words;
       const n = g.people;
-      const text =
-        n.length === 1
+      // An open PR and a historic receipt establish authorship, not a running agent.
+      const text = g.state !== 'working'
+        ? `${n.join(', ')} ${n.length === 1 ? one : many} ${what}`
+        : n.length === 1
           ? `${n[0]}'s agent ${one} ${what}`
           : n.length === 2
             ? `${n[0]}'s agent ${one} ${what} together with ${n[1]}'s agent`

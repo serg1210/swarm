@@ -30,16 +30,11 @@ import { REVIEW_MARK, REVIEW_SECTION, reviewDocument } from './review-comment.mj
 import { rubricLine } from '../review.mjs';
 import { previewCommand } from '../first.mjs';
 import { validateRepo } from '../sponsor.mjs';
+import { TITLE, isTrusted, taskLogRef, readPages, openIssues } from './task-logs.mjs';
 
-const TITLE = /^\[swarm\] ([a-z0-9-]+)\/([a-z0-9-]+)/;
 const MARK = /<!-- swarm:(claim|release|reject|reopen|progress) ([A-Za-z0-9+/=]+) -->/;
 const WORKER_MARK = /<!-- swarm:worker ([0-9a-f]{16}) -->/;
-const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-
 const encode = (doc) => Buffer.from(JSON.stringify(doc)).toString('base64');
-
-/** Was this issue or comment written by someone with push access, or by the repository's own Actions bot? */
-const isTrusted = (n) => TRUSTED.has(n.author_association) || (n.user?.type === 'Bot' && n.user.login === 'github-actions[bot]');
 
 /** Parse a claim or release marker out of a comment body. Returns a verified doc or null. */
 export function parseMarker(body, taskRef) {
@@ -214,16 +209,17 @@ export class GitHubBoard {
     throw new Error(`Your fork ${name} was requested but is not ready yet. Wait a minute and run again.`);
   }
 
+  #pages(path) {
+    return readPages(path, endpoint => this.api('GET', endpoint));
+  }
+
   /** Task issues opened by a maintainer (or by the repository's own Actions bot), by task ref. */
   async #taskIssues() {
-    const list = await this.api('GET', `${this.repoPath}/issues?state=open&per_page=100&sort=created&direction=asc`);
+    const list = await this.#pages(this.repoPath + openIssues);
     const issues = new Map();
     for (const n of list) {
-      if (n.pull_request) continue; // the issues endpoint also returns pull requests
-      const m = TITLE.exec(n.title);
-      if (!m || !isTrusted(n)) continue;
-      const ref = `${m[1]}/${m[2]}`;
-      if (issues.has(ref)) continue; // the oldest issue for a task is the log
+      const ref = taskLogRef(n);
+      if (!ref || issues.has(ref)) continue; // the oldest issue for a task is the log
       issues.set(ref, { number: n.number, url: n.html_url, comments: n.comments ? await this.#log(n.number) : [] });
     }
     return issues;
@@ -231,12 +227,12 @@ export class GitHubBoard {
 
   /** The comments on a task issue, oldest first, each marked with whether a maintainer wrote it. */
   async #log(number) {
-    const comments = await this.api('GET', `${this.repoPath}/issues/${number}/comments?per_page=100`);
+    const comments = await this.#pages(`${this.repoPath}/issues/${number}/comments?per_page=100`);
     return comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, trusted: isTrusted(c), login: c.user?.login }));
   }
 
   async #openPrs() {
-    return this.#swarmPrs(await this.api('GET', `${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`));
+    return this.#swarmPrs(await this.#pages(`${this.repoPath}/pulls?state=open&per_page=100&sort=created&direction=asc`));
   }
 
   /** Recently closed Swarm submissions, newest first, with whether each was merged. */

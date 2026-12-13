@@ -3,6 +3,7 @@
   "projects": [
     {
       "repo": "serg1210/swarm",
+      "repoId": 1461940868,
       "project": "core",
       "name": "Swarm core",
       "description": "The Swarm CLI and connector themselves: commands, boards, quota detection.",
@@ -10,6 +11,7 @@
     },
     {
       "repo": "serg1210/swarm",
+      "repoId": 1461940868,
       "project": "gtm",
       "name": "Swarm GTM harness",
       "description": "Go-to-market copy and the checks that gate it: fact-backed claims, readability, review rubrics.",
