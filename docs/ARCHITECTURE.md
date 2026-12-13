@@ -40,7 +40,7 @@ change only when someone chooses to ship it.
 
 | Component | Trusted by | Why |
 |---|---|---|
-| Task files and manifests on the default branch | volunteers | Merged by maintainers. Nothing else is ever turned into a command; the only other text in a prompt is a trusted rejection's review notes, quoted. |
+| Task files and manifests on the default branch | volunteers | Merged by maintainers. Nothing else is ever turned into a command. The only other text in a prompt is a rejection's review notes: the signing account is trusted, the notes are not, because they can quote the rejected change's output. They are quoted as data. |
 | The agent's output | nobody | It is a diff. It is policy-checked, then executed only inside the sandbox. |
 | The volunteer's receipt | nobody | CI and reviewers recompute everything they can from git. |
 | The Swarm code that verifies | maintainers, via CI | CI runs Swarm from the base commit, so a pull request cannot alter its own verifier. |
@@ -101,9 +101,10 @@ clock is GitHub's comment timestamp rather than anything the worker wrote, and a
 only its own claim. A release may name the verify step that failed; only names that match the
 project's own step names are kept, and those counts are the one thing passed into later workers'
 prompts, together with one thing more: the notes of the review that rejected the last
-submission, when a maintainer's pass closed it. Those notes are signed by an account with push
-access, capped at 1500 characters, quoted in the prompt as a note rather than instructions, and
-cleared by `swarm reopen`. Closing a rejected submission and reopening a task are signed comments too, and count
+submission, when a maintainer's pass closed it. The reject marker is signed by an account with push
+access, but the notes can quote the rejected change's own test output, so they are untrusted:
+capped at 1500 characters, quoted line by line between a heading and an end line, labelled as
+data rather than instructions, and cleared by `swarm reopen`. Closing a rejected submission and reopening a task are signed comments too, and count
 only when the comment's author has push access. A pull request is opened at submission, after local verification passed. Volunteers
 without push access push to a fork.
 

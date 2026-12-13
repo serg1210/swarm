@@ -54,6 +54,9 @@ export function parseMarker(body, taskRef) {
   }
 }
 
+// Review notes carried in a reject note: enough to say why, short enough to stay a hint.
+const REASON_MAX = 1500;
+
 /**
  * Replay a task issue's comments, oldest first.
  * Returns the live claims in winning order, how often each verify step failed before, and how
@@ -62,9 +65,6 @@ export function parseMarker(body, taskRef) {
  * count only in a comment marked `trusted` (written by someone with push access): anyone can
  * sign a marker, and these two decide whether a task is still offered to workers.
  */
-// Review notes carried in a reject note: enough to say why, short enough to stay a hint.
-const REASON_MAX = 1500;
-
 export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(), knownSteps = [] }) {
   let live = [];
   const failures = {};
