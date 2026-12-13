@@ -90,6 +90,12 @@ test('denied loopback access and invalid pairing cannot falsely report a start',
   const launch = pairedLauncher('#pair=5000.' + 'a'.repeat(64), async () => { throw Error('blocked'); }, assert.fail);
   const result = await contribute(choice, [{ ...choice, state: 'open' }], true, launch);
   assert.equal(result.state, 'fallback');
+  // A refused first attempt (an unanswered local network prompt) can be retried with the same pairing.
+  let calls = 0;
+  const retry = pairedLauncher('#pair=5000.' + 'a'.repeat(64),
+    async () => (++calls === 1 ? Promise.reject(Error('blocked')) : { status: 202, json: async () => ({ login: 'me' }) }), () => {});
+  assert.equal((await contribute(choice, [{ ...choice, state: 'open' }], true, retry)).state, 'fallback');
+  assert.equal((await contribute(choice, [{ ...choice, state: 'open' }], true, retry)).state, 'sent');
 });
 
 test('the home project is recognized without an issue-feed request', async () => {
@@ -115,4 +121,18 @@ test('the empty queue points to an open review in the selected repository only',
   assert.doesNotMatch(panel({}), /example\.org|pull\/4|id="work"/);
   assert.doesNotMatch(panel({ reviewsUnknown: true }), /Read pull request/);
   assert.doesNotMatch(panel({ available: false }), /Read pull request|id="work"/);
+});
+
+test('an expired pairing says so', async () => {
+  const { pairTask } = await import('../src/connect.mjs');
+  const errors = [];
+  const original = console.error;
+  console.error = m => errors.push(m);
+  try {
+    await pairTask({ repo: 'org/app', ref: 'core/a', runner: 'codex', login: 'me' }, assert.fail, 20);
+    await new Promise(r => setTimeout(r, 60));
+    assert.match(errors.join('\n'), /expired.*swarm connect/);
+  } finally {
+    console.error = original;
+  }
 });

@@ -813,7 +813,7 @@ input, textarea { min-width: 0; }
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
     "./join-confirm.mjs": "./join-confirm.mjs?v=a02598e3c56d",
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
-    "./join-project.mjs": "./join-project.mjs?v=ba1824ae18fa",
+    "./join-project.mjs": "./join-project.mjs?v=5c6fcd40ece6",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=f57e54eed824",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
@@ -896,6 +896,8 @@ input, textarea { min-width: 0; }
   S.runner = params.get('runner') === 'codex' ? 'codex' : 'claude';
   let paired = pairedLauncher(location.hash, (...args) => fetch(...args), login => { S.login = login; });
   if (location.hash?.startsWith('#pair=')) history.replaceState(null, '', location.pathname + location.search);
+  // A new pairing link opened in this tab changes only the hash, which does not reload the page.
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#pair=')) location.reload(); });
   if (params.has('task')) {
     const welcome = $('first-task').parentNode;
     welcome.prepend($('first-task'));
@@ -1358,7 +1360,10 @@ input, textarea { min-width: 0; }
     const status = {
       running: active ? 'Running · GitHub confirmed the claim.' : 'Claim seen. Waiting for fresh activity.',
       waiting: 'Sent to your computer. Waiting for GitHub confirmation…',
-      unconfirmed: 'Start unconfirmed. Check your terminal for sign-in, quota or permission prompts.',
+      // The page reads GitHub at most 12 times an hour; without a read after the window, nothing is known yet.
+      unconfirmed: freshness(source(pending.repo)).syncedAt < pending.sentAt + 15000
+        ? 'Sent to your computer. This page has not checked GitHub since; your terminal shows progress.'
+        : 'Start unconfirmed. Check your terminal for sign-in, quota or permission prompts.',
       stopped: 'Task released. Check the result in your terminal.',
       submitted: 'Pull request opened.',
     };
@@ -1389,16 +1394,17 @@ input, textarea { min-width: 0; }
     const sentAt = Date.now();
     S.sending = true;
     $('work').disabled = true;
-    setJoinStatus('Connecting to your computer…');
+    setJoinStatus('Connecting to your computer… If your browser asks to allow local network access, allow it.');
     const result = await contribute(choice, catalog.flatMap(p => p.tasks), true, paired);
     S.sending = false;
     S.joinStatus = '';
-    paired = null;
+    // Keep the pairing after a failure: the local link is single-use, so a retry cannot start twice.
     if (result.state === 'sent') {
+      paired = null;
       S.pending = { ...choice, sentAt, login: S.login };
       setTimeout(render, 15100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
-      S.joinStatus = 'Connection unconfirmed. Check your terminal before reconnecting or copying a preview.';
+      S.joinStatus = 'Connection unconfirmed. If your browser blocked local network access, allow it and start again. Otherwise check your terminal.';
     }
     render();
     poll();
