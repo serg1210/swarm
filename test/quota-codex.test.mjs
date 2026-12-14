@@ -97,6 +97,10 @@ function compress(input) {
   return result.stdout;
 }
 
+// One zstd frame of 1 MiB of 'x', made with `zstd -19`. Frames concatenate, so big archives are built
+// from it: piping megabytes through spawnSync (Node without native zstd) sometimes deadlocked Node 23.
+const mib = Buffer.from('KLUv/QRoTAAACHgBAPz/ORACAgAQeAIAEHgCABB4AgAQeAIAEHgCABB4AwAQePzz2tE=', 'base64');
+
 test('the newest rollout wins across both formats, with no fallback on corruption or oversized data', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-zstd-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -111,8 +115,9 @@ test('the newest rollout wins across both formats, with no fallback on corruptio
   fs.symlinkSync(plain, archive);
   assert.equal(latestRollout(dir), plain);
   fs.unlinkSync(archive);
-  const data = compress('x'.repeat(2 ** 20) + '\n' + event(limits));
-  if (!data) return t.diagnostic('No local zstd decoder available');
+  const tail = compress('\n' + event(limits));
+  if (!tail) return t.diagnostic('No local zstd decoder available');
+  const data = Buffer.concat([mib, tail]);
   fs.writeFileSync(archive, data);
   assert.deepEqual(readCodexQuota(dir, now), { status: 'allowed', fiveHour: null, weekly, weeklyOnly: true });
   fs.truncateSync(archive, 8 * 2 ** 20 + 1);
@@ -121,7 +126,7 @@ test('the newest rollout wins across both formats, with no fallback on corruptio
   fs.utimesSync(archive, new Date(now - 120_000), new Date(now - 120_000));
   assert.deepEqual(readCodexQuota(dir, now), { status: 'allowed', fiveHour: null, weekly });
   for (const invalid of [data.subarray(0, -1), Buffer.concat([data, Buffer.from('trailing garbage')]),
-    compress('x'.repeat(16 * 2 ** 20) + '\n' + event(limits))]) {
+    Buffer.concat([...Array(16).fill(mib), tail])]) {
     fs.writeFileSync(archive, invalid);
     assert.equal(readCodexQuota(dir, now), null);
   }
