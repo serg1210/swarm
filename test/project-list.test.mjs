@@ -135,7 +135,7 @@ test('an unconfirmed task cannot appear as available, completed or launchable in
 test('the deployed board waits for live data and keeps direct PR activity separate from agent status', () => {
   const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
   assert.match(page, /live: S.live, prsFresh: S.prs/);
-  assert.match(page, /!S.live \? pending : firstCard/);
+  assert.match(page, /S.live \? firstCard\(.*\) : pairedCard\(m.projects\) \|\| pending/);
   // A paired start may use the snapshot for its own task only; the local start checks the board.
   assert.match(page, /p === project \? openPaired\(p, S.pickedRef\) : p/);
   assert.match(page, /kind: 'opened'/);

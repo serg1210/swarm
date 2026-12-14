@@ -1105,6 +1105,14 @@ body.driver-active .dock.on { display:none; }
     })) }));
   }
 
+  // Without live data, the card names the paired task the panel offers from the snapshot.
+  function pairedCard(projects) {
+    const choice = resolveTarget(location.search, S.data.projects);
+    const p = choice && projects.find(p => pairMatches(p, choice.ref));
+    const task = p && selectedTask(openPaired(p, choice.ref), choice.ref);
+    return task && `<h2>${esc(task.title)}</h2><p>${esc(p.repo)} · ${esc(task.ref)}</p><p>Your computer is paired for this task. Agree and start it in the task panel.</p>`;
+  }
+
   function pairMatches(p, ref) {
     const choice = resolveTarget(location.search, S.data.projects);
     return paired && Date.now() < pair.until && choice?.repo === p.repo && choice.ref === ref && S.runner === params.get('runner');
@@ -1248,7 +1256,7 @@ body.driver-active .dock.on { display:none; }
     const availableReviews = m.repoPulls.filter(p => !p.draft && !linked.has(p.number)).map(p => ({ n: p.number }));
     const query = S.previewQuery || location.search;
     const pending = '<h2>Checking task availability</h2><p>Waiting for current claims and pull requests. <a href="https://github.com/serg1210/swarm/pulls">Check GitHub</a></p>';
-    put('first-task', !S.live ? pending : firstCard(m.projects, query, firstDraw, availableReviews));
+    put('first-task', S.live ? firstCard(m.projects, query, firstDraw, availableReviews) : pairedCard(m.projects) || pending);
     currentModel = m;
     tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
     if (!S.linkChecked) {

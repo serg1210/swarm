@@ -113,6 +113,13 @@ try {
   assert.equal(location.hash,'');
   assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);
   assert.match(get('dock').innerHTML,/Agree and start/);
+  // With the read budget used up, the card and the panel both offer the paired task from the snapshot.
+  boardTest.samples.pulls.failed = true;
+  boardTest.render();
+  assert.match(get('first-task').innerHTML,/<h2>Try<\/h2>.*core\/ready.*paired/s);
+  assert.match(get('dock').innerHTML,/Agree and start/);
+  boardTest.samples.pulls.failed = false;
+  boardTest.render();
   const timer = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...args) => ms === 60100 ? undefined : timer(fn,ms,...args);
   await Promise.all([boardTest.work(),boardTest.work()]);
