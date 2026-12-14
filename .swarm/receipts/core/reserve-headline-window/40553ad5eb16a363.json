@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "reserve-headline-window",
+  "base": "3f7b8f061a975561e86d1480740328021bce4302",
+  "work": "ea2ab236e9955326f56e618243d483359f6920c4",
+  "tree": "fcd58c08d3e4deeb3264b151ee0e7708028489b3",
+  "diffSha256": "56822277a997973132394efddbae1d778388c7c4678b7d9cae9842371e779fff",
+  "filesChanged": 2,
+  "linesChanged": 32,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 61703,
+    "outputTokens": 2866,
+    "costUsd": 0.133011,
+    "turns": 8,
+    "durationMs": 27560
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 68192,
+      "outputSha256": "f15730fb21f73142b43d630166a6e4424f06ce05d1f8954305caf83678af395e"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/reserve-headline-window.test.mjs",
+      "exit": 0,
+      "ms": 104,
+      "outputSha256": "43430904847e4d55c32aae8361a61e2bd2dff16cd47e50062211a85bc9804b48"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 1,
+      "Glob": 1,
+      "Grep": 2,
+      "Read": 2,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "e165b4bbbe58107ec397c63edf7bd00adda493848cff337bd32761263a1d9ce4",
+    "approach": "I reused the existing `full` logic rather than adding a second way to pick the window, so the headline and checklist can't disagree again. The tests use `node:test` and `node:assert/strict` like the existing suite, with no new dependencies, and call `buildBriefing` with a fixed `now`. They cover:\n- **5-hour stop:** the headline and checklist both show 85%.\n- **Weekly stop while the 5-hour window has room:** both show the weekly 90%.\n- **Unchanged cases:** the weekly-only, paced and go-ahead headlines are the same as before.\n\nThe one existing test of this headline (`test/briefing.test.mjs:140`, weekly-only at 85%) should still pass, because `full` gives the same window there."
+  },
+  "ts": "2026-12-14T05:01:17.035Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "WvYQGYqkmtFTYEeScaPc0KtuSmNO11OHD5z4rK62/AstgrgQjzjPKX9nKgPPFT+L5JHDKT5+NpsWGCa7o06vDg=="
+}
