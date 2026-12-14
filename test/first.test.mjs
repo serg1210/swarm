@@ -90,6 +90,7 @@ if [ "$1" = app-server ]; then
   read -r two; read -r three; echo '{"id":2,"error":{"code":-32601}}'
   exit 0
 fi
+if [ "$1" = sandbox ]; then exit 0; fi
 if [ "$1" != exec ]; then exit 2; fi
 echo started >> "$CODEX_HOME/starts"
 cat >/dev/null

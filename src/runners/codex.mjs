@@ -45,7 +45,7 @@ export async function checkVersion() {
  * A directory on that path that cannot be listed is refused rather than left open. The clone's
  * .git stays read-only: Swarm runs git there afterwards, outside any sandbox.
  */
-export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.homedir(), readDirs = toolchainDirs(home), tmpRoots = userTmpRoots(), binDirs = (process.env.PATH || '').split(path.delimiter) }) {
+export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.homedir(), binDirs = (process.env.PATH || '').split(path.delimiter), readDirs = [...toolchainDirs(home), ...codexInstall(binDirs)], tmpRoots = userTmpRoots() }) {
   const keep = [cwd, tmpDir, ...readDirs].map(real);
   const onPath = (p) => keep.some((k) => k === p || k.startsWith(p + path.sep));
   const rules = { ':root': 'read' };
@@ -82,6 +82,21 @@ export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.hom
 }
 
 /**
+ * Where the Codex CLI on PATH is installed. On Linux its sandbox helper runs the Codex binary
+ * inside the sandbox, so an install under the home directory (npm's ~/.npm-global, for one)
+ * must stay readable or no command starts.
+ */
+export function codexInstall(binDirs) {
+  for (const d of binDirs) {
+    const bin = path.join(d, 'codex');
+    if (!d || !fs.existsSync(bin)) continue;
+    const target = real(bin); // npm: <pkg>/bin/codex.js, with the native binary under <pkg>/node_modules
+    return [target.endsWith('.js') ? path.dirname(path.dirname(target)) : path.dirname(target)];
+  }
+  return [];
+}
+
+/**
  * /tmp, and on macOS the user's own folder that holds $TMPDIR (T) and its siblings (C, 0). Asked
  * of the system too: with TMPDIR unset, os.tmpdir() is /tmp and would not name that folder.
  */
@@ -100,6 +115,20 @@ export function agentEnv(tmpDir, base = process.env) {
   const env = Object.fromEntries(Object.entries(base).filter(([k]) => PASSED_ENV.test(k)));
   // Git gets no global config: the user's own is not readable in the sandbox.
   return { ...env, TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir, GIT_CONFIG_GLOBAL: '/dev/null' };
+}
+
+/**
+ * Why Codex's sandbox does not start here with this profile, or null. No model call. Where Linux
+ * keeps unprivileged user namespaces from bubblewrap (Ubuntu 24.04 by default) every command the
+ * agent runs would fail, so no quota is spent on it.
+ */
+export async function sandboxProblem(cwd, args, env) {
+  const config = args.flatMap((a, i) => (args[i - 1] === '-c' ? ['-c', a] : []));
+  const res = await run('codex', ['sandbox', '-P', 'swarm', '-C', cwd, ...config, '--', '/bin/sh', '-c', 'true'], { cwd, env, timeoutMs: 30_000 }).catch((err) => ({ code: 1, stderr: err.message }));
+  if (res.code === 0 || /unexpected argument '-P'/.test(res.stderr)) return null; // shortcut: a Codex before `sandbox -P` is not checked here
+  const why = String(res.stderr || res.stdout || `exit ${res.code}`).trim().split('\n').pop().slice(0, 300);
+  const hint = /namespace|RTM_NEWADDR|loopback/.test(why) ? ' Codex sandboxes commands with bubblewrap, which needs unprivileged user namespaces; this system does not allow them (on Ubuntu 23.10 and later, AppArmor restricts them).' : '';
+  return `Codex's sandbox does not start on this machine, so no task is run with it (${why}).${hint}`;
 }
 
 export function buildArgs({ cwd, tmpDir, model, readOnly = false }) {
@@ -200,6 +229,11 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     return { ok: false, started: false, error: err.message, runner: name };
+  }
+  const broken = await sandboxProblem(cwd, args, agentEnv(tmpDir));
+  if (broken) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    return { ok: false, started: false, error: broken, runner: name };
   }
   const res = await run('codex', args, { cwd, env: agentEnv(tmpDir), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
   const parsed = parseStream(res.stdout);
