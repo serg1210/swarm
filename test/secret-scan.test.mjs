@@ -87,6 +87,8 @@ test('tokens glued to a word or an escape are found; OpenAI service and admin ke
   assert.deepEqual(hits(`"line\\n${fake['a GitHub token']}"`), ['a GitHub token']);
   assert.deepEqual(hits('sk-' + 'svcacct-' + R), ['an OpenAI API key']);
   assert.deepEqual(hits('sk-' + 'admin-' + R), ['an OpenAI API key']);
+  assert.deepEqual(hits(`"first\\n${'sk-' + R}"`), ['an OpenAI API key']);
+  assert.deepEqual(hits(`const disk = "disk-${R}", task = "task-${R}";`), []);
 });
 
 test('documented examples and placeholders are not flagged', () => {

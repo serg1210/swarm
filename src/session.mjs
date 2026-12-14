@@ -9,7 +9,7 @@
 // A session is a JSON file under ~/.swarm/sessions, so it survives a restart of the connector.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny } from './util.mjs';
+import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny, removeTree } from './util.mjs';
 import { findTask, protectedGlobs, verifySteps } from './project.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices } from './practices.mjs';
@@ -17,7 +17,7 @@ import { pickSandbox } from './sandbox.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
 import { requiredQuorum } from './quorum.mjs';
-import { buildPrompt, openTasks, sealWork, record } from './worker.mjs';
+import { buildPrompt, openTasks, sealWork, record, branchMoved } from './worker.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
 import { buildReport } from './report.mjs';
 
@@ -145,7 +145,7 @@ async function close(session, ctx, status, { failedStep, result }) {
   // Held work keeps its claim (it lapses on its own) and its directory: the next run submits it.
   if (status !== 'submitted' && status !== 'held') await ctx.board.release(session.claim, { failedStep }).catch(() => {});
   record({ repo: ctx.repo.slug, task: session.taskRef, status, usage: { costUsd: 0 }, runner: session.agent.runner, where: result?.where });
-  if (status === 'submitted') fs.rmSync(session.workDir, { recursive: true, force: true });
+  if (status === 'submitted') removeTree(session.workDir);
   return result;
 }
 
@@ -173,6 +173,10 @@ export async function finishSession(id, { identity, summary }) {
     return { ok: false, final: false, failedStep, attemptsLeft: left, problem: feedback };
   };
 
+  // Swarm makes the only commits. An agent's own commit would be refused at sealing on every try.
+  if (await branchMoved(session.workDir, mirror.base, session.workBranch)) {
+    return fail('policy', `The clone has commits or a checkout Swarm did not make. Keep the changes and drop the commits by running, in the clone and in this order, \`git reset --soft ${mirror.base}\` then \`git checkout ${session.workBranch}\`, then finish again, or abandon the session.`);
+  }
   await git(session.workDir, ['add', '-A']);
   const diff = await diffSummary(session.workDir, mirror.base);
   const problems = checkPolicy(diff, project, task);

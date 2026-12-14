@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { SWARM_HOME, run, keepTail } from '../util.mjs';
+import { SWARM_HOME, ensureDir, run, keepTail, removeTree } from '../util.mjs';
 import { readCodexQuota } from '../quota-codex.mjs';
 import { readAccountQuota } from '../codex-limits.mjs';
 import { codexModel } from '../report.mjs';
@@ -227,21 +227,22 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   const old = await checkVersion();
   if (old) return { ok: false, started: false, error: old, runner: name };
   const started = Date.now();
-  // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR.
-  const tmpDir = fs.mkdtempSync(`${cwd}-tmp-`);
+  // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR. Under
+  // SWARM_HOME, not beside cwd: `lint --ask-agent` runs in the volunteer's own checkout.
+  const tmpDir = fs.mkdtempSync(path.join(ensureDir(path.join(SWARM_HOME, 'tmp')), 'codex-'));
   let args;
   try {
     args = buildArgs({ cwd, tmpDir, model, readOnly });
   } catch (err) {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
     return { ok: false, started: false, error: err.message, runner: name };
   }
   const broken = await sandboxProblem(cwd, args, agentEnv(tmpDir));
   if (broken) {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
     return { ok: false, started: false, error: broken, runner: name };
   }
-  const res = await run('codex', args, { cwd, env: agentEnv(tmpDir), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const res = await run('codex', args, { cwd, env: agentEnv(tmpDir), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => removeTree(tmpDir));
   const parsed = parseStream(res.stdout);
   parsed.transcript = keepTail(`${parsed.transcript}\n${res.stderr}`);
   parsed.rateLimit = await probeQuota();

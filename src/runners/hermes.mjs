@@ -27,7 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { run, keepTail } from '../util.mjs';
+import { run, keepTail, removeTree } from '../util.mjs';
 
 export const name = 'hermes';
 /** Hermes reports no plan quota windows: the first-contribution gate says so instead of checking. */
@@ -206,7 +206,7 @@ export function removeStale(root, now = Date.now(), base = process.env, tmp = os
     } catch {
       continue;
     }
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
     removed.push(dir);
   }
   let names;
@@ -324,7 +324,7 @@ export async function runAgent({ cwd, prompt, model, effort, timeoutMs, readOnly
   const cleanup = onceOnExit(() => {
     child?.kill('SIGKILL');
     removeProfile(profile.home);
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
   });
   try {
     const env = buildEnv({ cwd, readOnly, emptyDir, home: profile.home });

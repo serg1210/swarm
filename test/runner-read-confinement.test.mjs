@@ -35,7 +35,10 @@ test('the Codex profile reads and writes only the clone and its temp directory',
   const userTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-user-tmp-')); // the volunteer's own $TMPDIR
   t.after(() => fs.rmSync(userTmp, { recursive: true, force: true }));
   fs.writeFileSync(path.join(userTmp, 'secret.txt'), 'SECRET');
-  const tmpDir = fs.mkdtempSync(`${clone}-tmp-`);
+  // Where runAgent puts it: SWARM_HOME/tmp, beside other attempts' temp folders.
+  fs.mkdirSync(path.join(root, 'tmp', 'base-other'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'tmp', 'base-other', 'other.txt'), 'SECRET');
+  const tmpDir = fs.mkdtempSync(path.join(root, 'tmp', 'codex-'));
   const codexHome = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-codex-home-'));
   t.after(() => fs.rmSync(codexHome, { recursive: true, force: true }));
   const sh = (profile, script) => spawnSync('codex', ['sandbox', '-P', 'swarm', '-C', clone, '-c', profile, '--', '/bin/sh', '-c', script], {
@@ -47,7 +50,7 @@ test('the Codex profile reads and writes only the clone and its temp directory',
     const what = `(readOnly ${readOnly})`;
     const inside = sh(p, 'cat in.txt');
     assert.equal(inside.stdout, 'INSIDE', `reads the clone ${what}: ${inside.stderr}`);
-    for (const outside of [path.join(root, 'identity.json'), 'link.txt', path.join(userTmp, 'secret.txt')]) {
+    for (const outside of [path.join(root, 'identity.json'), 'link.txt', path.join(userTmp, 'secret.txt'), path.join(root, 'tmp', 'base-other', 'other.txt')]) {
       const out = sh(p, `cat ${JSON.stringify(outside)}`);
       assert.ok(out.status !== 0 && !/SECRET/.test(out.stdout), `cannot read ${outside} ${what}`);
     }
