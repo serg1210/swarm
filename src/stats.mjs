@@ -10,10 +10,14 @@ const usd = (n) => '$' + (Number(n) || 0).toFixed(2);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** A text progress bar: `█` for the done share, `░` for the rest. */
+/**
+ * A text progress bar: `█` for the done share, `░` for the rest. Full only at 1 and empty only
+ * at 0, so 98% never looks finished and 1 of 50 never looks untouched.
+ */
 export function bar(fraction, width = 20) {
   const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
-  const filled = Math.round(f * width);
+  let filled = Math.round(f * width);
+  if (f > 0 && f < 1 && width >= 2) filled = Math.min(width - 1, Math.max(1, filled));
   return '█'.repeat(filled) + '░'.repeat(width - filled);
 }
 
