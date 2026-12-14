@@ -580,27 +580,7 @@ input, textarea { min-width: 0; }
   #check-now:disabled { opacity: .65; cursor: default; }
   .agent-help { font-size: 14px; margin: 14px 0; overflow-wrap: anywhere; }
   .agent-help summary { cursor: pointer; }
-.intro-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:-8px 0 22px; font-size:14px; }
-#tour { gap:7px; min-height:44px; border-color:var(--color-brand); }
-#tour:hover { background:var(--color-surface-alt); }
-#tour-status:empty { display:none; }
-body.driver-active .dock.on { display:none; }
-:root:has(body.driver-active) { --space-for-dock:calc(var(--bar-height) + 16px); }
-.driver-active #signals[open], .driver-active #first-task {
-  max-height:48vh; overflow:auto; scroll-margin-block:12px;
-}
-.driver-popover.swarm-tour {
-  font-family:var(--font-family-sans); color:var(--color-text); border-radius:12px;
-  padding:18px; width:min(356px, 100vw - 28px); min-width:0; max-width:none;
-}
-.swarm-tour .driver-popover-title { font-size:18px; margin-right:18px; }
-.swarm-tour .driver-popover-close-btn { color:var(--color-text-muted); width:36px; height:36px; }
-.swarm-tour .driver-popover-footer { flex-wrap:wrap; gap:6px; }
-.swarm-tour .driver-popover-navigation-btns { flex-wrap:wrap; gap:6px; }
-.swarm-tour .driver-popover-footer-btn { min-height:38px; padding:0 10px; font-size:13px; font-weight:600; border-radius:7px; }
-.swarm-tour .driver-popover-next-btn { background:var(--color-brand); border-color:var(--color-brand); color:white; }
-.swarm-tour .driver-popover-next-btn:hover { filter:brightness(1.08); }
-.swarm-tour .driver-popover-footer-btn:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
+.intro-actions { margin:-8px 0 22px; font-size:14px; }
 </style>
 </head>
 <body>
@@ -615,12 +595,7 @@ body.driver-active .dock.on { display:none; }
   <h1>Choose a project for your spare AI quota.</h1>
   <p class="lead">Let Claude Code, Codex or OpenCode take one task, run the checks and open a pull request under your GitHub name. No coding needed.</p>
   <div class="intro-actions">
-    <button type="button" class="btn quiet" id="tour">
-      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3.9a1 1 0 0 1 1.5-.87l10.4 6.1a1 1 0 0 1 0 1.74l-10.4 6.1a1 1 0 0 1-1.5-.87z"/></svg>
-      Take a quick tour
-    </button>
     <a href="#help">Try a browser check without installing anything.</a>
-    <span id="tour-status" role="status"></span>
   </div>
   <form class="add" id="add-form">
     <label for="add-url">Add a project</label>
@@ -836,7 +811,7 @@ body.driver-active .dock.on { display:none; }
     "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
     "./discovery-view.mjs": "./discovery-view.mjs?v=fea0381603c8",
     "./discovery.mjs": "./discovery.mjs?v=be5e1de3c630",
-    "./first.mjs": "./first.mjs?v=539bebea69ac",
+    "./first.mjs": "./first.mjs?v=6d32b3764400",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./help.mjs": "./help.mjs?v=e63afa4e5d43",
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
@@ -865,7 +840,6 @@ body.driver-active .dock.on { display:none; }
     "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
     "./target-command.mjs": "./target-command.mjs?v=724e31c2616b",
     "./target-links.mjs": "./target-links.mjs?v=b378a2c42347",
-    "./tour.mjs": "./tour.mjs?v=3b26354c0744",
     "./track-project.mjs": "./track-project.mjs?v=128b6cfea2a1",
     "./upstream.mjs": "./upstream.mjs?v=419c7e613d0f"
   }
@@ -898,8 +872,7 @@ body.driver-active .dock.on { display:none; }
   import { connectStreams, elapsed } from './stream.mjs';
   import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
-  import { firstCard, pullLinks } from './first.mjs';
-  import { setupTour, recommendedRef } from './tour.mjs';
+  import { firstCard, pullLinks, recommendedRef } from './first.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
   import { pace, ago } from './pace.mjs';
@@ -939,17 +912,6 @@ body.driver-active .dock.on { display:none; }
     $('add-form').before(welcome);
   }
   setupHelp(document, navigator);
-  const touring = setupTour(document, {
-    prepare() {
-      // Pin the task for the duration of the walkthrough, even across polling.
-      const project = currentModel?.projects.find(p => p.key === S.selected);
-      const preview = $('ask-ai')?.dataset;
-      if (project && S.pickedRef) S.previewQuery = taskLink(project.repo, S.pickedRef);
-      else if (preview) S.previewQuery = taskLink(preview.repo, preview.preview);
-      render();
-    },
-    start: (id, ref) => openDock(id, 'Contribute', ref),
-  });
 
   /** A signed Swarm comment carries its document as base64 inside an HTML comment. */
   function marker(body, kind) {
@@ -1196,7 +1158,6 @@ body.driver-active .dock.on { display:none; }
     if (ev.target !== anchor && !tip.contains(ev.target)) closeTip();
   });
   document.addEventListener('keydown', (ev) => {
-    if (touring()) return;
     if (ev.key === 'Escape' && anchor) {
       ev.preventDefault();
       closeTip(tip.contains(ev.target));
@@ -1886,11 +1847,7 @@ body.driver-active .dock.on { display:none; }
       const { action, pid } = button.dataset;
       const p = currentModel.projects.find(project => project.key === pid);
       if (!p) return;
-      if (action === 'contribute') {
-        // During the tour the next step is this project's task preview.
-        if (touring()?.getActiveIndex() === 0) return touring().moveNext();
-        return openDock(pid, 'Contribute');
-      }
+      if (action === 'contribute') return openDock(pid, 'Contribute');
       return showDialog(p, action);
     }
     const row = el.closest('tr.prow');

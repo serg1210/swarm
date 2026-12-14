@@ -103,8 +103,6 @@ test('paired consent starts once and waits for GitHub evidence', async ({ page, 
 
 test('missing vendor assets preserve preview and literal search', async ({ page, board }) => {
   await board.open('', true);
-  await page.locator('#tour').click();
-  await expect(page.locator('#tour-status')).toContainText('Tour unavailable');
   await page.locator('#project-search').fill('Observability');
   await expect(page.getByRole('button', { name: 'Communications', exact: true })).toHaveCount(0);
   await page.locator('#project-rows .sq[data-ref="core/ready"]').focus();
@@ -112,22 +110,6 @@ test('missing vendor assets preserve preview and literal search', async ({ page,
   await page.keyboard.press('Escape');
   await page.locator('#project-rows ' + start).click();
   await expect(page.locator('#cmd')).toContainText('--task ' + second);
-  expect(board.launches).toEqual([]);
-});
-
-test('@vendor Driver.js tour dismisses without starting work', async ({ page, board }) => {
-  await board.open();
-  const tour = page.locator('#tour');
-  const popover = page.locator('.driver-popover');
-  await expect(popover).toHaveCount(0);
-  await tour.click();
-  await expect(popover).toBeVisible();
-  await page.locator('.driver-popover-next-btn').click();
-  await expect(page.locator('#first-task')).toHaveClass(/driver-active-element/);
-  await page.keyboard.press('Escape');
-  await expect(popover).toHaveCount(0);
-  await expect(tour).toBeFocused();
-  expect(board.assets.has('vendor/driver.mjs') && board.assets.has('vendor/driver.css')).toBe(true);
   expect(board.launches).toEqual([]);
 });
 
@@ -164,56 +146,18 @@ test('@vendor task popover survives scroll and resize, then returns focus', asyn
   await expect(square).toBeFocused();
 });
 
-test('@vendor Contribute and Copy are clickable and the final action opens the same setup', async ({ page, board }) => {
+test('Copy and Contribute use the same task without starting a run', async ({ page, board }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: {
-      writeText: async text => { window.lastTourCopy = text; },
+      writeText: async text => { window.lastCopy = text; },
     } });
   });
   await board.open();
-  const rowAction = page.locator('#project-rows ' + start);
-  const popover = page.locator('.driver-popover');
-  const next = popover.getByRole('button', { name: 'Next', exact: true });
-  const done = popover.getByRole('button', { name: 'Start my first contribution' });
-  await page.locator('#tour').click();
-  await expect(rowAction).toHaveClass(/driver-active-element/);
-  await expect(rowAction).toBeInViewport({ ratio: 0.99 });
-  await rowAction.click();
-  await expect(page.locator('#first-task')).toHaveClass(/driver-active-element/);
   await page.locator('#ask-ai').click();
   await expect(page.locator('#ai-status')).toContainText('Copied');
-  expect(await page.evaluate(() => window.lastTourCopy)).toContain('--task ' + second);
-  await next.click();
-  await expect(page.locator('#signals')).toHaveJSProperty('open', true);
-  await expect(page.locator('#impact-merged')).toBeVisible();
-  await expect(done).toBeInViewport({ ratio: 0.99 });
-  await popover.getByRole('button', { name: 'Back' }).click();
-  await expect(page.locator('#first-task')).toHaveClass(/driver-active-element/);
-  await next.click();
-  await done.click();
-  await expect(popover).toHaveCount(0);
-  await expect(page.locator('#tab-Contribute')).toBeFocused();
-  await expect(page.locator('#cmd')).toContainText('--task ' + second);
-  expect(board.launches).toEqual([]);
-});
-
-test('@vendor paired tour can complete without granting permission to run', async ({ page, board }) => {
-  await board.open('?task=core/first&runner=codex#pair=53001.' + 'b'.repeat(64));
-  await page.locator('#tour').click();
+  expect(await page.evaluate(() => window.lastCopy)).toContain('--task ' + second);
   await page.locator('#project-rows ' + start).click();
-  await expect(page.locator('#ask-ai')).toHaveAttribute('data-preview', 'core/first');
-  await page.locator('.driver-popover-next-btn').click();
-  await page.getByRole('button', { name: 'Start my first contribution' }).click();
-  await expect(page.locator('#work')).toBeEnabled();
-  await expect(page.locator('#cmd')).toContainText('--task core/first --runner codex');
-  expect(board.launches).toEqual([]);
-});
-
-test('@vendor stale task links never target another task', async ({ page, board }) => {
-  await board.open('?task=core/missing');
-  await page.locator('#tour').click();
-  await expect(page.locator('#tour-status')).toContainText('No task');
-  await expect(page.locator('.driver-popover, #cmd, #work')).toHaveCount(0);
+  await expect(page.locator('#cmd')).toContainText('--task ' + second);
   expect(board.launches).toEqual([]);
 });
 

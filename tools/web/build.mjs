@@ -20,7 +20,6 @@ for (const [name, version] of Object.entries(pins)) {
   notices.push(name + ' ' + version + '\n' + await readFile(join(dir, license), 'utf8'));
 }
 for (const [name, contents] of Object.entries({
-  driver: "export {driver} from 'driver.js'; import 'driver.js/dist/driver.css';",
   fuse: "export {default} from 'fuse.js';",
   floating: "export {computePosition, autoUpdate, flip, shift, hide, size} from '@floating-ui/dom';",
 })) {
@@ -28,7 +27,7 @@ for (const [name, contents] of Object.entries({
     outfile: join(outdir, name + '.mjs'), minify: true, legalComments: 'inline' });
 }
 await writeFile(join(outdir, 'LICENSES.txt'), notices.join('\n\n'));
-for (const file of ['driver.css','driver.mjs','floating.mjs','fuse.mjs']) {
+for (const file of ['floating.mjs','fuse.mjs']) {
   const asset = await readFile(join(outdir, file));
   assert(asset.length > 100, file);
   console.log(file, asset.length, 'bytes');

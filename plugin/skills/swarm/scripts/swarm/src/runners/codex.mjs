@@ -1,6 +1,7 @@
 // Runs the official OpenAI Codex CLI headlessly, under the volunteer's own login.
-// Codex applies its own OS sandbox: `workspace-write` confines writes to the work directory
-// and disables network access.
+// Codex applies its own OS sandbox, set by a permission profile (permissionProfile below): outside
+// the home directory it reads like Swarm's verify sandbox; inside it, only the work directory, the
+// run's own temp directory and the toolchain. It writes only those two directories and has no network.
 //
 // Unlike the Claude runner, which gets file tools only, Codex reads and edits through a shell
 // inside that sandbox. The prompt tells it not to run the project's code; nothing but Codex's
@@ -12,13 +13,90 @@ import { run, keepTail } from '../util.mjs';
 import { readCodexQuota } from '../quota-codex.mjs';
 import { readAccountQuota } from '../codex-limits.mjs';
 import { codexModel } from '../report.mjs';
+import { real, toolchainDirs } from '../sandbox.mjs';
 
 export const name = 'codex';
 /** Tells the prompt builder this agent works through a shell rather than file tools. */
 export const hasShell = true;
 
-export function buildArgs({ cwd, model, readOnly = false }) {
-  const args = ['exec', '--json', '--sandbox', readOnly ? 'read-only' : 'workspace-write', '--skip-git-repo-check', '--ignore-user-config', '-C', cwd];
+/** The first Codex whose permission profiles take `:workspace_roots` (openai/codex#22610), which permissionProfile needs. */
+export const MIN_VERSION = '0.131.0';
+
+/** Why this Codex cannot be used, from its `codex --version` output, or null. */
+export function versionProblem(versionText) {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(versionText ?? ''));
+  const need = MIN_VERSION.split('.').map(Number);
+  const older = !m || m.slice(1).map(Number).reduce((cmp, n, i) => cmp || n - need[i], 0) < 0;
+  return older ? `Update Codex to ${MIN_VERSION} or later${m ? ` (this is ${m[0]})` : ''}: older versions cannot keep the agent from reading your files outside the task.` : null;
+}
+
+export async function checkVersion() {
+  const res = await run('codex', ['--version'], { timeoutMs: 10_000 }).catch(() => null);
+  return versionProblem(res?.code === 0 ? res.stdout : '');
+}
+
+/**
+ * Codex's permission profile, as a `-c` override. The built-in sandboxes read the whole disk, so
+ * they are not used. The home directory, /tmp and the user's own temp folders are closed. Codex
+ * rules name whole subtrees, and denying a directory breaks every lookup of a path under it
+ * (node's realpath, for one), so where the clone, `tmpDir` or the toolchain lies inside one, each
+ * entry beside that path is denied by name instead: one created during the run stays readable.
+ * A directory on that path that cannot be listed is refused rather than left open. The clone's
+ * .git stays read-only: Swarm runs git there afterwards, outside any sandbox.
+ */
+export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.homedir(), readDirs = toolchainDirs(home), tmpRoots = userTmpRoots(), binDirs = (process.env.PATH || '').split(path.delimiter) }) {
+  const keep = [cwd, tmpDir, ...readDirs].map(real);
+  const onPath = (p) => keep.some((k) => k === p || k.startsWith(p + path.sep));
+  const rules = { ':root': 'read' };
+  const denyBeside = (dir) => {
+    let names;
+    try {
+      names = fs.readdirSync(dir);
+    } catch (err) {
+      throw new Error(`Cannot list ${dir} (${err.code || err.message}), so the agent could not be kept out of the rest of it. Make it readable, or set SWARM_HOME elsewhere.`);
+    }
+    for (const n of names) {
+      const p = path.join(dir, n);
+      if (!onPath(p)) rules[p] = 'none';
+      else if (!keep.includes(p)) denyBeside(p);
+    }
+  };
+  for (const root of new Set([home, ...tmpRoots].map(real))) {
+    if (onPath(root)) denyBeside(root);
+    else rules[root] = 'none';
+  }
+  // A global npmrc can hold registry tokens: one per prefix whose bin is on PATH, and the toolchain's.
+  for (const prefix of [...readDirs, ...binDirs.filter((d) => path.basename(d) === 'bin').map((d) => path.dirname(d))]) {
+    rules[path.join(real(prefix), 'etc', 'npmrc')] = 'none';
+  }
+  rules[real(tmpDir)] = 'write';
+  rules[':workspace_roots'] = readOnly ? 'read' : { '.': 'write', '.git': 'read', '.codex': 'read', '.agents': 'read' };
+  const toml = (o) => `{${Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}=${typeof v === 'string' ? JSON.stringify(v) : toml(v)}`).join(', ')}}`;
+  const profile = `permissions.swarm.filesystem=${toml(rules)}`;
+  // One command-line argument: Linux takes at most 128 KiB. A work directory inside $TMPDIR has thousands of neighbours.
+  if (profile.length > 100_000) throw new Error(`Too many files beside the work directory to close them to the agent one by one (${Object.keys(rules).length}). Set SWARM_HOME to a directory with fewer neighbours, such as ~/.swarm.`);
+  return profile;
+}
+
+/** /tmp, and on macOS the user's own folder that holds $TMPDIR (T) and its siblings (C, 0). */
+function userTmpRoots() {
+  const t = real(os.tmpdir());
+  return ['/tmp', t.startsWith('/private/var/folders/') && path.basename(t) === 'T' ? path.dirname(t) : t];
+}
+
+// What the agent's process gets from Swarm's environment: the shell basics, node's, and Codex's
+// own sign-in and network settings. Nothing else, so a volunteer's DATABASE_URL or *_PASSWORD stays
+// out. Codex itself keeps names with KEY, SECRET or TOKEN from the agent's shell.
+const PASSED_ENV = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_[A-Z]+|TERM|NODE_(EXTRA_CA_CERTS|OPTIONS|PATH)|CODEX_(HOME|API_KEY|ACCESS_TOKEN|CA_CERTIFICATE|SQLITE_HOME)|OPENAI_(API_KEY|BASE_URL|ORG_ID|ORGANIZATION|PROJECT)|SSL_CERT_(FILE|DIR)|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy)$/;
+
+export function agentEnv(tmpDir, base = process.env) {
+  const env = Object.fromEntries(Object.entries(base).filter(([k]) => PASSED_ENV.test(k)));
+  // Git gets no global config: the user's own is not readable in the sandbox.
+  return { ...env, TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir, GIT_CONFIG_GLOBAL: '/dev/null' };
+}
+
+export function buildArgs({ cwd, tmpDir, model, readOnly = false }) {
+  const args = ['exec', '--json', '-c', 'default_permissions="swarm"', '-c', permissionProfile({ cwd, tmpDir, readOnly }), '--skip-git-repo-check', '--ignore-user-config', '-C', cwd];
   // No web search and no ChatGPT apps: the task is done from the repository alone.
   args.push('-c', 'web_search="disabled"', '--disable', 'apps');
   if (model) args.push('--model', model);
@@ -100,8 +178,19 @@ export function parseStream(stdout) {
 }
 
 export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
+  const old = await checkVersion();
+  if (old) return { ok: false, started: false, error: old, runner: name };
   const started = Date.now();
-  const res = await run('codex', buildArgs({ cwd, model, readOnly }), { cwd, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
+  // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR.
+  const tmpDir = fs.mkdtempSync(`${cwd}-tmp-`);
+  let args;
+  try {
+    args = buildArgs({ cwd, tmpDir, model, readOnly });
+  } catch (err) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    return { ok: false, started: false, error: err.message, runner: name };
+  }
+  const res = await run('codex', args, { cwd, env: agentEnv(tmpDir), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
   const parsed = parseStream(res.stdout);
   parsed.transcript = keepTail(`${parsed.transcript}\n${res.stderr}`);
   parsed.rateLimit = await probeQuota();
