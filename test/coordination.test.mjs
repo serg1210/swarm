@@ -20,14 +20,14 @@ const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 
 const rule = (text, until = day(30), owner = '@maint') => ({ rule: text, owner, until });
 
 test('only owned, unexpired rules reach the prompts, at most MAX_RULES of them', () => {
-  const rules = [rule('Use the API only for urgent merges.'), rule('Old habit.', day(-1)), rule('Nobody owns this.', day(30), ''), { rule: 'No date.', owner: '@m' }];
+  const rules = [rule('Use the API only for urgent merges.'), rule('Old habit.', day(-1)), rule('Nobody owns this.', day(30), ''), { rule: 'No date.', owner: '@m' }, rule('Bad date.', '9999'), rule('Loose date.', '2099-3-1')];
   assert.deepEqual(activeRules({ rules }), ['Use the API only for urgent merges.']);
   assert.equal(activeRules({ rules: Array.from({ length: 12 }, (_, i) => rule(`r${i}`)) }).length, MAX_RULES);
   const project = { id: 'p', verify: [], protect: [], rules };
   const task = { ref: 'p/t', title: 'T', body: 'b', paths: ['**'], verify: [] };
   const prompt = buildPrompt({ project, task });
   assert.match(prompt, /^- Use the API only for urgent merges\.$/m);
-  assert.doesNotMatch(prompt, /Old habit|Nobody owns|No date/);
+  assert.doesNotMatch(prompt, /Old habit|Nobody owns|No date|Bad date|Loose date/);
   const review = reviewPrompt({ project, task, diffText: '' });
   assert.match(review, /keep the project rule: Use the API only for urgent merges\./);
   assert.match(review, /Back every problem you raise with evidence/);

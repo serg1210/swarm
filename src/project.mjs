@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, parseFrontmatter } from './util.mjs';
+import { isoDate } from './promise.mjs';
 
 export const SWARM_DIR = '.swarm';
 
@@ -65,9 +66,9 @@ export const MAX_RULE_DAYS = 180;
 export function activeRules(project, now = new Date()) {
   const today = now.toISOString().slice(0, 10);
   return (Array.isArray(project?.rules) ? project.rules : [])
-    .filter((r) => typeof r?.rule === 'string' && r.rule.trim() && typeof r.owner === 'string' && r.owner.trim() && typeof r.until === 'string' && r.until >= today)
+    .filter((r) => typeof r?.rule === 'string' && r.rule.trim() && typeof r.owner === 'string' && r.owner.trim() && isoDate(r.until) && r.until.length === 10 && r.until >= today)
     .slice(0, MAX_RULES)
-    .map((r) => r.rule.trim().replace(/\s+/g, ' '));
+    .map((r) => r.rule.trim().replace(/\s+/g, ' ').slice(0, 200));
 }
 
 /** A task can advertise a response target. It grants no review or approval rights. */

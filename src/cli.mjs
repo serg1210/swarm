@@ -240,7 +240,7 @@ async function runOptions(args, config, project, task) {
   return {
     sandbox: await pickSandbox({ requested, project }),
     // "modelBySize": { "S": "haiku" } routes small tasks to a cheaper model; reviews pass no task and keep the default.
-    model: args.model || config.modelBySize?.[task?.size] || config.model,
+    model: args.model || (config.modelBySize && Object.hasOwn(config.modelBySize, task?.size ?? '') ? config.modelBySize[task.size] : undefined) || config.model,
     effort: args.effort,
     budgetUsd: Number(args['budget-usd'] ?? config.budgetUsd ?? 3),
     attempts: Number(args.attempts ?? 2),
@@ -548,12 +548,14 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
         justVerified = res.verdict === 'approve';
       }
       const res = await mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
-      if (res.merged) done.merged++;
       if (res.regression) {
+        done.merged++;
         done.regression = sub.taskRef;
+        process.exitCode = 1; // a scheduler sees the failure; the next pass would merge onto a broken branch
         warn(`Stopping: ${ctx.mirror.branch} fails ${sub.taskRef}'s checks after merging it. Fix or revert it before merging more.`);
         break;
       }
+      if (res.merged) done.merged++;
       else if (res.rejected && !args['dry-run'] && (await withdrawIfRejected(ctx, sub, res)).withdrawn) done.closed++;
       else {
         warn(`${sub.taskRef} (${sub.id}): ${res.reason.split('\n')[0]}`);
@@ -1170,6 +1172,10 @@ const commands = {
         const done = await maintainPass(here, runner, { ...args, force: false }, { projectId: target.project });
         total.costUsd += done.costUsd;
         total.reviewed += done.reviewed;
+        if (done.regression) {
+          warn(`Not starting new work: ${here.mirror.branch} is broken after merging ${done.regression}.`);
+          continue;
+        }
         const others = await here.board.otherPullRequests?.().catch(() => []);
         for (const pr of others || []) warn(`Waiting for you, not a Swarm submission: #${pr.number} ${pr.title} ${pr.url}`);
       } else {
@@ -1386,6 +1392,7 @@ const commands = {
     if (!sub) throw new Error(`No open submission "${id}".`);
     const res = await mergeIfReady(ctx, sub, await mergeOptions(ctx, sub, args));
     if (!res.merged) throw new Error(res.reason);
+    if (res.regression) return void (process.exitCode = 1);
     const suggestion = mergeSuggestion(sub.taskRef, args);
     if (suggestion) log(suggestion);
   },

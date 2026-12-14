@@ -86,8 +86,8 @@ fixes the task and runs `swarm reopen <project/task>`.
 
 A submission is verified on the base it was built on. When that base is older than the branch it
 merges into, the merge pass runs the task's checks again on the merged branch, since two changes
-can each pass alone and break together. If they fail, `swarm maintain` stops merging and says
-which task to fix or revert.
+can each pass alone and break together. If they fail, `swarm maintain` stops that pass, exits with
+an error and names the task to fix or revert, and a maintainer's `swarm run` starts no new work.
 
 A project can ask for more approvals on sensitive paths with `review.tiers` in its manifest: a
 change needs the largest quorum among the base and every tier whose paths it touches
