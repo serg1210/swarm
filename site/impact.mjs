@@ -21,7 +21,7 @@ export function impactSummary({ projects = [], impact, generatedAt, live, synced
     open: live ? String(sum('open')) : '—',
     review: openPRs != null ? String(count(openPRs)) + (prsFresh ? '' : ' last seen') : live ? String(sum('review')) : '—',
     tokens: measured ? tokens.toLocaleString() : '—',
-    coverage: measured ? 'Reported by ' + reports + ' of ' + receipts + ' receipts' : 'No usage reported',
+    coverage: measured ? 'Reported by ' + reports + ' of ' + receipts + (receipts === 1 ? ' receipt' : ' receipts') : 'No usage reported',
     freshness: queue + ' · Ledger built ' + clock(generatedAt),
   };
 }
