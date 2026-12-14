@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pilot-pr-address",
+  "base": "3f7b8f061a975561e86d1480740328021bce4302",
+  "work": "185838d414f2f4f0c20b72dc45b851254f953ef8",
+  "tree": "9ff3f721698515ab58cbd3535af44eb3bc86dd83",
+  "diffSha256": "2e82c0dbb99f2c8ff7aeacdb6c2db175ad8a52eed510ae0cb8ba9a1a733c6745",
+  "filesChanged": 2,
+  "linesChanged": 31,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 121604,
+    "outputTokens": 4843,
+    "costUsd": 0.236042,
+    "turns": 14,
+    "durationMs": 51725
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 68949,
+      "outputSha256": "f9111232e602512fe92b8e74fc52741006f397ba8a478b1bcc262059284284f0"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pilot-pr-address.test.mjs",
+      "exit": 0,
+      "ms": 110,
+      "outputSha256": "5e898349ad5239cd4245f6e2ee9d5253dd1f0f7f872ab4bf05ba57c326bba2d9"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 1,
+      "Grep": 3,
+      "Read": 6,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "c4b8f629852b673c4c7c2fec331a88bdc768d07b70afe6b65439df602ffda154",
+    "approach": "- **Reused code:** the existing `slug` helper in `src/catalog-entries.mjs`, rather than a second copy of the repository-name rules. It already rejects `.` and `..` as repository names and enforces GitHub's owner rules. Importing it doesn't create a circular import, because that module imports nothing.\n- **Number check:** the built-in `Number.isSafeInteger`, the same check the codebase already uses for `repoId` and issue numbers. Huge numbers become `Infinity` and fail it.\n- **Dependencies:** none added, and scoring still works offline.\n- **Testing:** `node:test` with `node:assert/strict`, following the existing pilot tests. Without being able to run commands, I worked through each case in the new file and the pinned `.swarm/projects/core/tasks/pilot-pr-address.test.mjs` against the new code. The verifier's `unit-tests` and `task-1` steps will be the first real run."
+  },
+  "ts": "2026-12-14T05:07:58.952Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "XTBuT1laVlYwXFB0VMWpmDID/xZcaK35cNh+/E+AT6T7p9rXwDZ8nCcdySwYpPBSPC87XMfkHwZBtK+stE/DCQ=="
+}
