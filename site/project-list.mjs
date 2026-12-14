@@ -12,7 +12,7 @@ const repo = 'serg1210/swarm';
 const base = 'https://github.com/' + repo;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
 const dollars = value => '$' + (Number.isFinite(value) ? value : 0).toFixed(2);
-const names = { u: 'Availability unknown', q: 'Claimed · no recent signal', m: 'Done', w: 'Working', r: 'In review', o: 'Open' };
+const names = { u: 'Availability unknown', q: 'Claimed · no recent signal', m: 'Done', w: 'Working', r: 'Open PR', o: 'Open' };
 const working = p => p.working + (p.sessions?.length || 0);
 const values = {
   progress: p => p.tasks.length ? p.merged / p.tasks.length : 0, open: p => p.open,
@@ -30,10 +30,10 @@ function chip(p) {
   if (p.tasks.some(t => t.state === 'u')) return '<span class="chip">Availability unknown</span>';
   if (p.open) return `<span class="chip open">${p.open} open</span>`;
   if (working(p)) return '<span class="chip work">Working</span>';
-  if (p.review) return '<span class="chip review">In review</span>';
+  if (p.review) return '<span class="chip review">Open PR</span>';
   if (p.tasks.some(t => t.state === 'q')) return '<span class="chip">Claimed · quiet</span>';
   if (!p.tasks.length) return '<span class="chip new">New</span>';
-  return '<span class="chip done">✓ Tasks merged</span>';
+  return '<span class="chip done">✓ Tasks done</span>';
 }
 
 const order = 'mrwqou';
@@ -94,9 +94,12 @@ function progress(p, group, mode, pin) {
     `<input type="range" class="scrub" id="${id}cursor" min="0" max="${tasks.length - 1}" value="0" step="1"
       data-ref="${esc(tasks[0].ref)}" aria-label="${label}" aria-valuetext="${esc(taskLabel(tasks[0], goal))}" ${attrs}>`
     : tasks.map((t, i) => `<button type="button" id="${id}${esc(t.ref)}" class="sq ${stateOf(t)}${goal.has(t.ref) ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(taskLabel(t, goal))}" ${attrs}></button>`).join('');
-  return `<div class="progress-text num"><span>${p.merged} / ${tasks.length} merged</span></div>
+  const manual = tasks.filter(t => t.state === 'm' && t.deliveredBy === 'maintainer' && !t.pr).length;
+  const split = manual && p.pace && p.pace.total + manual === p.merged
+    ? `<div class="breakdown">${p.pace.total} merged · ${manual} by maintainer</div>` : '';
+  return `<div class="progress-text num"><span>${p.merged} / ${tasks.length} done</span></div>
     <div class="merged-track" aria-hidden="true"><i style="width:${ratio}%"></i></div>
-    <div class="bar-sq${dense ? ' dense' : ''}" role="group" aria-label="${label}">${pieces}${marker}</div>`;
+    <div class="bar-sq${dense ? ' dense' : ''}" role="group" aria-label="${label}">${pieces}${marker}</div>${split}`;
 }
 
 // The same GitHub activity is shown in all three views.
@@ -110,7 +113,7 @@ export function agentLine(e, label, view = 'row', drawer) {
   const status = esc(e.status);
   const step = e.step && e.total ? `<span class="ll-step num">step ${esc(e.step)} of ${esc(e.total)}</span>` : '';
   const at = esc(e.at);
-  const locate = view !== 'feed' && !e.direct && e.ref;
+  const locate = view !== 'feed' && view !== 'ticker' && !e.direct && e.ref;
   const message = `<span class="ll-full">${status}</span><span aria-hidden="true" class="ll-status" data-status="${status}">${status}</span>`;
   if (drawer) {
     const session = e.direct ? 'Session ' + String(e.key).slice(-5) : '';
@@ -165,7 +168,7 @@ function paceLine(p) {
   if (x.day > x.hour) parts.push(`<b>${x.day}</b> in 24 hours`);
   if (x.total > x.day) parts.push(`<b>${x.total}</b> since launch`);
   if (x.streakHours >= 3) parts.push(`<b>${x.streakHours}</b> hours in a row`);
-  return `<p class="pace">${parts.join(' · ')}</p>`;
+  return `<p class="pace">Task PRs · ${parts.join(' · ')}</p>`;
 }
 
 export function paceStrip(hours = []) {
@@ -182,25 +185,27 @@ function pinButton({ id, pin }, ref, content, attrs = 'class="assignment"') {
 }
 
 function projectDrawer(p, active, state) {
-  const { id, pin, more } = state;
+  const { id, pin, more, onlyPRs } = state;
   const reviews = p.tasks.filter(t => t.state === 'r');
   const busy = active.length + reviews.length;
-  const open = busy ? [] : p.tasks.filter(t => t.state === 'o');
+  const open = busy || onlyPRs ? [] : p.tasks.filter(t => t.state === 'o');
   const total = busy || open.length;
   const limit = busy ? Math.max(6, active.length) : 2;
   const visible = more ? total : limit;
-  const heading = busy ? 'Agent assignments' : total ? 'Open tasks' :
+  const heading = onlyPRs ? (p.reviewsUnknown ? 'PRs unconfirmed' : 'Tasks with an open PR') : busy ? (active.length ? 'Agent activity and open PRs' : 'Tasks with an open PR') : total ? 'Open tasks' :
     p.available === false || p.tasks.some(t => t.state === 'u') ? 'Availability unknown' :
-    !p.tasks.length ? 'No tasks yet' : p.tasks.length === p.merged ? 'All tasks merged' : 'No active check-ins';
+    !p.tasks.length ? 'No tasks yet' : p.tasks.length === p.merged ? 'All tasks done' : 'No active check-ins';
   const byRef = new Map(p.tasks.map(t => [t.ref, t]));
   const cards = active.map(e => agentLine(e, byRef.get(e.ref)?.title, 'drawer', state));
   for (const t of reviews.slice(0, visible - active.length)) {
     const who = t.pr?.who || 'Pull request';
-    const number = t.pr?.n ? ' #' + esc(t.pr.n) : '';
+    const number = validRepo(p.repo || repo) && Number.isSafeInteger(t.pr?.n) && t.pr.n > 0
+      ? `<a href="https://github.com/${esc(p.repo || repo)}/pull/${t.pr.n}">#${t.pr.n} ↗</a>` : '';
     const time = t.pr?.created ? `<time title="Pull request opened" data-ago="${esc(t.pr.created)}"></time>` : '';
-    cards.push(pinButton(state, t.ref, `${initial(who)}<b>${esc(who)}${number}</b>
-      <span class="chip review">${t.pr?.draft ? 'Draft' : 'In review'}</span>${time}
-      <span class="assignment-text">${esc(t.title)}</span>`));
+    const card = pinButton(state, t.ref, `${initial(who)}<b>${esc(who)}</b>
+      <span class="chip review">${t.pr?.draft ? 'Draft PR' : 'Open PR'}</span>${time}
+      <span class="assignment-text">${esc(t.title)}</span>`);
+    cards.push(`<div class="pr-assignment">${card}${number}</div>`);
   }
   for (const t of open.slice(0, visible)) {
     cards.push(`<button class="assignment available" type="button" data-view-task="${esc(t.ref)}" id="view-${id}-${esc(t.ref)}">
@@ -211,7 +216,7 @@ function projectDrawer(p, active, state) {
     <div class="drawer-head"><strong>${heading}${total ? ' (' + total + ')' : ''}</strong>
       ${pin ? action(p, 'clear', 'Clear highlight') : ''}${action(p, 'details', 'Project details')}${action(p, 'tasks', 'All tasks →')}</div>
     ${cards.length ? '<div class="assignments">' + cards.join('') + '</div>' : ''}
-    ${total > limit ? `<button class="link" id="more-${id}" type="button" data-action="more" data-pid="${id}" aria-expanded="${Boolean(more)}">${more ? 'Show fewer' : 'Show ' + (total - limit) + ' more'}</button>` : ''}
+    ${!onlyPRs && total > limit ? `<button class="link" id="more-${id}" type="button" data-action="more" data-pid="${id}" aria-expanded="${Boolean(more)}">${more ? 'Show fewer' : 'Show ' + (total - limit) + ' more'}</button>` : ''}
   </td></tr>`;
 }
 
@@ -220,7 +225,7 @@ export function projectCard(p, live = [], selected = false, mode = 'radar', draw
   const active = signalsFor(p, live);
   const expanded = Boolean(drawer.expanded);
   const pin = expanded && p.tasks.some(t => t.ref === drawer.pin && ['w', 'r'].includes(t.state)) ? drawer.pin : null;
-  const quota = dollars(values.quota(p));
+  const quota = p.spend ? dollars(values.quota(p)) : '—';
   const slug = validRepo(p.repo) ? p.repo.toLowerCase() : '';
   const upstream = slug && slug !== repo && Number.isSafeInteger(p.repoId) && p.repoId > 0
     ? `<a class="desc" href="?project=${encodeURIComponent(slug)}&amp;repositoryId=${p.repoId}" data-repository="${esc(slug)}" data-repo-id="${p.repoId}">All GitHub work · ${esc(p.repo)}</a>` : '';
@@ -231,15 +236,17 @@ export function projectCard(p, live = [], selected = false, mode = 'radar', draw
       </button>
       <div class="who-what">
         <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${expanded}"${expanded ? ' aria-controls="drawer-' + id + '"' : ''}>${esc(p.name)}</button>${active.length ? `<span class="chip work"><i class="pulse"></i>${active.length} active</span>` : chip(p)}</div>
-        <p class="desc">${esc(oneLine(p))}</p>${upstream}<div class="project-meta">${paceLine(p)}${vision(p)}</div>${expanded ? '' : liveLines(p, live, true)}
+        <p class="desc">${esc(oneLine(p))}</p>${upstream}<div class="project-meta">${paceLine(p)}${vision(p)}</div>${expanded && !drawer.onlyPRs ? '' : liveLines(p, live, true)}
       </div></div></td>
     <td class="c-prog"><div class="prog">${progress(p, 'row', mode, pin)}</div></td>
     <td class="c-num num" data-label="Open">${p.availabilityKnown === false ? '—' : count(p.open, '')}</td>
     <td class="c-num num" data-label="Working">${p.offline ? '—' : count(working(p), 'n-work')}</td>
-    <td class="c-num num" data-label="Review">${p.reviewsUnknown ? '—' : count(p.review, 'n-rev')}</td>
+    <td class="c-num num" data-label="With PR">${p.reviewsUnknown ? '—' : p.review
+      ? `<button type="button" class="pr-count n-rev" data-action="prs" data-pid="${id}" aria-label="Show ${p.review} tasks with an open PR in ${esc(p.name)}" aria-expanded="${Boolean(drawer.onlyPRs)}">${p.review}</button>`
+      : count(0, '')}</td>
     <td class="c-num num" data-label="Quota"><span class="wide">${quota}</span></td>
     <td class="c-act">${p.open ? contribute(p) : reviewLink(p) || suggest(p)}</td>
-  </tr>${expanded ? projectDrawer(p, active, { id, pin, more: drawer.more }) : ''}`;
+  </tr>${expanded ? projectDrawer(p, drawer.onlyPRs ? [] : active, { id, pin, onlyPRs: drawer.onlyPRs, more: drawer.onlyPRs || drawer.more }) : ''}`;
 }
 
 export function taskRequest(project, ref, destination = repo) {
@@ -343,8 +350,8 @@ const roadmap = (p, withCopy = false) => [...(p.milestones || [])].sort((a, b) =
   const stage = typeof ms.stage === 'string' && Object.hasOwn(stages, ms.stage) ? `<span class="chip">${stages[ms.stage]}</span> ` : '';
   const timing = (ms.complete ? '' : 'Merge forecast · ') + esc(mergeTiming(ms));
   const details = [timing, effortLine(ms), deliveryLine(ms)].filter(Boolean);
-  return `<li><span class="chip ${ms.complete ? 'done' : current ? 'now' : ''}">${ms.complete ? 'Merged' : current ? 'Next goal' : 'Planned'}</span>
-    <span class="t">${stage}<b>${esc(ms.title)}</b> · ${esc(ms.done)}/${esc(ms.total)} merged${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
+  return `<li><span class="chip ${ms.complete ? 'done' : current ? 'now' : ''}">${ms.complete ? 'Done' : current ? 'Next goal' : 'Planned'}</span>
+    <span class="t">${stage}<b>${esc(ms.title)}</b> · ${esc(ms.done)}/${esc(ms.total)} done${ms.benefit ? ' — ' + esc(ms.benefit) : ''}
       ${details.map(text => `<span class="sub">${text}</span>`).join(' ')}
       ${withCopy ? checklistControl(ms, index) : ''}</span></li>`;
 });
@@ -408,7 +415,7 @@ function join(p, picked, runner, paired, result) {
 
 function paceFacts(p) {
   const x = p.pace;
-  const rows = [`Pace: ${esc(x?.text || 'No merges yet')}`, `Quota used: ${dollars(p.spend?.day)} today · ${dollars(p.spend?.week)} this week`];
+  const rows = [`Pace: ${esc(x?.text || 'Merge history unavailable')}`, p.spend ? `Quota used: ${dollars(p.spend.day)} today · ${dollars(p.spend.week)} this week (receipts, UTC)` : 'Quota unavailable'];
   if (!x) return `<ul class="pace-facts">${rows.map(r => `<li>${r}</li>`).join('')}</ul>`;
   const after = [`Best hour: ${x.bestHour} merged`];
   if (x.agentsToday > 0) after.push(`${x.agentsToday} agents merged work in 24 hours`);
@@ -420,7 +427,7 @@ function paceFacts(p) {
 function overview(p, live, mode) {
   const status = p.current?.benefit || p.current?.title || (p.open ? 'Choose an open task' : 'Suggest the next improvement');
   const kept = p.promises && keptText(p.promises);
-  const timing = p.current ? mergeTiming(p.current) : p.tasks.length && p.tasks.length === p.merged ? 'All tasks merged' : mergeTiming(p);
+  const timing = p.current ? mergeTiming(p.current) : p.tasks.length && p.tasks.length === p.merged ? 'All tasks done' : mergeTiming(p);
   return `<p class="ov-what vision">${esc(p.vision || p.description)}</p>
     <div class="p-progress">${progress(p, 'pane', mode)}</div>
     <dl class="facts"><div><dt>Next</dt><dd>${esc(status)}</dd></div>
@@ -455,7 +462,7 @@ export function projectLayers(p, { active, picked, live = [], mode = 'radar', st
 export function visionView(p) {
   return `<p class="eyebrow">Project vision</p><h2 id="dialog-heading">${esc(p.name)}</h2>
     <p class="big">${esc(p.vision || p.description)}</p>
-    <h3>Where it stands</h3><p>${p.merged} of ${p.tasks.length} tasks done. ${p.availabilityKnown !== false ? p.open + ' open, ' + working(p) + ' working, ' + p.review + ' in review.' : 'Waiting for current activity.'}</p>
+    <h3>Where it stands</h3><p>${p.merged} of ${p.tasks.length} tasks done. ${p.availabilityKnown !== false ? p.open + ' open, ' + working(p) + ' working, ' + p.review + ' with an open PR.' : 'Waiting for current activity.'}</p>
     <h3>Roadmap</h3><ul class="road">${roadmap(p).join('') || '<li>No versions planned yet.</li>'}</ul>
     <h3>How your quota helps</h3><p>Your AI takes one task, checks the change and submits it for review. You choose when to start.</p>
     <div class="v-actions">${trailer(p)}${suggest(p)}${p.open ? contribute(p) : ''}</div>`;
@@ -466,7 +473,7 @@ export function trailerFrames(p) {
   const next = selectedTask(p);
   return [
     ['The idea', p.vision || p.description],
-    ['Progress', `${p.merged} of ${p.tasks.length} tasks done · ${p.review} in review`],
+    ['Progress', `${p.merged} of ${p.tasks.length} tasks done${p.reviewsUnknown ? '' : ` · ${p.review} with an open PR`}`],
     ['Next goal', p.current?.benefit || p.current?.title || 'Choose the next improvement together.'],
     [next ? 'One way to help' : 'Find a fix', next?.outcome || next?.title || 'Review a change or suggest a task.'],
   ];

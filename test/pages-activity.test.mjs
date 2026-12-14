@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { withActivity } from '../scripts/pages-activity.mjs';
+import { withActivity, mergeStats } from '../scripts/pages-activity.mjs';
 import { accept, freshness, openPulls } from '../site/activity.mjs';
 import { checkIns } from '../site/live.mjs';
 
@@ -87,4 +87,26 @@ test('a task stays unavailable until sync publishes its trusted log, including o
   const failed = await board(null);
   assert.equal(failed.availabilityKnown, false);
   assert.equal(failed.open, 0);
+});
+
+test('repository merges include every page, but task merges count one matching main PR per task', async () => {
+  const task = { ref: 'core/fix', state: 'done' };
+  const projects = [{ id: 'core', tasks: [task] }, { repo: 'other/project', tasks: [{ ref: 'core/external' }] }];
+  const merged = { ...pr, state: 'closed', base: { ref: 'main' }, merged_at: now, head: { ref: 'swarm/core/fix/1234abcd' } };
+  const page = Array.from({ length: 100 }, (_, i) => ({ ...merged, number: i + 1, merged_at: null }));
+  page[0] = { ...merged, number: 1, head: { ref: 'unrelated' } };
+  page[1] = { ...merged, number: 2, base: { ref: 'dev' } };
+  page[2] = { ...merged, number: 3, head: { ref: 'swarm/core/external/1234abcd' } };
+  const earlier = new Date(Date.now() - 3600000).toISOString();
+  const result = await mergeStats(async path => path.endsWith('&page=2')
+    ? [{ ...merged, number: 101 }, { ...merged, number: 102, merged_at: earlier }] : page, projects);
+  assert.equal(result.total, 5);
+  assert.deepEqual(result.tasks, [{ ref: 'core/fix', n: 102, who: 'alex', merged: earlier }]);
+  assert.doesNotMatch(JSON.stringify(result), /Do not copy prose/);
+  const failed = await withActivity({ projects, merges: result }, async path => {
+    if (path.endsWith('&page=2')) throw Error('offline');
+    return path.startsWith('/pulls?state=closed') ? page : [];
+  });
+  assert.equal(failed.merges, undefined);
+  assert.deepEqual(failed.activity.pulls.rows, []);
 });

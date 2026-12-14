@@ -39,7 +39,7 @@ function pull(p, scope) {
   if (destination !== undefined && (typeof destination !== 'string' || destination.toLowerCase() !== scope.toLowerCase())) throw Error('Unexpected PR destination');
   const head = { ref: String(p.head?.ref || '') };
   const body = pick(p.body, /API-equivalent cost \$\d+(\.\d+)?/) + ' ' + pick(p.body, /\d+ line\(s\) changed/);
-  return { number: p.number, state: p.state, head, body, user: login(p), title: String(p.title || '').slice(0, 256),
+  return { number: p.number, state: p.state, base: { ref: String(p.base?.ref || '') }, head, body, user: login(p), title: String(p.title || '').slice(0, 256),
     created_at: p.created_at, updated_at: p.updated_at, closed_at: p.closed_at || null, merged_at: p.merged_at || null,
     draft: p.draft === true, author_association: p.author_association, html_url: web + '/pull/' + p.number };
 }
