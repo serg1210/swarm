@@ -38,7 +38,8 @@ for (const plan of ['dual', 'weekly']) test('local board with stub Codex and Doc
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "repo with 'quote");
   const home = path.join(root, 'home');
-  const env = { ...process.env, SWARM_HOME: home, SWARM_HANDLE: 'tester', CODEX_HOME: root,
+  // A small $TMPDIR of its own: the Codex profile closes the temp folder and every file beside the work directory.
+  const env = { ...process.env, SWARM_HOME: home, SWARM_HANDLE: 'tester', CODEX_HOME: root, TMPDIR: fs.mkdirSync(path.join(root, 'tmp'), { recursive: true }),
     PATH: root + ':' + process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', SWARM_NO_AUTO_UPDATE: '1',
     GIT_AUTHOR_NAME: 'tester', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'tester', GIT_COMMITTER_EMAIL: 'test@example.org' };
   delete env.SWARM_REPO;
