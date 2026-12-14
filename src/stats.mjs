@@ -67,7 +67,7 @@ function promiseLines(p) {
 
 /** The stats as plain text, for a terminal or a code block. */
 export function renderStats(stats) {
-  const lines = [`Swarm: ${stats.totals.tasks} tasks merged by ${stats.totals.workers} workers, ${usd(stats.totals.costUsd)} donated`, `This week: ${stats.week.tasks} tasks merged`];
+  const lines = [`Swarm: ${plural(stats.totals.tasks, 'task')} merged by ${plural(stats.totals.workers, 'worker')}, ${usd(stats.totals.costUsd)} donated`, `This week: ${plural(stats.week.tasks, 'task')} merged`];
   if (stats.pace) lines.push(`Pace: ${stats.pace.text}`);
   if (stats.projects.length) lines.push('');
   const width = Math.max(0, ...stats.projects.map((p) => p.name.length));
@@ -124,7 +124,7 @@ progress { width: 60%; height: 10px; vertical-align: middle; accent-color: var(-
 </style></head>
 <body><main>
 <h1>Swarm stats</h1>
-<p class="muted">${stats.totals.tasks} tasks merged by ${stats.totals.workers} workers, ${usd(stats.totals.costUsd)} donated. This week: ${stats.week.tasks} tasks merged.</p>
+<p class="muted">${plural(stats.totals.tasks, 'task')} merged by ${plural(stats.totals.workers, 'worker')}, ${usd(stats.totals.costUsd)} donated. This week: ${plural(stats.week.tasks, 'task')} merged.</p>
 ${rows}
 ${me}
 </main></body></html>
