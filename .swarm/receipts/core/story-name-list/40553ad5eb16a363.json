@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "story-name-list",
+  "base": "2f5fb2436cabab24b8c01823a6c85c86926890ee",
+  "work": "c2fc979cb82d056b8ee73e9b2f30dc9ed8630906",
+  "tree": "928add0bfca7d69ec97d6168f5d8ac00b8b47c15",
+  "diffSha256": "7730a6cd8048d4fa2356653741313e0d1b40f59fb67fd18b8b43b89920e2a4f1",
+  "filesChanged": 3,
+  "linesChanged": 42,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 178016,
+    "outputTokens": 5913,
+    "costUsd": 0.3226914,
+    "turns": 20,
+    "durationMs": 54548
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 95278,
+      "outputSha256": "8910ee06fce491e1366f2aa565d922d31e4a027c5610ee6b2e7dc3a4e0dedad0"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/story-name-list.test.mjs",
+      "exit": 0,
+      "ms": 112,
+      "outputSha256": "056ba625a55579bce0158df120d810554b3fd9d676cc3b155525e18c6961f67b"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 4,
+      "Glob": 1,
+      "Grep": 5,
+      "Read": 7,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "897885e0c4d3f73e308e3af5f5f61a4891afe40c6f36e90b4c7f0c80da232d49",
+    "approach": "- **Code:** plain JavaScript with no imports and no new dependencies, as the module's header comment asks, so the page and Node's tests load the same file. `nameList(n)` returns `\"alice\"`, `\"alice and bob\"` or `\"alice, bob and carol\"`.\n- **Cache hash:** the import-map entry is the first 12 hex characters of the SHA-256 of `story.mjs`, which is what `test/site-modules.test.mjs` checks.\n- **Tests:** `test/story-name-list.test.mjs` uses `node:test` and covers:\n  - open PRs from two and from three people\n  - shipped work from two and from four people\n  - the one-person shipped, open-PR and working lines\n  - the two-agent \"together with\" line and the three-agent \"alice's, bob's and carol's agents\" line"
+  },
+  "ts": "2026-12-14T04:38:08.802Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "tbVlCYmlHpehhhD3rGIBhh1ikiLsJEL0mWjHYC12g3UVzU6XmRdcyB3omEy2qlerwnKK/XuiwSUnHbIhVAK3AQ=="
+}
