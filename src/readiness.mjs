@@ -10,6 +10,8 @@ const evidence = [
   'Complete a volunteer fork PR and confirm independent review before requesting a listing.',
 ];
 
+const plural = (n, word) => word + (n === 1 ? '' : 's');
+
 // Local preflight only. No scripts, authentication, enrollment or live claim checks.
 export function readiness(root, projectId, reviewers = '0') {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(projectId || '')) throw new Error('Specify a project with --project <id>.');
@@ -42,7 +44,7 @@ export function readiness(root, projectId, reviewers = '0') {
 
 export function renderReadiness(r) {
   return [r.localPass ? 'Local checks passed. Human evidence still required.' : 'Local checks incomplete.',
-    r.starters.length + ' eligible small tasks with ' + r.reviewers + ' declared reviewers. Live availability unknown.',
+    r.starters.length + ' eligible small ' + plural(r.starters.length, 'task') + ' with ' + r.reviewers + ' declared ' + plural(r.reviewers, 'reviewer') + '. Live availability unknown.',
     ...r.starters.map(ref => '  ' + ref), ...r.blockers.map(b => '- ' + b),
     'Before public listing', ...r.evidence.map(s => '- ' + s)].join('\n');
 }
