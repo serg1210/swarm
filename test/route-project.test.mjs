@@ -14,3 +14,14 @@ test("Carry the chosen repository through the whole contribution flow", async ()
   assert.equal(api.routeProject(q,[entries[0]],'claude'),null);
   assert.equal(api.routeProject(q,[{...entries[1],available:false}],'claude'),null);
 });
+
+test('openProject finds the listed project with open tasks for a repository', async () => {
+  const { openProject } = await import('../site/route-project.mjs');
+  const core = {repo:'Serg1210/swarm', repoId:1, key:'Serg1210/swarm#core', available:true, tasks:[{state:'done'},{state:'open'}]};
+  assert.equal(openProject([core], 'serg1210/swarm', 1), core);
+  assert.equal(openProject([core], 'serg1210/swarm', 2), undefined);
+  assert.equal(openProject([{...core, available:false}], 'serg1210/swarm', 1), undefined);
+  assert.equal(openProject([{...core, tasks:[{state:'done'}]}], 'serg1210/swarm', 1), undefined);
+  assert.equal(openProject(undefined, 'serg1210/swarm', 1), undefined);
+  assert.match(read('site/index.html'), /openProject\(S\.data\?\.projects, result\.repo, result\.id\)/);
+});
