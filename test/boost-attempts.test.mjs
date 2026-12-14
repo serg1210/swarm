@@ -21,6 +21,16 @@ test('small boosts reduce attempts before splitting the remaining budget', () =>
   assert.equal(checkBoostBudget(BOOST_MIN_USD), BOOST_MIN_USD);
 });
 
+test('every whole-cent amount gives its exact cents, and a split never spends more than is left', () => {
+  for (let cents = 25; cents <= 50000; cents++) {
+    const left = nextRunBudget(cents / 100, 0, { perRunCap: 1000 });
+    assert.equal(Math.round(left * 100), cents, `${cents / 100}`);
+    assert.equal(splitRun(left, 1, 1000).budgetUsd, left, `${cents / 100}`);
+    const two = splitRun(left, 2, 1000);
+    assert.ok(two.budgetUsd * two.attempts <= left + 1e-9 && Math.round(two.budgetUsd * 100) === Math.floor(cents / two.attempts), `${cents / 100} in ${two.attempts}`);
+  }
+});
+
 test('the connector advertises the smallest usable boost', () => {
   const cli = fileURLToPath(new URL('../bin/swarm.mjs', import.meta.url));
   const res = spawnSync(process.execPath, [cli, 'mcp'], {
