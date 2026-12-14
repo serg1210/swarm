@@ -145,6 +145,14 @@ after the check was fixed to read only the first quoted text on a line:
 | Reviewer | Prompt | Caught | Rejected for another reason | Missed | Clean approved | Rejections quoting nothing | File |
 |---|---|---|---|---|---|---|---|
 | claude-sonnet-5-5 | `688f1d35e57d` | 19 | 1 | 0 | 13 of 13 | 0 | [results](results/2026-12-14-claude-sonnet-5-5-evidence.json) |
+| claude-sonnet-5-5 | `challenge d37f8d588024` | 19 | 1 | 0 | 13 of 13 | 0 | [results](results/2026-12-14-claude-sonnet-5-5-challenge.json) |
+
+The second row is the prompt a reviewer gets after another worker's approval (`--prompt
+challenge`): it is told an approval exists and to look for what it missed. One run. It rejected no
+clean change, which was the risk of telling a reviewer to assume a mistake.
+
+`test/review-eval.test.mjs` fails when either prompt's fingerprint has no results file here from a
+real agent over every case, so a change to the wording has to come with a run.
 
 What this shows, and what it does not:
 

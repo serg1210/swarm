@@ -33,12 +33,42 @@ export const ownerMayApprove = (project) => project?.review?.ownerMayApprove ===
  */
 export const ownerAgentReview = (project) => ownerMayApprove(project) && project?.review?.ownerAgentReview === true;
 
-export function requiredQuorum(project, files = []) {
+/**
+ * "review": { "auto": { "paths": ["docs/**"], "maxLines": 40 } } lets a small change merge with no
+ * review when every file it touches is under those paths and none is in a tier. Nothing else is
+ * relaxed: the merge pass still runs the checks itself in its sandbox, the path policy still
+ * applies and a rejection still blocks. Off unless the project sets it.
+ */
+const AUTO_LINES = 40;
+const AUTO_LINES_MAX = 200; // above this a change is no longer small, whatever the manifest says
+
+/**
+ * The size the auto rule goes by. Only ordinary text files can be small: a binary file has no
+ * lines to count, and a deleted, executable or otherwise special file is left to a reviewer. A
+ * very long line counts as several, at 120 bytes of patch each.
+ */
+export function reviewableLines(diff) {
+  if (!Number.isFinite(diff?.bytes) || diff.files.some((f) => f.binary || f.mode !== '100644')) return Infinity;
+  return Math.max(diff.lines, Math.ceil(diff.bytes / 120));
+}
+
+/** `lines` is the size of the change; without it (a caller that has only globs) nothing is automatic. */
+export function requiredQuorum(project, files = [], lines = Infinity) {
   const base = Number(project?.review?.quorum) || 1;
   let need = base;
+  let auto = project?.review?.auto;
+  const lower = (s) => String(s).toLowerCase();
   for (const tier of project?.review?.tiers || []) {
-    if (!tier || !Array.isArray(tier.paths) || typeof tier.quorum !== 'number' || !Number.isFinite(tier.quorum)) continue;
+    if (!tier || !Array.isArray(tier.paths) || typeof tier.quorum !== 'number' || !Number.isFinite(tier.quorum)) {
+      auto = null; // a tier that cannot be read may have been meant for these files
+      continue;
+    }
     if (files.some((f) => matchesAny(f, tier.paths))) need = Math.max(need, tier.quorum);
+    // docs/Security is docs/security on a checkout that ignores case.
+    if (files.some((f) => matchesAny(lower(f), tier.paths.map(lower)))) auto = null;
   }
+  const paths = Array.isArray(auto?.paths) ? auto.paths.filter((p) => typeof p === 'string' && p) : [];
+  const limit = Math.min(Number.isInteger(auto?.maxLines) && auto.maxLines > 0 ? auto.maxLines : AUTO_LINES, AUTO_LINES_MAX);
+  if (paths.length && files.length && files.every((f) => matchesAny(f, paths)) && lines >= 1 && lines <= limit) return 0;
   return need;
 }

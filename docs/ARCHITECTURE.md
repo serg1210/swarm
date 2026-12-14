@@ -11,7 +11,7 @@ src/cli.mjs              commands, quota guard
 src/worker.mjs           claim -> agent -> policy -> verify -> receipt -> submit
 src/review.mjs           independent re-verification, review tally
 src/merge.mjs            the merge rule                           
-src/dispatch.mjs         what an agent is shown in each state of a task
+src/dispatch.mjs         the states a task moves through, and what an agent is shown in each
 src/recover.mjs          after a merge: did it break the default branch?
 src/project.mjs          manifests and task files (.swarm/projects/<id>/)
 src/repo.mjs             local mirror, fresh work clones, rules as of a given commit
@@ -129,22 +129,34 @@ Volunteers' agents never talk to each other, so the host enforces how they work 
 
 - **One worker holds a whole task.** A task is never continued from another worker's half-done
   change: a new claim starts from a fresh clone. The sandboxed verify steps and the pinned tests
-  decide whether work counts, not an agent's opinion of it. `swarm lint` warns when an open task
-  builds on another open task, because that splits one line of reasoning between two strangers.
+  decide whether work counts, not an agent's opinion of it. A task that builds on another names it
+  with `after` and is not offered until that one is verified and merged, so the second worker
+  starts from a checked result and not from a stranger's reasoning. `swarm lint` warns when an
+  open task mentions another open task without saying so.
 - **A short rulebook that runs out.** A manifest's `rules` are shown to every worker and reviewer
   agent (`activeRules()` in `src/project.mjs`). There are ten at most, each with an owner and a
   date at most 180 days away, after which it is no longer shown. Manifests are closed to
-  contributions, so only a maintainer can add one.
+  contributions, so only a maintainer can add one. Core's own manifest carries its rules this way.
 - **Claims run out and are rationed.** A claim lapses after `claimTtlMinutes` on GitHub's clock, a
   task can name the reviewer who answers for it, and `limits.claimsPerWorker` caps the unfinished
-  claims one worker holds.
+  claims one worker holds. When `swarm-recover` opens an issue, it is assigned to the account that
+  merged.
 - **Evidence travels, opinions do not.** Reviewers never see each other's reviews or the author's
   summary. A reviewer quotes the line behind each objection, and `verifiedEvidence()` in
   `src/review.mjs` keeps a line only when its quote is in the change, the task or the file it
-  names. Those lines, and the names of failed checks, are all that later workers are told.
-- **Each state has its own context.** `src/dispatch.mjs` lists the states in which an agent is
-  given work (write, fix, review) and the sections each may see, with a size limit. The host moves
-  a task between states, so an agent cannot skip verification, signing or review.
+  names. Those lines, each a quote with the reviewer's short note on it, and the names of failed
+  checks are all that later workers are told. The note itself is not checked, so the worker's
+  prompt still marks the lines as data. A rejection that quotes nothing passes on no reason.
+- **Agents check each other.** A reviewer is told to find the strongest reason not to merge.
+  Whoever reviews after another worker's approval gets the `challenge` prompt: an approval exists,
+  not what it said, and the job is to find what it missed. The next worker is told to check each
+  quoted objection against the code before acting on it.
+- **A task moves through a table of states.** `NEXT` in `src/dispatch.mjs` lists the states (open,
+  write, fix, submitted, merged) and the only moves between them, and `STATES` lists what an agent
+  is shown in each, with a size limit. Only the host moves a task. The worker loop and the
+  connector session go through `next()`, which throws on a move the table does not list, so the
+  one way to a signed submission is a pass from the sandboxed verifier. The moves after that
+  happen on other machines, in `merge.mjs` and `recover.mjs`; the table describes them.
 - **Work is routed by tier.** A volunteer can declare `--tier small`, `standard` or `frontier`
   (`src/pick.mjs`). A small model is offered size S tasks and does no reviews, a standard one gets
   S and M, and a frontier model leans to the large tasks. The tier grants nothing. A volunteer's
@@ -154,9 +166,17 @@ Volunteers' agents never talk to each other, so the host enforces how they work 
   (`src/recover.mjs`) runs when the default branch fails after a merge. It keeps apart whether the
   branch broke at that commit and whether that merge caused it, and prepares a revert only when
   both hold.
+- **Low-risk changes can merge unreviewed.** With `"review": { "auto": { "paths": [...] } }` a small
+  change of ordinary text files that touches only those paths, and no tier, needs no approval
+  (`src/quorum.mjs`). The merge pass still runs the checks itself first, and a rejection still
+  blocks. Both the manifest the change was built on and the one on the branch now must say so,
+  and the same holds for tiers: the larger number wins. It is off unless a project sets it, and
+  core does not.
 - **Reviewers are measured in parts.** The eval in `eval/review` scores a rejection three ways:
-  the verdict, whether it named the planted problem, and whether it quoted real text. CI runs the
-  pinned test of every delivered task on each pull request, so a fix cannot undo an earlier one.
+  the verdict, whether it named the planted problem, and whether it quoted real text. A unit test
+  fails when a review prompt in use has no results file from a run of every case, so a change to
+  the wording has to come with one. CI runs the pinned test of every delivered task on each pull request, so a fix
+  cannot undo an earlier one.
 
 ## Sandbox
 

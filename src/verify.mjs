@@ -34,7 +34,7 @@ export async function diffSummary(cwd, base, head = null) {
       };
     });
   const patch = await git(cwd, ['diff', '--no-renames', '--binary', ...range], { maxBuffer: 64 * 1024 * 1024 });
-  return { files, lines: files.reduce((n, f) => n + f.added + f.removed, 0), sha256: sha256(patch) };
+  return { files, lines: files.reduce((n, f) => n + f.added + f.removed, 0), bytes: Buffer.byteLength(patch), sha256: sha256(patch) };
 }
 
 /** Returns a list of human-readable violations; empty means the diff is allowed. */

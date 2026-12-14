@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SWARM_HOME, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
 import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
-import { loadProjects, findTask, completedTasks } from './project.mjs';
+import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
 import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
@@ -25,7 +25,7 @@ import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask, checkTier } from './pick.mjs';
 import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, medianUnitCost, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
-import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
+import { mergeIfReady, needsNoReview, withdrawIfRejected } from './merge.mjs';
 import { recheck } from './recover.mjs';
 import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
@@ -141,8 +141,9 @@ ${c.bold('Options for run / review')}
   --project <id>                     only tasks from this project
   --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: first one installed)
   --model <name>                     model passed to the agent CLI
-  --tier <small|standard|frontier>   how capable your model is: small gets size S tasks and does no reviews,
-                                     standard gets S and M, frontier prefers the large ones (default: any task)
+  --tier <small|standard|frontier>   how capable your model is, for run and boost: small gets size S tasks and
+                                     skips the review a run does first, standard gets S and M, frontier
+                                     prefers the large ones (default: any task)
   --max-tasks <n>                    stop after n tasks (default 1)
   --budget-usd <n>                   API-equivalent spend cap per agent run (default 3)
   --attempts <n>                     agent attempts per task, with verifier feedback (default 2)
@@ -546,7 +547,9 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
         continue;
       }
       const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
-      if ((!sub.mine || ownerMayApprove(project)) && !(await alreadyReviewed(ctx, sub))) {
+      // A change the project merges without review gets none here either: mergeIfReady runs its checks.
+      const unreviewed = Boolean(project?.review?.auto) && (await needsNoReview(ctx, sub).catch(() => false));
+      if (!unreviewed && (!sub.mine || ownerMayApprove(project)) && !(await alreadyReviewed(ctx, sub))) {
         const res = await reviewSubmission({ ...ctx, runner, sub, opts: await runOptions(args, ctx.config, project) });
         done.costUsd += res.usage?.costUsd || 0;
         if (res.status === 'reviewed') done.reviewed++;
@@ -594,7 +597,7 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       const state = done.has(t.id) ? 'done' : review ? 'review' : live.length ? 'working' : 'open';
       const start = Date.parse(live[0]?.exp) - p.claimTtlMinutes * 60000;
       const since = review ? times.get(t.ref)?.openedAt : (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
-      return { ...t, state, since };
+      return { ...t, ...(waitsOn(t, done) && { status: 'blocked' }), state, since };
     });
     const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, promiseHistory, now });
     const sizes = new Map(tasks.map(t => [t.ref, t.size]));
@@ -1445,9 +1448,12 @@ const commands = {
     const added = (await git(root, ['diff', '--name-only', '--no-renames', '--diff-filter=A', parents[0], head, '--', '.swarm/receipts'])).split('\n').filter(Boolean);
     const verifyAt = async (commit, refs, own) => {
       const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-recover-')), 'tree');
-      await git(root, ['worktree', 'add', '--detach', dir, commit]);
       try {
-        for (const project of loadProjects(dir).filter((p) => refs.some((r) => r.startsWith(`${p.id}/`)))) {
+        await git(root, ['worktree', 'add', '--detach', dir, commit]);
+        const projects = loadProjects(dir).filter((p) => refs.some((r) => r.startsWith(`${p.id}/`)));
+        // Nothing to compare with is not a pass: a commit is blamed only for breaking checks that ran before it.
+        if (!own && !projects.length) return { ok: false, failure: 'The project did not exist before this commit.' };
+        for (const project of projects) {
           const verify = own ? refs.flatMap((r) => findTask([project], r)?.task.verify || []) : [];
           const sandbox = await pickSandbox({ requested: args['unsafe-no-sandbox'] ? 'none' : args.sandbox || 'auto', project });
           step(`${project.id} at ${commit.slice(0, 12)}: verifying in ${sandbox} sandbox`);

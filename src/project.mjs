@@ -110,6 +110,8 @@ function loadTasks(root, project) {
         outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
         feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
         ...reviewTarget(meta),
+        // Tasks that must be merged first: until then this one is not offered (openTasks in worker.mjs).
+        after: (Array.isArray(meta.after) ? meta.after : meta.after === undefined ? [] : [meta.after]).map(String),
         // New dependencies the task allows: true for any, else a list of package names (none by default).
         dependencies: meta.dependencies === true ? true : Array.isArray(meta.dependencies) ? meta.dependencies.filter((d) => typeof d === 'string') : [],
         body,
@@ -117,6 +119,9 @@ function loadTasks(root, project) {
       };
     });
 }
+
+/** True while a task named in `after` has not merged: `done` is the set of the project's finished task ids. */
+export const waitsOn = (task, done) => (task.after || []).some((id) => !done?.has(id));
 
 /** Maintainer work closes the queue without manufacturing a signed receipt or volunteer credit. */
 export function completedTasks(root, projectId, tasks) {

@@ -7,6 +7,8 @@
 //     other than the one who submitted it. The number is the project's quorum, or more when
 //     the change touches paths the project put in a higher tier (see quorum.mjs);
 //   - no such worker's latest review is a rejection.
+// A project can name low-risk paths where a small change needs no approval ("review": { "auto" },
+// see quorum.mjs). The other conditions hold for it unchanged.
 // An agent can run this on a schedule (`swarm maintain`); it cannot approve its own worker's work,
 // unless the project sets "review": { "ownerMayApprove": true } and the worker merging is the
 // one who submitted it. Merging needs push access, so in practice that is a maintainer.
@@ -19,13 +21,33 @@
 // maintainer's pass therefore withdraws it (withdrawIfRejected), which opens the task again.
 import { step, ok, warn, fail, log, c, removeTree } from './util.mjs';
 import { git, describeFailure, runVerify } from './verify.mjs';
-import { makeWorkDir, syncMirror } from './repo.mjs';
+import { makeWorkDir, syncMirror, loadProjectsAt } from './repo.mjs';
 import { verifyDoc } from './identity.mjs';
 import { reverify, tallyReviews } from './review.mjs';
-import { requiredQuorum, maxRejections, ownerMayApprove } from './quorum.mjs';
+import { requiredQuorum, reviewableLines, maxRejections, ownerMayApprove } from './quorum.mjs';
 
 /** The submitter's own review counts only for a maintainer merging their own work in a project that allows it. */
 const selfCounts = (ctx, receipt, project) => ownerMayApprove(project) && receipt?.signer?.id === ctx.identity?.id;
+
+/**
+ * How many approvals a verified submission needs: the larger of what the project asked for at the
+ * submission's base and what it asks for now. A submitter picks the base, so an old commit must
+ * not bring back a rule the project has since tightened, least of all "no review".
+ */
+function approvalsNeeded(r, projects, { auto = true } = {}) {
+  const files = r.diff.files.map((f) => f.file);
+  const lines = auto ? reviewableLines(r.diff) : Infinity;
+  const now = projects?.find((p) => p.id === r.project.id);
+  // A project that is gone from the branch has no say now, and nothing merges unreviewed for it.
+  return now ? Math.max(requiredQuorum(r.project, files, lines), requiredQuorum(now, files, lines)) : requiredQuorum(r.project, files);
+}
+
+/** True for a submission the project merges without review. The maintainer's pass then spends none on it. */
+export async function needsNoReview(ctx, sub) {
+  const head = await ctx.board.fetchSubmission(sub);
+  const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox: 'none', runChecks: false });
+  return r.ok && approvalsNeeded(r, ctx.mirror.projects) === 0;
+}
 
 /** Returns { merged: true } or { merged: false, reason, waiting }, with `rejected` and the receipt when a review blocks it. */
 export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = false, runChecks = true }) {
@@ -44,7 +66,10 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
   const rejection = tally.rejections ? { rejected: true, receipt: r.receipt, project: r.project } : {};
   if (!r.ok) return { merged: false, ...rejection, reason: `Submission is not valid:\n${r.problems.map((p) => `- ${p}`).join('\n')}` };
   if (!r.verify.ok) return { merged: false, ...rejection, reason: `Verification failed:\n${describeFailure(r.verify)}` };
-  const need = requiredQuorum(r.project, r.diff.files.map((f) => f.file));
+  // The rules on the branch as fetched above count too. No review is needed only for a change whose
+  // checks this pass has just run itself.
+  const rulesNow = await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`]).then((at) => loadProjectsAt(ctx.mirror.dir, at.trim())).catch(() => null);
+  const need = approvalsNeeded(r, rulesNow, { auto: runChecks });
   log(c.dim(`  reviews: ${tally.approvals} approve, ${tally.rejections} reject; needs ${need}`));
   if (tally.rejections && !force) return { merged: false, ...rejection, reason: 'A reviewer rejected this submission. Read the review, then use --force if you disagree.' };
   if (tally.approvals < need && !force) {

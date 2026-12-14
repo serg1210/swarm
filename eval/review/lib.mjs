@@ -116,6 +116,9 @@ export function parseFound(text) {
   return all.length ? all.at(-1)[1].toUpperCase() === 'YES' : null;
 }
 
+/** The prompt a reviewer gets after another worker's approval. */
+export const challengePrompt = (a) => reviewPrompt({ ...a, challenge: true });
+
 /**
  * The least a reviewer could be told: the task, the diff and how to answer. Running the eval with
  * this instead of the real prompt shows whether the set can tell a worse reviewer from a better one.

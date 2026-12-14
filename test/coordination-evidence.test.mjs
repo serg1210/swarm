@@ -10,10 +10,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { signDoc, fingerprint } from '../src/identity.mjs';
 import { overlapWarnings } from '../src/lint.mjs';
-import { buildPrompt } from '../src/worker.mjs';
+import { buildPrompt, openTasks } from '../src/worker.mjs';
+import { loadProjects } from '../src/project.mjs';
 import { reviewPrompt, verifiedEvidence, quotable } from '../src/review.mjs';
 import { withdrawIfRejected } from '../src/merge.mjs';
-import { STATES, payload } from '../src/dispatch.mjs';
+import { STATES, NEXT, payload, next } from '../src/dispatch.mjs';
+import { resolveClaims } from '../src/board/github.mjs';
+import { requiredQuorum, reviewableLines } from '../src/quorum.mjs';
+import { lintRepo } from '../src/lint.mjs';
 import { pickTask, pickWeight, fitsTier, checkTier } from '../src/pick.mjs';
 
 const task = { ref: 'p/t', id: 't', title: 'T', body: 'Handle empty input.', paths: ['src/**'], verify: [] };
@@ -33,7 +37,10 @@ test('each state is shown its own sections and no more', () => {
   // A reviewer has no section for the author's summary or another review to arrive in.
   assert.deepEqual(Object.keys(STATES.review), ['diff']);
   const long = payload('fix', { failure: 'x'.repeat(STATES.fix.failure + 5) }).failure;
-  assert.equal(long, 'x'.repeat(STATES.fix.failure) + '\n... (truncated)');
+  // A failure keeps both ends: the end is where a test runner says what failed.
+  const half = 'x'.repeat(STATES.fix.failure / 2);
+  assert.equal(long, `${half}\n... (truncated)\n${half}`);
+  assert.equal(payload('review', { diff: 'd'.repeat(STATES.review.diff + 5) }).diff, 'd'.repeat(STATES.review.diff) + '\n... (truncated)');
 
   const hints = { failures: { 'unit-tests': 2 }, review: 'line one\nline two' };
   const first = buildPrompt({ project: project(), task, hints });
@@ -48,6 +55,79 @@ test('each state is shown its own sections and no more', () => {
   const cut = reviewPrompt({ project: project(), task, diffText: '+' + 'y'.repeat(STATES.review.diff + 100) });
   assert.match(cut, /y\n\.\.\. \(truncated\)\n```/);
   assert.ok(cut.length < STATES.review.diff + 6000);
+});
+
+test('only a pass from the verifier leads to submitted, and only the merge rule to merged', () => {
+  assert.equal(next('open', 'claim'), 'write');
+  assert.equal(next('write', 'fail'), 'fix');
+  assert.equal(next('fix', 'fail'), 'fix');
+  assert.equal(next('fix', 'pass'), 'submitted');
+  assert.equal(next('merged', 'regress'), 'open', 'a merge that broke the branch gives the task back');
+  assert.throws(() => next('write', 'merge'), /no move "merge" from dispatch state "write"/);
+  assert.throws(() => next('open', 'pass'), /no move/);
+  assert.throws(() => next('nowhere', 'claim'), /no move/);
+  const into = (state) => Object.entries(NEXT).flatMap(([from, moves]) => Object.entries(moves).filter(([, to]) => to === state).map(([event]) => `${from}:${event}`));
+  assert.deepEqual(into('submitted'), ['write:pass', 'fix:pass']);
+  assert.deepEqual(into('merged'), ['submitted:merge']);
+  // The prompt follows the state it is given, not what else was passed in.
+  assert.doesNotMatch(buildPrompt({ project: project(), task, feedback: 'the check failed', state: 'write' }), /Previous attempt/);
+  assert.match(buildPrompt({ project: project(), task, feedback: 'the check failed', state: 'fix' }), /Previous attempt/);
+});
+
+test('the reviewer after an approval is told to challenge it, and nothing of what it said', () => {
+  const plain = reviewPrompt({ project: project(), task, diffText: '+x' });
+  const challenge = reviewPrompt({ project: project(), task, diffText: '+x', challenge: true });
+  assert.doesNotMatch(plain, /already approved/);
+  assert.match(challenge, /Another reviewer has already approved this exact change\. You are not shown their review\./);
+  assert.equal(challenge.replace(/^Another reviewer has already approved.*\n/m, ''), plain, 'the rest of the prompt is the same');
+  assert.deepEqual(STATES.challenge, STATES.review);
+});
+
+test('a small change to the paths a project names needs no review; anything else needs the usual number', () => {
+  const p = { review: { quorum: 1, tiers: [{ paths: ['docs/security/**'], quorum: 2 }], auto: { paths: ['docs/**', 'README.md'] } } };
+  assert.equal(requiredQuorum(p, ['docs/guide.md', 'README.md'], 12), 0);
+  assert.equal(requiredQuorum(p, ['docs/guide.md'], 41), 1, 'over the default of 40 lines');
+  assert.equal(requiredQuorum(p, ['docs/guide.md', 'src/a.mjs'], 12), 1, 'one file outside the paths');
+  assert.equal(requiredQuorum(p, ['docs/security/keys.md'], 2), 2, 'a tier is never lowered');
+  assert.equal(requiredQuorum(p, ['docs/guide.md']), 1, 'a caller that does not know the size gets no shortcut');
+  assert.equal(requiredQuorum(p, [], 0), 1);
+  assert.equal(requiredQuorum({ review: { auto: { paths: ['**'], maxLines: 5000 } } }, ['a'], 201), 1, 'the manifest cannot call a large change small');
+  assert.equal(requiredQuorum({ review: { auto: { paths: 'docs/**' } } }, ['docs/a.md'], 1), 1, 'a malformed block changes nothing');
+  assert.equal(requiredQuorum({ review: { quorum: 2 } }, ['docs/a.md'], 1), 2, 'off unless the project sets it');
+  assert.equal(requiredQuorum(p, ['docs/guide.md'], 0), 1, 'nothing to count is not small');
+  assert.equal(requiredQuorum(p, ['docs/guide.md'], null), 1);
+  assert.equal(requiredQuorum(p, ['docs/Security/keys.md'], 2), 1, 'a tier that differs only in letter case rules the shortcut out');
+  assert.equal(requiredQuorum({ review: { tiers: [{ paths: ['docs/keys/**'], quorum: '2' }], auto: { paths: ['docs/**'] } } }, ['docs/guide.md'], 2), 1, 'so does a tier that cannot be read');
+
+  // What counts as the size: only ordinary text files, and a long line as several.
+  const text = (extra) => ({ files: [{ file: 'docs/a.md', added: 3, removed: 0, binary: false, mode: '100644', ...extra }], lines: 3, bytes: 300 });
+  assert.equal(reviewableLines(text()), 3);
+  assert.equal(reviewableLines({ ...text(), bytes: 2_000_000 }), Math.ceil(2_000_000 / 120), 'one line of 2 MB is not one line');
+  assert.equal(reviewableLines(text({ binary: true })), Infinity);
+  assert.equal(reviewableLines(text({ mode: '100755' })), Infinity, 'an executable');
+  assert.equal(reviewableLines(text({ mode: '000000' })), Infinity, 'a deletion');
+  assert.equal(reviewableLines({ files: text().files, lines: 3 }), Infinity, 'an unknown size is never small');
+
+  const root = repo({ review: { auto: { paths: ['**'], maxLines: 500 } } }, { one: 'Do one.', two: 'Do two.' });
+  try {
+    assert.deepEqual(lintRepo(root).map((x) => x.problem), ['review.auto.paths must name the low-risk paths, not the whole repository', 'review.auto.maxLines must be a whole number from 1 to 200']);
+    fs.writeFileSync(path.join(root, '.swarm/projects/p/project.json'), JSON.stringify({ verify: [{ name: 't', run: 'true' }], review: { auto: { paths: ['docs/**'], maxLines: 20 } } }));
+    assert.deepEqual(lintRepo(root), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a rejection that quotes nothing does not leave an older rejection\'s reason standing', () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const pub = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const id = { handle: 'm', publicKey: pub, privateKey: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'), id: fingerprint(pub) };
+  const reject = (n, fields) => ({ id: n, trusted: true, createdAt: new Date(Date.now() - (10 - n) * 60_000).toISOString(), body: `<!-- swarm:reject ${Buffer.from(JSON.stringify(signDoc({ kind: 'reject', task: 'p/t', work: `w${n}`, worker: 'x', ...fields }, id))).toString('base64')} -->` });
+  const hints = (...comments) => resolveClaims(comments, { taskRef: 'p/t', ttlMinutes: 90 });
+  assert.equal(hints(reject(1, { reason: 'first attempt: wrong file' })).reason, 'first attempt: wrong file');
+  const both = hints(reject(1, { reason: 'first attempt: wrong file' }), reject(2, {}));
+  assert.equal(both.rejections, 2);
+  assert.equal(both.reason, null);
 });
 
 test('only what a review quotes from the change reaches the next worker', () => {
@@ -74,9 +154,11 @@ test('only what a review quotes from the change reaches the next worker', () => 
   assert.deepEqual(verifiedEvidence('`const unused = 1;` outside any evidence section\nVERDICT: REJECT', source), []);
   assert.deepEqual(verifiedEvidence(null, source), []);
   // The ways a model writes the heading and the file name still count.
-  for (const heading of ['## Evidence:', '**Evidence**', '**Evidence:**', '### evidence']) {
+  for (const heading of ['## Evidence:', '**Evidence**', '**Evidence:**', '### evidence', 'Evidence:', '## Evidence (quotes)']) {
     assert.deepEqual(verifiedEvidence(`Notes.\n\n${heading}\n- \`src/first.mjs\`:2: \`const unused = 1;\` is dead code\n\n**Scores**\ncorrectness: 3\nVERDICT: REJECT`, source), ['- `src/first.mjs`:2: `const unused = 1;` is dead code'], heading);
   }
+  // A sentence that begins with the word is not the heading.
+  assert.equal(verifiedEvidence('Evidence of dead code is below.\n\n## Evidence\n- src/first.mjs:2: `const unused = 1;` is dead code\nVERDICT: REJECT', source).length, 1);
   assert.equal(verifiedEvidence('## Evidence\n' + Array.from({ length: 20 }, () => '- `const unused = 1;` again').join('\n'), source).length, 8);
   assert.match(reviewPrompt({ project: project(), task, diffText: '+x' }), /## Evidence[\s\S]*Only these lines reach the next worker/);
 });
@@ -163,10 +245,29 @@ test('a volunteer declares the tier once, and a name that is not a tier is refus
 test('lint warns when an open task builds on another open task', () => {
   const root = repo({}, { parse: 'Parse the file.', render: 'Render what p/parse produces.', other: 'Unrelated to p/parse-more and to q/parse.' });
   try {
-    assert.deepEqual(overlapWarnings(root).map((w) => `${w.file}: ${w.problem}`), ['.swarm/projects/p/tasks/render.md: builds on open task p/parse: mark it blocked until that one merges, or make them one task']);
+    assert.deepEqual(overlapWarnings(root).map((w) => `${w.file}: ${w.problem}`), ['.swarm/projects/p/tasks/render.md: builds on open task p/parse: add "after: parse" so it waits for that one to merge, or make them one task']);
+    // Saying so in the task is the fix: it is then held back until the first one merged.
+    const render = path.join(root, '.swarm/projects/p/tasks/render.md');
+    fs.writeFileSync(render, fs.readFileSync(render, 'utf8').replace('---\ntitle', '---\nafter: parse\ntitle'));
+    assert.deepEqual(overlapWarnings(root), []);
+    assert.deepEqual(lintRepo(root), []);
+    const tasks = () => Object.fromEntries(openTasks(loadProjects(root), root, new Map()).map((t) => [t.task.id, t.state]));
+    assert.deepEqual(tasks(), { parse: 'open', render: 'blocked', other: 'open' });
+    fs.writeFileSync(render, fs.readFileSync(render, 'utf8').replace('after: parse', 'after: nothing'));
+    assert.deepEqual(lintRepo(root).map((x) => x.problem), ['after "nothing" must be the id of another task in this project']);
+    // A task that waits on itself through another never starts, and an entry that is not an id still holds it back.
+    const parse = path.join(root, '.swarm/projects/p/tasks/parse.md');
+    fs.writeFileSync(render, fs.readFileSync(render, 'utf8').replace('after: nothing', 'after: parse'));
+    fs.writeFileSync(parse, fs.readFileSync(parse, 'utf8').replace('---\ntitle', '---\nafter: render\ntitle'));
+    assert.deepEqual(lintRepo(root).map((x) => x.problem).sort(), ['after: this task waits on itself through parse', 'after: this task waits on itself through render']);
+    fs.writeFileSync(parse, fs.readFileSync(parse, 'utf8').replace('after: render', 'after: 1'));
+    assert.deepEqual(lintRepo(root).map((x) => x.problem), ['after "1" must be the id of another task in this project']);
+    assert.equal(tasks().parse, 'blocked');
+    fs.writeFileSync(parse, fs.readFileSync(parse, 'utf8').replace('after: 1\n', ''));
     fs.mkdirSync(path.join(root, '.swarm/receipts/p/parse'), { recursive: true });
     fs.writeFileSync(path.join(root, '.swarm/receipts/p/parse/w.json'), '{}');
     assert.deepEqual(overlapWarnings(root), [], 'building on finished work is the normal case');
+    assert.equal(tasks().render, 'open', 'the first task merged, so the second is offered');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

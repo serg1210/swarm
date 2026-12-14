@@ -80,6 +80,14 @@ test('swarm recover: exit 3 only for the merge that broke the branch', () => {
     assert.match(second.stdout + second.stderr, /failed before demo\/two was merged too/);
     assert.equal(recover('--head', bad).status, 3, 'the earlier merge is still the one to give back');
     assert.equal(recover('--head', base).status, 0);
+    // A commit that brings a whole project with it broke nothing that ran before.
+    write('.swarm/projects/fresh/project.json', JSON.stringify({ verify: [{ name: 'never', run: 'false' }] }));
+    write('.swarm/projects/fresh/tasks/a.md', '---\ntitle: A\n---\nDo a.\n');
+    write(receipt('fresh/a'), '{}');
+    commit('a new project and a receipt at once');
+    const fresh = recover();
+    assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr);
+    assert.match(fresh.stdout + fresh.stderr, /Not blamed on this merge/);
     assert.equal(sh('git', ['worktree', 'list']).split('\n').length, 1, 'no worktree is left behind');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

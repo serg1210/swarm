@@ -116,6 +116,13 @@ function lintManifest(manifest, file, problems) {
   }
   if (manifest.vision !== undefined && typeof manifest.vision !== 'string') problems.push({ file, problem: 'vision must be a string' });
   lintRules(manifest.rules, file, problems);
+  const auto = manifest.review?.auto;
+  if (auto !== undefined) {
+    const text = (p) => typeof p === 'string' && p.trim();
+    if (!auto || typeof auto !== 'object' || !Array.isArray(auto.paths) || !auto.paths.length || !auto.paths.every(text)) problems.push({ file, problem: 'review.auto needs "paths": the globs where a small change merges without review' });
+    else if (matchesAny('swarm-lint-probe/deep/file.ext', auto.paths)) problems.push({ file, problem: 'review.auto.paths must name the low-risk paths, not the whole repository' });
+    if (auto?.maxLines !== undefined && !(Number.isInteger(auto.maxLines) && auto.maxLines >= 1 && auto.maxLines <= 200)) problems.push({ file, problem: 'review.auto.maxLines must be a whole number from 1 to 200' });
+  }
   const cap = manifest.limits?.claimsPerWorker;
   if (cap !== undefined && !(Number.isInteger(cap) && cap >= 1)) problems.push({ file, problem: 'limits.claimsPerWorker must be a whole number of at least 1' });
   if (!Array.isArray(manifest.verify) || manifest.verify.length === 0) {
@@ -169,6 +176,29 @@ function lintTask(root, file, abs, problems, protect = []) {
   if (meta.deliveredBy !== undefined && (meta.deliveredBy !== 'maintainer' || meta.status !== 'blocked' ||
       !ID_RE.test(id) || !fs.existsSync(path.join(path.dirname(abs), id + '.test.mjs')))) {
     problems.push({ file, problem: 'maintainer delivery requires deliveredBy: maintainer, status: blocked and a pinned task test' });
+  }
+  if (meta.after !== undefined) {
+    const ids = Array.isArray(meta.after) ? meta.after : [meta.after];
+    // By task id, which is the file name unless the task sets its own.
+    const byId = new Map(fs.readdirSync(path.dirname(abs)).filter((f) => f.endsWith('.md')).map((f) => {
+      const m = (() => { try { return parseFrontmatter(fs.readFileSync(path.join(path.dirname(abs), f), 'utf8')).meta; } catch { return {}; } })();
+      return [m.id || path.basename(f, '.md'), m];
+    }));
+    const other = (a) => typeof a === 'string' && a !== id && byId.has(a);
+    for (const a of ids) {
+      if (!other(a)) problems.push({ file, problem: `after "${a}" must be the id of another task in this project` });
+    }
+    // Follow the chain: a task that waits on itself, through any number of others, never starts.
+    const seen = new Set();
+    const todo = ids.filter(other);
+    while (todo.length) {
+      const a = todo.pop();
+      if (seen.has(a)) continue;
+      seen.add(a);
+      const next = [byId.get(a).after].flat();
+      if (next.includes(id)) problems.push({ file, problem: `after: this task waits on itself through ${a}` });
+      todo.push(...next.filter(other));
+    }
   }
   if (meta.scope !== undefined && !['must', 'cut'].includes(meta.scope)) problems.push({ file, problem: `scope "${meta.scope}" must be must or cut` });
   if (typeof meta.outcome === 'string' && meta.outcome.trim().length > 120) problems.push({ file, problem: 'outcome is longer than 120 characters' });
@@ -276,9 +306,9 @@ export function overlapWarnings(root) {
       for (const y of open.slice(i + 1)) {
         if (pathsOverlap(x.t.paths, y.t.paths) && similar(x, y)) warnings.push({ file: x.t.file, problem: `overlaps open task ${y.t.ref}: same paths and a similar goal` });
         // Two volunteers who never talk would each hold half of one line of reasoning.
-        const names = (a, b) => new RegExp(`(?<![\\w/-])${b.t.ref}(?![\\w-])`).test(a.t.body);
+        const names = (a, b) => new RegExp(`(?<![\\w/-])${b.t.ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(a.t.body);
         const [later, earlier] = names(x, y) ? [x, y] : names(y, x) ? [y, x] : [];
-        if (later) warnings.push({ file: later.t.file, problem: `builds on open task ${earlier.t.ref}: mark it blocked until that one merges, or make them one task` });
+        if (later && !(later.t.after || []).includes(earlier.t.id)) warnings.push({ file: later.t.file, problem: `builds on open task ${earlier.t.ref}: add "after: ${earlier.t.id}" so it waits for that one to merge, or make them one task` });
       }
     });
   }

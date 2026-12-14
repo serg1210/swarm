@@ -124,6 +124,15 @@ optional; the defaults are shown in brackets.
 - `review` (`{ "quorum": 1 }`): independent approvals a merge needs. Add `tiers` to ask for
   more on sensitive paths, for example `"tiers": [{ "paths": ["src/auth/**"], "quorum": 2 }]`.
   `maxRejections` (`3`) is how many rejected submissions park a task until you reopen it.
+  `auto` (none) names low-risk paths where a small change merges with no review, for example
+  `"auto": { "paths": ["docs/**"], "maxLines": 40 }`. It applies when every changed file is under
+  those paths, none is in a tier and the change is at most `maxLines` lines (40 by default, 200 at
+  most). Only ordinary text files count: a change that adds a binary or executable file, or
+  deletes a file, goes to review, and a very long line counts as several. `swarm maintain` and
+  `swarm merge` still run your checks on the change first, and a rejection still blocks it.
+  Removing `auto` also covers submissions already waiting. If your branch rules require an
+  approval check on every pull request, that check still applies. Name only paths where an
+  unread change does no harm: a `docs` folder that GitHub Pages serves is not one.
 - `replication` (`1`): how many workers may hold a live claim on the same task at once.
 - `claimTtlMinutes` (`90`): when an unfinished claim lapses and the task reopens.
 - `rules` (none): up to 10 written rules every worker and reviewer is given, such as
@@ -193,6 +202,8 @@ Frontmatter keys:
   move to a later release to keep the promised date.
 - `status`: only `ready` (the default) tasks are offered. Use any other value, such as `draft`,
   to hold a task back.
+- `after`: the id of a task this one builds on, or a list of ids. The task is offered once those
+  have merged, so nobody starts it from work that is not checked yet.
 - `paths`: replaces the project's `paths` for this task.
 - `verify`: extra steps run after the project's. A string becomes a step named `task-1`,
   `task-2` and so on; you can also give `{ "name", "run", "timeoutSec" }`.
@@ -276,9 +287,10 @@ In your branch protection settings for the default branch:
 structure, signature and policy, reruns the verify steps in the reviewer's own sandbox, then has a
 read-only agent read the diff against the task and look for cheating, unsafe code and unrelated
 changes. It posts a signed review with an approve or reject verdict. For each problem the agent
-quotes the line it objects to, and Swarm keeps the quotes it finds in the change, the task or the
-file named. When a rejected submission is closed, the next worker's agent reads those quotes and
-nothing else of the review.
+quotes the line it objects to with a short note, and Swarm keeps the lines whose quote it finds in
+the change, the task or the file named. When a rejected submission is closed, the next worker's
+agent reads those lines and nothing else of the review. A reviewer who comes after another
+worker's approval is told that one exists and asked to find what it missed.
 
 `swarm merge <pull request number>` re-verifies the submission on your machine and counts reviews.
 Only signed reviews for that exact work commit count, at most one per reviewer (their latest), and

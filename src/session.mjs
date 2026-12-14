@@ -16,9 +16,9 @@ import { withPractices } from './practices.mjs';
 import { pickSandbox } from './sandbox.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
-import { requiredQuorum } from './quorum.mjs';
+import { requiredQuorum, reviewableLines } from './quorum.mjs';
 import { buildPrompt, openTasks, atClaimQuota, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
-import { payload } from './dispatch.mjs';
+import { payload, next } from './dispatch.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
 import { buildReport } from './report.mjs';
 
@@ -186,6 +186,7 @@ export async function finishSession(id, { identity, summary }) {
   const signal = sessionProgress(session, board, project, task);
   const fail = async (failedStep, output) => {
     const feedback = payload('fix', { failure: output }).failure ?? '';
+    session.state = next(session.state || 'write', 'fail');
     session.attempts += 1;
     const left = MAX_FINISH_ATTEMPTS - session.attempts;
     if (left <= 0) {
@@ -223,9 +224,10 @@ export async function finishSession(id, { identity, summary }) {
   // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
   const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
   const body = withPractices(summary, findings);
+  session.state = next(session.state || 'write', 'pass'); // signed only from here, as in the worker loop
   const receipt = await sealWork({ workDir: session.workDir, project, task, base: mirror.base, diff, agent: session.agent, usage, verify, sandbox, attempts: session.attempts + 1, identity, report, summary: body, branch: session.workBranch });
   const done = { task: task.ref, verified: verify.results.map((r) => r.name), filesChanged: diff.files.length, linesChanged: diff.lines, sandbox };
-  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: body, approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file)) };
+  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: body, approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file), reviewableLines(diff)) };
   let sub;
   try {
     sub = await board.submit({ ...submission, project, task });
