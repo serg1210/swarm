@@ -34,7 +34,7 @@ export function versionProblem(versionText) {
 /** The installed Codex version, like "0.169.1", or null. */
 export async function installedVersion() {
   const res = await run('codex', ['--version'], { timeoutMs: 10_000 }).catch(() => null);
-  return (res?.code === 0 && /\d+\.\d+\.\d+/.exec(res.stdout)?.[0]) || null;
+  return (res?.code === 0 && /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(res.stdout)?.[0]) || null;
 }
 
 export async function checkVersion() {
