@@ -136,11 +136,18 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
 }
 
 /** Commit the verified change, then commit a signed receipt for it. Returns the receipt. */
-export async function sealWork({ workDir, project, task, base, diff, agent, usage, verify, sandbox, attempts, identity, report, summary }) {
+export async function sealWork({ workDir, project, task, base, branch, diff, agent, usage, verify, sandbox, attempts, identity, report, summary }) {
   // Every submit path (worker, connector session, and the outbox, which only holds sealed work) passes here.
+  // Agent or verify code can write .git: a commit made and then undone would still be pushed with
+  // the branch, so the branch must still be checked out at base and hold nothing but the index.
+  const head = (await git(workDir, ['rev-parse', 'HEAD'])).trim();
+  const at = (await git(workDir, ['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim();
+  if (head !== (await git(workDir, ['rev-parse', `${base}^{commit}`])).trim() || (branch && at !== `refs/heads/${branch}`)) {
+    throw new Error('Refusing to submit: the work branch has commits or a checkout Swarm did not make. Nothing was pushed.');
+  }
   // `summary` is the pull request body; agent and report are signed into the public receipt.
   const patch = await git(workDir, ['diff', '--cached', '--no-renames', '--text', '-U0', base], { maxBuffer: 64 * 1024 * 1024 });
-  refuseSecrets(patch, identity, { 'the pull request text': summary, 'the receipt': JSON.stringify({ agent, report }) });
+  refuseSecrets(patch, identity, { 'the pull request text': summary, 'the receipt': { agent, report } });
   await git(workDir, ['commit', '--quiet', '-m', `${task.title}\n\nSwarm-Task: ${task.ref}\nSwarm-Worker: ${identity.id}`]);
   const work = (await git(workDir, ['rev-parse', 'HEAD'])).trim();
   const tree = (await git(workDir, ['rev-parse', 'HEAD^{tree}'])).trim();
@@ -293,7 +300,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     report('verified');
     const contribution = buildReport({ agent: { ...agentInfo, effort: opts.effort }, events, prompt, summary });
     const body = withPractices(summary, practices.findings);
-    const receipt = await sealWork({ workDir, project, task, base: mirror.base, diff, agent: agentInfo, usage, verify, sandbox: opts.sandbox, attempts: Math.min(attempts, opts.attempts), identity, report: contribution, summary: body });
+    const receipt = await sealWork({ workDir, project, task, base: mirror.base, diff, agent: agentInfo, usage, verify, sandbox: opts.sandbox, attempts: Math.min(attempts, opts.attempts), identity, report: contribution, summary: body, branch });
 
     if (opts.dryRun) {
       ok(`Dry run: nothing pushed. Result is in ${workDir}`);
