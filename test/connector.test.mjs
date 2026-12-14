@@ -259,6 +259,17 @@ test('shell mode: an agent with its own tools edits the clone, Swarm verifies an
   assert.match(begun.json.instructions, /task finish --session/);
   assert.match(begun.json.instructions, /You may run the verify steps yourself/);
 
+  // An agent that commits on its own gets a recoverable failure naming the way back.
+  fs.writeFileSync(path.join(begun.json.workDir, 'src/two.mjs'), 'export const two = () => 2;\n');
+  sh('git', ['add', '-A'], begun.json.workDir);
+  sh('git', ['commit', '-qm', 'agent commit'], begun.json.workDir);
+  const committed = swarm(['task', 'finish', '--session', begun.json.session, '--summary', 'x']);
+  assert.equal(committed.code, 1, committed.err);
+  assert.equal(committed.json.failedStep, 'policy');
+  const reset = committed.json.problem.match(/git reset --soft ([0-9a-f]{40})/);
+  assert.ok(reset, committed.json.problem);
+  sh('git', ['reset', '--soft', reset[1]], begun.json.workDir);
+
   // Editing a protected file directly is caught by the policy check at the end.
   fs.writeFileSync(path.join(begun.json.workDir, 'check.mjs'), 'process.exit(0)\n');
   const bad = swarm(['task', 'finish', '--session', begun.json.session, '--summary', 'x']);

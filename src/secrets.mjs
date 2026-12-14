@@ -10,7 +10,8 @@ const PATTERNS = [
   ['a Slack token', /xox[baprs]-[A-Za-z0-9-]{10,}/g],
   ['an Anthropic API key', /sk-ant-[A-Za-z0-9_-]{20,}/g],
   // The bare legacy form keeps a boundary: `task-`/`disk-` plus a 32-char hash is ordinary code.
-  ['an OpenAI API key', /sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|(?<![A-Za-z0-9])sk-[A-Za-z0-9]{32,}|sk-[A-Za-z0-9_-]{10,}T3BlbkFJ/g],
+  // An escape such as `\n` right before it still counts as a boundary.
+  ['an OpenAI API key', /sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))sk-[A-Za-z0-9]{32,}|sk-[A-Za-z0-9_-]{10,}T3BlbkFJ/g],
   ['a Google API key', /AIza[0-9A-Za-z_-]{35}/g],
 ];
 

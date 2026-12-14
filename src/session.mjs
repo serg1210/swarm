@@ -17,7 +17,7 @@ import { pickSandbox } from './sandbox.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
 import { requiredQuorum } from './quorum.mjs';
-import { buildPrompt, openTasks, sealWork, record } from './worker.mjs';
+import { buildPrompt, openTasks, sealWork, record, branchMoved } from './worker.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
 import { buildReport } from './report.mjs';
 
@@ -173,6 +173,10 @@ export async function finishSession(id, { identity, summary }) {
     return { ok: false, final: false, failedStep, attemptsLeft: left, problem: feedback };
   };
 
+  // Swarm makes the only commits. An agent's own commit would be refused at sealing on every try.
+  if (await branchMoved(session.workDir, mirror.base, session.workBranch)) {
+    return fail('policy', `The clone has commits or a checkout Swarm did not make. Keep the changes and drop the commits with \`git checkout ${session.workBranch}\` (if you switched branches) and \`git reset --soft ${mirror.base}\` in the clone, then finish again, or abandon the session.`);
+  }
   await git(session.workDir, ['add', '-A']);
   const diff = await diffSummary(session.workDir, mirror.base);
   const problems = checkPolicy(diff, project, task);
