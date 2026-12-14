@@ -7,10 +7,12 @@
 //   --max-turns         a ceiling on tool iterations
 // Hermes executes tools in its local gateway process, so Swarm cannot wrap them in an OS sandbox.
 // There is one gateway per HERMES_HOME, and it reads HERMES_WRITE_SAFE_ROOT from the environment it
-// started with. Each attempt therefore gets its own temporary home, so its gateway is always one this
-// run starts and the write limit always applies. That home has only provider credentials and every
-// messaging platform off, so the gateway never connects to the volunteer's chat accounts.
-// Reads are not confined. Swarm runs verify commands.
+// started with. Each attempt therefore runs as its own temporary, standalone Hermes profile, so its
+// gateway is always one this run starts and the write limit always applies. Being a profile under the
+// volunteer's Hermes root keeps Hermes's read guard on that root's credential stores, and lets Hermes
+// borrow and refresh the root's OAuth logins under its own lock. The profile has only provider
+// credentials and every messaging platform off, so its gateway never connects to a chat account.
+// Reads outside Hermes's credential stores are not confined. Swarm runs verify commands.
 // Held from first contributions (`guided = false`), and refused for unattended runs because it
 // cannot be stopped at a dollar amount, until a real run is verified.
 // Hermes bills an API key or provider, not a plan, and reports no quota windows or per-step cost:
@@ -18,6 +20,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { run, keepTail } from '../util.mjs';
 
 export const name = 'hermes';
@@ -106,6 +110,10 @@ const PLATFORMS = ['a2a', 'api_server', 'bluebubbles', 'buzz', 'discord', 'email
   'telegram', 'webhook', 'whatsapp', 'whatsapp_cloud'];
 // Config sections a run needs: the model choice and custom endpoints.
 const CONFIG_KEYS = ['model', 'providers', 'custom_providers'];
+// Attempt profiles are named this way; cleanup touches no other profile.
+const PREFIX = 'swarm-attempt-';
+const ATTEMPT = /^swarm-attempt-[0-9a-f]{12}$/;
+const STALE_MS = 24 * 3600 * 1000;
 
 /** The .env lines that set a model provider's key or endpoint; every other line is dropped. */
 export function providerEnv(text) {
@@ -113,14 +121,21 @@ export function providerEnv(text) {
   return kept.length ? kept.join('\n') + '\n' : '';
 }
 
-/** config.yaml for the private home, as JSON (which YAML reads): the given sections, every platform off. */
+/**
+ * config.yaml for the attempt profile, as JSON (which YAML reads): the given sections, every platform
+ * off, and standalone, so the volunteer's host gateway never serves it and it never serves theirs.
+ */
 export function homeConfig(sections) {
-  return JSON.stringify({ ...sections, platforms: Object.fromEntries(PLATFORMS.map((p) => [p, { enabled: false }])) }, null, 2) + '\n';
+  return JSON.stringify({
+    ...sections,
+    platforms: Object.fromEntries(PLATFORMS.map((p) => [p, { enabled: false }])),
+    gateway: { standalone: true },
+  }, null, 2) + '\n';
 }
 
 function readOptional(file) {
   try {
-    return fs.readFileSync(file);
+    return fs.readFileSync(file, 'utf8');
   } catch (e) {
     if (e.code === 'ENOENT') return null;
     throw e;
@@ -128,19 +143,94 @@ function readOptional(file) {
 }
 
 /**
- * A private HERMES_HOME under `dir` (outside the clone). Hermes keys its gateway by home, so no
- * gateway already running can serve this attempt. It holds, owner-only: the provider lines of the
- * volunteer's .env, their auth.json (OAuth logins), and a config.yaml with their model sections
- * and every messaging platform disabled. `auth` is the auth.json copied, for returnAuth.
+ * The volunteer's Hermes root: $HERMES_HOME, else ~/.hermes. A named profile is refused: the attempt
+ * profile borrows the root's logins, so the model and keys would not match that profile's.
  */
-export async function privateHome(dir, base = process.env) {
-  const source = base.HERMES_HOME || path.join(os.homedir(), '.hermes');
-  const home = path.join(dir, 'home');
-  fs.mkdirSync(home, { mode: 0o700 });
+export function hermesRoot(base = process.env) {
+  const set = (base.HERMES_HOME || '').trim().replace(/^~(?=$|\/)/, os.homedir());
+  const root = path.resolve(set || path.join(os.homedir(), '.hermes'));
+  const sticky = (readOptional(path.join(root, 'active_profile')) || '').trim();
+  const named = path.basename(path.dirname(root)) === 'profiles' ? path.basename(root) : !set && sticky && sticky !== 'default' ? sticky : null;
+  if (named) throw new Error(`Hermes uses the profile "${named}". Swarm runs Hermes from its default profile only: run \`hermes profile use default\` or unset HERMES_HOME, then retry.`);
+  return root;
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+}
+
+/**
+ * Stop an attempt profile's gateway, if any, and delete the profile. Synchronous: also runs on exit.
+ * `gateway stop` can return before the daemon has written its last logs, which would recreate the
+ * profile, so wait for that process to end (killing it after 15s) before deleting.
+ */
+export function removeProfile(home, base = process.env) {
+  let pid;
+  try {
+    const record = JSON.parse(fs.readFileSync(path.join(home, 'gateway.pid'), 'utf8'));
+    if (Number.isSafeInteger(record.pid) && path.resolve(record.hermes_home) === path.resolve(home)) pid = record.pid;
+  } catch {
+    // No gateway was started.
+  }
+  spawnSync('hermes', ['gateway', 'stop', '-y'], { env: { ...base, HERMES_HOME: home }, stdio: 'ignore', timeout: 60_000 });
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (let i = 0; pid && alive(pid) && i < 150; i++) Atomics.wait(pause, 0, 0, 100);
+  if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
+  fs.rmSync(home, { recursive: true, force: true });
+}
+
+/**
+ * What a killed run left more than a day ago: attempt profiles (their gateways stopped first) and
+ * swarm-hermes-* scratch directories.
+ */
+export function removeStale(root, now = Date.now(), base = process.env, tmp = os.tmpdir()) {
+  const removed = [];
+  for (const n of fs.readdirSync(tmp).filter((f) => f.startsWith('swarm-hermes-'))) {
+    const dir = path.join(tmp, n);
+    try {
+      if (now - fs.statSync(dir).mtimeMs < STALE_MS) continue;
+    } catch {
+      continue;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+    removed.push(dir);
+  }
+  let names;
+  try {
+    names = fs.readdirSync(path.join(root, 'profiles'));
+  } catch {
+    return removed;
+  }
+  for (const n of names) {
+    const home = path.join(root, 'profiles', n);
+    try {
+      if (!ATTEMPT.test(n) || now - fs.statSync(home).mtimeMs < STALE_MS) continue;
+    } catch {
+      continue;
+    }
+    removeProfile(home, base);
+    removed.push(home);
+  }
+  return removed;
+}
+
+/**
+ * A standalone Hermes profile for this attempt under the volunteer's root, owner-only. It holds the
+ * provider lines of their .env and a config.yaml with their model sections and every messaging
+ * platform disabled. No auth.json: Hermes reads the root's OAuth logins as a profile's fallback and
+ * writes a refreshed one back to the root itself, under its own auth.lock.
+ */
+export async function privateHome(base = process.env) {
+  const root = hermesRoot(base);
   const sections = {};
   await Promise.all(CONFIG_KEYS.map(async (key) => {
     // --raw: an api_key written inline in the model section must reach the run unmasked.
-    const res = await run('hermes', ['config', 'get', key, '--json', '--raw'], { env: base, timeoutMs: 60_000 }).catch(() => null);
+    const res = await run('hermes', ['config', 'get', key, '--json', '--raw'], { env: { ...base, HERMES_HOME: root }, timeoutMs: 60_000 }).catch(() => null);
     if (res?.code !== 0) return; // not set
     try {
       sections[key] = JSON.parse(res.stdout);
@@ -148,43 +238,63 @@ export async function privateHome(dir, base = process.env) {
       // Not JSON: Hermes's defaults apply to this section.
     }
   }));
+  fs.mkdirSync(path.join(root, 'profiles'), { recursive: true, mode: 0o700 });
+  const home = path.join(root, 'profiles', PREFIX + randomBytes(6).toString('hex'));
+  fs.mkdirSync(home, { mode: 0o700 });
   fs.writeFileSync(path.join(home, 'config.yaml'), homeConfig(sections), { mode: 0o600 });
-  const dotenv = readOptional(path.join(source, '.env'));
-  if (dotenv) fs.writeFileSync(path.join(home, '.env'), providerEnv(dotenv.toString('utf8')), { mode: 0o600 });
-  const auth = readOptional(path.join(source, 'auth.json'));
-  if (auth) fs.writeFileSync(path.join(home, 'auth.json'), auth, { mode: 0o600 });
-  return { home, source, auth };
+  const dotenv = readOptional(path.join(root, '.env'));
+  if (dotenv) fs.writeFileSync(path.join(home, '.env'), providerEnv(dotenv), { mode: 0o600 });
+  return { root, home };
 }
 
-/**
- * Hermes may refresh an OAuth login during the attempt, which can invalidate the volunteer's old
- * token. Put the refreshed auth.json back, atomically and owner-only, if theirs is still the one
- * copied. If both changed, keep theirs. Returns 'unchanged', 'written' or 'conflict'.
- */
-export function returnAuth({ home, source, auth }) {
-  const now = auth && readOptional(path.join(home, 'auth.json'));
-  if (!now || now.equals(auth)) return 'unchanged';
-  const target = path.join(source, 'auth.json');
-  if (!readOptional(target)?.equals(auth)) return 'conflict';
-  const tmp = path.join(source, `.auth.json.swarm-${process.pid}`);
-  fs.writeFileSync(tmp, now, { mode: 0o600 });
-  fs.renameSync(tmp, target);
-  return 'written';
-}
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
-/** Said before a first attempt, with the quota notice. */
-export const setupNote = 'Each attempt first prepares a private Hermes home: about 40 seconds and 400 MB of temporary disk, removed afterwards.';
+/** Run `cleanup` once: when called, when the process exits, or on a signal, which it then re-raises. */
+export function onceOnExit(cleanup) {
+  let done = false;
+  const handlers = new Map();
+  const finish = () => {
+    if (done) return;
+    done = true;
+    process.removeListener('exit', finish);
+    for (const [signal, handler] of handlers) process.removeListener(signal, handler);
+    cleanup();
+  };
+  for (const signal of SIGNALS) {
+    const handler = () => {
+      finish();
+      if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+    };
+    handlers.set(signal, handler);
+    process.once(signal, handler);
+  }
+  process.once('exit', finish);
+  return finish;
+}
 
 export async function runAgent({ cwd, prompt, model, effort, timeoutMs, readOnly }) {
+  let profile;
+  try {
+    removeStale(hermesRoot());
+    profile = await privateHome();
+  } catch (e) {
+    return { ok: false, started: false, error: e.message, summary: '', transcript: '', events: [], usage: { inputTokens: 0, outputTokens: 0, costUsd: null, turns: 0, durationMs: 0 }, runner: name };
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-hermes-'));
   const usageFile = path.join(dir, 'usage.json');
   const emptyDir = path.join(dir, 'no-writes');
   fs.mkdirSync(emptyDir);
-  let env, home;
+  // On a crash or Ctrl-C too: the gateway would otherwise idle on, and the profile would stay listed.
+  // The client goes first, so it cannot write into the profile after it is deleted.
+  let child;
+  const cleanup = onceOnExit(() => {
+    child?.kill('SIGKILL');
+    removeProfile(profile.home);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   try {
-    home = await privateHome(dir);
-    env = buildEnv({ cwd, readOnly, emptyDir, home: home.home });
-    const res = await run('hermes', buildArgs({ model, effort, usageFile }), { cwd, env, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 });
+    const env = buildEnv({ cwd, readOnly, emptyDir, home: profile.home });
+    const res = await run('hermes', buildArgs({ model, effort, usageFile }), { cwd, env, input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024, onSpawn: (c) => (child = c) });
     const parsed = parseStream(res.stdout);
     try {
       applyUsageReport(parsed, JSON.parse(fs.readFileSync(usageFile, 'utf8')));
@@ -197,20 +307,7 @@ export async function runAgent({ cwd, prompt, model, effort, timeoutMs, readOnly
     if (!parsed.ok && !parsed.error) parsed.error = res.stderr.trim().split('\n').slice(-3).join(' ') || `hermes exited ${res.code}`;
     return { ...parsed, runner: name };
   } finally {
-    // The gateway this run started would otherwise idle on for minutes in a deleted home.
-    if (env) await run('hermes', ['gateway', 'stop', '-y'], { cwd: dir, env, timeoutMs: 60_000 }).catch(() => {});
-    if (home) {
-      let back;
-      try {
-        back = returnAuth(home);
-      } catch (e) {
-        back = `failed (${e.code || e.message})`;
-      }
-      if (back !== 'unchanged' && back !== 'written') {
-        console.error(`Hermes refreshed its login during this attempt, but Swarm could not return it: your auth.json ${back === 'conflict' ? 'also changed' : back}. If Hermes asks you to sign in again, run \`hermes auth\`.`);
-      }
-    }
-    fs.rmSync(dir, { recursive: true, force: true });
+    cleanup();
   }
 }
 
