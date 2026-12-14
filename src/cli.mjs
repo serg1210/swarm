@@ -68,7 +68,7 @@ const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex /
 ${c.bold('Volunteer')}
   swarm supply [--json]
   swarm connect --repo owner/name --task project/task --runner ${guidedNames.join('|')}
-  swarm first [--repo <repo>] [--task <project/task>] [--json]
+  swarm first [--repo <repo>] [--project <id>] [--task <project/task>] [--runner <name>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
   swarm doctor [--json]                          check tools, login, sandbox and that a finished task can be submitted
