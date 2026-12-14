@@ -225,3 +225,31 @@ test('a long step refreshes at one minute and stops after release', t => {
   report.heartbeat();
   assert.deepEqual(sent.map(s => s.phase), ['writing', 'writing', 'checking', 'checking', 'released']);
 });
+
+test('fast check transitions and throttled retries never replay a stale step on heartbeat', t => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const sent = [];
+  const report = progressReporter({ progress: (_, p) => sent.push(p) }, handle, { runner: 'codex', checks: ['lint', 'integration'] });
+  report('writing', { attempt: 1 });
+  report('writing', { attempt: 2 });
+  now = 60000;
+  report.heartbeat();
+  assert.match(sent.at(-1).status, /attempt 2/);
+  report('checking', { check: 'lint' });
+  now += 2000;
+  report('checking', { check: 'integration' });
+  now += 60000;
+  report.heartbeat();
+  assert.deepEqual(sent.slice(-3).map(p => p.step), [3, 4, 4]);
+  assert.equal(sent.at(-1).status, 'Running check: integration');
+});
+
+test('legacy shell sessions with no claim ID never create a new comment per pulse', async () => {
+  const worker = identity('legacy');
+  for (let i = 0; i < 3; i++) {
+    const b = board(worker);
+    await b.progress({ ...handle, resumeProgress: true }, { phase: 'writing', status: 'Writing' });
+    assert.equal(b.calls.length, 0);
+  }
+});

@@ -1346,6 +1346,7 @@ const commands = {
     const done = new Map(ctx.mirror.projects.map((p) => [p.id, completedTasks(ctx.mirror.dir, p.id)]));
     if (args['dry-run']) return ok('Dry run. No guide or task issues published.');
     const res = await ctx.board.sync(ctx.mirror.projects, done, { publishGuide: true });
+    if (res.guideDeferred) warn('Could not confirm whether a guide was closed. Skipped the guide and synced task logs.');
     if (res.guide) ok(`Published the Swarm protocol guide → ${res.guide}`);
     for (const o of res.opened) ok(`Opened log issue for ${o.ref} → ${o.url}`);
     for (const x of res.closed) ok(`Closed log issue for ${x.ref}`);

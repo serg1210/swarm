@@ -32,10 +32,11 @@ test('protocol preflight uses the pinned instructions and ignores unrelated file
 });
 
 const task = { status: 'ready', id: 'fix', ref: 'widget/fix', file: 'fix.md', size: 'S', title: 'Trim titles' };
-function fixture(mirror, push = true) {
+function fixture(mirror, push = true, search) {
   const board = new GitHubBoard({ repo: 'org/widget', mirror });
   const logs = [{ number: 1, title: '[swarm] widget/fix: Trim titles', author_association: 'OWNER', body: 'Old log' }];
   board.api = async (method, endpoint, payload) => {
+    if (method === 'GET' && endpoint.startsWith('search/issues?')) return search(endpoint);
     if (method === 'GET' && endpoint === 'repos/org/widget') return { permissions: { push } };
     if (method === 'GET' && endpoint.startsWith('repos/org/widget/issues?')) {
       return logs.filter(row => !!row.closed === endpoint.includes('state=closed'));
@@ -83,4 +84,32 @@ test('sync leaves documented repositories alone and skips unauthorized, invalid,
   assert.ok(logs[1].body.includes(protocolUrl));
   await sync();
   assert.equal(logs.length, 2);
+});
+
+test('large closed histories use one scoped search and never block task logs', async t => {
+  const mirror = repository(t, 'Plain');
+  const oldGuide = { author_association: 'OWNER', body: guideMarker };
+  for (const [answer, expected] of [
+    [{ incomplete_results: false, total_count: 0, items: [] }, 'create'],
+    [{ incomplete_results: false, total_count: 1, items: [oldGuide] }, 'closed'],
+    [{ incomplete_results: true, total_count: 0, items: [] }, 'defer'],
+    [{ incomplete_results: false, total_count: 101, items: [] }, 'defer'],
+    [null, 'defer'],
+  ]) {
+    const queries = [];
+    const { logs, sync } = fixture(mirror, true, endpoint => {
+      queries.push(decodeURIComponent(endpoint));
+      if (!answer) throw Error('unavailable');
+      return answer;
+    });
+    logs.length = 0;
+    for (let number = 1; number <= 100; number++) logs.push({ number, closed: true, pull_request: {} });
+    const result = await sync();
+    assert.equal(queries.length, 1);
+    assert.match(queries[0], /repo:org\/widget is:issue is:closed in:body "swarm-protocol"/);
+    assert.equal(Boolean(result.guide), expected === 'create');
+    assert.equal(Boolean(result.guideDeferred), expected === 'defer');
+    assert.equal(result.opened.length, 1);
+    assert.ok(logs.at(-1).body.includes(protocolUrl));
+  }
 });

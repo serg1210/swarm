@@ -26,7 +26,7 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
   const agent = ({ __proto__: null, claude: 'Claude', 'claude code': 'Claude Code',
     'claude cowork': 'Claude Cowork', cowork: 'Claude Cowork', codex: 'Codex',
     hermes: 'Hermes', opencode: 'OpenCode' })[String(runner).trim().toLowerCase()] || 'Agent';
-  let last = null;
+  let last = null, active = null;
   const report = (kind, fields = {}) => {
     if (typeof board?.progress !== 'function' || !claim?.issue) return;
     try {
@@ -34,8 +34,12 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
       const at = { claimed: 1, writing: 2, checking: 3 + Math.max(0, checks.indexOf(fields.check)), verified: total - 1, held: total - 1, submitted: total }[kind];
       const next = { kind, status, step: at ?? last?.step ?? 1, total };
       const now = Date.now();
-      if (!fields.heartbeat && !shouldPublish(last, next, now)) return;
-      last = { ...next, at: now, fields };
+      // The newest observed step can differ from the last published step.
+      // Never repeat a stale attempt on a heartbeat or hide a change of check.
+      active = { kind, fields };
+      const changedCheck = kind === 'checking' && last?.step !== next.step;
+      if (!fields.heartbeat && !changedCheck && !shouldPublish(last, next, now)) return;
+      last = { ...next, at: now };
       Promise.resolve(board.progress(claim, { phase: kind, status, step: next.step, total, agent })).catch(() => {});
     } catch {
       /* progress is a courtesy to the site; it never fails the task */
@@ -44,8 +48,8 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
   // Refresh the same signed comment during a long model call or check.
   // This never renews a claim or reopens a completed submission.
   report.heartbeat = () => {
-    if (last && ['writing', 'checking'].includes(last.kind) && Date.now() - last.at >= 60_000) {
-      report(last.kind, { ...last.fields, heartbeat: true });
+    if (last && ['writing', 'checking'].includes(active.kind) && Date.now() - last.at >= 60_000) {
+      report(active.kind, { ...active.fields, heartbeat: true });
     }
   };
   return report;

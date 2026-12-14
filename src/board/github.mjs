@@ -367,7 +367,10 @@ export class GitHubBoard {
       const claimId = handle.commentId;
       // A shell or restarted connector gets a fresh board. Only resume this
       // worker's signed progress on this claim, never an arbitrary saved edit URL.
-      if (!entry.id && handle.resumeProgress && Number.isSafeInteger(claimId)) {
+      if (!entry.id && handle.resumeProgress) {
+        // Older releases did not store the claim ID. A new shell process
+        // cannot safely identify that run, so never post a fresh comment for it.
+        if (!Number.isSafeInteger(claimId) || claimId <= 0) return;
         const log = await this.#log(handle.issue.number);
         const claim = log.find(c => c.id === claimId);
         const original = parseMarker(claim?.body, handle.task);
@@ -581,6 +584,21 @@ export class GitHubBoard {
     await this.#comment(issue, 'reopen', { task: task.ref }, 'Reopened by a maintainer. Earlier rejections no longer count against this task.');
   }
 
+  // Check recent closures directly. For a large history use one scoped search
+  // instead of paging through thousands of closed pull requests. An incomplete
+  // answer defers the optional guide without blocking ordinary task logs.
+  async #closedGuide() {
+    const recent = await this.api('GET', this.repoPath + '/issues?state=closed&per_page=100&sort=updated&direction=desc');
+    const closed = row => trustedGuide(row) && row.body.includes(guideMarker);
+    if (recent.some(closed)) return true;
+    if (recent.length < 100) return false;
+    const query = encodeURIComponent(`repo:${this.repo} is:issue is:closed in:body "swarm-protocol"`);
+    const result = await this.api('GET', `search/issues?q=${query}&per_page=100`);
+    if (result?.incomplete_results !== false || !Array.isArray(result.items) ||
+        result.items.length !== result.total_count) return null;
+    return result.items.some(closed);
+  }
+
   /**
    * Maintainers: open an issue for every ready task that has none, close issues of finished
    * tasks. `done` is a Map of project id -> Set of finished task ids.
@@ -597,9 +615,9 @@ export class GitHubBoard {
       }
       const ownWorkflow = process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY === this.repo;
       if (ownWorkflow || await this.canPush()) {
-        // Respect maintainers who closed their guide. Ordinary claims never scan closed issues.
-        const closed = await this.#pages(this.repoPath + '/issues?state=closed&per_page=100&sort=created&direction=desc');
-        if (!closed.some(row => trustedGuide(row) && row.body.includes(guideMarker))) {
+        const closed = await this.#closedGuide().catch(() => null);
+        if (closed === null) result.guideDeferred = true;
+        if (closed === false) {
           const guide = await this.api('POST', this.repoPath + '/issues', { title: guideTitle, body: guideBody });
           result.guide = guide.html_url;
         }
