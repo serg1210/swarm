@@ -169,7 +169,7 @@ export function record(entry) {
 export async function workOn({ repo, mirror, board, identity, runner, project, task, opts }) {
   const branch = board.branchFor(task);
   const workDir = await makeWorkDir(repo, mirror, { name: `${project.id}-${task.id}`, commit: mirror.base, branch });
-  const keep = () => warn(`Work directory kept for inspection: ${workDir}`);
+  const keep = () => warn(`Work directory kept for inspection (removed after 7 days): ${workDir}`);
 
   step(`Claiming ${c.bold(task.ref)}: ${task.title}`);
   const claim = opts.dryRun ? { dry: true } : await board.claim({ project, task, workDir, branch, base: mirror.base });

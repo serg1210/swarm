@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { permissionProfile, versionProblem, agentEnv } from '../src/runners/codex.mjs';
+import { permissionProfile, versionProblem, agentEnv, buildArgs as codexArgs, userTmpRoots } from '../src/runners/codex.mjs';
+import { pruneWork } from '../src/repo.mjs';
 import { buildArgs as claudeArgs } from '../src/runners/claude.mjs';
 
 // `codex sandbox -P` came after 0.131.0, so older ones skip the live check too.
@@ -81,10 +82,68 @@ test('the Codex profile closes temp folders and global npmrc files, and fails cl
   const crowded = path.join(root, 'crowded');
   fs.mkdirSync(path.join(crowded, 'task'), { recursive: true });
   for (let i = 0; i < 3000; i++) fs.writeFileSync(path.join(crowded, `neighbour-file-${i}`), '');
-  assert.throws(() => permissionProfile({ ...opts, cwd: path.join(crowded, 'task'), home: crowded }), /Too many files beside the work directory/);
+  assert.throws(() => permissionProfile({ ...opts, cwd: path.join(crowded, 'task'), home: crowded }), /Too many files beside the work directory.*Remove old work directories in .*crowded/);
+  // Measured in bytes, as the system counts an argument: these names are under the limit in characters only.
+  const wide = path.join(root, 'wide');
+  fs.mkdirSync(path.join(wide, 'task'), { recursive: true });
+  const name = (i) => `${'ñ'.repeat(40)}${String(i).padStart(4, '0')}`;
+  const rule = `${JSON.stringify(path.join(wide, name(0)))}="none", `;
+  const count = Math.ceil(100_000 / Buffer.byteLength(rule)) + 5;
+  assert.ok(count * rule.length < 98_000, 'the names fit in characters');
+  for (let i = 0; i < count; i++) fs.writeFileSync(path.join(wide, name(i)), '');
+  assert.throws(() => permissionProfile({ ...opts, cwd: path.join(wide, 'task'), tmpDir: path.join(wide, 'task-tmp'), home: wide }), /Too many files/);
   // A directory on the clone's path that cannot be listed is refused, not left open.
   fs.chmodSync(path.join(home, 'locked'), 0o311);
   assert.throws(() => permissionProfile({ ...opts, cwd: path.join(home, 'locked', 'task') }), /Cannot list .*locked/);
+});
+
+test('with TMPDIR unset, the user\'s own temp folder on macOS is still closed', { skip: process.platform !== 'darwin' && 'macOS only' }, (t) => {
+  const saved = process.env.TMPDIR;
+  t.after(() => { process.env.TMPDIR = saved; });
+  delete process.env.TMPDIR;
+  const own = fs.realpathSync(spawnSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).stdout.trim());
+  assert.ok(userTmpRoots().includes(path.dirname(own)), `${userTmpRoots()} has ${path.dirname(own)}`);
+});
+
+test('the Codex agent\'s shell gets no proxy, key, secret or token variable', (t) => {
+  const args = codexArgs({ cwd: '/w', tmpDir: '/w-tmp' });
+  const exclude = args[args.findIndex((a) => a.startsWith('shell_environment_policy.exclude='))];
+  assert.ok(exclude, 'the exclude list is passed');
+  if (!canNest) return t.skip('no nested codex sandbox here');
+  const r = spawnSync('codex', ['sandbox', '-P', ':workspace', '-C', os.tmpdir(), '-c', exclude, '--', '/usr/bin/env'], {
+    encoding: 'utf8', env: { ...process.env, HTTPS_PROXY: 'http://user:pass@proxy:1', all_proxy: 'socks5://user:pass@p:2', OPENAI_API_KEY: 'k', CODEX_ACCESS_TOKEN: 't', MY_SECRET: 's' },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /user:pass|OPENAI_API_KEY|CODEX_ACCESS_TOKEN|MY_SECRET/);
+});
+
+test('week-old work directories are pruned, except held submissions and active sessions', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-prune-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const parent = path.join(home, 'work', 'slug');
+  const dirs = Object.fromEntries(['old', 'fresh', 'held', 'session', 'ended'].map((n) => [n, path.join(parent, n)]));
+  for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
+  const week = new Date(Date.now() - 8 * 24 * 3_600_000);
+  for (const n of ['old', 'held', 'session', 'ended']) fs.utimesSync(dirs[n], week, week);
+  const save = (sub, name, entry) => { fs.mkdirSync(path.join(home, sub), { recursive: true }); fs.writeFileSync(path.join(home, sub, `${name}.json`), JSON.stringify(entry)); };
+  save('outbox', 'a', { workDir: dirs.held });
+  save('sessions', 'b', { status: 'active', workDir: dirs.session });
+  save('sessions', 'c', { status: 'submitted', workDir: dirs.ended });
+  pruneWork(parent, { home });
+  assert.deepEqual(fs.readdirSync(parent).sort(), ['fresh', 'held', 'session']);
+});
+
+test('pruning keeps a held submission when the work folder is given as a relative path', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-prune-rel-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const held = path.join(home, 'work', 'slug', 'held');
+  fs.mkdirSync(held, { recursive: true });
+  const week = new Date(Date.now() - 8 * 24 * 3_600_000);
+  fs.utimesSync(held, week, week);
+  fs.mkdirSync(path.join(home, 'outbox'));
+  fs.writeFileSync(path.join(home, 'outbox', 'a.json'), JSON.stringify({ workDir: held }));
+  pruneWork(path.relative(process.cwd(), path.join(home, 'work', 'slug')), { home });
+  assert.ok(fs.existsSync(held));
 });
 
 test('the Claude runner keeps its file tools inside the working directory', () => {
