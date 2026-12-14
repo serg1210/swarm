@@ -236,8 +236,12 @@ for (const size of [62, 1200]) {
     const row = page.locator('#project-rows .prow').filter({ hasText: 'Sample tools' });
     const strip = row.locator('.bar-sq');
     await expect(row.locator('.progress-text')).toContainText(size / 2 + ' / ' + size + ' merged');
-    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= 24)).toBe(true);
+    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= 34 &&
+      el.querySelector('.bin').offsetHeight >= (innerWidth <= 940 ? 24 : 22))).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (page.viewportSize().width >= 1200) {
+      expect(await strip.evaluate(el => el.offsetWidth)).toBeGreaterThanOrEqual(300);
+    }
     const target = strip.locator('input');
     await expect(target).toHaveAttribute('max', String(size - 1));
     expect(await target.evaluate(el => el.offsetHeight >= 24 && el.offsetWidth >= 24)).toBe(true);
@@ -258,3 +262,65 @@ for (const size of [62, 1200]) {
     expect(board.launches).toEqual([]);
   });
 }
+
+test('inline project cards filter with the row and open the exact chosen task', async ({ board, page }) => {
+  const data = snapshot();
+  data.projects[0].tasks.push({ ref: 'core/third', title: 'Third', state: 'open' });
+  await board.open('', false, data);
+  const drawer = page.locator('#project-rows .drawer');
+  await expect(drawer.locator('.assignment')).toHaveCount(2);
+  await drawer.getByText('Show 1 more').click();
+  await expect(drawer.locator('.assignment')).toHaveCount(3);
+  await page.locator('#project-search').fill('Communications');
+  await expect(drawer).toBeHidden();
+  await page.locator('#project-search').clear();
+  await drawer.locator('[data-view-task="core/third"]').click();
+  await expect(page.locator('#cmd')).toContainText('--task core/third');
+  expect(board.launches).toEqual([]);
+});
+
+test('real check-in format streams in the drawer and collapsed row, then disappears on stop', async ({ page, board }) => {
+  const data = snapshot();
+  const at = new Date(Date.now() - 5000).toISOString();
+  const comment = { id: 555, created_at: at, updated_at: at, user: { login: 'Alex' },
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/120', body: 'Swarm active core codex coding' };
+  const marker = (kind, props = {}) => '<!-- swarm:' + kind + ' ' + Buffer.from(JSON.stringify({
+    task: 'core/first', signer: { id: 'test-user-1' }, kind, ...props,
+  })).toString('base64') + ' -->';
+  const claim = { ...comment, id: 558, issue_url: 'https://api.github.com/repos/' + repo + '/issues/52', body: marker('claim') };
+  const progress = { ...claim, id: 559, body: marker('progress', { phase: 'checking', status: 'Checking links', step: 2, total: 4 }) };
+  data.activity.comments.rows = [comment, claim, progress];
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await board.open('', false, data);
+  const row = page.locator('#project-rows .prow').filter({ hasText: 'Sample tools' });
+  const drawer = page.locator('#project-rows .drawer');
+  await expect(drawer.locator('[data-line]')).toHaveCount(2);
+  await expect(drawer.locator('a .ll-status')).toHaveText('Codex · coding');
+  await expect(drawer.locator('.ll-task', { hasText: 'Initial task' })).toBeVisible();
+  await expect(row.locator('.pulse')).toHaveCSS('animation-name', 'beat');
+  await drawer.locator('[data-pin]').click();
+  await expect(row.locator('.pin')).toBeVisible();
+  await page.locator('#stacked').click();
+  await expect(drawer.locator('[data-pin]')).toHaveAttribute('aria-pressed', 'true');
+  await drawer.getByText('Clear highlight').click();
+  await expect(row.locator('.pin')).toHaveCount(0);
+  await row.locator('.pname').click();
+  await expect(drawer).toHaveCount(0);
+  await expect(row.locator('.ll-step')).toHaveText('step 2 of 4');
+  await expect(row.locator('.ll-task', { hasText: 'Initial task' })).toBeVisible();
+  await expect(page.locator('#dock')).not.toHaveClass(/\bon\b/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(row.locator('.pulse')).toHaveCSS('animation-name', 'none');
+  comment.body = 'Swarm active core codex testing';
+  data.activity.comments.at += 1000;
+  await page.clock.fastForward(11000);
+  await expect(row.locator('.ll-status', { hasText: 'Codex · testing' })).toBeVisible();
+  data.activity.comments.rows = [];
+  data.activity.comments.at += 1000;
+  await page.clock.fastForward(11000);
+  await expect(page.locator('#project-rows [data-line], #project-rows .pulse')).toHaveCount(0);
+  await row.locator('.pname').click();
+  await drawer.getByText('All tasks →').click();
+  await expect(page.locator('#tab-Tasks')).toHaveAttribute('aria-selected', 'true');
+});
