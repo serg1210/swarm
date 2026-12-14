@@ -136,9 +136,11 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
 }
 
 /** Commit the verified change, then commit a signed receipt for it. Returns the receipt. */
-export async function sealWork({ workDir, project, task, base, diff, agent, usage, verify, sandbox, attempts, identity, report }) {
+export async function sealWork({ workDir, project, task, base, diff, agent, usage, verify, sandbox, attempts, identity, report, summary }) {
   // Every submit path (worker, connector session, and the outbox, which only holds sealed work) passes here.
-  refuseSecrets(await git(workDir, ['diff', '--cached', '--no-renames', '--text', '-U0', base], { maxBuffer: 64 * 1024 * 1024 }), identity);
+  // `summary` is the pull request body; agent and report are signed into the public receipt.
+  const patch = await git(workDir, ['diff', '--cached', '--no-renames', '--text', '-U0', base], { maxBuffer: 64 * 1024 * 1024 });
+  refuseSecrets(patch, identity, { 'the pull request text': summary, 'the receipt': JSON.stringify({ agent, report }) });
   await git(workDir, ['commit', '--quiet', '-m', `${task.title}\n\nSwarm-Task: ${task.ref}\nSwarm-Worker: ${identity.id}`]);
   const work = (await git(workDir, ['rev-parse', 'HEAD'])).trim();
   const tree = (await git(workDir, ['rev-parse', 'HEAD^{tree}'])).trim();
@@ -290,14 +292,14 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     ok(`Verified: ${verify.results.map((r) => r.name).join(', ')} (${diff.files.length} files, ${diff.lines} lines)`);
     report('verified');
     const contribution = buildReport({ agent: { ...agentInfo, effort: opts.effort }, events, prompt, summary });
-    const receipt = await sealWork({ workDir, project, task, base: mirror.base, diff, agent: agentInfo, usage, verify, sandbox: opts.sandbox, attempts: Math.min(attempts, opts.attempts), identity, report: contribution });
+    const body = withPractices(summary, practices.findings);
+    const receipt = await sealWork({ workDir, project, task, base: mirror.base, diff, agent: agentInfo, usage, verify, sandbox: opts.sandbox, attempts: Math.min(attempts, opts.attempts), identity, report: contribution, summary: body });
 
     if (opts.dryRun) {
       ok(`Dry run: nothing pushed. Result is in ${workDir}`);
       return { status: 'dry-run', usage, rateLimit, workDir, receipt };
     }
     const approvalsNeeded = requiredQuorum(project, diff.files.map((f) => f.file));
-    const body = withPractices(summary, practices.findings);
     let sub;
     try {
       sub = await board.submit({ workDir, branch, claim, project, task, receipt, summary: body, approvalsNeeded });

@@ -49,7 +49,7 @@ test('normal code is not flagged', () => {
   assert.deepEqual(findSecrets(patch('src/b.mjs', lines), { privateKey: 'not-in-the-diff-'.repeat(4) }), []);
 });
 
-test('sealWork refuses a staged secret and commits nothing', (t) => {
+function repo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'secret-scan-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.org', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.org' };
@@ -59,11 +59,22 @@ test('sealWork refuses a staged secret and commits nothing', (t) => {
   git('add', '-A');
   git('commit', '-qm', 'base');
   const base = git('rev-parse', 'HEAD');
+  const seal = (fields) => sealWork({ workDir: dir, project: { id: 'p' }, task: { id: 't', ref: 'p/t', title: 'T' }, base, identity: { id: 'w', handle: 't', privateKey: 'p'.repeat(40) }, ...fields });
+  return { dir, git, base, seal };
+}
+
+test('sealWork refuses a staged secret and commits nothing', (t) => {
+  const { dir, git, base, seal } = repo(t);
   fs.writeFileSync(path.join(dir, 'a.txt'), `hello\n${fake['an AWS access key']}\n`);
   git('add', '-A');
-  const identity = { id: 'w', handle: 't', privateKey: 'p'.repeat(40) };
-  return assert.rejects(
-    sealWork({ workDir: dir, project: { id: 'p' }, task: { id: 't', ref: 'p/t', title: 'T' }, base, identity }),
-    (err) => /a\.txt: an AWS access key/.test(err.message) && !err.message.includes(fake['an AWS access key']) && git('rev-parse', 'HEAD') === base,
-  );
+  return assert.rejects(seal({}), (err) => /a\.txt: an AWS access key/.test(err.message) && !err.message.includes(fake['an AWS access key']) && git('rev-parse', 'HEAD') === base);
+});
+
+test('sealWork refuses a secret in the pull request text or the receipt report', async (t) => {
+  const { dir, git, base, seal } = repo(t);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'hello\nworld\n');
+  git('add', '-A');
+  await assert.rejects(seal({ summary: `Done. Token: ${fake['a GitHub token']}` }), (err) => /the pull request text: a GitHub token/.test(err.message) && !err.message.includes(fake['a GitHub token']));
+  await assert.rejects(seal({ report: { approach: fake['a Slack token'] } }), /the receipt: a Slack token/);
+  assert.equal(git('rev-parse', 'HEAD'), base);
 });

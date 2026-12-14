@@ -12,6 +12,14 @@ const PATTERNS = [
   ['a Google API key', /\bAIza[0-9A-Za-z_-]{35}/],
 ];
 
+// shortcut: the base64 `swarm identity export` (SWARM_IDENTITY) form of the key is not matched;
+// add exportIdentity(identity) as a second exact value if that ever shows up outside the env.
+function kindsIn(text, privateKey) {
+  const kinds = PATTERNS.filter(([, re]) => re.test(text)).map(([kind]) => kind);
+  if (privateKey?.length >= 32 && text.includes(privateKey)) kinds.push('your Swarm identity private key');
+  return kinds;
+}
+
 /**
  * Scan the added lines of a unified diff. `privateKey` is the volunteer's Swarm identity key,
  * matched by exact value. Returns [{ file, kind }], never the matched text.
@@ -25,18 +33,20 @@ export function findSecrets(patch, { privateKey } = {}) {
     else if (!inHunk && line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
     else if (line.startsWith('@@')) inHunk = true;
     else if (inHunk && line.startsWith('+')) {
-      const added = line.slice(1);
-      const kinds = PATTERNS.filter(([, re]) => re.test(added)).map(([kind]) => kind);
-      if (privateKey?.length >= 32 && added.includes(privateKey)) kinds.push('your Swarm identity private key');
-      for (const kind of kinds) found.set(`${file}\0${kind}`, { file, kind });
+      for (const kind of kindsIn(line.slice(1), privateKey)) found.set(`${file}\0${kind}`, { file, kind });
     }
   }
   return [...found.values()];
 }
 
-/** Throw if the staged change adds a secret. The message names files and kinds only. */
-export function refuseSecrets(patch, identity) {
-  const hits = findSecrets(patch, { privateKey: identity?.privateKey });
+/**
+ * Throw if the staged change, or agent-written text about to be published (`published`:
+ * { label: text }), carries a secret. The message names files or labels and kinds only.
+ */
+export function refuseSecrets(patch, identity, published = {}) {
+  const privateKey = identity?.privateKey;
+  const hits = findSecrets(patch, { privateKey });
+  for (const [file, text] of Object.entries(published)) hits.push(...kindsIn(String(text ?? ''), privateKey).map((kind) => ({ file, kind })));
   if (!hits.length) return;
   throw new Error(`Refusing to submit: the change adds what looks like a secret. Nothing was pushed.\n${hits.map((h) => `- ${h.file}: ${h.kind}`).join('\n')}`);
 }

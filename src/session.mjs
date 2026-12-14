@@ -189,9 +189,10 @@ export async function finishSession(id, { identity, summary }) {
   const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: Date.now() - new Date(session.startedAt).getTime() };
   // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
   const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
-  const receipt = await sealWork({ workDir: session.workDir, project, task, base: mirror.base, diff, agent: session.agent, usage, verify, sandbox, attempts: session.attempts + 1, identity, report });
+  const body = withPractices(summary, findings);
+  const receipt = await sealWork({ workDir: session.workDir, project, task, base: mirror.base, diff, agent: session.agent, usage, verify, sandbox, attempts: session.attempts + 1, identity, report, summary: body });
   const done = { task: task.ref, verified: verify.results.map((r) => r.name), filesChanged: diff.files.length, linesChanged: diff.lines, sandbox };
-  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: withPractices(summary, findings), approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file)) };
+  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: body, approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file)) };
   let sub;
   try {
     sub = await board.submit({ ...submission, project, task });
