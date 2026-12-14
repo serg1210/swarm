@@ -842,14 +842,14 @@ body.driver-active .dock.on { display:none; }
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
     "./join-confirm.mjs": "./join-confirm.mjs?v=b74a0af3ddc4",
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
-    "./join-project.mjs": "./join-project.mjs?v=5c6fcd40ece6",
+    "./join-project.mjs": "./join-project.mjs?v=302f9db8a2c7",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=50bc2ed555c4",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
     "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
     "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
-    "./project-list.mjs": "./project-list.mjs?v=2ee5c3c803b2",
+    "./project-list.mjs": "./project-list.mjs?v=a2aa4644eac4",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
@@ -872,7 +872,7 @@ body.driver-active .dock.on { display:none; }
 }
 </script>
 <script type="module">
-  import { contribute, pairedLauncher } from './join-project.mjs';
+  import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
   import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
   import { resumeSelection } from './join-resume.mjs';
@@ -925,7 +925,11 @@ body.driver-active .dock.on { display:none; }
   const firstDraw = Math.random();
   const params = new URLSearchParams(location.search);
   S.runner = Object.hasOwn(runnerLabels, params.get('runner') || '') ? params.get('runner') : 'claude';
-  let paired = pairedLauncher(location.hash, (...args) => fetch(...args), login => { S.login = login; });
+  let tabStore;
+  try { tabStore = sessionStorage; } catch { /* Storage blocked: the pairing lasts until reload. */ }
+  const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
+  const unpair = () => { paired = null; forgetPair(tabStore); };
+  let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair);
   if (location.hash?.startsWith('#pair=')) history.replaceState(null, '', location.pathname + location.search);
   // A new pairing link opened in this tab changes only the hash, which does not reload the page.
   addEventListener('hashchange', () => { if (location.hash.startsWith('#pair=')) location.reload(); });
@@ -1101,9 +1105,17 @@ body.driver-active .dock.on { display:none; }
     })) }));
   }
 
+  // Without live data, the card names the paired task the panel offers from the snapshot.
+  function pairedCard(projects) {
+    const choice = resolveTarget(location.search, S.data.projects);
+    const p = choice && projects.find(p => pairMatches(p, choice.ref));
+    const task = p && selectedTask(openPaired(p, choice.ref), choice.ref);
+    return task && `<h2>${esc(task.title)}</h2><p>${esc(p.repo)} · ${esc(task.ref)}</p><p>Your computer is paired for this task. Agree and start it in the task panel.</p>`;
+  }
+
   function pairMatches(p, ref) {
     const choice = resolveTarget(location.search, S.data.projects);
-    return paired && choice?.repo === p.repo && choice.ref === ref && S.runner === params.get('runner');
+    return paired && Date.now() < pair.until && choice?.repo === p.repo && choice.ref === ref && S.runner === params.get('runner');
 
   }
 
@@ -1244,7 +1256,7 @@ body.driver-active .dock.on { display:none; }
     const availableReviews = m.repoPulls.filter(p => !p.draft && !linked.has(p.number)).map(p => ({ n: p.number }));
     const query = S.previewQuery || location.search;
     const pending = '<h2>Checking task availability</h2><p>Waiting for current claims and pull requests. <a href="https://github.com/serg1210/swarm/pulls">Check GitHub</a></p>';
-    put('first-task', !S.live ? pending : firstCard(m.projects, query, firstDraw, availableReviews));
+    put('first-task', S.live ? firstCard(m.projects, query, firstDraw, availableReviews) : pairedCard(m.projects) || pending);
     currentModel = m;
     tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
     if (!S.linkChecked) {
@@ -1263,11 +1275,14 @@ body.driver-active .dock.on { display:none; }
     dock.classList.toggle('on', Boolean(selected));
     if (selected) {
       const scroll = dock.querySelector('.d-body')?.scrollTop || 0;
-      const next = selectedTask(selected, S.pickedRef);
+      // A paired task can start without fresh GitHub reads. Its local start checks the board itself.
+      // Only the start panel uses it, so Tasks and Overview never show unchecked availability.
+      const pane = S.layer === 'Contribute' && pairMatches(selected, S.pickedRef) ? openPaired(selected, S.pickedRef) : selected;
+      const next = selectedTask(pane, S.pickedRef);
       if (S.layer === 'Contribute' && next) S.pickedRef = next.ref;
       const result = S.layer === 'Contribute' && S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref
         ? confirmLaunch(selected) : null;
-      put('dock', projectLayers(selected, {
+      put('dock', projectLayers(pane, {
         active: S.layer, picked: S.pickedRef, live: m.live, expanded: S.all, result,
         runner: S.runner, paired: pairMatches(selected, next?.ref),
         story: storyBlock(selected, m.groups.get(selected.repo)).html,
@@ -1427,9 +1442,7 @@ body.driver-active .dock.on { display:none; }
     if (S.sending) return;
     const project = currentModel.projects.find(p => p.key === S.selected);
     if (!project || !pairMatches(project, S.pickedRef)) return;
-    const samples = source(project.repo);
-    if (!freshness(samples).live) return render();
-    const catalog = entries(currentModel.projects);
+    const catalog = entries(currentModel.projects.map(p => p === project ? openPaired(p, S.pickedRef) : p));
     const target = routeProject(location.search, catalog, S.runner);
     if (!target) return setJoinStatus('Task unavailable. Choose a new task.');
     const choice = { repo: target.repo, ref: target.ref, runner: S.runner };
@@ -1442,11 +1455,12 @@ body.driver-active .dock.on { display:none; }
     S.joinStatus = '';
     // Keep the pairing after a failure: the local link is single-use, so a retry cannot start twice.
     if (result.state === 'sent') {
-      paired = null;
+      unpair();
       S.pending = { ...choice, sentAt, login: S.login };
       setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
-      S.joinStatus = 'Delivery unconfirmed. Check your terminal before retrying. If nothing started, allow local access and try again.';
+      S.joinStatus = paired ? 'Delivery unconfirmed. Check your terminal before retrying. If nothing started, allow local access and try again.'
+        : 'This link expired or was already used. Run swarm connect again. If your browser blocked local network access, allow it first.';
     }
     render();
     poll();
