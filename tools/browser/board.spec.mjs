@@ -282,7 +282,7 @@ test('inline project cards filter with the row and open the exact chosen task', 
 test('real check-in format streams in the drawer and collapsed row, then disappears on stop', async ({ page, board }) => {
   const data = snapshot();
   const at = new Date(Date.now() - 5000).toISOString();
-  const comment = { id: 555, created_at: at, updated_at: at, user: { login: 'Alex' },
+  const comment = { id: 555, created_at: at, updated_at: at, user: { login: 'example-worker' },
     issue_url: 'https://api.github.com/repos/' + repo + '/issues/120', body: 'Swarm active core codex coding' };
   const marker = (kind, props = {}) => '<!-- swarm:' + kind + ' ' + Buffer.from(JSON.stringify({
     task: 'core/first', signer: { id: 'test-user-1' }, kind, ...props,
@@ -312,10 +312,13 @@ test('real check-in format streams in the drawer and collapsed row, then disappe
   await expect(page.locator('#dock')).not.toHaveClass(/\bon\b/);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(row.locator('.pulse')).toHaveCSS('animation-name', 'none');
-  comment.body = 'Swarm active core codex testing';
+  comment.body = 'Swarm active core codex reviewing';
   data.activity.comments.at += 1000;
   await page.clock.fastForward(11000);
-  await expect(row.locator('.ll-status', { hasText: 'Codex · testing' })).toBeVisible();
+  const status = row.locator('.ll-status', { hasText: 'Codex · reviewing' });
+  await expect(status).toBeVisible();
+  expect(await status.evaluate(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   data.activity.comments.rows = [];
   data.activity.comments.at += 1000;
   await page.clock.fastForward(11000);
