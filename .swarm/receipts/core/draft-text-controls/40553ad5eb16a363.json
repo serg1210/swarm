@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "draft-text-controls",
+  "base": "2f5fb2436cabab24b8c01823a6c85c86926890ee",
+  "work": "a611d4ae3c40bc8abd076c8ad6e8101cb055f5c0",
+  "tree": "e8cbbfe5d116abef182243619b5b85bcbabde27d",
+  "diffSha256": "d56ab17f685a49d4252316faeaa9693e915750d7dcb4995485042b5e8822bfed",
+  "filesChanged": 2,
+  "linesChanged": 58,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 59898,
+    "outputTokens": 4496,
+    "costUsd": 0.19359540000000003,
+    "turns": 9,
+    "durationMs": 39668
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 169146,
+      "outputSha256": "ab81ac34a6f1e81c314f8c0303a5d1ec6e40c6081c70a8ca5a2b627ead91a5f6"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/draft-text-controls.test.mjs",
+      "exit": 0,
+      "ms": 166,
+      "outputSha256": "e60609428668181f292172dddfe8d4c7125e568806e9b1a1bbec24dfb5b32abc"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 1,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "7d96dff5bebf4d31d524a6594eca5a0709b66a739dc4ed8a75e156dafaa86220",
+    "approach": "- **No dependencies:** only JavaScript Unicode property escapes (`/[\\p{Cc}\\p{Cf}]/u`) and `String.prototype.replace`. These are the classes the file already uses for the title and outcome, so all four fields follow one rule instead of a second, hand-written character list.\n- **Allow-list by removal:** the goal removes the allowed whitespace before checking. This keeps the rule exact: \"everything in Cc/Cf except LF, CRLF and tab.\"\n- **Tests:** written with `node:test` and `node:assert/strict`, matching the existing `test/issue-draft.test.mjs`. I read the existing suite and the pinned check `.swarm/projects/core/tasks/draft-text-controls.test.mjs` against the new code. Nothing in them should break: the existing goals use only `\\n`, the acceptance items have no tabs, and everything the pinned check expects to be rejected is rejected."
+  },
+  "ts": "2026-12-14T04:21:21.112Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "H+5bKaYOB6urjg69swZKFnudR0miLYOIGhrKD380hhSLEA0QTakOqWppOMSai/0JgdQC9CTXe03emx0Tp/SFAQ=="
+}
