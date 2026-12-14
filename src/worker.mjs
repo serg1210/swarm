@@ -133,14 +133,19 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
   return open;
 }
 
+/** True when the clone is no longer on `branch` at `base`: something else committed or checked out. */
+export async function branchMoved(workDir, base, branch) {
+  const head = (await git(workDir, ['rev-parse', 'HEAD'])).trim();
+  const at = (await git(workDir, ['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim();
+  return head !== (await git(workDir, ['rev-parse', `${base}^{commit}`])).trim() || Boolean(branch && at !== `refs/heads/${branch}`);
+}
+
 /** Commit the verified change, then commit a signed receipt for it. Returns the receipt. */
 export async function sealWork({ workDir, project, task, base, branch, diff, agent, usage, verify, sandbox, attempts, identity, report, summary }) {
   // Every submit path (worker, connector session, and the outbox, which only holds sealed work) passes here.
   // Agent or verify code can write .git: a commit made and then undone would still be pushed with
   // the branch, so the branch must still be checked out at base and hold nothing but the index.
-  const head = (await git(workDir, ['rev-parse', 'HEAD'])).trim();
-  const at = (await git(workDir, ['symbolic-ref', '-q', 'HEAD']).catch(() => '')).trim();
-  if (head !== (await git(workDir, ['rev-parse', `${base}^{commit}`])).trim() || (branch && at !== `refs/heads/${branch}`)) {
+  if (await branchMoved(workDir, base, branch)) {
     throw new Error('Refusing to submit: the work branch has commits or a checkout Swarm did not make. Nothing was pushed.');
   }
   // `summary` is the pull request body; agent and report are signed into the public receipt.
