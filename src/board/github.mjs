@@ -444,11 +444,50 @@ export class GitHubBoard {
     return docs;
   }
 
+  // Read only GitHub's current revision. Never infer a merge or a passing
+  // GitHub check from a signed worker review, a local test, or a CLI exit code.
+  async pullState(number, expectedHead) {
+    const pr = await this.api('GET', `${this.repoPath}/pulls/${number}`);
+    const sha = pr.head?.sha;
+    if (!sha || (expectedHead && sha !== expectedHead)) return { reason: 'The pull request changed. It needs a fresh review.', waiting: true };
+    if (pr.merged === true) return { merged: true, reason: 'Merged' };
+    if (pr.state !== 'open') return { closed: true, reason: 'Closed without merging.' };
+    if (pr.draft) return { reason: 'Draft pull request.', waiting: true };
+    if (pr.mergeable_state === 'dirty') return { reason: 'Conflicts with the base branch.' };
+    const url = `${this.repoPath}/commits/${sha}`;
+    const [checks, statuses] = await Promise.all([
+      this.api('GET', url + '/check-runs?filter=latest&per_page=100').catch(() => null),
+      this.api('GET', url + '/status').catch(() => null),
+    ]);
+    const verify = checks?.check_runs?.find(c => c.name === 'verify');
+    const review = statuses?.statuses?.find(s => s.context === 'swarm-review');
+    if (verify?.status === 'completed' && !['success', 'skipped', 'neutral'].includes(verify.conclusion)) return { reason: 'GitHub verification did not pass.' };
+    if (['failure', 'error'].includes(review?.state)) return { reason: 'The GitHub review check did not pass.' };
+    if (verify && verify.status !== 'completed') return { reason: 'GitHub verification is pending.', waiting: true };
+    if (review?.state === 'pending') return { reason: 'Waiting for the GitHub review check.', waiting: true };
+    if (pr.mergeable_state === 'behind') return { reason: 'The branch is behind the base branch.', waiting: true };
+    if (pr.mergeable_state === 'blocked') return { reason: 'GitHub branch requirements are still pending.', waiting: true };
+    return { reason: verify?.conclusion === 'success' ? 'GitHub verification passed. Awaiting merge.' : 'Pull request open. Merge status unknown.' };
+  }
+
   async merge(sub) {
-    // A merge commit keeps the work commit (and so the receipt's tree hash) in history.
-    await this.api('PUT', `${this.repoPath}/pulls/${sub.id}/merge`, { merge_method: 'merge' });
+    // Pin the write to the revision we verified, even if a push races this call.
+    if (!sub.head) throw new Error('Missing verified pull request revision.');
+    let result;
+    try {
+      result = await this.api('PUT', `${this.repoPath}/pulls/${sub.id}/merge`, { merge_method: 'merge', sha: sub.head });
+    } catch (err) {
+      if (/HTTP 409/.test(err.message)) return { merged: false, waiting: true, reason: 'The pull request changed. It needs a fresh review.' };
+      if (/HTTP 40[13]|not signed in|login has expired/.test(err.message)) return { merged: false, reason: 'GitHub denied merge access.' };
+    }
+    if (result?.merged !== true) {
+      // A response can be lost after the merge. Reconcile without retrying
+      // the write or deleting a branch that may have changed in the meantime.
+      const state = await this.pullState(sub.id, sub.head).catch(() => ({ reason: 'Could not confirm the merge with GitHub.' }));
+      return state.merged ? { merged: true, where: sub.url } : { merged: false, ...state };
+    }
     await this.#dropBranch(sub);
-    return { where: sub.url };
+    return { merged: true, where: sub.url };
   }
 
   /** Leave no branch behind when the submission was pushed to this repository rather than a fork. */

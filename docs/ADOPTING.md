@@ -126,6 +126,10 @@ optional; the defaults are shown in brackets.
   first unfinished milestone with a forecast from the project's real merge pace (likely and
   conservative), and the later ones in a list of upcoming versions. A task belongs to at most one
   milestone; tasks in none are the backlog.
+  Limit each milestone to 10 tasks so the team can ship it in about a week.
+  To describe what players can try, set the optional `stage` to `playable`, `vertical-slice`,
+  `alpha`, `beta` or `1.0`.
+  For a **Try it** link, set `demo` to an `https://` address without embedded credentials.
 
 ```json
 {
@@ -167,6 +171,8 @@ Frontmatter keys:
 
 - `title`: shown in listings and used as the commit message. Defaults to the id.
 - `size`: a hint such as `S`, `M` or `L`. Defaults to `M`.
+- Set `scope` to `"must"` (the default) for required work or `"cut"` for work the maintainer can
+  move to a later release to keep the promised date.
 - `status`: only `ready` (the default) tasks are offered. Use any other value, such as `draft`,
   to hold a task back.
 - `paths`: replaces the project's `paths` for this task.

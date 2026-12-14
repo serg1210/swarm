@@ -2,6 +2,8 @@
 title: Show when someone is already working on a task
 outcome: A future release or submission cannot make a busy task look free
 feature: First contribution
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["site/live.mjs","site/index.html","test/signal-clock.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/signal-clock.test.mjs"]

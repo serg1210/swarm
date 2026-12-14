@@ -2,6 +2,8 @@
 title: Show how much sooner a boost could ship a release
 outcome: A volunteer choosing a boost sees "$20 · likely about 2 days sooner" instead of a bare amount
 feature: "Ship day"
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["src/boost.mjs", "src/offers.mjs", "src/briefing.mjs", "src/mcp.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/boost-effect.test.mjs"]

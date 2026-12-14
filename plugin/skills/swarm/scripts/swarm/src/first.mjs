@@ -1,5 +1,6 @@
 // Preview one task without selecting a runner or claiming anything.
 import { reviewTarget, verifySteps } from './project.mjs';
+import { guidedNames } from './runners/index.mjs';
 
 const rank = (size) => size === 'S' ? 0 : size === 'M' ? 1 : 2;
 const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
@@ -9,13 +10,14 @@ const quote = (s) => /^[\w./-]+$/.test(s) ? s : "'" + s.replaceAll("'", "'\\''")
 
 export function validateFirst(args) {
   const start = args.start !== undefined;
-  const allow = start ? ['_', 'repo', 'task', 'start', 'runner'] : ['_', 'repo', 'project', 'task', 'json'];
+  const allow = start ? ['_', 'repo', 'task', 'start', 'runner'] : ['_', 'repo', 'project', 'task', 'json', 'runner'];
   if (args._.length || Object.keys(args).some((k) => !allow.includes(k)) ||
       (args.task !== undefined && !refPattern.test(args.task)) ||
       (args.repo !== undefined && (!args.repo || /^-|\p{C}/u.test(args.repo))) ||
       (args.project !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(args.project)) ||
+      (args.runner !== undefined && !guidedNames.includes(args.runner)) ||
       (start && (!args.repo || !args.task || !shaPattern.test(args.start)))) {
-    throw new Error('Use swarm first [--repo <repo>] [--project <id>] [--task <project/task>] [--json], or the exact --start command from the preview.');
+    throw new Error('Use swarm first [--repo <repo>] [--project <id>] [--task <project/task>] [--runner <name>] [--json], or the exact --start command from the preview.');
   }
 }
 

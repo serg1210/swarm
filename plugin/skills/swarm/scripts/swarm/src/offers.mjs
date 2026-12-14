@@ -12,16 +12,32 @@ export const BOOST_CHOICES_USD = [5, 20, 50];
  * another project, this week's milestone, and always last an invite to share. The boost offer has
  * no single action: it carries `choices` `{ label, action }`, one per amount and one with no limit.
  */
-export function nextOffers({ briefing, stats = null, site = SITE, boostChoices = BOOST_CHOICES_USD }) {
+export function nextOffers({ briefing, stats = null, site = SITE, boostChoices = BOOST_CHOICES_USD, boostEffects = {}, shipped = [] }) {
   const offers = [];
-  const next = briefing?.next;
-  if (briefing?.quota?.go && next) {
-    offers.push({ kind: 'another', label: `Do one more: ${shortTitle(next.outcome || next.title, 3)}`, action: { tool: 'swarm_donate', args: { task: next.task, max_tasks: 1 } } });
+  if (shipped.length) {
+    const { text, share } = shipped[0];
+    offers.push({ kind: 'shipped', label: text, detail: share, copy: share, action: { copy: share } });
   }
-  if (next) {
+  const next = briefing?.next;
+  if (next && !briefing.blocked) {
     const [repo, project] = String(next.project).split('#');
+    if (briefing.quota?.go) {
+      // The task title describes the action. Its outcome can start mid-thought.
+      const detail = String(next.title || next.task).replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
+      offers.push({ kind: 'another', label: 'Do one more', detail, action: { tool: 'swarm_donate', args: { repo, project, task: next.task, max_tasks: 1 } } });
+    }
     const choices = [
-      ...boostChoices.map((usd) => ({ label: `$${usd}`, action: { tool: 'swarm_donate', args: { boost_usd: usd, repo, project } } })),
+      ...boostChoices.map((usd) => {
+        const choice = { label: `$${usd}`, action: { tool: 'swarm_donate', args: { boost_usd: usd, repo, project } } };
+        const hours = boostEffects?.[usd];
+        if (Number.isFinite(hours) && hours >= 0.5) {
+          if (briefing.boostMilestone) choice.action.args.milestone = briefing.boostMilestone;
+          const count = Math.round(hours < 36 ? hours : hours / 24);
+          const unit = hours < 36 ? 'hour' : 'day';
+          choice.detail = `likely about ${count} ${unit}${count === 1 ? '' : 's'} sooner`;
+        }
+        return choice;
+      }),
       { label: 'No limit', detail: 'runs until your plan stops it', action: { tool: 'swarm_donate', args: { boost_unlimited: true, repo, project } } },
     ];
     offers.push({ kind: 'boost', label: `Boost ${shortTitle(next.projectName, 3)}`, choices });

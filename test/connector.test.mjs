@@ -118,6 +118,12 @@ test('briefing: what the host shows before anything is spent', async () => {
   // The task it names is one the run can be told to do.
   const begun = await c.call('swarm_begin', { repo: remote, task: b.next.task, agent: 'test-host' });
   assert.equal(begun.task, b.next.task);
+  const board = (await c.request('tools/call', { name: 'swarm_project', arguments: { session: begun.session } })).result;
+  assert.equal(board.structuredContent.focus, begun.task);
+  assert.equal(board.structuredContent.running, true);
+  assert.equal(board.structuredContent.repo, null);
+  assert.match(board.content[0].text, /Writing changes/);
+  assert.ok(!JSON.stringify(board).includes(tmp));
   await c.call('swarm_abandon', { session: begun.session, reason: 'test' });
   c.close();
 });
@@ -215,6 +221,22 @@ test('delegate mode: a background job runs the CLI and can be polled', async () 
   // The finished job is on the last checklist step, and says so in the status line.
   assert.deepEqual({ step: status.progress.step, done: status.progress.done, status: status.progress.status }, { step: 7, done: true, status: 'Pull request opened' });
   assert.equal(refs('refs/heads/swarm').filter((r) => r.includes('/three/')).length, 1);
+  c.close();
+});
+
+test('unattended jobs report only their own outcome and skip the offer probe', async () => {
+  const c = connect('scheduled', { SWARM_REPO: remote });
+  const started = await c.call('swarm_donate', { task: 'demo/missing', runner: 'mock', unattended: true });
+  let status;
+  for (let i = 0; i < 120; i++) {
+    status = await c.call('swarm_job', { job: started.job });
+    if (status.state === 'finished') break;
+    await new Promise(r => setTimeout(r, 250));
+  }
+  assert.equal(status.report, 'No matching task is available.', JSON.stringify(status));
+  assert.equal(status.after, undefined);
+  assert.equal(status.log, undefined);
+  assert.equal(fs.existsSync(path.join(tmp, 'scheduled', 'jobs', started.job + '.after.json')), false);
   c.close();
 });
 

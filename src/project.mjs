@@ -86,6 +86,8 @@ function loadTasks(root, project) {
         project: project.id,
         title: meta.title || id,
         status: meta.status || 'ready',
+        scope: meta.scope === 'cut' ? 'cut' : 'must',
+        ...(meta.deliveredBy === 'maintainer' && { deliveredBy: 'maintainer' }),
         size: meta.size || 'M',
         paths: meta.paths || project.paths,
         verify: (meta.verify || []).map((v, i) => (typeof v === 'string' ? { name: `task-${i + 1}`, run: v } : v)),
@@ -100,16 +102,22 @@ function loadTasks(root, project) {
     });
 }
 
-/** Task ids that already have a merged receipt on this checkout. */
-export function completedTasks(root, projectId) {
+/** Maintainer work closes the queue without manufacturing a signed receipt or volunteer credit. */
+export function completedTasks(root, projectId, tasks) {
   const dir = path.join(root, SWARM_DIR, 'receipts', projectId);
-  if (!fs.existsSync(dir)) return new Set();
-  return new Set(
-    fs
-      .readdirSync(dir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && fs.readdirSync(path.join(dir, d.name)).some((f) => f.endsWith('.json')))
-      .map((d) => d.name),
-  );
+  const done = new Set();
+  if (fs.existsSync(dir)) {
+    for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (d.isDirectory() && fs.readdirSync(path.join(dir, d.name)).some(f => f.endsWith('.json'))) done.add(d.name);
+    }
+  }
+  const projectDir = path.join(root, SWARM_DIR, 'projects', projectId);
+  if (!tasks && fs.existsSync(path.join(projectDir, 'project.json'))) tasks = loadProject(root, projectId).tasks;
+  for (const task of tasks || []) {
+    if (task.deliveredBy === 'maintainer' && task.status === 'blocked' &&
+        fs.existsSync(path.join(projectDir, 'tasks', task.id + '.test.mjs'))) done.add(task.id);
+  }
+  return done;
 }
 
 export function findTask(projects, ref) {

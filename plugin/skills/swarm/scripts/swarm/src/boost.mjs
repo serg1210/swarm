@@ -2,20 +2,71 @@
 // task right now, on top of what leftover runs give. It skips the leftover rules because the
 // volunteer chose to spend now, but it stops at the provider's own limit and says plainly what it
 // spends.
+import { forecast, SIZE_WEIGHT } from './forecast.mjs';
 
 /** The most one `swarm boost --usd` may spend; beyond it, `--unlimited` says so explicitly. */
 export const BOOST_MAX_USD = 500;
 
+/** The least one agent run starts with, so the least `swarm boost --usd` may ask for. */
+export const BOOST_MIN_USD = 0.25;
+
 /**
- * Budget for the next agent run, or null when less than `minRunUsd` is left. What is left is
- * rounded to a tenth of a cent first, so floating-point noise (0.0999…) counts as 0.10, then down
- * to whole cents. With no limit (`totalUsd` Infinity) every run gets `perRunCap`.
+ * Budget for the next agent run, or null when less than `minRunUsd` is left. Round down to
+ * whole cents, allowing only for floating-point subtraction noise at a cent boundary.
  */
-export function nextRunBudget(totalUsd, spentUsd, { perRunCap = 3, minRunUsd = 0.25 } = {}) {
+export function nextRunBudget(totalUsd, spentUsd, { perRunCap = 3, minRunUsd = BOOST_MIN_USD } = {}) {
   if (totalUsd === Infinity) return perRunCap;
-  const left = Math.floor(Math.round((totalUsd - spentUsd) * 1000) / 10) / 100;
+  const left = Math.floor((totalUsd - spentUsd + Number.EPSILON * totalUsd) * 100) / 100;
   if (!(left >= minRunUsd)) return null;
   return Math.min(perRunCap, left);
+}
+
+/**
+ * How one run shares `leftUsd` (from nextRunBudget, so at least BOOST_MIN_USD) among up to
+ * `attempts` attempts: fewer attempts when each would get less than BOOST_MIN_USD, never none.
+ */
+export function splitRun(leftUsd, attempts, perRunCap) {
+  const n = Math.max(1, Math.min(attempts, Math.floor(leftUsd / BOOST_MIN_USD)));
+  return { attempts: n, budgetUsd: Math.min(perRunCap, Math.floor(Math.round(leftUsd * 100) / n) / 100) };
+}
+
+// Use the same measured costs as the ledger. Estimated token prices cannot fund a boost.
+export function medianUnitCost(project, receipts, now = new Date()) {
+  const sizes = new Map(project.tasks.map((t) => [t.id, t.size]));
+  const costs = [];
+  for (const r of receipts) {
+    if (!r.valid || r.kind !== 'receipt' || r.project !== project.id || !(Date.parse(r.ts) <= +now)) continue;
+    const size = sizes.get(r.task);
+    const usd = r.usage?.costUsd;
+    if (!Object.hasOwn(SIZE_WEIGHT, size) || r.usage?.costEstimated || !Number.isFinite(usd) || usd <= 0) continue;
+    costs.push(usd / SIZE_WEIGHT[size]);
+  }
+  if (!costs.length) return null;
+  costs.sort((a, b) => a - b);
+  const mid = Math.floor(costs.length / 2);
+  return costs.length % 2 ? costs[mid] : (costs[mid - 1] + costs[mid]) / 2;
+}
+
+/** Compare two forecasts at the same instant. Neither the task list nor the promise changes. */
+export function boostEffect({ tasks = [], history = [], now = new Date(), usd, usdPerUnit }) {
+  const beforeHours = forecast({ tasks, history, now }).likely;
+  if (beforeHours === null) return { beforeHours, afterHours: null, savedHours: null };
+  if (![usd, usdPerUnit].every((n) => Number.isFinite(n) && n > 0)) {
+    return { beforeHours, afterHours: beforeHours, savedHours: 0 };
+  }
+  const open = tasks.map((task, index) => ({ task, index }))
+    .filter(({ task }) => task.state === 'open' && Object.hasOwn(SIZE_WEIGHT, task.size))
+    .sort((a, b) => SIZE_WEIGHT[a.task.size] - SIZE_WEIGHT[b.task.size]);
+  const bought = new Set();
+  let units = 0;
+  for (const { task, index } of open) {
+    units += SIZE_WEIGHT[task.size];
+    if (units * usdPerUnit > usd + Number.EPSILON * usd) break;
+    bought.add(index);
+  }
+  const remaining = tasks.filter((_, index) => !bought.has(index));
+  const afterHours = forecast({ tasks: remaining, history, now }).likely;
+  return { beforeHours, afterHours, savedHours: beforeHours - afterHours };
 }
 
 const norm = (s) => String(s).trim().toLowerCase();
@@ -33,10 +84,14 @@ export function boostTargets(rows, { task, feature, milestone } = {}) {
   });
 }
 
-/** The amount given with --usd, checked. */
+/**
+ * The amount given with --usd, checked. Text must be plain decimal digits (`5`, `12.5`), so hex,
+ * exponents, signs and padding are refused rather than read as some other amount.
+ */
 export function parseBoostUsd(value) {
-  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : NaN;
   if (!Number.isFinite(n) || n <= 0) throw new RangeError(`--usd needs an amount in dollars above zero, for example --usd 5${value === undefined ? '' : ` (got "${value}")`}.`);
+  if (n < BOOST_MIN_USD) throw new RangeError(`--usd needs at least $${BOOST_MIN_USD.toFixed(2)}, the least one run starts with (got "${value}").`);
   if (n > BOOST_MAX_USD) throw new RangeError(`A boost with an amount spends at most $${BOOST_MAX_USD} at a time; ask for $${BOOST_MAX_USD} or less, or use --unlimited to run until your plan stops it.`);
   return n;
 }

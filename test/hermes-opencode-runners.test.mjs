@@ -127,17 +127,19 @@ test('Swarm stops OpenCode once its reported cost reaches the budget, even when 
 test "$OPENCODE_DISABLE_PROJECT_CONFIG" = 1 || exit 9
 grep -q '^--looks like an option' || exit 8
 i=0
-while [ $i -lt 50 ]; do
+while [ $i -lt 3 ]; do
   printf '{"type":"step_fin'; sleep 0.02
   printf 'ish","part":{"tokens":{"input":1,"output":1},"cost":0.4}}\\n'
   i=$((i+1)); sleep 0.02
-done`);
+done
+# Past the budget: wait to be stopped. A loop that kept printing would add cost whenever the test process stalls.
+exec sleep 30`);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'opencode-work-'));
   t.after(() => fs.rmSync(work, { recursive: true, force: true }));
   const res = await opencode.runAgent({ cwd: work, prompt: '--looks like an option', budgetUsd: 1, timeoutMs: 10_000 });
   assert.equal(res.ok, false);
   assert.match(res.error, /budget/);
-  assert.ok(res.usage.costUsd >= 1 && res.usage.costUsd < 2, String(res.usage.costUsd));
+  assert.ok(Math.abs(res.usage.costUsd - 1.2) < 1e-9, String(res.usage.costUsd));
   const unbounded = await opencode.runAgent({ cwd: work, prompt: 'x', budgetUsd: 0, timeoutMs: 10_000 });
   assert.deepEqual([unbounded.ok, unbounded.started], [false, false]);
   assert.match(unbounded.error, /budget above \$0/);

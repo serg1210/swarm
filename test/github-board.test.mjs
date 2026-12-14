@@ -3,11 +3,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { GitHubBoard } from '../src/board/github.mjs';
 import { fingerprint, signDoc } from '../src/identity.mjs';
 import { withdrawIfRejected } from '../src/merge.mjs';
 import { openTasks } from '../src/worker.mjs';
 import { setProgressSink } from '../src/util.mjs';
+import { tallyReviews } from '../src/review.mjs';
+import { readLedger } from '../src/receipt.mjs';
+import { receiptPath } from '../src/project.mjs';
+import { leaderboard } from '../src/ledger.mjs';
+import { routeProject } from '../site/route-project.mjs';
+import { taskLink } from '../site/target-links.mjs';
 
 setProgressSink(() => {}); // the pass reports each closure; keep that out of the test output
 
@@ -239,4 +248,85 @@ test('availability includes later pages of task logs, claims and open pull reque
   assert.equal(await state(board), 'claimed');
   board.api = async () => noise;
   await assert.rejects(board.claims(), /incomplete or unstable/);
+});
+
+test('an external fork submission gets independent review and one receipt in its own repository', async t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'swarm-external-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const local = 'serg1210/swarm', external = 'o/r';
+  const entries = [local, external].map(repo => ({ repo, project: project.id, available: true,
+    tasks: [{ ref: task.ref, state: 'open' }] }));
+  const target = routeProject(taskLink(external, task.ref), entries, 'codex');
+  const hub = fakeGitHub();
+  const worker = identity('contributor'), reviewer = identity('reviewer');
+  const author = hub.as(worker, 'NONE', false, worker.handle);
+  const maintainer = hub.as(reviewer, 'OWNER', true, reviewer.handle);
+  assert.equal(author.repo, target.repo);
+  assert.ok(await author.claim({ project, task }));
+  assert.equal((await maintainer.claims()).get(target.ref)[0].worker, worker.id);
+  const receipt = hub.submit(worker, 'external-work', worker.handle);
+  const pr = hub.gh.pulls[0];
+  pr.head.ref = author.branchFor(task);
+  pr.html_url = 'https://github.com/' + external + '/pull/' + pr.number;
+  const [sub] = await maintainer.submissions();
+  assert.equal(sub.sameRepo, false);
+  assert.equal(sub.taskRef, target.ref);
+  assert.equal(sub.worker, worker.id);
+  await author.postReview(sub, review(receipt, 'approve', worker));
+  assert.equal(tallyReviews(await maintainer.reviews(sub), receipt).approvals, 0);
+  await maintainer.postReview(sub, review(receipt, 'approve', reviewer));
+  const tally = tallyReviews(await maintainer.reviews(sub), receipt);
+  assert.deepEqual(tally.reviewers, [{ id: reviewer.id, verdict: 'approve' }]);
+
+  // Simulate the merge endpoint applying the fork's signed receipt to the selected checkout.
+  const calls = [];
+  maintainer.api = async (method, endpoint, data) => {
+    assert.equal(method, 'PUT');
+    assert.deepEqual(data, { merge_method: 'merge', sha: sub.head });
+    calls.push([method, endpoint]);
+    assert.equal(endpoint, 'repos/' + target.repo + '/pulls/' + pr.number + '/merge');
+    const file = path.join(root, target.repo, receiptPath(project.id, task.id, worker.id));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(receipt), { flag: 'wx' });
+    return { merged: true };
+  };
+  assert.equal((await maintainer.merge(sub)).where, pr.html_url);
+  assert.deepEqual(calls, [['PUT', 'repos/o/r/pulls/' + pr.number + '/merge']]);
+  const ledger = leaderboard(readLedger(path.join(root, external)));
+  assert.equal(ledger.totals.tasks, 1);
+  assert.equal(ledger.recent[0].worker, worker.id);
+  assert.equal(ledger.recent[0].task, target.ref);
+  assert.deepEqual(readLedger(path.join(root, local)), []);
+});
+
+test('GitHub merge is pinned, verifies the response, and separates CI from review', async () => {
+  const board = new GitHubBoard({ repo: 'o/r' });
+  const sub = { id: 241, head: 'abc', url: 'https://github.com/o/r/pull/241' };
+  let result = { merged: false }, sha = 'abc', conclusion = 'failure', merged = false;
+  board.api = async (method, url, body) => {
+    if (method === 'PUT') {
+      assert.deepEqual(body, { merge_method: 'merge', sha: sub.head });
+      if (result instanceof Error) throw result;
+      return result;
+    }
+    if (url.endsWith('/pulls/241')) return { state: 'open', head: { sha }, merged };
+    if (url.endsWith('/abc/status')) return { statuses: [{ context: 'swarm-review', state: 'pending' }] };
+    if (url.includes('/abc/check-runs')) return { check_runs: [{ name: 'verify', status: 'completed', conclusion }] };
+    throw new Error('Unexpected request');
+  };
+  assert.deepEqual(await board.merge(sub), { merged: false, reason: 'GitHub verification did not pass.' });
+  result = new Error('gh api failed\nHTTP 405');
+  conclusion = 'success';
+  assert.deepEqual(await board.merge(sub), { merged: false, reason: 'Waiting for the GitHub review check.', waiting: true });
+  sha = 'different';
+  assert.match((await board.merge(sub)).reason, /changed/);
+  sha = 'abc';
+  result = new Error('connection reset');
+  merged = true;
+  assert.deepEqual(await board.merge(sub), { merged: true, where: sub.url });
+  merged = false;
+  result = { merged: true };
+  assert.equal((await board.merge(sub)).merged, true);
+  board.api = async () => { throw Error('raw details'); };
+  assert.deepEqual(await board.merge(sub), { merged: false, reason: 'Could not confirm the merge with GitHub.' });
 });

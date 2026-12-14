@@ -78,7 +78,8 @@ test('connect checks sign-in privately, checks Codex quota and never starts a mo
   };
   assert.match(connect('codex'), /Install and sign in/);
   for (const runner of ['codex', 'claude']) {
-    script(runner, `echo "$*" >> "$HOME/calls"
+    script(runner, `[ "$1" = --version ] && echo "$1 0.131.0" && exit 0
+echo "$*" >> "$HOME/calls"
 if [ "$1" = app-server ]; then
   read -r one; echo '{"id":1,"result":{}}'
   read -r two; read -r three; echo '{"id":2,"error":{"code":-32601}}'

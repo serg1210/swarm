@@ -1,13 +1,46 @@
-# Releases: the Promise Ladder
+# Release verification
 
-How a Swarm project turns merged tasks into versions people notice. Every merge counts at
-once, versions ship when their agreed scope is done, and each version carries a promise
-date that the swarm can beat. [FORECAST.md](FORECAST.md) covers the forecast this builds on.
+The current CLI tracks **merged tasks** separately from **verified availability**.
+A completed milestone permits draft notes. The Versions tab, CLI stats, release
+notes and contributor notices use a reviewed delivery record for availability.
+Publishing a tag, distributing the plugin and recruiting reviewers are separate
+maintainer actions. The roadmap below also describes planned automation.
 
-This page describes the system once it is built. The `core` milestones `1.0` and `1.1` in
-`.swarm/projects/core/project.json` build it; their tasks are under
-`.swarm/projects/core/tasks/`. Until they merge, versions show progress and a moving forecast
-only.
+## Verify a delivery
+
+1. Before work starts, name the beneficiary and outcome. Commit the milestone's
+   `benefit`, ordered task IDs and `delivery` object in the protected project manifest.
+   Supply `audience`, `evaluator`, HTTPS `url`, UTC `openedAt` and `targetAt`, and exactly
+   three distinct `scenarios`. The trusted base CLI compares these fields during PR
+   verification. Make cuts before committing this contract. Use a new milestone for
+   a changed outcome. Preserve the original deadline even if a forecast changes.
+2. Run `swarm lint` and review the assignment. With equal size and momentum, current
+   tasks receive three times the backlog weight and the next version receives 1.5
+   times. This is a weighted draw. The version estimated in a boost offer is the
+   version that receives the boost.
+3. Merge each change. Maintainers who implement a task outside Swarm can keep its
+   definition in the milestone with `status: blocked` and `deliveredBy: maintainer`.
+   Retain its pinned test beside it. Older clients skip blocked tasks. Maintainer
+   completions never create volunteer receipts or donated usage.
+4. Deploy one identifiable build. Have the independent evaluator run all three
+   scenarios at the agreed destination. Record the actual results and stable evidence
+   in a reviewed update under `delivery.verification`. Copy `url` and `evaluator` from
+   the contract and set `build`, `verifiedAt`, HTTPS `evidence` and three `results`.
+   Each result has the original `scenario`, identical `build` and boolean `passed`.
+   The evaluator is a maintainer attestation. The CLI validates consistency, and
+   does not visit the URL or authenticate the evaluator. Use `expiresAt` on the
+   verification or `withdrawn: true` on delivery to retire the link.
+5. Inspect `swarm stats --cwd . --json` and `swarm release-notes core 1.0`.
+   The signed work must predate verification. Only available outcomes count in
+   promises kept. The exact margin in hours equals target minus verification time.
+   A contributor receives a local notice on a later run. Sharing is voluntary.
+
+Core 1.0 is a **retrospective** example. Its opening time and target come from
+the signed history and 85% forecast on revision `dc6d110`. The scenarios were
+written later. This is not a prospective forecast experiment. No public verdict
+is implied by a passing local test. See [FORECAST.md](FORECAST.md) for the model.
+
+## Release roadmap
 
 ## Three layers
 

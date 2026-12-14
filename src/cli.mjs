@@ -10,6 +10,9 @@ import { pickSandbox, runSandboxed } from './sandbox.mjs';
 import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
+import { projectSnapshot, projectView } from './project-view.mjs';
+import { projectHtml } from './project-app.mjs';
+import { runResult } from './run-result.mjs';
 import { workOn, openTasks } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
@@ -20,7 +23,7 @@ import { catalogEntries, currentRepository, registryProjects, validTask } from '
 import { pairTask } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask } from './pick.mjs';
-import { nextRunBudget, boostTargets, parseBoostAmount } from './boost.mjs';
+import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, medianUnitCost, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
 import { ownerMayApprove } from './quorum.mjs';
@@ -32,15 +35,20 @@ import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
 import { dailyDigest } from './digest.mjs';
+import { receiptSamples, tokensBySize, dailyTokens, versionEffort, effortHours } from './effort.mjs';
+import { deliveryState, changedContract } from './delivery.mjs';
+import { promisesKept } from './promise.mjs';
+import { milestoneNotes } from './release.mjs';
 import { lintRepo, overlapWarnings, agentOverlapWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
+import { deliveredNotices } from './ship-notice.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 import { previewAdoption, renderAdoption } from './adopt.mjs';
 import { adoptionKit } from './adopt-kit.mjs';
-import { roadmap, milestoneLine } from './milestones.mjs';
+import { roadmap, milestoneLine, versionFocus } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
 import { skillUpdate } from './update.mjs';
@@ -72,14 +80,15 @@ ${c.bold('Volunteer')}
   swarm sponsor-work read|finish|abandon|patch --session <id>   finish requires --changes <json-file>
   swarm sponsor <owner/name> [--dry-run] [--json]  preview issues or save a signed local snapshot
   swarm tasks [--repo <repo>]                    list tasks and their state
-  swarm run [--task <project/task>] [options]    review waiting work (all of it if you maintain the repo), then do a task
+  swarm run [--task <project/task>] [--json] [options]    review waiting work (all of it if you maintain the repo), then do a task
   swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project]
-                                                 put an amount (at most $500) on a project, feature or
-                                                 task now, on top of leftovers; --unlimited runs until
-                                                 your plan stops it
+                                                 spend $${BOOST_MIN_USD.toFixed(2)} to $500 now, on top of leftovers.
+                                                 Small amounts allow fewer attempts.
+                                                 --unlimited runs until your plan stops it
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
   swarm forecast --backtest [--project <id>] [--json]   check past milestone estimates against receipts
+  swarm project [--repo owner/name] [--project id] [--task project/task] [--html file]   explore project progress
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
   swarm stats --models                           scorecard per author model: merge rate, cost per merge, review scores
   swarm schedule [--hours n] [--max-tasks n]     print an hourly timer (launchd or cron) that donates only
@@ -107,7 +116,7 @@ ${c.bold('Maintainer')}
                                                  also ask a read-only agent per ready task, at most 10
                                                  by default (spends quota)
   swarm import-issue <github-issue-url> --project <id> [--save-draft]   preview or save a draft
-  swarm new-task --title <text> [--size S|M|L] [--paths a,b] [--verify "<command>"]
+  swarm new-task --title <text> [--size S|M|L] [--scope must|cut] [--paths a,b] [--verify "<command>"]
                  [--outcome <text>] [--feature <text>]
                                                  print a task file skeleton (writes nothing)
   swarm sync                                     open a log issue for each new task, close finished ones
@@ -118,6 +127,7 @@ ${c.bold('Maintainer')}
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
   swarm badge [--out <file>]                     README badge (SVG) with the verified task and worker counts
+  swarm release-notes <project> <milestone>      print Markdown notes, marked draft until verified available
   swarm digest [--out <file>]                    Markdown digest of the last 24 hours: merges, versions, who
   swarm practices --base <sha> [--head <sha>] [--json]   check a signed submission against npm
   swarm ci --base <sha>                         verification entry point for CI
@@ -176,7 +186,7 @@ export function parseArgs(argv) {
 }
 
 export function checkBoostBudget(value) {
-  if (!Number.isFinite(value) || value < 0.25) throw new RangeError('--budget-usd must be at least $0.25 for a boost.');
+  if (!Number.isFinite(value) || value < BOOST_MIN_USD) throw new RangeError(`--budget-usd must be at least $${BOOST_MIN_USD.toFixed(2)} for a boost.`);
   return value;
 }
 
@@ -328,6 +338,8 @@ async function guidedPreflight(runner, config, { connecting = false } = {}) {
   const profile = guidedRunners.get(name);
   if (!profile && runner.quota !== 'none') throw new Error('Choose a supported runner for a first contribution.');
   if (!(await which(name))) throw Error('Install and sign in to ' + name + ' first.');
+  const outdated = await runner.checkVersion?.();
+  if (outdated) throw new Error(outdated);
   // No sign-in status or quota to read: a bad key or provider fails the run before it starts.
   if (runner.quota === 'none') return;
   const auth = await run(name, profile.status, { timeoutMs: 10_000, maxBuffer: 0 }).catch(() => null);
@@ -368,7 +380,7 @@ function flatDecision(rateLimit, { reserve, onlyIfExpiringHours, now }) {
  * user chose, and what is open in each. Reaching a repository can fail; that project is then
  * listed as unreachable instead of failing the whole briefing.
  */
-export async function gatherBriefing({ args = {}, probeQuota = true, identity } = {}) {
+export async function gatherBriefing({ args = {}, probeQuota = true, identity, onProject, markShipped = false } = {}) {
   const config = loadConfig();
   const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
   const reserve = Number(args.reserve ?? config.reserve ?? 0.2);
@@ -386,6 +398,9 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
   const tasksByRepo = {};
   const activity = {};
   const milestones = {};
+  const boostInputs = {};
+  const shipped = [];
+  const now = new Date();
   const access = {};
   // What is outstanding in the chosen repositories, in the order to deal with it: work waiting
   // for review or merge, pull requests that are not submissions (a release), then every task.
@@ -398,10 +413,20 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
       // never started, and so the reason given is this one rather than whatever fails next.
       access[spec] = await board.access();
       const claims = await board.claims(mirror.projects);
-      for (const p of projectSummaries(mirror.dir, readLedger(mirror.dir), { claims, times: await pullTimes(board) })) {
-        if (p.milestone) milestones[`${spec}#${p.id}`] = p.milestone;
+      const receipts = readLedger(mirror.dir);
+      const rows = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected });
+      const summaries = projectSummaries(mirror.dir, receipts, { now, claims, times: await pullTimes(board) });
+      const projects = summaries.filter(p => chosen.includes(spec) || chosen.includes(`${spec}#${p.id}`));
+      shipped.push(...deliveredNotices({ me: identity?.id, repo: spec, projects, receipts, now, mark: markShipped }));
+      for (const p of summaries) {
+        if (onProject && chosenRepo(spec)) onProject(spec, projectSnapshot(spec, p, { claims, receipts, rows, worker: identity?.id }));
+        if (!p.milestone) continue;
+        const id = `${spec}#${p.id}`;
+        milestones[id] = p.milestone;
+        const current = p.milestones.find((m) => m.id === p.currentMilestone);
+        boostInputs[id] = { milestone: current.id, tasks: current.tasks, history: p.history, usdPerUnit: p.usdPerUnit };
       }
-      tasksByRepo[spec] = openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }).map((r) => ({
+      tasksByRepo[spec] = rows.map((r) => ({
         project: r.project.id,
         projectName: r.project.name,
         projectDescription: r.project.description,
@@ -432,9 +457,42 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity } 
     }
   }
   const update = skillUpdate();
-  const briefing = buildBriefing({ rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, milestones, access, waiting: held().length });
+  shipped.sort((a, b) => Date.parse(b.shippedAt) - Date.parse(a.shippedAt));
+  const briefing = buildBriefing({ shipped, rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, milestones, boostInputs, now, access, waiting: held().length });
   // A newer release than the installed plugin is running: its instructions come with it.
   return { ...briefing, agenda, ...(update ? { skillUpdate: update } : {}) };
+}
+
+// The MCP parent presents and remembers notices in the finished job's offers.
+function showShipped(here, target, args) {
+  if (args['dry-run'] || process.env.SWARM_MCP_JOB) return;
+  const receipts = readLedger(here.mirror.dir);
+  const projects = projectSummaries(here.mirror.dir, receipts).filter(p => !target.project || p.id === target.project);
+  for (const notice of deliveredNotices({ me: here.identity.id, repo: target.repo, projects, receipts, mark: true })) {
+    log(notice.text);
+    log(notice.share);
+  }
+}
+
+// An explicit refresh reads one repository and never probes the volunteer's plan.
+export async function gatherProject({ repo, project, task, run, cwd }) {
+  const identity = loadIdentity();
+  const { mirror, board } = cwd ? { mirror: { dir: cwd } } : await openRepo(repo, identity);
+  const receipts = readLedger(mirror.dir);
+  const claims = await board?.claims(mirror.projects).catch(() => null);
+  const times = board ? await pullTimes(board) : new Map();
+  const rows = claims ? openTasks(mirror.projects, mirror.dir, claims, { unpublished: board.unpublished, rejected: board.rejected }) : [];
+  const id = project || task?.split('/')[0];
+  const projects = projectSummaries(mirror.dir, receipts, { claims: claims || new Map(), times });
+  const p = id ? projects.find(p => p.id === id) : projects[0];
+  if (!p) throw new Error('No matching Swarm project.');
+  const snapshot = projectSnapshot(repo, p, { claims, receipts, rows, worker: identity?.id });
+  const view = projectView(snapshot, { task, run });
+  if (view.focusPr && board?.pullState && !run?.running) {
+    const github = await board.pullState(view.focusPr).catch(() => null);
+    if (github) return projectView(snapshot, { task, run, github });
+  }
+  return view;
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -500,7 +558,7 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
       fail(`${sub.taskRef} (${sub.id}): ${err.message.split('\n')[0]}`);
     }
   }
-  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for another reviewer, ${done.closed} closed after rejection, ${done.conflicting} closed for conflicts, ${done.refused} not mergeable.`);
+  log(`\n${c.bold('Maintain')}: ${done.reviewed} reviewed, ${done.merged} merged, ${done.waiting} waiting for review or checks, ${done.closed} closed after rejection, ${done.conflicting} closed for conflicts, ${done.refused} not mergeable.`);
   return done;
 }
 
@@ -510,7 +568,7 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
  */
 export function projectSummaries(root, receipts, { now = new Date(), claims = new Map(), times = new Map() } = {}) {
   return loadProjects(root).map((p) => {
-    const done = completedTasks(root, p.id);
+    const done = completedTasks(root, p.id, p.tasks);
     const promiseHistory = receiptHistory(p, receipts, now);
     const history = promiseHistory.map((entry) => {
       const mergedAt = times.get(entry.ref)?.mergedAt;
@@ -525,6 +583,28 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       return { ...t, state, since };
     });
     const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, promiseHistory, now });
+    const sizes = new Map(tasks.map(t => [t.ref, t.size]));
+    const samples = receiptSamples(receipts.filter(r => r.valid && r.kind === 'receipt' &&
+      r.project === p.id && Date.parse(r.ts) <= +now), ref => sizes.get(ref));
+    const rates = tokensBySize(samples);
+    const daily = dailyTokens(samples, { now });
+    const delivered = [];
+    const signedAt = new Map(promiseHistory.map(r => [r.ref, Date.parse(r.mergedAt)]));
+    const maintained = new Set(tasks.filter(t => t.deliveredBy === 'maintainer' && t.state === 'done').map(t => t.ref));
+    for (const m of plan.milestones) {
+      const tokens = versionEffort(m.tasks, rates);
+      m.effort = { tokens, hours: effortHours(tokens, daily) };
+      const spec = p.milestones.find(s => s.id === m.id);
+      // Receipt directories alone tell the queue to stop. Release credit needs verified records.
+      const verified = Date.parse(spec.delivery?.verification?.verifiedAt);
+      const covered = m.tasks.every(t => maintained.has(t.ref) || signedAt.get(t.ref) <= verified);
+      const delivery = deliveryState(spec, { ...m, complete: m.complete && covered }, now);
+      if (delivery) m.delivery = delivery;
+      if (delivery?.state === 'available') delivered.push({ promiseAt: delivery.targetAt, shippedAt: delivery.verifiedAt });
+      if (m.promise && !m.complete && Number.isFinite(m.forecast?.likely)) {
+        m.promise.likelyAt = new Date(+now + m.forecast.likely * 3600000).toISOString();
+      }
+    }
     const current = plan.milestones.find((m) => m.id === plan.current) || null;
     return {
       id: p.id,
@@ -532,17 +612,22 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       description: p.description || '',
       vision: p.vision ?? null,
       history,
+      usdPerUnit: medianUnitCost(p, receipts, now),
       tasks: tasks.map((t) => ({
         ref: t.ref, title: t.title, size: t.size, outcome: t.outcome ?? null, feature: t.feature ?? null,
+        scope: t.scope, ...(t.deliveredBy && { deliveredBy: t.deliveredBy }),
         ...(t.reviewer ? { reviewer: t.reviewer, reviewHours: t.reviewHours } : {}),
         state: t.state === 'open' && t.status !== 'ready' ? t.status : t.state,
       })),
       milestones: plan.milestones,
+      ...(plan.milestones.length && { promises: promisesKept(delivered) }),
       currentMilestone: plan.current,
       backlog: plan.backlog,
       milestone: current && {
         id: current.id, title: current.title, benefit: current.benefit, percent: current.percent,
-        forecast: current.forecast,
+        forecast: current.forecast, effort: current.effort,
+        ...(current.promise && { promise: current.promise }),
+        ...(current.delivery && { delivery: current.delivery }),
         eta: current.forecast ? `likely ${current.forecast.likelyText} · 85% ${current.forecast.conservativeText}` : null,
         line: milestoneLine(current),
       },
@@ -664,6 +749,7 @@ const commands = {
     };
     await checkTarget();
     const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
+    if (preview.start) preview.start += ' --runner ' + runner;
     log(renderFirst(preview));
     if (!preview.task) return;
     if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
@@ -1039,11 +1125,16 @@ const commands = {
       const rl = await runner.probeQuota();
       if (rl) log(c.dim(`  ${describeWindow('5-hour', rl.fiveHour)}; ${describeWindow('weekly', rl.weekly)}`));
       const d = guard(rl);
-      if (!d.go) return warn(`Not donating now: ${d.reason}. Use --force to override.`);
+      if (!d.go) {
+        warn(`Not donating now: ${d.reason}. Use --force to override.`);
+        return runResult('quota');
+      }
     }
 
     // Work verified on an earlier run that could not be submitted then goes out first.
-    if (!args['dry-run']) await flushOutbox({ identity: ctx.identity });
+    const earlier = args['dry-run'] ? [] : (await flushOutbox({ identity: ctx.identity })).submitted;
+    const outcomes = [];
+    let idle = 'empty';
 
     const maxTasks = Number(args['max-tasks'] ?? 1);
     const total = { submitted: 0, failed: 0, held: 0, reviewed: 0, costUsd: 0 };
@@ -1055,9 +1146,11 @@ const commands = {
     for (let i = 0; i < list.length && !stop && total.submitted + total.failed + total.held < maxTasks; i++) {
       const target = list[(start + i) % list.length];
       const here = i === 0 && list.length === 1 ? ctx : await context(args, { repoSpec: target.repo });
+      showShipped(here, target, args);
       // Nobody's quota goes into a task whose result could not be submitted from here.
       const access = args['dry-run'] ? { ok: true } : await here.board.access({ prepare: true });
       if (!access.ok) {
+        idle = 'blocked';
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
@@ -1095,11 +1188,12 @@ const commands = {
           warn(args.task ? (total.submitted + total.failed + total.held ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
           break;
         }
-        // Finish what others have started: the feature already moving first, then the smallest task.
-        const pick = pickTask(candidates, { siblings: rows });
+        // Prefer the current release, features in progress and smaller tasks.
+        const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
         const opts = await runOptions(args, here.config, pick.project);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
+        outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
         total.costUsd += res.usage?.costUsd || 0;
         if (res.status === 'submitted' || res.status === 'dry-run') total.submitted++;
         else if (res.status === 'held') total.held++;
@@ -1124,6 +1218,8 @@ const commands = {
       }
     }
     log(`\n${c.bold('Session')}: ${total.reviewed ? `${total.reviewed} reviewed, ` : ''}${total.submitted} submitted, ${total.held ? `${total.held} kept for the next run, ` : ''}${total.failed} failed, ${fmtUsd(total.costUsd)} API-equivalent quota used.`);
+    const last = outcomes.at(-1) || runResult(idle);
+    return { ...last, outcomes, earlierWorkSubmitted: earlier.map(s => runResult('submitted', s.where).pullRequest).filter(Boolean) };
   },
 
   /**
@@ -1168,6 +1264,7 @@ const commands = {
     }
     // A boost promises a dollar amount, so every run must report what it cost.
     if (!['claude', 'mock'].includes(runner.name)) throw new Error(`A boost needs a runner that reports what each run costs. ${runner.name} cost is not measured by the plan, so boosts are Claude-only: use --runner claude.`);
+    showShipped(here, target, args);
     const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
     const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
     // A window at 100% stops a boost with no limit before the plan has to refuse a run.
@@ -1181,9 +1278,12 @@ const commands = {
       // Each attempt may spend up to the run's budget, so the budget is shared by the attempts:
       // the whole run can never spend more than what is left of the boost.
       const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * attempts });
-      if (left === null) break;
-      const budget = unlimited ? perRunCap : Math.floor((left / attempts) * 100) / 100;
-      if (budget < 0.25) break;
+      if (left === null) {
+        log(`Stopping: less than ${fmtUsd(BOOST_MIN_USD)} of the boost is left, the least one run starts with.`);
+        break;
+      }
+      const split = unlimited ? { attempts, budgetUsd: perRunCap } : splitRun(left, attempts, perRunCap);
+      if (split.attempts < attempts) log(`${fmtUsd(left)} left: ${split.attempts} attempt(s) instead of ${attempts}, since each needs at least ${fmtUsd(BOOST_MIN_USD)}.`);
       if (runner.name !== 'mock') {
         const rl = await runner.probeQuota().catch(() => null);
         if (planStopped(rl)) {
@@ -1198,8 +1298,8 @@ const commands = {
         warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);
         break;
       }
-      const pick = pickTask(candidates, { siblings: rows });
-      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: budget, boost: true };
+      const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
+      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
       tried.add(pick.task.ref);
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
       total.runs++;
@@ -1377,7 +1477,10 @@ const commands = {
     if (!isSwarm) {
       // Ordinary pull request from a human: run every project's verify steps on the head.
       step('Not a swarm submission: running project verify steps on the head commit');
-      for (const project of loadProjects(cwd)) {
+      const candidates = loadProjects(cwd);
+      const changed = changedContract(projects, candidates);
+      if (changed) throw new Error(changed);
+      for (const project of candidates) {
         const v = await runVerify(project, { verify: [] }, { workDir: cwd, sandbox, onStep: (s) => step(`  ${project.id} / ${s.name}`) });
         if (!v.ok) {
           fail(describeFailure(v));
@@ -1448,6 +1551,19 @@ const commands = {
     log(svg);
   },
 
+  async 'release-notes'(args) {
+    if (args._.length !== 2) throw new Error('Use swarm release-notes <project> <milestone>.');
+    const [project, version] = args._;
+    setProgressSink((line) => process.stderr.write(line + '\n'));
+    const root = args.cwd ? path.resolve(args.cwd) : fs.existsSync(path.join(process.cwd(), '.swarm')) && !args.repo ? process.cwd() : (await context(args, { needsIdentity: false })).mirror.dir;
+    const receipts = readLedger(root);
+    const summary = projectSummaries(root, receipts).find(p => p.id === project);
+    if (!summary) throw new Error(`Unknown project "${project}".`);
+    const milestone = summary.milestones.find(m => m.id === version);
+    if (!milestone) throw new Error(`Unknown milestone "${version}" in ${project}.`);
+    process.stdout.write(milestoneNotes(milestone, receipts));
+  },
+
   /** One day's heartbeat in Markdown: what merged in the last 24 hours, by project and version. */
   async digest(args) {
     if (!args.out) setProgressSink((line) => process.stderr.write(line + '\n'));
@@ -1495,6 +1611,17 @@ const commands = {
     log(JSON.stringify(data, null, 2));
   },
 
+  async project(args) {
+    setProgressSink(line => process.stderr.write(line + '\n'));
+    const target = targets(args, loadConfig())[0];
+    const view = await gatherProject({ ...target, ...(args.cwd ? { repo: args.repo, cwd: path.resolve(args.cwd) } : {}), task: args.task });
+    if (args.html) {
+      fs.writeFileSync(path.resolve(args.html), projectHtml(view));
+      return ok(`Wrote ${path.resolve(args.html)}`);
+    }
+    log(args.json ? JSON.stringify(view) : view.text);
+  },
+
   /** Progress bars for the projects you chose, where you stand, and what the swarm did this week. */
   async stats(args) {
     if (!args.cwd) setProgressSink((line) => process.stderr.write(line + '\n'));
@@ -1511,7 +1638,7 @@ const commands = {
   async 'new-task'(args) {
     const paths = args.paths === undefined ? [] : String(args.paths).split(',').map((p) => p.trim()).filter(Boolean);
     const verify = args.verify === undefined ? [] : [String(args.verify)];
-    log(taskTemplate({ title: args.title, size: args.size, paths, verify, outcome: args.outcome, feature: args.feature }).trimEnd());
+    log(taskTemplate({ title: args.title, size: args.size, scope: args.scope, paths, verify, outcome: args.outcome, feature: args.feature }).trimEnd());
   },
 
   /** Print a timer that runs `swarm run --only-if-expiring` hourly. Only prints; installs nothing. */
@@ -1553,6 +1680,16 @@ export async function main(argv) {
     fail(`Unknown command "${name}".`);
     log(HELP);
     process.exitCode = 2;
+    return;
+  }
+  if (name === 'run' && args.json) {
+    const restore = setLogSink(line => process.stderr.write(line + '\n'));
+    try {
+      const result = await cmd(args);
+      process.stdout.write(JSON.stringify(result) + '\n');
+    } finally {
+      setLogSink(restore);
+    }
     return;
   }
   await cmd(args);

@@ -228,6 +228,9 @@ details.need ul { margin: var(--space-1) 0 0; padding-left: 20px; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .rows li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-5); border-top: 1px solid var(--color-border); font-size: var(--font-size-sm); min-height: 44px; }
 .rows li:first-child { border-top: 0; }
+.version-copy { display: block; }
+.d-body .version-copy .link { margin: 0; }
+.version-copy code:not([hidden]) { display: block; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .rows .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rows .sub { display: block; color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .box .link { margin: var(--space-1) var(--space-5) var(--space-3); }
@@ -827,28 +830,30 @@ body.driver-active .dock.on { display:none; }
   "imports": {
     "./activity-budget.mjs": "./activity-budget.mjs?v=3e84b6d3e0b2",
     "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
-    "./activity.mjs": "./activity.mjs?v=d67c77ae1ea4",
+    "./activity.mjs": "./activity.mjs?v=cb556afab699",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=cf1533f3488e",
     "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
     "./discovery-view.mjs": "./discovery-view.mjs?v=fea0381603c8",
     "./discovery.mjs": "./discovery.mjs?v=be5e1de3c630",
-    "./first.mjs": "./first.mjs?v=47b3f164217b",
+    "./first.mjs": "./first.mjs?v=539bebea69ac",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
     "./help.mjs": "./help.mjs?v=e63afa4e5d43",
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
-    "./join-confirm.mjs": "./join-confirm.mjs?v=56e99707ac9f",
+    "./join-confirm.mjs": "./join-confirm.mjs?v=b74a0af3ddc4",
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
     "./join-project.mjs": "./join-project.mjs?v=5c6fcd40ece6",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
-    "./live.mjs": "./live.mjs?v=352fab44c396",
+    "./live.mjs": "./live.mjs?v=50bc2ed555c4",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
-    "./project-list.mjs": "./project-list.mjs?v=ab81b07a5da2",
+    "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
+    "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
+    "./project-list.mjs": "./project-list.mjs?v=2ee5c3c803b2",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
-    "./proposal-history.mjs": "./proposal-history.mjs?v=7b1ec48cc272",
+    "./proposal-history.mjs": "./proposal-history.mjs?v=a73b7f6450a0",
     "./proposal-record.mjs": "./proposal-record.mjs?v=8328fb2d86de",
     "./proposal-repo.mjs": "./proposal-repo.mjs?v=a7bbf3aa1e8b",
     "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
@@ -868,7 +873,7 @@ body.driver-active .dock.on { display:none; }
 </script>
 <script type="module">
   import { contribute, pairedLauncher } from './join-project.mjs';
-  import { joinState, CONFIRM_MS } from './join-confirm.mjs';
+  import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
   import { resumeSelection } from './join-resume.mjs';
   import { makeLauncher } from './join-launch.mjs';
@@ -893,7 +898,7 @@ body.driver-active .dock.on { display:none; }
   import { connectStreams, elapsed } from './stream.mjs';
   import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
-  import { firstCard } from './first.mjs';
+  import { firstCard, pullLinks } from './first.mjs';
   import { setupTour, recommendedRef } from './tour.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
@@ -1217,6 +1222,14 @@ body.driver-active .dock.on { display:none; }
     S.comments = samples.comments?.rows;
     S.pulls = samples.pulls?.rows;
     const m = model();
+    if (modal.open && visionProject) {
+      const visible = m.projects.find(p => p.key === visionProject);
+      if (!visible) modal.close();
+      else {
+        const html = visionView(visible);
+        if (body.innerHTML !== html) body.innerHTML = html;
+      }
+    }
     const summary = impactSummary({ projects: m.groups.get(REPO).projects, impact: S.data.impact, generatedAt: S.data.generatedAt, live: S.live, syncedAt: S.syncedAt, openPRs: S.pulls ? m.repoPulls.length : null, prsFresh: S.prs, partial: !S.live && Boolean(S.syncedAt) });
     for (const [key, value] of Object.entries(summary)) $('impact-' + key).textContent = value;
     $('impact').hidden = false;
@@ -1252,14 +1265,21 @@ body.driver-active .dock.on { display:none; }
       const scroll = dock.querySelector('.d-body')?.scrollTop || 0;
       const next = selectedTask(selected, S.pickedRef);
       if (S.layer === 'Contribute' && next) S.pickedRef = next.ref;
+      const result = S.layer === 'Contribute' && S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref
+        ? confirmLaunch(selected) : null;
       put('dock', projectLayers(selected, {
-        active: S.layer, picked: S.pickedRef, live: m.live, expanded: S.all,
+        active: S.layer, picked: S.pickedRef, live: m.live, expanded: S.all, result,
         runner: S.runner, paired: pairMatches(selected, next?.ref),
         story: storyBlock(selected, m.groups.get(selected.repo)).html,
       }));
       dock.querySelector('.d-body').scrollTop = scroll;
-      if (S.joinStatus && $('join-status')) setJoinStatus(S.joinStatus);
-      if (S.layer === 'Contribute' && S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref) confirmLaunch(selected);
+      // put() can reuse the previous button after a failed connection.
+      if ($('work')) $('work').disabled = S.sending;
+      if (result) {
+        setJoinStatus(result.text);
+        if (result.pr) $('join-status').innerHTML += ' ' + pullLinks(selected.repo, result.pr);
+        if (result.worker) $('join-status').innerHTML += ` · <a href="https://github.com/${esc(selected.repo)}/blob/main/.swarm/receipts/${esc(S.pickedRef)}/${result.worker}.json">Signed receipt</a>`;
+      } else if (S.joinStatus && $('join-status')) setJoinStatus(S.joinStatus);
     } else put('dock', '');
 
     renderFame(m);
@@ -1308,7 +1328,8 @@ body.driver-active .dock.on { display:none; }
   // Reuse each session across the board, dock and detailed activity feed.
   function renderStream(m) {
     const now = Date.now();
-    const deadlines = [...m.live.filter(e => e.direct).map(e => e.expires),
+    const deadlines = [...m.projects.flatMap(p => (p.milestones || []).map(ms => Date.parse(ms.delivery?.expiresAt))),
+      ...m.live.filter(e => e.direct).map(e => e.expires),
       ...[...m.groups.values()].flatMap(g => [...g.working.values()].map(c => c.expires)),
       ...m.projects.flatMap(p => p.tasks.filter(t => t.claim).map(t => Date.parse(t.claim.t) + t.claim.ttl * 60000)),
       ...[...m.groups.keys()].flatMap(repo => feeds.map(k => source(repo)[k]?.at + freshFor[k]))];
@@ -1390,24 +1411,9 @@ body.driver-active .dock.on { display:none; }
     const pending = S.pending;
     const events = activityFor(project, currentModel.events).map(e => ({ ...e, login: e.who, at: Date.parse(e.t) }));
     const now = Date.now();
-    const state = joinState(pending, events, now);
     const active = currentModel.groups.get(project.repo).live.some(e => e.ref === pending.ref &&
       e.who?.toLowerCase() === pending.login.toLowerCase());
-    const status = {
-      running: active ? 'Running · GitHub confirmed the claim.' : 'Claim seen. Waiting for fresh activity.',
-      waiting: 'Sent to your computer. Waiting for GitHub confirmation…',
-      // The page reads GitHub at most 12-24 times an hour; without a read after the window, nothing is known yet.
-      unconfirmed: freshness(source(pending.repo)).syncedAt < pending.sentAt + CONFIRM_MS
-        ? 'Sent to your computer. This page has not checked GitHub since; your terminal shows progress.'
-        : 'Start unconfirmed. Check your terminal for sign-in, quota or permission prompts.',
-      stopped: 'Task released. Check the result in your terminal.',
-      submitted: 'Pull request opened.',
-    };
-    setJoinStatus(pending.ref + ' · ' + status[state]);
-    const pr = events.find(e => e.kind === 'submitted' && joinState(pending, [e], now) === 'submitted');
-    if (state === 'submitted' && pr && $('join-status')) {
-      $('join-status').innerHTML += ` <a href="${esc(pr.url)}">View PR #${pr.pr}</a>`;
-    }
+    return joinResult(pending, events, now, { active, syncedAt: freshness(source(pending.repo)).syncedAt });
   }
 
   dock.addEventListener('change', e => {
@@ -1440,7 +1446,7 @@ body.driver-active .dock.on { display:none; }
       S.pending = { ...choice, sentAt, login: S.login };
       setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
-      S.joinStatus = 'Connection unconfirmed. If your browser blocked local network access, allow it and start again. Otherwise check your terminal.';
+      S.joinStatus = 'Delivery unconfirmed. Check your terminal before retrying. If nothing started, allow local access and try again.';
     }
     render();
     poll();
@@ -1597,7 +1603,7 @@ body.driver-active .dock.on { display:none; }
       add.value = choice.dataset.repository;
       expectedRepoId = Number(choice.dataset.repoId);
       projectAddress(add.value);
-      previewProject(id === 'community-list');
+      previewProject();
     });
   }
 
@@ -1606,7 +1612,7 @@ body.driver-active .dock.on { display:none; }
     return 'GitHub has paused requests. Retry after ' + new Date(holdUntil).toLocaleTimeString() + '.';
   }
 
-  async function previewProject(fromDirectory = false) {
+  async function previewProject() {
     if (lookupController) return;
     clearProposal();
     const controller = lookupController = new AbortController();
@@ -1659,6 +1665,8 @@ body.driver-active .dock.on { display:none; }
         $('add-msg').textContent = 'The repository identity changed. Check the current owner before suggesting it again.';
         return;
       }
+      // Returning from GitHub or reloading must verify the same repository, even after a rename.
+      if (metadata?.default_branch) expectedRepoId = result.id;
       if (metadata?.default_branch && result.repo !== REPO) {
         profileController = controller;
         const panel = $('project-profile');
@@ -1685,15 +1693,15 @@ body.driver-active .dock.on { display:none; }
         panel.focus();
         workBrowser = browseWork(metadata, $('upstream'), proposalRequest, lookupMessage);
       }
-      // Opening a visible suggestion needs no search through the entire Swarm history.
+      // Suggestions can close between loading the directory and opening an entry.
       const listed = listedSuggestions.find(p => p.repo === result.repo && p.id === result.id);
-      const known = [...approved, ...communityCatalog].some(p => p.repo === result.repo && p.id === result.id);
-      const prior = fromDirectory && listed && !known ? { state: 'pending', url: listed.url } : await trackProposal(result, async page => {
+      const communityOnly = catalogEntry && !approved.some(p => p.repo === result.repo && p.id === result.id);
+      const prior = communityOnly ? { state: 'community', url: 'https://github.com/' + result.repo } : await trackProposal(result, async page => {
         const path = '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + page;
         const response = await proposalRequest('repos/' + REPO + path, options);
         if (!response.ok) throw Error('GitHub unavailable');
         return response.json();
-      }, approved.concat(communityCatalog));
+      }, approved);
       if (controller.signal.aborted) return;
       const state = prior.state === 'missing' ? result.state : prior.state;
       if (state !== 'unknown') {
@@ -1711,12 +1719,13 @@ body.driver-active .dock.on { display:none; }
       const href = prior.url || (state === 'draft' ? result.url : null);
       link.hidden = !href;
       if (href) link.href = href;
-      link.textContent = state === 'listed' ? 'View repository on GitHub' :
+      link.textContent = state === 'listed' || state === 'community' ? 'View repository on GitHub' :
         state === 'draft' ? 'Review draft on GitHub' : 'View proposal on GitHub';
       $('proposal-status').textContent = {
         pending: 'Saved on GitHub. Awaiting maintainer review.',
         closed: 'This proposal was closed. See the issue for the decision.',
         listed: 'This project is listed.',
+        community: 'Community listing only. You can browse public work here. Automated tasks require approval in the Swarm registry.',
         unknown: lookupMessage('Could not verify proposal history. Check again before submitting.'),
         goal: 'No saved proposal found. Enter a goal of up to 280 characters without HTML comments and check again.',
         draft: 'No saved proposal found. Sign in and select Create on GitHub to publish a public issue in serg1210/swarm. Keep the title and first line unchanged.',
@@ -1789,10 +1798,12 @@ body.driver-active .dock.on { display:none; }
     show(0);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
   }
+  let visionProject = null;
   const body = $('modal-body');
   function showDialog(p, action) {
     closeTip();
     stopPlayer();
+    visionProject = action === 'vision' ? p.key : null;
     if (action === 'vision') body.innerHTML = visionView(p);
     if (action === 'trailer') {
       body.innerHTML = trailerView(p);
@@ -1921,16 +1932,22 @@ body.driver-active .dock.on { display:none; }
     if (!button || button.disabled) return;
     const code = $(button.dataset.copy);
     const text = code.textContent;
+    const status = button.closest('.version-copy')?.querySelector('[role="status"]');
     button.dataset.label ??= button.textContent;
     try {
       await navigator.clipboard.writeText(text);
       if (text !== code.textContent) return;
       button.textContent = 'Copied';
+      if (status) {
+        status.textContent = 'Checklist copied.';
+        code.hidden = true;
+      }
     } catch {
       if (text !== code.textContent) return;
       code.hidden = false;
-      getSelection().selectAllChildren(code);
-      button.textContent = 'Selected';
+      if (status) status.textContent = 'Copy manually with Ctrl+C, ⌘C or the Copy menu.';
+      getSelection()?.selectAllChildren(code);
+      if (!status) button.textContent = 'Selected';
     }
     clearTimeout(copyResets.get(button));
     copyResets.set(button, setTimeout(() => (button.textContent = button.dataset.label), 2000));
