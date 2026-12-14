@@ -45,7 +45,7 @@ export async function checkVersion() {
  * A directory on that path that cannot be listed is refused rather than left open. The clone's
  * .git stays read-only: Swarm runs git there afterwards, outside any sandbox.
  */
-export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.homedir(), binDirs = (process.env.PATH || '').split(path.delimiter), readDirs = [...toolchainDirs(home), ...codexInstall(binDirs)], tmpRoots = userTmpRoots() }) {
+export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.homedir(), binDirs = (process.env.PATH || '').split(path.delimiter), readDirs = [...toolchainDirs(home), ...(process.platform === 'linux' ? codexInstall(binDirs, home) : [])], tmpRoots = userTmpRoots() }) {
   const keep = [cwd, tmpDir, ...readDirs].map(real);
   const onPath = (p) => keep.some((k) => k === p || k.startsWith(p + path.sep));
   const rules = { ':root': 'read' };
@@ -81,19 +81,25 @@ export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.hom
   return profile;
 }
 
+/** Folders under home that hold sign-ins and keys: a Codex install inside one is not opened. */
+const SECRET_DIRS = ['.codex', '.ssh', '.gnupg', '.config', '.local/share', '.swarm', '.hermes', 'Library'];
+
 /**
  * Where the Codex CLI on PATH is installed. On Linux its sandbox helper runs the Codex binary
  * inside the sandbox, so an install under the home directory (npm's ~/.npm-global, for one)
- * must stay readable or no command starts.
+ * must stay readable or no command starts. Not when that would open home itself, a folder right
+ * in it, or one holding secrets: then nothing is opened, and the sandbox check refuses the run.
  */
-export function codexInstall(binDirs) {
-  for (const d of binDirs) {
-    const bin = path.join(d, 'codex');
-    if (!d || !fs.existsSync(bin)) continue;
-    const target = real(bin); // npm: <pkg>/bin/codex.js, with the native binary under <pkg>/node_modules
-    return [target.endsWith('.js') ? path.dirname(path.dirname(target)) : path.dirname(target)];
-  }
-  return [];
+export function codexInstall(binDirs, home = os.homedir()) {
+  const bin = binDirs.map((d) => d && path.join(d, 'codex')).find((b) => b && fs.existsSync(b));
+  if (!bin) return [];
+  const target = real(bin); // npm: <pkg>/bin/codex.js, with the native binary under <pkg>/node_modules
+  const dir = target.endsWith('.js') ? path.dirname(path.dirname(target)) : path.dirname(target);
+  const h = real(home);
+  const within = (a, b) => a === b || a.startsWith(b + path.sep);
+  const secrets = [...SECRET_DIRS.map((s) => real(path.join(h, s))), ...(process.env.CODEX_HOME ? [real(process.env.CODEX_HOME)] : [])];
+  if (within(h, dir) || path.dirname(dir) === h || secrets.some((s) => within(dir, s) || within(s, dir))) return [];
+  return [dir];
 }
 
 /**
@@ -127,7 +133,7 @@ export async function sandboxProblem(cwd, args, env) {
   const res = await run('codex', ['sandbox', '-P', 'swarm', '-C', cwd, ...config, '--', '/bin/sh', '-c', 'true'], { cwd, env, timeoutMs: 30_000 }).catch((err) => ({ code: 1, stderr: err.message }));
   if (res.code === 0 || /unexpected argument '-P'/.test(res.stderr)) return null; // shortcut: a Codex before `sandbox -P` is not checked here
   const why = String(res.stderr || res.stdout || `exit ${res.code}`).trim().split('\n').pop().slice(0, 300);
-  const hint = /namespace|RTM_NEWADDR|loopback/.test(why) ? ' Codex sandboxes commands with bubblewrap, which needs unprivileged user namespaces; this system does not allow them (on Ubuntu 23.10 and later, AppArmor restricts them).' : '';
+  const hint = /namespace|RTM_NEWADDR|loopback/.test(why) ? ' Codex sandboxes commands with bubblewrap, which needs unprivileged user namespaces, and this system does not allow them. On Ubuntu 23.10 and later, allow them with `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0` (or an AppArmor profile for bwrap). In a Docker container, run Swarm on the host instead: Docker\'s default seccomp profile blocks them (`--security-opt seccomp=unconfined`), and the host\'s setting still applies.' : '';
   return `Codex's sandbox does not start on this machine, so no task is run with it (${why}).${hint}`;
 }
 

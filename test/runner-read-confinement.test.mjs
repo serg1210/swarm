@@ -155,11 +155,25 @@ test('the Codex install stays readable: on Linux its sandbox runs the Codex bina
   const bin = path.join(root, '.npm-global', 'bin');
   fs.mkdirSync(bin);
   fs.symlinkSync(path.join(pkg, 'bin', 'codex.js'), path.join(bin, 'codex'));
-  assert.deepEqual(codexInstall(['/nonexistent', bin]), [pkg]);
-  assert.deepEqual(codexInstall(['/nonexistent']), []);
+  assert.deepEqual(codexInstall(['/nonexistent', bin], root), [pkg]);
+  assert.deepEqual(codexInstall(['/nonexistent'], root), []);
+  // Never home, a folder right in it, or one with sign-ins or keys.
+  const put = (file, link) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ''); if (link) { fs.mkdirSync(link, { recursive: true }); fs.symlinkSync(file, path.join(link, 'codex')); } };
+  put(path.join(root, '.codex', 'codex'));
+  assert.deepEqual(codexInstall([path.join(root, '.codex')], root), [], '~/.codex/codex');
+  put(path.join(root, '.local', 'share', 'codex'), path.join(root, 'shbin'));
+  assert.deepEqual(codexInstall([path.join(root, 'shbin')], root), [], 'a link into ~/.local/share');
+  put(path.join(root, '.local', 'share', 'tools', 'bin', 'codex'), path.join(root, 'shbin2'));
+  assert.deepEqual(codexInstall([path.join(root, 'shbin2')], root), [], 'deeper inside ~/.local/share');
+  put(path.join(root, 'codex'));
+  assert.deepEqual(codexInstall([root], root), [], '~/codex');
+  put(path.join(root, 'x', 'codex'), path.join(root, 'xbin'));
+  assert.deepEqual(codexInstall([path.join(root, 'xbin')], root), [], 'a folder right in home');
+  put(path.join(root, '.local', 'bin', 'codex'));
+  assert.deepEqual(codexInstall([path.join(root, '.local', 'bin')], root), [path.join(root, '.local', 'bin')], '~/.local/bin is fine');
   const clone = path.join(root, 'work', 'task');
   fs.mkdirSync(clone, { recursive: true });
-  const p = permissionProfile({ cwd: clone, tmpDir: `${clone}-tmp`, home: root, tmpRoots: [], binDirs: [bin] });
+  const p = permissionProfile({ cwd: clone, tmpDir: `${clone}-tmp`, home: root, tmpRoots: [], binDirs: [bin], readDirs: codexInstall([bin], root) });
   assert.ok(!p.includes(`${JSON.stringify(path.join(root, '.npm-global'))}="none"`), 'the install is not closed');
   assert.ok(p.includes(`${JSON.stringify(path.join(root, '.npm-global', 'bin'))}="none"`), 'its neighbours are');
 });
@@ -173,6 +187,7 @@ test('a Codex sandbox that cannot start here refuses the run before any model ca
   assert.equal(await check(), null);
   stub("echo \"bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\" >&2; exit 1");
   assert.match(await check(), /does not start on this machine.*RTM_NEWADDR.*user namespaces/);
+  assert.match(await check(), /sudo sysctl kernel\.apparmor_restrict_unprivileged_userns=0.*seccomp=unconfined/);
   stub("echo \"error: unexpected argument '-P' found\" >&2; exit 2");
   assert.equal(await check(), null);
 });
