@@ -98,15 +98,15 @@ test('the Hermes runner passes the prompt on stdin and takes the cost from the u
 root="$(dirname "$STUB_LOG")"
 echo "$1 $HERMES_HOME" >> "$STUB_LOG"
 if [ "$1" = config ]; then
-  test "$HERMES_HOME" = "$root" && test "$2 $4 $5" = "get --json --raw" || exit 5
-  [ "$3" = model ] && echo '{"default":"p/m","provider":"openrouter"}' && exit 0
+  test "$HERMES_HOME" = "$root" && test "$HERMES_GATEWAY_PROFILE_PIN" = 1 && test "$2 $4 $5" = "get --json --raw" || exit 5
+  [ "$3" = model ] && echo '{"default":"p/m","provider":"openrouter","api_key":"sk-inline"}' && exit 0
   echo "Config key not set: $3"; exit 1
 fi
 if [ "$1" = gateway ]; then test "$2 $3" = "stop -y" || exit 5; exit 0; fi
 test -z "$HERMES_TUI_GATEWAY_URL" || exit 4
 case "$HERMES_HOME" in "$root"/profiles/swarm-attempt-????????????) ;; *) exit 3;; esac
 test "$(ls -A "$HERMES_HOME" | sort | tr '\\n' ' ')" = ".env config.yaml " || exit 2
-test -z "$(find "$HERMES_HOME" -type f -perm +077)" && test -z "$(find "$HERMES_HOME" -maxdepth 0 -perm +077)" || exit 1
+node -e 'for (const f of process.argv.slice(1)) if (require("fs").statSync(f).mode & 0o077) process.exit(1)' "$HERMES_HOME" "$HERMES_HOME/.env" "$HERMES_HOME/config.yaml" || exit 1
 n=$(ls "$root" | grep -c '^seen-')
 mkdir "$root/seen-$n" && cp "$HERMES_HOME/.env" "$HERMES_HOME/config.yaml" "$root/seen-$n/"
 while [ "$#" -gt 0 ]; do [ "$1" = --usage-file ] && usage="$2"; shift; done
@@ -127,9 +127,11 @@ echo '{"type":"result","exit_code":0,"text":"done","tokens":{"input":3,"output":
   assert.deepEqual([res.runner, res.model, res.usage.costUsd, res.summary], ['hermes', 'p/m', 0.25, 'done']);
   // Only the provider key, and a config with the model, every platform off and standalone.
   const seen = (f) => fs.readFileSync(path.join(root, 'seen-0', f), 'utf8');
-  assert.equal(seen('.env'), 'OPENROUTER_API_KEY=k\n');
+  // The inline key moves to the guarded .env; config.yaml only names it.
+  assert.equal(seen('.env'), 'OPENROUTER_API_KEY=k\nSWARM_HERMES_SECRET_1="sk-inline"\n');
   const config = JSON.parse(seen('config.yaml'));
-  assert.deepEqual(config.model, { default: 'p/m', provider: 'openrouter' });
+  assert.deepEqual(config.model, { default: 'p/m', provider: 'openrouter', api_key: '${SWARM_HERMES_SECRET_1}' });
+  assert.doesNotMatch(seen('config.yaml'), /sk-inline/);
   assert.deepEqual(config.gateway, { standalone: true });
   for (const p of ['telegram', 'slack', 'discord', 'whatsapp', 'api_server', 'webhook']) assert.deepEqual(config.platforms[p], { enabled: false }, p);
   process.env.READ_ONLY = '1';
@@ -165,7 +167,7 @@ test('a private Hermes home keeps provider credentials only and turns every plat
 test('Hermes runs only from its default profile', (t) => {
   const root = fakeRoot(t);
   assert.equal(hermes.hermesRoot({ HERMES_HOME: root }), root);
-  assert.throws(() => hermes.hermesRoot({ HERMES_HOME: path.join(root, 'profiles', 'work') }), /profile "work".*hermes profile use default/);
+  assert.throws(() => hermes.hermesRoot({ HERMES_HOME: path.join(root, 'profiles', 'work') }), new RegExp(`profile "work".*HERMES_HOME=${root} set for that one command.*hermes profile use default`));
   fs.writeFileSync(path.join(root, 'active_profile'), 'default\n');
   assert.equal(hermes.hermesRoot({ HERMES_HOME: root }), root);
   // A sticky profile matters only when HERMES_HOME does not name the home.
@@ -176,6 +178,22 @@ test('Hermes runs only from its default profile', (t) => {
   assert.equal(hermes.hermesRoot({}), path.join(home, '.hermes'));
   fs.writeFileSync(path.join(home, '.hermes', 'active_profile'), 'work\n');
   assert.throws(() => hermes.hermesRoot({}), /profile "work"/);
+  assert.equal(hermes.hermesRoot({ HERMES_HOME: path.join(home, '.hermes') }), path.join(home, '.hermes'), 'the one-command way out');
+});
+
+test('inline secrets in the Hermes config move to the guarded .env as references', () => {
+  const { sections, env } = hermes.moveSecrets({
+    model: { default: 'm', api_key: 'sk-1', base_url: 'https://x' },
+    custom_providers: [{ name: 'c', apiKey: 'sk-2', token: '${ALREADY}' }],
+    providers: { p: { password: 'pw "q"', retries: 3 } },
+  });
+  assert.deepEqual(sections, {
+    model: { default: 'm', api_key: '${SWARM_HERMES_SECRET_1}', base_url: 'https://x' },
+    custom_providers: [{ name: 'c', apiKey: '${SWARM_HERMES_SECRET_2}', token: '${ALREADY}' }],
+    providers: { p: { password: '${SWARM_HERMES_SECRET_3}', retries: 3 } },
+  });
+  assert.equal(env, 'SWARM_HERMES_SECRET_1="sk-1"\nSWARM_HERMES_SECRET_2="sk-2"\nSWARM_HERMES_SECRET_3="pw \\"q\\""\n');
+  assert.deepEqual(hermes.moveSecrets({ model: { default: 'm' } }), { sections: { model: { default: 'm' } }, env: '' });
 });
 
 test('a run killed more than a day ago leaves nothing behind on the next attempt', (t) => {
@@ -195,6 +213,13 @@ test('a run killed more than a day ago leaves nothing behind on the next attempt
   const keep = [make(p('swarm-attempt-abcdefabcdef'), 1000), make(p('work'), 2 * day), make(p('swarm-attempt-mine'), 2 * day),
     make(path.join(tmp, 'swarm-hermes-new'), 1000), make(path.join(tmp, 'other'), 2 * day)];
   const oldScratch = make(path.join(tmp, 'swarm-hermes-old'), 2 * day);
+  // An old symlink with an attempt's name is not followed: its target keeps its gateway and files.
+  const target = make(path.join(tmp, 'elsewhere'), 2 * day);
+  const link = p('swarm-attempt-fedcba987654');
+  fs.symlinkSync(target, link);
+  const when = new Date(Date.now() - 2 * day);
+  fs.lutimesSync(link, when, when);
+  keep.push(link, target);
   assert.deepEqual(hermes.removeStale(root, Date.now(), process.env, tmp).sort(), [oldAttempt, oldScratch].sort());
   for (const d of keep) assert.ok(fs.existsSync(d), d);
   assert.equal(fs.readFileSync(process.env.STUB_LOG, 'utf8'), `gateway stop ${oldAttempt}\n`, 'its gateway is stopped first');

@@ -12,7 +12,12 @@
 // volunteer's Hermes root keeps Hermes's read guard on that root's credential stores, and lets Hermes
 // borrow and refresh the root's OAuth logins under its own lock. The profile has only provider
 // credentials and every messaging platform off, so its gateway never connects to a chat account.
-// Reads outside Hermes's credential stores are not confined. Swarm runs verify commands.
+// Inline secrets from the volunteer's config move into the profile's .env, which the guard denies,
+// and config.yaml only names them as ${VAR}.
+// Known gap: other reads are not confined. The agent can still read the root's config.yaml,
+// memories/, state.db and SOUL.md, and anything else the volunteer's account can read. Enabling
+// Hermes (`guided = true`) requires #249's secret scan of the diff, PR text and receipt to be merged.
+// Swarm runs verify commands.
 // Held from first contributions (`guided = false`), and refused for unattended runs because it
 // cannot be stopped at a dollar amount, until a real run is verified.
 // Hermes bills an API key or provider, not a plan, and reports no quota windows or per-step cost:
@@ -151,7 +156,10 @@ export function hermesRoot(base = process.env) {
   const root = path.resolve(set || path.join(os.homedir(), '.hermes'));
   const sticky = (readOptional(path.join(root, 'active_profile')) || '').trim();
   const named = path.basename(path.dirname(root)) === 'profiles' ? path.basename(root) : !set && sticky && sticky !== 'default' ? sticky : null;
-  if (named) throw new Error(`Hermes uses the profile "${named}". Swarm runs Hermes from its default profile only: run \`hermes profile use default\` or unset HERMES_HOME, then retry.`);
+  if (named) {
+    const home = path.basename(path.dirname(root)) === 'profiles' ? path.dirname(path.dirname(root)) : root;
+    throw new Error(`Hermes uses the profile "${named}". Swarm runs Hermes from its default profile only. Retry with HERMES_HOME=${home} set for that one command, or run \`hermes profile use default\`, which changes your default profile.`);
+  }
   return root;
 }
 
@@ -193,7 +201,8 @@ export function removeStale(root, now = Date.now(), base = process.env, tmp = os
   for (const n of fs.readdirSync(tmp).filter((f) => f.startsWith('swarm-hermes-'))) {
     const dir = path.join(tmp, n);
     try {
-      if (now - fs.statSync(dir).mtimeMs < STALE_MS) continue;
+      const stat = fs.lstatSync(dir);
+      if (!stat.isDirectory() || now - stat.mtimeMs < STALE_MS) continue;
     } catch {
       continue;
     }
@@ -209,7 +218,8 @@ export function removeStale(root, now = Date.now(), base = process.env, tmp = os
   for (const n of names) {
     const home = path.join(root, 'profiles', n);
     try {
-      if (!ATTEMPT.test(n) || now - fs.statSync(home).mtimeMs < STALE_MS) continue;
+      const stat = fs.lstatSync(home); // a symlink is not ours: never aim `gateway stop` at its target
+      if (!ATTEMPT.test(n) || !stat.isDirectory() || now - stat.mtimeMs < STALE_MS) continue;
     } catch {
       continue;
     }
@@ -217,6 +227,28 @@ export function removeStale(root, now = Date.now(), base = process.env, tmp = os
     removed.push(home);
   }
   return removed;
+}
+
+// Config keys Hermes masks as credentials in `hermes config get`.
+const SECRET_KEY = /api_?key|token|secret|password/i;
+
+/**
+ * Move every inline secret in `sections` into env lines, leaving `${VAR}` references, which Hermes
+ * expands from the profile's .env. Returns { sections, env }.
+ */
+export function moveSecrets(sections) {
+  const env = [];
+  const walk = (value, key) => {
+    if (typeof value === 'string' && SECRET_KEY.test(key) && value && !/^\$\{[A-Za-z0-9_]+\}$/.test(value)) {
+      const name = `SWARM_HERMES_SECRET_${env.length + 1}`;
+      env.push(`${name}=${JSON.stringify(value)}`);
+      return '${' + name + '}';
+    }
+    if (Array.isArray(value)) return value.map((v) => walk(v, key));
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, k)]));
+    return value;
+  };
+  return { sections: walk(sections, ''), env: env.length ? env.join('\n') + '\n' : '' };
 }
 
 /**
@@ -229,8 +261,9 @@ export async function privateHome(base = process.env) {
   const root = hermesRoot(base);
   const sections = {};
   await Promise.all(CONFIG_KEYS.map(async (key) => {
-    // --raw: an api_key written inline in the model section must reach the run unmasked.
-    const res = await run('hermes', ['config', 'get', key, '--json', '--raw'], { env: { ...base, HERMES_HOME: root }, timeoutMs: 60_000 }).catch(() => null);
+    // --raw: an inline api_key must reach the run; moveSecrets keeps it out of config.yaml.
+    // The pin keeps Hermes on the root even when active_profile names another profile.
+    const res = await run('hermes', ['config', 'get', key, '--json', '--raw'], { env: { ...base, HERMES_HOME: root, HERMES_GATEWAY_PROFILE_PIN: '1' }, timeoutMs: 60_000 }).catch(() => null);
     if (res?.code !== 0) return; // not set
     try {
       sections[key] = JSON.parse(res.stdout);
@@ -241,9 +274,10 @@ export async function privateHome(base = process.env) {
   fs.mkdirSync(path.join(root, 'profiles'), { recursive: true, mode: 0o700 });
   const home = path.join(root, 'profiles', PREFIX + randomBytes(6).toString('hex'));
   fs.mkdirSync(home, { mode: 0o700 });
-  fs.writeFileSync(path.join(home, 'config.yaml'), homeConfig(sections), { mode: 0o600 });
+  const moved = moveSecrets(sections);
+  fs.writeFileSync(path.join(home, 'config.yaml'), homeConfig(moved.sections), { mode: 0o600 });
   const dotenv = readOptional(path.join(root, '.env'));
-  if (dotenv) fs.writeFileSync(path.join(home, '.env'), providerEnv(dotenv), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, '.env'), (dotenv ? providerEnv(dotenv) : '') + moved.env, { mode: 0o600 });
   return { root, home };
 }
 
