@@ -31,6 +31,8 @@ const selfCounts = (ctx, receipt, project) => ownerMayApprove(project) && receip
 export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = false, runChecks = true }) {
   const head = await ctx.board.fetchSubmission(sub);
   if (head !== sub.head) return { merged: false, waiting: true, reason: 'The submission changed. It needs a fresh review.' };
+  // reverify measures the change from origin/<branch>; an earlier API merge in this pass left it stale.
+  await git(ctx.mirror.dir, ['fetch', '--quiet', 'origin', ctx.mirror.branch]);
   if (runChecks) step(`Re-verifying ${sub.taskRef} (${sub.id}) in ${sandbox} sandbox`);
   const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox, runChecks });
   if (r.workDir) removeTree(r.workDir);

@@ -1162,7 +1162,7 @@ const commands = {
       // Nobody's quota goes into a task whose result could not be submitted from here.
       const access = args['dry-run'] ? { ok: true } : await here.board.access({ prepare: true });
       if (!access.ok) {
-        idle = 'blocked';
+        if (idle !== 'regression') idle = 'blocked';
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
