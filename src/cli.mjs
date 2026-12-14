@@ -1279,7 +1279,7 @@ const commands = {
       // the whole run can never spend more than what is left of the boost.
       const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * attempts });
       if (left === null) {
-        log(`Stopping: less than ${fmtUsd(BOOST_MIN_USD)} of the boost is left, the least one run starts with.`);
+        log(nextRunBudget(totalUsd, total.spent, { minRunUsd: 0.01 }) === null ? 'Boost spent.' : `Stopping: less than ${fmtUsd(BOOST_MIN_USD)} of the boost is left, the least one run starts with.`);
         break;
       }
       const split = unlimited ? { attempts, budgetUsd: perRunCap } : splitRun(left, attempts, perRunCap);
