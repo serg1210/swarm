@@ -56,9 +56,11 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+          # Never opt a private repository or another adopter into public npm lookups.
+          REGISTRY: ${{ github.repository == 'serg1210/swarm' && github.event.repository.private == false && 'public' || 'off' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         # The runner is a throwaway VM, which is the sandbox here.
-        run: node base/bin/swarm.mjs ci --cwd pr --base "$BASE_SHA" --title "$PR_TITLE" --unsafe-no-sandbox
+        run: node base/bin/swarm.mjs ci --cwd pr --base "$BASE_SHA" --title "$PR_TITLE" --registry "$REGISTRY" --unsafe-no-sandbox
 
       - name: Verify main
         if: github.event_name == 'push'

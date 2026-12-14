@@ -7,13 +7,39 @@ name: Release notes
     paths:
       - .github/release-drafter.yml
       - .github/workflows/release-drafter.yml
+      - package.json
+      - plugin/.claude-plugin/plugin.json
+      - plugin/skills/swarm/scripts/swarm/package.json
 
 permissions:
   contents: read
   pull-requests: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      number: ${{ steps.read.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /plugin/.claude-plugin/plugin.json
+            /plugin/skills/swarm/scripts/swarm/package.json
+      - id: read
+        name: Require one CLI and plugin version
+        run: |
+          version=$(jq -ser 'map(.version) | unique | if length == 1 then .[0] else error("Version mismatch") end' \
+            package.json plugin/.claude-plugin/plugin.json plugin/skills/swarm/scripts/swarm/package.json)
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "number=$version" >> "$GITHUB_OUTPUT"
+
   preview:
+    needs: version
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -23,16 +49,18 @@ jobs:
         with:
           config-name: release-drafter.yml@${{ github.sha }}
           dry-run: true
+          version: ${{ needs.version.outputs.number }}
           publish: false
           latest: false
       - name: Check the proposed release without executing PR text
         if: >-
-          ${{ !startsWith(steps.preview.outputs.tag_name, 'v') ||
+          ${{ steps.preview.outputs.tag_name != format('v{0}', needs.version.outputs.number) ||
           !contains(steps.preview.outputs.body, '## Changes since the last release') ||
           !contains(steps.preview.outputs.body, 'signed receipts') }}
         run: exit 1
 
   draft:
+    needs: version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'serg1210/swarm'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -46,5 +74,6 @@ jobs:
       - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
         with:
           config-name: release-drafter.yml
+          version: ${{ needs.version.outputs.number }}
           publish: false
           latest: false

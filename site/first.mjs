@@ -1,9 +1,15 @@
-import { homeRepo, targetCommand, validRepo } from './target-command.mjs';
+import { homeRepo, targetCommand, validRef, validRepo } from './target-command.mjs';
 import { taskLink, resolveTarget } from './target-links.mjs';
 // A page recommendation only. The CLI checks the live queue before offering a start.
 import { responseTarget } from './cards.mjs';
 
-const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
+// Retain a stale choice as well. The panel offers an explicit reset if it was taken.
+export function recommendedRef(id, state, preview, linked) {
+  if (state.selected === id && state.pickedRef) return state.pickedRef;
+  const { repo, ref } = linked || { repo: preview?.repo, ref: preview?.preview };
+  return validRef(ref) && id === repo + '#' + ref.split('/')[0] ? ref : null;
+}
+
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const rank = size => size === 'S' ? 0 : size === 'M' ? 1 : 2;
@@ -51,7 +57,7 @@ export function pullLinks(repo, n) {
 export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
   const refs = new URLSearchParams(search).getAll('task');
   if (refs.length > 1) return unavailable('This link specifies more than one task.');
-  if (refs.length && !refPattern.test(refs[0])) return unavailable('This link has an invalid task reference.');
+  if (refs.length && !validRef(refs[0])) return unavailable('This link has an invalid task reference.');
 
   const entries = projects.map(p => ({ project: p.id, repo: p.repo || homeRepo }));
   const choice = resolveTarget(search, entries);
@@ -63,7 +69,7 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
     if (pull) return `<h2>${esc(task.title)}</h2><p>${esc(choice.repo)} · ${esc(choice.ref)} is no longer open.</p><p>${pull} · <a href="?">Find another task</a></p>`;
   }
   const open = projects.filter(p => p.available !== false && p.availabilityKnown !== false && validRepo(p.repo || homeRepo)).flatMap(project => (project.tasks || [])
-    .filter(t => t.state === 'o' && typeof t.ref === 'string' && refPattern.test(t.ref) && t.ref.split('/')[0] === project.id)
+    .filter(t => t.state === 'o' && validRef(t.ref) && t.ref.split('/')[0] === project.id)
     .map(task => ({ project, task })));
   if (!open.length) {
     const reason = refs.length ? 'The linked task is missing or no longer open.' : 'No open tasks. Help find the next one.';
