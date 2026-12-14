@@ -234,7 +234,7 @@ test("removing a profile waits for its own gateway, and never touches another pr
   // Like the real gateway, not this process's child (a child would linger as a zombie).
   const daemon = (home, owner = home) => {
     const pid = Number(execFileSync('sh', ['-c', 'sleep 30 >/dev/null 2>&1 & echo $!']).toString());
-    t.after(() => alive(pid) && process.kill(pid, 'SIGKILL'));
+    t.after(() => { try { if (alive(pid)) process.kill(pid, 'SIGKILL'); } catch {} }); // gone already is fine
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, 'gateway.pid'), JSON.stringify({ pid, hermes_home: owner }));
     return pid;
