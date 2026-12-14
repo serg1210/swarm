@@ -107,10 +107,12 @@ export function rubricLine(rubric) {
  */
 export function verifiedEvidence(text, source) {
   const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-  const section = /^#+\s*Evidence\s*$([\s\S]*?)(?=^#+\s|^\s*VERDICT:|(?![\s\S]))/im.exec(String(text ?? ''))?.[1] ?? '';
+  // "## Evidence", "## Evidence:" or "**Evidence**", up to the next heading or the verdict.
+  const section = /^\s*(?:#+\s*|\*\*)Evidence:?(?:\*\*)?:?\s*$([\s\S]*?)(?=^\s*(?:#+\s|\*\*\w)|^\s*VERDICT:|(?![\s\S]))/im.exec(String(text ?? ''))?.[1] ?? '';
   const hay = squash(source);
-  // The first `...` on a line is the quote; what follows is the reviewer's own explanation.
-  const quote = (line) => squash(/`([^`]+)`/.exec(line)?.[1]);
+  // The first `...` on a line is the quote, unless it is the file name (`src/a.mjs`:3). What
+  // follows the quote is the reviewer's own explanation.
+  const quote = (line) => squash(/`([^`]+)`/.exec(line.replace(/^[-*]\s+`([\w./-]+)`(?=:\d)/, '- $1'))?.[1]);
   return section.split('\n').map((l) => l.trim())
     .filter((l) => quote(l).length >= 6 && hay.includes(quote(l)))
     .map((l) => l.slice(0, 300)).slice(0, 8);
@@ -122,7 +124,7 @@ export function verifiedEvidence(text, source) {
  * touch, such as a caller it forgot.
  */
 export async function quotable(dir, work, summary, parts) {
-  const cited = [...new Set([...String(summary ?? '').matchAll(/^\s*[-*]\s+([\w./-]+):\d/gm)].map((m) => m[1]))].slice(0, 8);
+  const cited = [...new Set([...String(summary ?? '').matchAll(/^\s*[-*]\s+`?([\w./-]+)`?:\d/gm)].map((m) => m[1]))].slice(0, 8);
   const files = await Promise.all(cited.map((f) => git(dir, ['show', `${work}:${f}`], { maxBuffer: 8 * 1024 * 1024 }).catch(() => '')));
   return [...parts, ...files].join('\n');
 }

@@ -1262,6 +1262,7 @@ const commands = {
   async boost(args) {
     // Checked before anything else is read, so a typo costs nothing.
     if (args._.length) throw new RangeError('Unexpected boost argument. Use --usd <amount> or --unlimited.');
+    checkTier(args.tier);
     const { unlimited, totalUsd } = parseBoostAmount({ usd: args.usd, unlimited: args.unlimited });
     const attempts = Number(args.attempts ?? 2);
     if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('--attempts must be a positive integer.');
@@ -1432,7 +1433,6 @@ const commands = {
     await maintainPass(ctx, runner, args);
   },
 
-  /** Maintainers: offer a task again after rejected submissions parked it. */
   /**
    * The step after a merge. Run in a checkout of the default branch (CI does, when its checks
    * fail there): exits 3 when the submission merged at --head broke checks that passed before it.
@@ -1472,6 +1472,7 @@ const commands = {
     process.exitCode = 3;
   },
 
+  /** Maintainers: offer a task again after rejected submissions parked it. */
   async reopen(args) {
     const ref = args._[0];
     if (!ref) throw new Error('Usage: swarm reopen <project/task>');

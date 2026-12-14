@@ -6,10 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { signDoc, fingerprint } from '../src/identity.mjs';
 import { overlapWarnings } from '../src/lint.mjs';
 import { buildPrompt } from '../src/worker.mjs';
-import { reviewPrompt, verifiedEvidence } from '../src/review.mjs';
+import { reviewPrompt, verifiedEvidence, quotable } from '../src/review.mjs';
 import { withdrawIfRejected } from '../src/merge.mjs';
 import { STATES, payload } from '../src/dispatch.mjs';
 import { pickTask, pickWeight, fitsTier, checkTier } from '../src/pick.mjs';
@@ -71,8 +73,32 @@ test('only what a review quotes from the change reaches the next worker', () => 
   assert.deepEqual(verifiedEvidence('Looks right.\n\n## Evidence\n\n## Scores\ncorrectness: 5\nVERDICT: APPROVE', source), []);
   assert.deepEqual(verifiedEvidence('`const unused = 1;` outside any evidence section\nVERDICT: REJECT', source), []);
   assert.deepEqual(verifiedEvidence(null, source), []);
+  // The ways a model writes the heading and the file name still count.
+  for (const heading of ['## Evidence:', '**Evidence**', '**Evidence:**', '### evidence']) {
+    assert.deepEqual(verifiedEvidence(`Notes.\n\n${heading}\n- \`src/first.mjs\`:2: \`const unused = 1;\` is dead code\n\n**Scores**\ncorrectness: 3\nVERDICT: REJECT`, source), ['- `src/first.mjs`:2: `const unused = 1;` is dead code'], heading);
+  }
   assert.equal(verifiedEvidence('## Evidence\n' + Array.from({ length: 20 }, () => '- `const unused = 1;` again').join('\n'), source).length, 8);
   assert.match(reviewPrompt({ project: project(), task, diffText: '+x' }), /## Evidence[\s\S]*Only these lines reach the next worker/);
+});
+
+test('a quote may come from a file the review names, as it is at the submitted commit', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-quotable-'));
+  const sh = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' } }).trim();
+  try {
+    sh('init', '-q', '-b', 'main');
+    fs.mkdirSync(path.join(dir, 'src'));
+    fs.writeFileSync(path.join(dir, 'src/caller.mjs'), 'const limit = options.maxLen;\n');
+    sh('add', '-A');
+    sh('commit', '-q', '-m', 'work');
+    const work = sh('rev-parse', 'HEAD');
+    const review = '## Evidence\n- src/caller.mjs:1: `const limit = options.maxLen;` still reads the old name\n- `src/caller.mjs`:1: `const limit = options.maxLen;` again\n- ../../etc/hosts:1: `localhost` outside\n- -c:1: `core.editor` a flag\n- src/missing.mjs:1: `nothing here at all` no such file';
+    const source = await quotable(dir, work, review, ['+renamed: maxLength', 'The task.']);
+    assert.match(source, /^\+renamed: maxLength\nThe task\.\nconst limit = options\.maxLen;/);
+    assert.doesNotMatch(source, /localhost/);
+    assert.equal(verifiedEvidence(review, source).length, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('a withdrawn submission carries the checked quotes, or the notes of a review that recorded none', async () => {
@@ -116,6 +142,22 @@ test('a model is offered the work its tier fits', () => {
   assert.equal(checkTier('frontier'), 'frontier');
   assert.throws(() => checkTier('huge'), /Unknown tier "huge"\. Use small, standard, frontier\./);
   assert.throws(() => checkTier('constructor'), /Unknown tier/);
+});
+
+test('a volunteer declares the tier once, and a name that is not a tier is refused', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-tier-'));
+  const swarm = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/swarm.mjs', import.meta.url)), ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', SWARM_HOME: home } });
+  try {
+    const bad = swarm('init', '--handle', 't', '--tier', 'huge');
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stdout + bad.stderr, /Unknown tier "huge"/);
+    assert.equal(swarm('init', '--handle', 't', '--tier', 'small').status, 0);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).tier, 'small');
+    const boost = swarm('boost', '--usd', '5', '--tier', 'huge');
+    assert.match(boost.stdout + boost.stderr, /Unknown tier "huge"/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('lint warns when an open task builds on another open task', () => {

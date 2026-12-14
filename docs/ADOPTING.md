@@ -259,8 +259,10 @@ To hear when a merged submission breaks the default branch, also copy
 `swarm recover`, which compares the checks before and after that merge. If the merge broke them, it
 pushes a branch that reverts it and opens an issue with a link that opens the pull request.
 Merging that pull request removes the receipt, so the task is offered again. A merge onto a branch
-that was already failing is left alone. You can run `swarm recover` in a checkout yourself; it
-exits with code 3 when the last merge is to blame.
+that was already failing is left alone. As with `swarm-verify`, replace `node before/bin/swarm.mjs`
+with `npx -y github:serg1210/swarm#<commit>` in your repository and drop the worktree line above
+it. You can run `swarm recover` in a checkout yourself; it exits with code 3 when the last merge is
+to blame.
 
 In your branch protection settings for the default branch:
 
