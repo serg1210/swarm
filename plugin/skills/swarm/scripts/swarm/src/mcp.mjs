@@ -29,7 +29,7 @@ import { jobProgress, statusLine } from './briefing.mjs';
 import { BOOST_MAX_USD, BOOST_MIN_USD, parseBoostAmount } from './boost.mjs';
 import { skillUpdate } from './update.mjs';
 import { readHistory, lastProblem } from './history.mjs';
-import { targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherProject, gatherStats, paceOn, checkBoostBudget } from './cli.mjs';
+import { parseArgs, targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherProject, gatherStats, paceOn, checkBoostBudget } from './cli.mjs';
 import { sponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 import { renderStats } from './stats.mjs';
@@ -114,9 +114,9 @@ const snapshots = new Map();
 const snapshotKey = (repo, project) => JSON.stringify([repo, project]);
 let inviteProjects;
 let selectionVersion = 0;
-async function projectBriefing(args, probeQuota) {
+async function projectBriefing(args, probeQuota, markShipped = false) {
   const version = selectionVersion;
-  const briefing = await gatherBriefing({ args, probeQuota, identity: await identity(), onProject(repo, snapshot) {
+  const briefing = await gatherBriefing({ args, probeQuota, markShipped, identity: await identity(), onProject(repo, snapshot) {
     if (snapshots.size >= 32) snapshots.delete(snapshots.keys().next().value);
     snapshots.set(snapshotKey(repo, snapshot.project), snapshot);
   } });
@@ -132,10 +132,12 @@ async function projectBriefing(args, probeQuota) {
 }
 
 /** Offers for the end of a run: from a fresh briefing (one small quota probe) and the current stats. */
-async function afterRun() {
-  const briefing = await projectBriefing({}, true);
+async function afterRun(job) {
+  const args = parseArgs(readJson(path.join(jobsDir(), `${job}.json`)).args || []);
+  const briefing = await projectBriefing({ repo: args.repo, project: args.project }, true, !args['dry-run']);
   const stats = await gatherStats().catch(() => null);
-  return nextOffers({ briefing, stats });
+  // Reuse the selected project's forecast and receipt costs from this fresh briefing.
+  return nextOffers({ briefing, stats, boostEffects: briefing.boostEffects, shipped: briefing.shipped });
 }
 
 async function showProject(a) {
@@ -192,7 +194,7 @@ function startJob(kind, args, options = {}) {
   const resultFile = args[0] === 'run' ? path.join(jobsDir(), id + '.result') : null;
   const out = resultFile ? fs.openSync(resultFile, 'w') : fd;
   if (resultFile) args.push('--json');
-  const child = spawn(process.execPath, [process.argv[1], ...args], { detached: true, stdio: ['ignore', out, fd], env: { ...process.env, NO_COLOR: '1' } });
+  const child = spawn(process.execPath, [process.argv[1], ...args], { detached: true, stdio: ['ignore', out, fd], env: { ...process.env, NO_COLOR: '1', SWARM_MCP_JOB: '1' } });
   if (out !== fd) fs.closeSync(out);
   fs.closeSync(fd);
   const job = { id, kind, pid: child.pid, args, log, resultFile, ...options, startedAt: new Date().toISOString() };
@@ -417,7 +419,7 @@ export const TOOLS = [
       model: str('Model name passed to the agent CLI.'),
       runner: { type: 'string', enum: agentNames },
       dry_run: { type: 'boolean', description: 'Do everything locally and push nothing.' },
-      boost_usd: { type: 'number', minimum: BOOST_MIN_USD, maximum: BOOST_MAX_USD, description: `Boost: spend this many dollars (at least ${BOOST_MIN_USD}, at most ${BOOST_MAX_USD}) right now, on top of leftover quota, ignoring the leftover rules. Claude runner only (the others report no plan cost). Only when the user asked for it and confirmed the amount and scope. Not with boost_unlimited.` },
+      boost_usd: { type: 'number', minimum: BOOST_MIN_USD, maximum: BOOST_MAX_USD, description: `Boost: spend this many dollars (${BOOST_MIN_USD} to ${BOOST_MAX_USD}) right now, on top of leftover quota, ignoring the leftover rules. Small amounts allow fewer attempts. Claude runner only (the others report no plan cost). Only when the user asked for it and confirmed the amount and scope. Not with boost_unlimited.` },
       boost_unlimited: { type: 'boolean', description: 'Boost with no dollar limit: run tasks one after another right now until the plan is rate limited or a window is used up, the scope has nothing open, or two runs in a row fail. Claude runner only. Only when the user asked for it and confirmed the scope. Not with boost_usd.' },
       feature: str('With boost_usd or boost_unlimited: only tasks of this feature.'),
       milestone: str('With boost_usd or boost_unlimited: only tasks of this milestone (its id, as swarm_stats shows it).'),
@@ -464,7 +466,7 @@ export const TOOLS = [
         const file = path.join(jobsDir(), `${a.job}.after.json`);
         let after = readJson(file, null);
         if (!after) {
-          after = await afterRun().catch(() => null);
+          after = await afterRun(a.job).catch(() => null);
           if (after) writeJson(file, after);
         }
         if (after) status.after = after;

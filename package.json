@@ -1,10 +1,10 @@
 {
   "name": "swarm-at-home",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Put spare Claude Code / Codex subscription quota to work on verified open-source tasks. Your agent runs on your machine under your own login; results are sandbox-verified, signed and peer-reviewed.",
   "type": "module",
   "bin": { "swarm": "bin/swarm.mjs" },
-  "files": ["bin", "src", "site/forecast.mjs", "site/pace.mjs", "README.md", "LICENSE"],
+  "files": ["bin", "src", "site/forecast.mjs", "site/pace.mjs", "site/promise.mjs", "README.md", "LICENSE"],
   "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test test/*.test.mjs gtm/test/*.test.mjs && node scripts/delivered-tests.mjs",

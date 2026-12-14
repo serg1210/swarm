@@ -132,7 +132,8 @@ swarm run --runner codex
 Three differences from the Claude runner:
 
 - Codex reads and edits through a shell inside its own sandbox (no network, writes confined to
-  the task's clone). The Claude runner gets file tools and no shell at all.
+  the task's clone, no reads elsewhere in your home directory). The Claude runner gets file tools
+  and no shell at all. This needs Codex 0.131.0 or later; Swarm refuses older versions.
 - `swarm quota --runner codex` uses the newest plain or compressed rollout under
   `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Swarm examines the last MiB,
   ignores samples older than 15 minutes and discards expired windows. Compressed

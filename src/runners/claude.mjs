@@ -100,6 +100,10 @@ export async function runAgent({ cwd, prompt, model, budgetUsd, effort, timeoutM
   const parsed = parseStream(res.stdout);
   parsed.transcript = keepTail(`${parsed.transcript}\n${res.stderr}`);
   if (res.timedOut) return { ...parsed, ok: false, started: undefined, error: 'agent timed out' }; // a timeout is never a setup problem
+  if (res.code !== 0 && parsed.ok) {
+    parsed.ok = false;
+    parsed.error = res.stderr.trim().split('\n').slice(-3).join(' ') || `claude exited ${res.code}`;
+  }
   if (!parsed.ok && !parsed.error) parsed.error = (res.stderr || res.stdout).trim().split('\n').slice(-3).join(' ') || `claude exited ${res.code}`;
   return { ...parsed, runner: name };
 }

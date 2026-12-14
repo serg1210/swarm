@@ -84,6 +84,18 @@
       "tasks": ["queue-next-step", "lint-empty-paths", "task-outcome-fields", "schedule-task-limit", "review-in-brief"] },
     { "id": "1.0", "opened": "2026-12-12", "title": "v1.0 Promises",
       "benefit": "Every version shows its promise date next to the live forecast, and agents finish one version at a time",
+      "delivery": {
+        "audience": "Volunteers choosing a task and maintainers planning a release",
+        "evaluator": "Independent Swarm release reviewer",
+        "url": "https://serg1210.github.io/swarm/",
+        "openedAt": "2026-12-13T01:04:30.404Z",
+        "targetAt": "2026-12-13T11:34:01.894Z",
+        "scenarios": [
+          "Open Versions on the deployed board and compare the original 1.0 target with CLI stats.",
+          "Compare equal tasks in consecutive versions and confirm the current version gets twice the weight.",
+          "Check that lint accepts ten tasks in one milestone and rejects eleven."
+        ]
+      },
       "tasks": ["focus-current-version", "token-effort", "version-promise", "promise-display", "version-lint"] },
     { "id": "1.1", "opened": "2026-12-12", "title": "v1.1 Ship day",
       "benefit": "A shipped version gets release notes and credits, and everyone who built it hears about it",

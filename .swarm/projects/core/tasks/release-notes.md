@@ -3,12 +3,12 @@ title: Write release notes with credits when a version ships
 outcome: A shipped version gets notes that say what it gives users, how early it came and who built it
 feature: "Ship day"
 status: blocked
+deliveredBy: maintainer
 size: M
 paths: ["src/release.mjs", "src/cli.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/release-notes.test.mjs"]
 ---
 
-Blocked until `core/version-promise` is merged: it reads the `promise` that task adds.
 ## Goal
 
 When a version completes, its card turns grey and says "Shipped". There are no notes, no

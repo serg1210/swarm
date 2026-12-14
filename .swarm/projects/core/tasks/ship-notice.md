@@ -3,12 +3,12 @@ title: Tell each contributor when a version they built ships
 outcome: A volunteer hears "your task shipped in v1.0, 3 days early" on their next run, with a line they can share
 feature: "Ship day"
 status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["src/ship-notice.mjs", "src/offers.mjs", "src/briefing.mjs", "src/cli.mjs", "src/mcp.mjs", "test/**"]
 verify: ["node --test .swarm/projects/core/tasks/ship-notice.test.mjs"]
 ---
 
-Blocked until `core/version-promise` is merged: it reads the `promise` that task adds.
 ## Goal
 
 The steepest drop in open-source contributor retention comes in the first 30 days after a

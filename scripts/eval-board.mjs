@@ -29,6 +29,8 @@ get('dock').querySelector=()=>pane;
 
 document.hidden=false;
 Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null,setItem(){}}});
+const tab=new Map();
+Object.defineProperty(globalThis,'sessionStorage',{value:{getItem:k=>tab.get(k)??null,setItem:(k,v)=>tab.set(k,String(v)),removeItem:k=>tab.delete(k)}});
 Object.defineProperty(globalThis,'navigator',{value:{locks:{request:(k,fn)=>fn()}}});
 const data={generatedAt:new Date().toISOString(), recent:[], byProject:{},
  fame:[{handle:'past-builder', rank:1, tasks:1, linesChanged:12, costUsd:0, badges:[]}],
@@ -109,13 +111,27 @@ try {
   assert.match(get('stream').innerHTML,/step 1 of 5/);
   assert.equal(launches,0);
   assert.equal(location.hash,'');
+  assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);
   assert.match(get('dock').innerHTML,/Agree and start/);
+  // With the read budget used up, the card and the panel both offer the paired task from the snapshot,
+  // the panel says the computer checks availability, and the start goes through without GitHub reads.
+  boardTest.samples.pulls.failed = true;
+  boardTest.render();
+  assert.match(get('first-task').innerHTML,/<h2>Try<\/h2>.*core\/ready.*paired/s);
+  assert.match(get('dock').innerHTML,/Agree and start.*checks availability before starting/s);
+  boardTest.S.layer = 'Tasks';
+  boardTest.render();
+  assert.doesNotMatch(get('dock').innerHTML,/Work on this/);
+  boardTest.S.layer = 'Contribute';
+  boardTest.render();
   const timer = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...args) => ms === 60100 ? undefined : timer(fn,ms,...args);
   await Promise.all([boardTest.work(),boardTest.work()]);
   await new Promise(resolve=>setImmediate(resolve));
   globalThis.setTimeout = timer;
+  boardTest.samples.pulls.failed = false;
   assert.equal(launches,1);
+  assert.equal(tab.size,0);
   assert.match(get('join-status').innerHTML,/Waiting for GitHub/);
   assert.doesNotMatch(get('dock').innerHTML,/Agree and start/);
   console.log('Paired page waited for consent, sent the selected Codex task once, and waited for GitHub.');
