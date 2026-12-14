@@ -163,12 +163,19 @@ export function hermesRoot(base = process.env) {
   return root;
 }
 
-function alive(pid) {
+export function alive(pid) {
   try {
     process.kill(pid, 0);
-    return true;
   } catch (e) {
     return e.code === 'EPERM';
+  }
+  // A zombie still answers signal 0, and under an init that never reaps (a bare container) it stays one.
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // A zombie leader with live threads is still running: only a single-thread zombie is gone.
+    return stat[stat.lastIndexOf(')') + 2] !== 'Z' || fs.readdirSync(`/proc/${pid}/task`).length > 1;
+  } catch {
+    return true; // No /proc (macOS): signal 0 is the answer.
   }
 }
 
