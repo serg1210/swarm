@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { permissionProfile, versionProblem, agentEnv, buildArgs as codexArgs, userTmpRoots } from '../src/runners/codex.mjs';
+import { permissionProfile, versionProblem, agentEnv, buildArgs as codexArgs, userTmpRoots, codexInstall, sandboxProblem } from '../src/runners/codex.mjs';
 import { pruneWork } from '../src/repo.mjs';
 import { buildArgs as claudeArgs } from '../src/runners/claude.mjs';
 
@@ -56,7 +56,7 @@ test('the Codex profile reads and writes only the clone and its temp directory',
     }
     assert.notEqual(sh(p, `echo x > ${JSON.stringify(path.join(root, 'w.txt'))}`).status, 0, `no write beside the clone ${what}`);
     assert.notEqual(sh(p, 'echo x > .git/hooktest').status, 0, `.git is read-only ${what}`);
-    assert.equal(sh(p, 'echo x > out.txt').status, readOnly ? 1 : 0, `clone writable unless read-only ${what}`);
+    assert.equal(sh(p, 'echo x > out.txt').status === 0, !readOnly, `clone writable unless read-only ${what}`);
     const node = sh(p, `${JSON.stringify(process.execPath)} tmp.test.mjs`);
     assert.equal(node.status, 0, `node can make temp files in $TMPDIR ${what}: ${node.stderr}`);
   }
@@ -147,6 +147,52 @@ test('pruning keeps a held submission when the work folder is given as a relativ
   fs.writeFileSync(path.join(home, 'outbox', 'a.json'), JSON.stringify({ workDir: held }));
   pruneWork(path.relative(process.cwd(), path.join(home, 'work', 'slug')), { home });
   assert.ok(fs.existsSync(held));
+});
+
+test('the Codex install stays readable: on Linux its sandbox runs the Codex binary', (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-install-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const pkg = path.join(root, '.npm-global', 'lib', 'node_modules', '@openai', 'codex');
+  fs.mkdirSync(path.join(pkg, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(pkg, 'bin', 'codex.js'), '');
+  const bin = path.join(root, '.npm-global', 'bin');
+  fs.mkdirSync(bin);
+  fs.symlinkSync(path.join(pkg, 'bin', 'codex.js'), path.join(bin, 'codex'));
+  assert.deepEqual(codexInstall(['/nonexistent', bin], root), [pkg]);
+  assert.deepEqual(codexInstall(['/nonexistent'], root), []);
+  // Never home, a folder right in it, or one with sign-ins or keys.
+  const put = (file, link) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ''); if (link) { fs.mkdirSync(link, { recursive: true }); fs.symlinkSync(file, path.join(link, 'codex')); } };
+  put(path.join(root, '.codex', 'codex'));
+  assert.deepEqual(codexInstall([path.join(root, '.codex')], root), [], '~/.codex/codex');
+  put(path.join(root, '.local', 'share', 'codex'), path.join(root, 'shbin'));
+  assert.deepEqual(codexInstall([path.join(root, 'shbin')], root), [], 'a link into ~/.local/share');
+  put(path.join(root, '.local', 'share', 'tools', 'bin', 'codex'), path.join(root, 'shbin2'));
+  assert.deepEqual(codexInstall([path.join(root, 'shbin2')], root), [], 'deeper inside ~/.local/share');
+  put(path.join(root, 'codex'));
+  assert.deepEqual(codexInstall([root], root), [], '~/codex');
+  put(path.join(root, 'x', 'codex'), path.join(root, 'xbin'));
+  assert.deepEqual(codexInstall([path.join(root, 'xbin')], root), [], 'a folder right in home');
+  put(path.join(root, '.local', 'bin', 'codex'));
+  assert.deepEqual(codexInstall([path.join(root, '.local', 'bin')], root), [path.join(root, '.local', 'bin')], '~/.local/bin is fine');
+  const clone = path.join(root, 'work', 'task');
+  fs.mkdirSync(clone, { recursive: true });
+  const p = permissionProfile({ cwd: clone, tmpDir: `${clone}-tmp`, home: root, tmpRoots: [], binDirs: [bin], readDirs: codexInstall([bin], root) });
+  assert.ok(!p.includes(`${JSON.stringify(path.join(root, '.npm-global'))}="none"`), 'the install is not closed');
+  assert.ok(p.includes(`${JSON.stringify(path.join(root, '.npm-global', 'bin'))}="none"`), 'its neighbours are');
+});
+
+test('a Codex sandbox that cannot start here refuses the run before any model call', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-sbx-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const stub = (body) => fs.writeFileSync(path.join(dir, 'codex'), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  const check = () => sandboxProblem(dir, ['exec', '-c', 'default_permissions="swarm"', '-C', dir, '-'], { PATH: `${dir}:/usr/bin:/bin` });
+  stub('[ "$1 $2 $3" = "sandbox -P swarm" ] && exit 0; exit 9');
+  assert.equal(await check(), null);
+  stub("echo \"bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\" >&2; exit 1");
+  assert.match(await check(), /does not start on this machine.*RTM_NEWADDR.*user namespaces/);
+  assert.match(await check(), /sudo sysctl kernel\.apparmor_restrict_unprivileged_userns=0.*seccomp=unconfined/);
+  stub("echo \"error: unexpected argument '-P' found\" >&2; exit 2");
+  assert.equal(await check(), null);
 });
 
 test('the Claude runner keeps its file tools inside the working directory', () => {

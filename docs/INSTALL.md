@@ -134,6 +134,9 @@ Three differences from the Claude runner:
 - Codex reads and edits through a shell inside its own sandbox (no network, writes confined to
   the task's clone, no reads elsewhere in your home directory). The Claude runner gets file tools
   and no shell at all. This needs Codex 0.131.0 or later; Swarm refuses older versions.
+  On Linux, Codex's sandbox uses bubblewrap, which needs unprivileged user namespaces. Ubuntu
+  23.10 and later restrict them by default, and Docker's default seccomp profile blocks them.
+  Swarm checks that the sandbox starts before each task and refuses the task if it does not.
 - `swarm quota --runner codex` uses the newest plain or compressed rollout under
   `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Swarm examines the last MiB,
   ignores samples older than 15 minutes and discards expired windows. Compressed
