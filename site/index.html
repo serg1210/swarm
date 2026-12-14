@@ -285,10 +285,11 @@ main > footer p { margin: 0 0 var(--space-2); }
 .sq, .bin { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; cursor: crosshair; }
 .sq::before, .bin { height: 14px; margin-top: 2px; }
 .sq::before { content: ""; position: absolute; inset: 0 1px auto; border-radius: 2px; }
-.compact .sq::before { inset-inline: 0 .75px; border-radius: 1px; }
+/* Separate adjacent tasks while leaving room for narrow columns. */
+.bin + .bin { box-shadow: -0.5px 0 var(--color-surface); }
 .bin { display: flex; flex-direction: column; pointer-events: none; }
 .sq.m::before, .slice.m { background: var(--color-progress-done); }
-.sq.o::before, .slice.o { background: var(--color-progress-open); }
+.sq.o::before, .slice.o, .lg.o { background: var(--color-progress-open); box-shadow: inset 0 0 0 1px #657562; }
 .sq.r::before, .slice.r { background: var(--color-review); }
 .sq.w::before, .slice.w { background: var(--color-active); }
 .sq.q::before, .slice.q, .lg.q { background: repeating-linear-gradient(135deg, var(--color-text-muted) 0 2px, var(--color-surface-alt) 2px 4px); }
@@ -841,7 +842,7 @@ input, textarea { min-width: 0; }
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
     "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
     "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
-    "./project-list.mjs": "./project-list.mjs?v=a9079ccb243f",
+    "./project-list.mjs": "./project-list.mjs?v=c92ec01243a6",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
@@ -1878,13 +1879,15 @@ input, textarea { min-width: 0; }
     if (el.matches(square)) return showTip(el);
     const line = el.closest('[data-locate]');
     if (line) {
-      const bar = line.closest('[data-pid]').querySelector('.bar-sq');
+      const bar = line.closest('[data-pid]')?.querySelector('.bar-sq');
       const ref = line.dataset.locate;
       const input = bar?.querySelector('.scrub');
       if (input) {
         const strip = strips.get(input);
-        selectSlice(input, strip, strip.tasks.findIndex(t => t.ref === ref));
-        return input.focus();
+        const index = strip?.tasks.findIndex(t => t.ref === ref) ?? -1;
+        if (index < 0) return closeTip();
+        restoreFocus(input);
+        return inspectSlice(input, index);
       }
       return [...(bar?.querySelectorAll('.sq') || [])].find(b => b.dataset.ref === ref)?.focus();
     }

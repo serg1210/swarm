@@ -87,14 +87,15 @@ function progress(p, group, mode) {
   const id = 'sq-' + group + '-' + (p.key ? esc(p.key) + '-' : '');
   const attrs = 'aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"';
   const label = `Tasks in ${esc(p.name)}. Use arrow keys to move.`;
-  const dense = tasks.length > 100;
+  // At the narrowest desktop width (170px), only seven 24px targets fit.
+  const dense = tasks.length > 7;
   const pieces = dense ? columns(tasks, goal) +
     `<input type="range" class="scrub" id="${id}cursor" min="0" max="${tasks.length - 1}" value="0" step="1"
       data-ref="${esc(tasks[0].ref)}" aria-label="${label}" aria-valuetext="${esc(taskLabel(tasks[0], goal))}" ${attrs}>`
     : tasks.map((t, i) => `<button type="button" id="${id}${esc(t.ref)}" class="sq ${stateOf(t)}${goal.has(t.ref) ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(taskLabel(t, goal))}" ${attrs}></button>`).join('');
   return `<div class="progress-text num"><b>${pct}%</b><span>${p.merged} / ${tasks.length} merged</span></div>
     <div class="merged-track" aria-hidden="true"><i style="width:${ratio}%"></i></div>
-    <div class="bar-sq${dense ? ' dense' : tasks.length > 20 ? ' compact' : ''}" role="group" aria-label="${label}">${pieces}</div>`;
+    <div class="bar-sq${dense ? ' dense' : ''}" role="group" aria-label="${label}">${pieces}</div>`;
 }
 
 // The same GitHub activity is shown in all three views.

@@ -241,7 +241,10 @@ for (const size of [62, 1200]) {
     if (page.viewportSize().width >= 1200) {
       expect(await row.locator('.desc').evaluate(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
     }
-    const target = size > 100 ? strip.locator('input') : strip.locator('button').first();
+    const target = strip.locator('input');
+    await expect(target).toHaveAttribute('max', String(size - 1));
+    expect(await target.evaluate(el => el.offsetHeight >= 24 && el.offsetWidth >= 24)).toBe(true);
+    if (size === 62) await expect(strip.locator('.slice.o').first()).not.toHaveCSS('box-shadow', 'none');
     await target.focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#piece-title')).toHaveText('Item 1');

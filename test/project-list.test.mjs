@@ -204,3 +204,11 @@ test('only task-bound work has a strip shortcut, and activity text stays escaped
   assert.equal(row.match(/data-locate="core\/t2"/g).length, 1);
   assert.doesNotMatch(row, /<img>/);
 });
+
+test('narrow strips switch to a single keyboard target before buttons shrink below 24px', () => {
+  const list = Array.from({ length: 8 }, (_, i) => ({ ref: 'core/item-' + i, title: 'Item ' + i, state: 'o' }));
+  assert.equal(projectCard({ ...p, tasks: list.slice(0, 7), merged: 0 }).match(/class="sq o/g).length, 7);
+  const strip = projectCard({ ...p, tasks: list, merged: 0 });
+  assert.match(strip, /class="scrub"[^>]+max="7"/);
+  assert.equal(strip.match(/class="slice o"/g).length, 8);
+});
