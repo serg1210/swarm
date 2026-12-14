@@ -3,7 +3,7 @@
 // maintainers' merged versions.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, must, run } from './util.mjs';
+import { SWARM_HOME, ensureDir, must, run, readJson } from './util.mjs';
 import { git } from './verify.mjs';
 import { loadProjects } from './project.mjs';
 import { stageRelease } from './update.mjs';
@@ -62,9 +62,34 @@ export async function syncMirror(repo) {
   return { dir, branch, base, projects: loadProjects(dir) };
 }
 
+const STALE_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Remove work directories in `parent` untouched for a week that no held submission and no active
+ * connector session still uses: failed runs leave theirs for inspection. Fewer neighbours also
+ * keep the Codex profile, which closes each of them by name, small.
+ */
+export function pruneWork(parent, { home = SWARM_HOME, now = Date.now() } = {}) {
+  const inUse = new Set();
+  for (const [sub, live] of [['outbox', () => true], ['sessions', (e) => e.status === 'active']]) {
+    const d = path.join(home, sub);
+    for (const f of fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith('.json')) : []) {
+      const e = readJson(path.join(d, f), null);
+      if (typeof e?.workDir === 'string' && live(e)) inUse.add(path.resolve(e.workDir));
+    }
+  }
+  for (const name of fs.existsSync(parent) ? fs.readdirSync(parent) : []) {
+    const p = path.join(parent, name);
+    try {
+      if (!inUse.has(p) && now - fs.statSync(p).mtimeMs > STALE_MS) fs.rmSync(p, { recursive: true, force: true });
+    } catch {} // gone already, or not ours to remove: leave it
+  }
+}
+
 /** Fresh clone for one unit of work. Agents never run inside the mirror or the user's own repos. */
 export async function makeWorkDir(repo, mirror, { name, commit, branch }) {
   const dir = path.join(SWARM_HOME, 'work', repo.slug, `${name}-${Date.now().toString(36)}`);
+  pruneWork(path.dirname(dir));
   ensureDir(path.dirname(dir));
   await must('git', ['clone', '--quiet', '--no-checkout', mirror.dir, dir]);
   await git(dir, ['remote', 'set-url', 'origin', repo.url]);
