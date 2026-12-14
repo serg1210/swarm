@@ -842,14 +842,14 @@ body.driver-active .dock.on { display:none; }
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
     "./join-confirm.mjs": "./join-confirm.mjs?v=b74a0af3ddc4",
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
-    "./join-project.mjs": "./join-project.mjs?v=90365518ca8a",
+    "./join-project.mjs": "./join-project.mjs?v=302f9db8a2c7",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=50bc2ed555c4",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
     "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
     "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
-    "./project-list.mjs": "./project-list.mjs?v=97147f3fc251",
+    "./project-list.mjs": "./project-list.mjs?v=a2aa4644eac4",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
@@ -1276,7 +1276,8 @@ body.driver-active .dock.on { display:none; }
     if (selected) {
       const scroll = dock.querySelector('.d-body')?.scrollTop || 0;
       // A paired task can start without fresh GitHub reads. Its local start checks the board itself.
-      const pane = pairMatches(selected, S.pickedRef) ? openPaired(selected, S.pickedRef) : selected;
+      // Only the start panel uses it, so Tasks and Overview never show unchecked availability.
+      const pane = S.layer === 'Contribute' && pairMatches(selected, S.pickedRef) ? openPaired(selected, S.pickedRef) : selected;
       const next = selectedTask(pane, S.pickedRef);
       if (S.layer === 'Contribute' && next) S.pickedRef = next.ref;
       const result = S.layer === 'Contribute' && S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref
@@ -1459,7 +1460,7 @@ body.driver-active .dock.on { display:none; }
       setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
       S.joinStatus = paired ? 'Delivery unconfirmed. Check your terminal before retrying. If nothing started, allow local access and try again.'
-        : 'This pairing link was already used or has expired. Run swarm connect again for a new link.';
+        : 'This link expired or was already used. Run swarm connect again. If your browser blocked local network access, allow it first.';
     }
     render();
     poll();

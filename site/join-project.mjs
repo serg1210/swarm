@@ -13,11 +13,19 @@ export function pairedLauncher(fragment, request, accepted, gone = () => {}) {
   const match = /^#pair=(\d{4,5})\.([a-f0-9]{64})$/.exec(fragment);
   if (!match || Number(match[1]) > 65535 || Number(match[1]) < 1024) return null;
   return makeLauncher(async choice => {
-    const r = await request('http://127.0.0.1:' + match[1] + '/start', {
+    let r;
+    try {
+      r = await request('http://127.0.0.1:' + match[1] + '/start', {
       method: 'POST', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + match[2] },
       body: JSON.stringify(choice), signal: AbortSignal.timeout(60000), // time to answer the browser's local network prompt
-    });
+      });
+    } catch (error) {
+      // The local server stops listening once its link is used or expires, so a refused connection
+      // (a TypeError) ends the pairing. A timeout means an unanswered prompt and keeps it for a retry.
+      if (error?.name === 'TypeError') gone();
+      throw error;
+    }
     if (r.status === 410) gone(); // used or expired: a retry cannot succeed
     if (r.status !== 202) return false;
     const { login } = await r.json();

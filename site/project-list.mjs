@@ -281,6 +281,7 @@ function join(p, picked, runner, paired, result) {
     <label>Use <select id="runner">${Object.entries(runnerLabels).map(([k, label]) => `<option value="${k}"${runner === k ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
     <p class="small">Your AI quota covers one attempt to make this change and run the project checks. Starting may publish a fork and progress updates under your GitHub account. If checks pass, your AI can open a public pull request for review.</p>
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
+    ${paired && p.availabilityKnown === false ? '<p class="small">Your computer checks availability before starting.</p>' : ''}
     <details${paired ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>
       <p class="small">Sign in to GitHub CLI and your AI on a computer. Run this in Terminal, review the preview and open the private link it prints. Allow local access if prompted.</p>
       <div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn copy" type="button" data-copy="cmd">Copy</button></div>

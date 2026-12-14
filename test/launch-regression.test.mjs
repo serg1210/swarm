@@ -159,6 +159,13 @@ test('a pairing survives a reload of the same task link until it is used or expi
   const choice = { repo: 'org/app', ref: 'core/a', runner: 'codex' };
   assert.equal((await contribute(choice, [{ ...choice, state: 'open' }], true, used)).state, 'fallback');
   assert.equal(gone, 1);
+  // A closed local server refuses the connection (fetch throws a TypeError); a timeout keeps the pairing.
+  const closed = pairedLauncher(hash, async () => { throw new TypeError('Failed to fetch'); }, assert.fail, () => gone++);
+  assert.equal((await contribute(choice, [{ ...choice, state: 'open' }], true, closed)).state, 'fallback');
+  assert.equal(gone, 2);
+  const slow = pairedLauncher(hash, async () => { throw new DOMException('timed out', 'TimeoutError'); }, assert.fail, () => gone++);
+  assert.equal((await contribute(choice, [{ ...choice, state: 'open' }], true, slow)).state, 'fallback');
+  assert.equal(gone, 2);
 });
 
 test('a paired task can start when the hourly GitHub read budget is used up', () => {
@@ -167,7 +174,8 @@ test('a paired task can start when the hourly GitHub read budget is used up', ()
   const panel = (project, paired) => projectLayers(project, { active: 'Contribute', picked: project.tasks[0].ref, runner: 'codex', paired });
   assert.match(panel(p, false), /Checking task availability/);
   assert.doesNotMatch(panel(p, false), /id="work"/);
-  assert.match(panel(openPaired(p, 'core/a'), true), /id="work"[^>]*Fix A/);
+  assert.match(panel(openPaired(p, 'core/a'), true), /id="work"[^>]*Fix A.*checks availability before starting/s);
+  assert.doesNotMatch(panel({ ...p, availabilityKnown: true, tasks: [{ ref: 'core/a', title: 'Fix A', state: 'o' }] }, true), /checks availability/);
   // Only the paired task opens, and stale evidence that a task is taken still wins.
   assert.deepEqual(openPaired(p, 'core/a').tasks.map(t => t.state), ['o', 'w']);
   assert.deepEqual(openPaired(p, 'core/b').tasks.map(t => t.state), ['u', 'w']);

@@ -113,18 +113,23 @@ try {
   assert.equal(location.hash,'');
   assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);
   assert.match(get('dock').innerHTML,/Agree and start/);
-  // With the read budget used up, the card and the panel both offer the paired task from the snapshot.
+  // With the read budget used up, the card and the panel both offer the paired task from the snapshot,
+  // the panel says the computer checks availability, and the start goes through without GitHub reads.
   boardTest.samples.pulls.failed = true;
   boardTest.render();
   assert.match(get('first-task').innerHTML,/<h2>Try<\/h2>.*core\/ready.*paired/s);
-  assert.match(get('dock').innerHTML,/Agree and start/);
-  boardTest.samples.pulls.failed = false;
+  assert.match(get('dock').innerHTML,/Agree and start.*checks availability before starting/s);
+  boardTest.S.layer = 'Tasks';
+  boardTest.render();
+  assert.doesNotMatch(get('dock').innerHTML,/Work on this/);
+  boardTest.S.layer = 'Contribute';
   boardTest.render();
   const timer = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...args) => ms === 60100 ? undefined : timer(fn,ms,...args);
   await Promise.all([boardTest.work(),boardTest.work()]);
   await new Promise(resolve=>setImmediate(resolve));
   globalThis.setTimeout = timer;
+  boardTest.samples.pulls.failed = false;
   assert.equal(launches,1);
   assert.equal(tab.size,0);
   assert.match(get('join-status').innerHTML,/Waiting for GitHub/);
