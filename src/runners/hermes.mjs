@@ -172,7 +172,8 @@ export function alive(pid) {
   // A zombie still answers signal 0, and under an init that never reaps (a bare container) it stays one.
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
-    return stat[stat.lastIndexOf(')') + 2] !== 'Z';
+    // A zombie leader with live threads is still running: only a single-thread zombie is gone.
+    return stat[stat.lastIndexOf(')') + 2] !== 'Z' || fs.readdirSync(`/proc/${pid}/task`).length > 1;
   } catch {
     return true; // No /proc (macOS): signal 0 is the answer.
   }
