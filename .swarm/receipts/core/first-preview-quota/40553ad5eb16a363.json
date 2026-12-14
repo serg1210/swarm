@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "first-preview-quota",
+  "base": "3f7b8f061a975561e86d1480740328021bce4302",
+  "work": "1fa6289c3393d445c1f619be51c37829483bddd1",
+  "tree": "2483716d34b181c909a38411015e9f914c4fab62",
+  "diffSha256": "5a0abd36652fb08cb4a8de99b7b6eeeffb20ed4da62099a873962d559036fb5e",
+  "filesChanged": 2,
+  "linesChanged": 30,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 51620,
+    "outputTokens": 2312,
+    "costUsd": 0.1142596,
+    "turns": 8,
+    "durationMs": 23700
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 70417,
+      "outputSha256": "ef8a27e490850881b7b415c68262f4f397e75f3c7a4eae3373adfad1722a9724"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/first-preview-quota.test.mjs",
+      "exit": 0,
+      "ms": 106,
+      "outputSha256": "55c3804acb0571cf8eba4f3ab8a49ba182e44fcb5a07eafe06f2175dd4223c4e"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 1,
+      "Grep": 3,
+      "Read": 2,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "547ffc1245f46feedc7f422fcbc7ebbb6d1cdb95486b1c2ba1f4b18721b36e8b",
+    "approach": "- **Code:** a one-line string change in the existing `renderFirst`, with no new helpers or dependencies.\n- **Tests:** written with `node:test` and `node:assert/strict`, like the rest of `test/`.\n- **Pinned check:** `.swarm/projects/core/tasks/first-preview-quota.test.mjs` needs the header to mention \"preview\", \"task agent\" and \"claim\", and not say \"quota spent\", \"no quota\" or \"nothing spent\". The new header meets all of these, and the no-task output still ends with `\\nNothing open.`.\n- **Existing tests:** none of them match the old header text, so they should be unaffected."
+  },
+  "ts": "2026-12-14T05:11:51.332Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "cdWyPWgfC35ladSPxDC057Au4yaH1FRxfYshCtYqInQydXvvaioFhvXqusrCh0aDC4sDSKgsz5KHOykH23bsDA=="
+}
