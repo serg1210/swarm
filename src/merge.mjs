@@ -43,7 +43,9 @@ async function approvalsNeeded(ctx, r, { auto = true } = {}) {
   if (!now) return requiredQuorum(r.project, files);
   // One unread merge for a task at most: once the branch holds a receipt for it, the next one is read.
   const delivered = await git(ctx.mirror.dir, ['ls-tree', '-r', '--name-only', at, '--', `.swarm/receipts/${r.project.id}/${r.task.id}/`]).then((out) => Boolean(out.trim()), () => true);
-  const lines = auto && !delivered ? reviewableLines(r.diff) : Infinity;
+  // Nor for a task the maintainers have since withdrawn, held back or delivered themselves.
+  const offered = now.tasks.some((t) => t.id === r.task.id && t.status === 'ready');
+  const lines = auto && offered && !delivered ? reviewableLines(r.diff) : Infinity;
   return Math.max(requiredQuorum(r.project, files, lines), requiredQuorum(now, files, lines));
 }
 

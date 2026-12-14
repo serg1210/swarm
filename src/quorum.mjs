@@ -49,7 +49,7 @@ const AUTO_LINES_MAX = 200; // above this a change is no longer small, whatever 
  */
 export function reviewableLines(diff) {
   // `opaque`: bytes that are not text, even where the repository's attributes make git call the file text.
-  if (!diff?.lines || !Number.isFinite(diff.bytes) || diff.opaque !== false || diff.files.some((f) => f.binary || f.mode !== '100644')) return Infinity;
+  if (!diff?.lines || !Number.isFinite(diff.bytes) || diff.opaque !== false || diff.files.some((f) => f.binary || f.mode !== '100644' || !(f.added + f.removed))) return Infinity;
   return Math.max(diff.lines, Math.ceil(diff.bytes / 120));
 }
 
@@ -60,7 +60,7 @@ export function requiredQuorum(project, files = [], lines = Infinity) {
   let auto = project?.review?.auto;
   const lower = (s) => String(s).toLowerCase();
   for (const tier of project?.review?.tiers || []) {
-    if (!tier || !Array.isArray(tier.paths) || typeof tier.quorum !== 'number' || !Number.isFinite(tier.quorum)) {
+    if (!tier || !Array.isArray(tier.paths) || !tier.paths.every((p) => typeof p === 'string') || typeof tier.quorum !== 'number' || !Number.isFinite(tier.quorum)) {
       auto = null; // a tier that cannot be read may have been meant for these files
       continue;
     }

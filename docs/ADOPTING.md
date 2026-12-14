@@ -129,7 +129,8 @@ optional; the defaults are shown in brackets.
   under those paths, none is in a tier and the change is at most `maxLines` lines (40 by default,
   200 at most). Only ordinary text files count: a change with a binary, executable, empty, hidden
   or deleted file goes to review, and a very long line counts as several. A task gets one such
-  merge: a second submission for a task that is already delivered is reviewed. `swarm maintain`
+  merge, while it is still offered: a second submission for a delivered task is reviewed, and so
+  is one for a task you have since removed or held back. `swarm maintain`
   and `swarm merge` still run your checks on the change first, and a rejection still blocks it.
   Removing `auto` also covers submissions already waiting. If your branch rules require an
   approval check on every pull request, that check still applies. Name only paths where an

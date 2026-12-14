@@ -103,6 +103,19 @@ test('taking the rule back applies to a submission made while it was on', () => 
   assert.match(swarm('carol', ['merge', 'p/faq']).out, /Needs 1 independent approval/);
 });
 
+test('a task the maintainers held back after it was submitted gets no unread merge', () => {
+  // The rule is on again, but the task is now a draft.
+  const edit = path.join(tmp, 'edit');
+  const sh = (...args) => assert.equal(spawnSync('git', args, { cwd: edit, env: { ...process.env, ...GIT_ENV } }).status, 0, args.join(' '));
+  const manifest = path.join(edit, '.swarm/projects/p/project.json');
+  fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, 'utf8')), review: { quorum: 1, auto: { paths: ['docs/**'] } } }));
+  const faq = path.join(edit, '.swarm/projects/p/tasks/faq.md');
+  fs.writeFileSync(faq, fs.readFileSync(faq, 'utf8').replace('---\ntitle', '---\nstatus: draft\ntitle'));
+  sh('commit', '-qam', 'unreviewed merges again, and hold the faq back');
+  sh('push', '-q', 'origin', 'main');
+  assert.match(swarm('carol', ['merge', 'p/faq']).out, /Needs 1 independent approval/);
+});
+
 test('code still needs a review, the second reviewer challenges the first, and the next task waits for the merge', () => {
   assert.equal(state('render'), 'blocked');
   assert.match(swarm('bob', ['run', '--runner', 'mock', '--task', 'p/render'], 'true').out, /is not open/);

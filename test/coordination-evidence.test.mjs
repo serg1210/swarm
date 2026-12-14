@@ -112,6 +112,8 @@ test('a small change to the paths a project names needs no review; anything else
   assert.equal(reviewableLines({ files: text().files, lines: 3 }), Infinity, 'an unknown size is never small');
   assert.equal(reviewableLines({ ...text(), opaque: true }), Infinity, 'bytes that are not text, whatever git was told to call the file');
   assert.equal(reviewableLines({ ...text(), lines: 0 }), Infinity, 'an empty file or a change of mode alone');
+  assert.equal(reviewableLines({ ...text(), files: [...text().files, { file: 'docs/empty.md', added: 0, removed: 0, binary: false, mode: '100644' }] }), Infinity, 'nor one riding along with a real line');
+  assert.equal(requiredQuorum({ review: { tiers: [{ paths: [['docs/keys/**']], quorum: 2 }], auto: { paths: ['docs/**'] } } }, ['docs/keys/a.md'], 2), 1, 'a tier whose paths are not text cannot be read either');
 
   const root = repo({ review: { auto: { paths: ['**'], maxLines: 500 } } }, { one: 'Do one.', two: 'Do two.' });
   try {
