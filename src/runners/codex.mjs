@@ -31,9 +31,14 @@ export function versionProblem(versionText) {
   return older ? `Update Codex to ${MIN_VERSION} or later${m ? ` (this is ${m[0]})` : ''}: older versions cannot keep the agent from reading your files outside the task.` : null;
 }
 
-export async function checkVersion() {
+/** The installed Codex version, like "0.169.1", or null. */
+export async function installedVersion() {
   const res = await run('codex', ['--version'], { timeoutMs: 10_000 }).catch(() => null);
-  return versionProblem(res?.code === 0 ? res.stdout : '');
+  return (res?.code === 0 && /\d+\.\d+\.\d+/.exec(res.stdout)?.[0]) || null;
+}
+
+export async function checkVersion() {
+  return versionProblem(await installedVersion());
 }
 
 /**
@@ -189,7 +194,8 @@ export function parseStream(stdout) {
 }
 
 export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
-  const old = await checkVersion();
+  const version = await installedVersion();
+  const old = versionProblem(version);
   if (old) return { ok: false, started: false, error: old, runner: name };
   const started = Date.now();
   // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR.
@@ -219,7 +225,7 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
     [parsed.model, parsed.modelSource] = [fromConfig.model, fromConfig.source];
   }
   Object.assign(parsed.usage, estimateCost(parsed.model, parsed.tokens));
-  return { ...parsed, runner: name };
+  return { ...parsed, version, runner: name };
 }
 
 function readConfig() {

@@ -127,6 +127,9 @@ exit 1
   assert.equal(started.status, 0, started.stderr + started.stdout);
   assert.match(started.stdout, /Submitted demo\/b/);
   assert.match(git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm'), /^refs\/heads\/swarm\/demo\/b\/[a-f0-9]+$/);
+  const branch = git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm').trim();
+  const receiptPath = git('show', '--name-only', '--format=', branch).split('\n').find((f) => f.startsWith('.swarm/receipts/'));
+  assert.equal(JSON.parse(git('show', `${branch}:${receiptPath}`)).agent.version, '0.131.0'); // the receipt names the Codex that ran
   assert.match(first(...args).stderr, /Task unavailable/);
   assert.equal(fs.readFileSync(path.join(root, 'starts'), 'utf8'), 'started\n');
   assert.equal(JSON.parse(first('--json').stdout).task, 'demo/a');
