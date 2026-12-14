@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "ledger-since-format",
+  "base": "3f7b8f061a975561e86d1480740328021bce4302",
+  "work": "dabbbd18dcc878d8b35a30366e91bd9d7b050154",
+  "tree": "7daf0dbf79e4086eb582e1201b6575a7136d429c",
+  "diffSha256": "7c26e61599ae6477cbd0e6501d906691a6a55acddd9d9f8d0c1ca11057a79a47",
+  "filesChanged": 2,
+  "linesChanged": 31,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 95466,
+    "outputTokens": 3738,
+    "costUsd": 0.2087226,
+    "turns": 10,
+    "durationMs": 36336
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 69958,
+      "outputSha256": "74e0e7a18572fcab19f7ab2b3f3ce8723e4443e733ee633b4264de3cfb7276b7"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/ledger-since-format.test.mjs",
+      "exit": 0,
+      "ms": 100,
+      "outputSha256": "ea83399750f3a68abde7024a8321211015e841e22b01c222f3c72801018cf0f9"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 3,
+      "Grep": 2,
+      "Read": 3,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "5e9b0cf2d8624e5db521dc49a72580a2b5bd2c51b2b0c01e7fc80812bdd18777",
+    "approach": "- **Reused existing code:** `isoDate` already checks for a real day, or a date-time with `Z` or an offset, so the CLI and the project lint now agree on what a valid date is. No new dependency, and promise.mjs imports nothing, so there's no circular import.\n- **Smallest change:** the check is one line in `bound()`, not in `toTime()`, so how receipt times are read can't change.\n- **Tests:** the new file is `test/ledger-since-format.test.mjs`.\n  - Inputs that are now rejected: `12/01`, `Dec 1`, `5`, `2026-02-30T00:00:00Z`, a timestamp with no zone, and one with a space instead of `T`. Each is tested for both `--since` and `--until`, checking the exact error message.\n  - Inputs that still work: a day with spaces around it, a timestamp with an offset, `Z` as an exclusive `until`, and a `Date` object.\n  - One receipt has an RFC 2822 timestamp, to show that receipt times are still read loosely.\n- **Checked by reading:** I went through the existing `test/ledger-filter.test.mjs` and the pinned task test and expect both to pass. Every valid string they use is accepted by `isoDate`, and their invalid cases still throw `RangeError`."
+  },
+  "ts": "2026-12-14T05:05:32.880Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "ZhqFcSIer7GKmlhwfkSueB6LBPhbRv+6wrn5hgAOCGX0x9vmMvFL5ctDFH7BXwdryUpD6tUgT+FjwruOSQcBCQ=="
+}
