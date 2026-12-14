@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pace-facts-singular",
+  "base": "3f7b8f061a975561e86d1480740328021bce4302",
+  "work": "16ccc034cd9d0d1879a73c933e90782cc88e8b3f",
+  "tree": "87d1a4969260e83b1173ecee8842261a00405223",
+  "diffSha256": "d61263f5de86ba6ad857e317ad8f2d747b25f0014d076cc5ea6cf59af473df5c",
+  "filesChanged": 3,
+  "linesChanged": 37,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 118419,
+    "outputTokens": 4761,
+    "costUsd": 0.24783560000000002,
+    "turns": 17,
+    "durationMs": 45941
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 65727,
+      "outputSha256": "f384a910c15949a9e851d2019390b8152ec370991042ae04f0caa6667d6b1d03"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pace-facts-singular.test.mjs",
+      "exit": 0,
+      "ms": 100,
+      "outputSha256": "46b8d1b824ae174c6fa1aa6e5682315fad4ea95d6828f95ad416340c9f051669"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 1,
+      "Grep": 6,
+      "Read": 5,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "8360c9274e49ad3f987ff8b1c082697459f4143e90ba945e2700ee53e1ba2749",
+    "approach": "- No new libraries. The fix uses the same inline pattern `word${n === 1 ? '' : 's'}` that the module already uses in its effort line (`site/project-list.mjs:198`), so there is no second helper doing the same job.\n- The `?v=` value is the first 12 hex characters of the SHA-256 of the module, which `test/site-modules.test.mjs` checks against the import map. I took the hash from the verifier's output rather than guessing it.\n- The tests use `node:test` and `node:assert/strict`, like the rest of the suite, and run `projectLayers` with `{ active: 'Overview' }` against made-up pace data. Cases: (1, 1), (2, 1.5), (3, 0), and (0, null) for the lines that should stay hidden."
+  },
+  "ts": "2026-12-14T04:53:25.232Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "y9jqetOj9SKY57rEPxT5v7bWu3fKOaOFERuoBNOl5FLXaRLW31vm73Ds81Vrqjp+0qKL66JvE4E6kG5uKWjCCw=="
+}
