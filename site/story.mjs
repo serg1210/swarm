@@ -27,6 +27,9 @@ const VERB = {
   shipped: ['shipped', 'shipped'],
 };
 
+/** "alice", "alice and bob", "alice, bob and carol". */
+const nameList = (n) => (n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
+
 /**
  * One line per group of tasks and state: "serg1210's agent is working on car physics together
  * with dani's agent". Tasks with the same feature are one group; others stand alone.
@@ -57,12 +60,12 @@ export function whoBuildsWhat({ tasks, claims = [], pulls = [], receipts = [], n
       const n = g.people;
       // An open PR and a historic receipt establish authorship, not a running agent.
       const text = g.state !== 'working'
-        ? `${n.join(', ')} ${n.length === 1 ? one : many} ${what}`
+        ? `${nameList(n)} ${n.length === 1 ? one : many} ${what}`
         : n.length === 1
           ? `${n[0]}'s agent ${one} ${what}`
           : n.length === 2
             ? `${n[0]}'s agent ${one} ${what} together with ${n[1]}'s agent`
-            : `${n.slice(0, -1).map((x) => `${x}'s`).join(', ')} and ${n[n.length - 1]}'s agents ${many} ${what}`;
+            : `${nameList(n.map((x) => `${x}'s`))} agents ${many} ${what}`;
       const { words, ...line } = g;
       return { ...line, text };
     });
