@@ -9,7 +9,7 @@
 // A session is a JSON file under ~/.swarm/sessions, so it survives a restart of the connector.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny } from './util.mjs';
+import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny, removeTree } from './util.mjs';
 import { findTask, protectedGlobs, verifySteps } from './project.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices } from './practices.mjs';
@@ -17,7 +17,7 @@ import { pickSandbox } from './sandbox.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
 import { requiredQuorum } from './quorum.mjs';
-import { buildPrompt, openTasks, sealWork, record } from './worker.mjs';
+import { buildPrompt, openTasks, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
 import { buildReport } from './report.mjs';
 
@@ -66,12 +66,26 @@ function describe(session, project, task, hints) {
   };
 }
 
+// Keep one ordered writer while the host stays connected. Shell commands
+// and restarted hosts recover the comment from the signed GitHub task log.
+let current;
+export function sessionProgress(session, board, project, task, fresh = false) {
+  if (current?.id === session.id) return current.report;
+  const report = progressReporter(board, { ...session.claim, resumeProgress: !fresh }, {
+    runner: String(session.agent?.runner || '').replace(/^(connector|shell):/, ''),
+    checks: verifySteps(project, task).map(step => step.name),
+  });
+  current = { id: session.id, report };
+  return report;
+}
+
 /** Claim a task and prepare its clone. One session at a time; an unfinished one is resumed. */
 export async function beginSession({ identity, targets, taskRef, agent, model, mode = 'connector' }) {
   const existing = activeSession();
   if (existing) {
-    const { mirror } = await openRepo(existing.repoSpec, identity, { at: existing });
+    const { mirror, board } = await openRepo(existing.repoSpec, identity, { at: existing });
     const found = findTask(mirror.projects, existing.taskRef);
+    sessionProgress(existing, board, found.project, found.task)('writing', { attempt: existing.attempts + 1 });
     return { resumed: true, ...describe(existing, found.project, found.task) };
   }
   // Fail before claiming anything if this machine cannot verify.
@@ -120,6 +134,7 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
     session.prompt = described.instructions; // hashed into the contribution report
     ensureDir(dir());
     save(session);
+    sessionProgress(session, board, pick.project, pick.task, true)('writing', { attempt: 1 });
     return { ...described, ...sent };
   }
   if (blocked) return { session: null, blocked: true, ...sent, message: `${cannotSubmit(blocked)} Nothing was claimed and no quota was spent.` };
@@ -142,10 +157,14 @@ async function close(session, ctx, status, { failedStep, result }) {
   session.result = result;
   session.endedAt = new Date().toISOString();
   save(session);
+  const signal = sessionProgress(session, ctx.board, ctx.project, ctx.task);
+  signal(status === 'submitted' ? 'submitted' : status === 'held' ? 'held' : 'released',
+    { pr: Number(result?.where?.match(/\/pull\/(\d+)$/)?.[1]) });
+  current = null;
   // Held work keeps its claim (it lapses on its own) and its directory: the next run submits it.
   if (status !== 'submitted' && status !== 'held') await ctx.board.release(session.claim, { failedStep }).catch(() => {});
   record({ repo: ctx.repo.slug, task: session.taskRef, status, usage: { costUsd: 0 }, runner: session.agent.runner, where: result?.where });
-  if (status === 'submitted') fs.rmSync(session.workDir, { recursive: true, force: true });
+  if (status === 'submitted') removeTree(session.workDir);
   return result;
 }
 
@@ -163,6 +182,7 @@ export async function finishSession(id, { identity, summary }) {
     return close(session, ctx, 'failed', { result: { ok: false, final: true, problem: 'The claim on this task lapsed before the work was finished. Nothing was submitted.' } });
   }
 
+  const signal = sessionProgress(session, board, project, task);
   const fail = async (failedStep, feedback) => {
     session.attempts += 1;
     const left = MAX_FINISH_ATTEMPTS - session.attempts;
@@ -170,22 +190,33 @@ export async function finishSession(id, { identity, summary }) {
       return close(session, ctx, 'failed', { failedStep, result: { ok: false, final: true, failedStep, problem: `${feedback}\n\nNo attempts left. The task was released and nothing was submitted.` } });
     }
     save(session);
+    signal('failed', { check: failedStep });
     return { ok: false, final: false, failedStep, attemptsLeft: left, problem: feedback };
   };
 
+  // Swarm makes the only commits. An agent's own commit would be refused at sealing on every try.
+  if (await branchMoved(session.workDir, mirror.base, session.workBranch)) {
+    return fail('policy', `The clone has commits or a checkout Swarm did not make. Keep the changes and drop the commits by running, in the clone and in this order, \`git reset --soft ${mirror.base}\` then \`git checkout ${session.workBranch}\`, then finish again, or abandon the session.`);
+  }
   await git(session.workDir, ['add', '-A']);
   const diff = await diffSummary(session.workDir, mirror.base);
   const problems = checkPolicy(diff, project, task);
   if (problems.length) return fail('policy', `The change breaks the contribution policy:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 
   const sandbox = await sandboxMode(project);
-  const verify = await runVerify(project, task, { workDir: session.workDir, sandbox });
+  const timer = setInterval(signal.heartbeat, 60_000).unref();
+  let verify;
+  try {
+    verify = await runVerify(project, task, { workDir: session.workDir, sandbox,
+      onStep: step => signal('checking', { check: step.name }) });
+  } finally { clearInterval(timer); }
   if (!verify.ok) return fail(verify.results.at(-1).name, describeFailure(verify));
 
   const { findings } = await practiceReport(session.workDir, { base: mirror.base, task });
   const failures = findings.filter(f => f.level === 'fail');
   if (failures.length) return fail('practices', failures.map(f => f.message).join('\n'));
 
+  signal('verified');
   const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: Date.now() - new Date(session.startedAt).getTime() };
   // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
   const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
@@ -220,6 +251,23 @@ function activeById(id) {
   return session;
 }
 
+function writing(session, board, project, task) {
+  const report = sessionProgress(session, board, project, task);
+  report('writing', { attempt: session.attempts + 1 });
+  report.heartbeat();
+}
+
+// A one-shot shell command has no background timer. Only pulse an explicit,
+// still-active session. Never choose a new task or extend a claim here.
+export async function pulseSession(id, { identity }) {
+  const session = activeById(id);
+  if (!(Date.parse(session.expiresAt) > Date.now())) throw new Error('This session has expired.');
+  if (!session.claim?.issue) return { github: false };
+  const { board, project, task } = await reopen(session, identity);
+  writing(session, board, project, task);
+  return { github: true };
+}
+
 /** Resolve a repository-relative path, refusing anything that leaves the clone or enters .git. */
 export function resolveInside(root, rel) {
   if (typeof rel !== 'string' || !rel || rel.includes('\0')) throw new Error('A repository-relative path is required.');
@@ -237,9 +285,11 @@ export function resolveInside(root, rel) {
 }
 
 async function writable(session, identity, rel) {
-  const { project, task } = await reopen(session, identity);
+  const { project, task, board } = await reopen(session, identity);
+  if (!(Date.parse(session.expiresAt) > Date.now())) throw new Error('This session has expired.');
   if (matchesAny(rel, protectedGlobs(project))) throw new Error(`${rel} is protected and cannot be changed by a contribution.`);
   if (!matchesAny(rel, task.paths)) throw new Error(`${rel} is outside the paths this task may touch (${task.paths.join(', ')}).`);
+  writing(session, board, project, task);
 }
 
 export async function listFiles(id, prefix = '') {

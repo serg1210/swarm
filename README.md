@@ -1,5 +1,7 @@
 # Swarm
 
+**Start here.** This repository uses the [Swarm protocol](SWARM.md). Read it before coding.
+
 Swarm puts your spare Claude Code, Codex or OpenCode quota to work on
 open-source tasks that maintainers wrote and checks verify. To see one task before spending any quota, run
 

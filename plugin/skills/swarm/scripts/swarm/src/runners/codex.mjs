@@ -8,8 +8,9 @@
 // sandbox enforces that. Quota is a recent local estimate.
 import fs from 'node:fs';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { run, keepTail } from '../util.mjs';
+import { SWARM_HOME, ensureDir, run, keepTail, removeTree } from '../util.mjs';
 import { readCodexQuota } from '../quota-codex.mjs';
 import { readAccountQuota } from '../codex-limits.mjs';
 import { codexModel } from '../report.mjs';
@@ -30,9 +31,14 @@ export function versionProblem(versionText) {
   return older ? `Update Codex to ${MIN_VERSION} or later${m ? ` (this is ${m[0]})` : ''}: older versions cannot keep the agent from reading your files outside the task.` : null;
 }
 
-export async function checkVersion() {
+/** The installed Codex version, like "0.169.1", or null. */
+export async function installedVersion() {
   const res = await run('codex', ['--version'], { timeoutMs: 10_000 }).catch(() => null);
-  return versionProblem(res?.code === 0 ? res.stdout : '');
+  return (res?.code === 0 && /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(res.stdout)?.[0]) || null;
+}
+
+export async function checkVersion() {
+  return versionProblem(await installedVersion());
 }
 
 /**
@@ -44,7 +50,7 @@ export async function checkVersion() {
  * A directory on that path that cannot be listed is refused rather than left open. The clone's
  * .git stays read-only: Swarm runs git there afterwards, outside any sandbox.
  */
-export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.homedir(), readDirs = toolchainDirs(home), tmpRoots = userTmpRoots(), binDirs = (process.env.PATH || '').split(path.delimiter) }) {
+export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.homedir(), binDirs = (process.env.PATH || '').split(path.delimiter), readDirs = [...toolchainDirs(home), ...(process.platform === 'linux' ? codexInstall(binDirs, home) : [])], tmpRoots = userTmpRoots() }) {
   const keep = [cwd, tmpDir, ...readDirs].map(real);
   const onPath = (p) => keep.some((k) => k === p || k.startsWith(p + path.sep));
   const rules = { ':root': 'read' };
@@ -74,19 +80,46 @@ export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.hom
   const toml = (o) => `{${Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}=${typeof v === 'string' ? JSON.stringify(v) : toml(v)}`).join(', ')}}`;
   const profile = `permissions.swarm.filesystem=${toml(rules)}`;
   // One command-line argument: Linux takes at most 128 KiB. A work directory inside $TMPDIR has thousands of neighbours.
-  if (profile.length > 100_000) throw new Error(`Too many files beside the work directory to close them to the agent one by one (${Object.keys(rules).length}). Set SWARM_HOME to a directory with fewer neighbours, such as ~/.swarm.`);
+  if (Buffer.byteLength(profile) > 100_000) {
+    throw new Error(`Too many files beside the work directory to close them to the agent one by one (${Object.keys(rules).length}). Remove old work directories in ${path.dirname(cwd)}, or move SWARM_HOME (now ${SWARM_HOME}) to a folder with fewer files around it.`);
+  }
   return profile;
 }
 
-/** /tmp, and on macOS the user's own folder that holds $TMPDIR (T) and its siblings (C, 0). */
-function userTmpRoots() {
-  const t = real(os.tmpdir());
-  return ['/tmp', t.startsWith('/private/var/folders/') && path.basename(t) === 'T' ? path.dirname(t) : t];
+/** Folders under home that hold sign-ins and keys: a Codex install inside one is not opened. */
+const SECRET_DIRS = ['.codex', '.ssh', '.gnupg', '.config', '.local/share', '.swarm', '.hermes', 'Library'];
+
+/**
+ * Where the Codex CLI on PATH is installed. On Linux its sandbox helper runs the Codex binary
+ * inside the sandbox, so an install under the home directory (npm's ~/.npm-global, for one)
+ * must stay readable or no command starts. Not when that would open home itself, a folder right
+ * in it, or one holding secrets: then nothing is opened, and the sandbox check refuses the run.
+ */
+export function codexInstall(binDirs, home = os.homedir()) {
+  const bin = binDirs.map((d) => d && path.join(d, 'codex')).find((b) => b && fs.existsSync(b));
+  if (!bin) return [];
+  const target = real(bin); // npm: <pkg>/bin/codex.js, with the native binary under <pkg>/node_modules
+  const dir = target.endsWith('.js') ? path.dirname(path.dirname(target)) : path.dirname(target);
+  const h = real(home);
+  const within = (a, b) => a === b || a.startsWith(b + path.sep);
+  const secrets = [...SECRET_DIRS.map((s) => real(path.join(h, s))), ...(process.env.CODEX_HOME ? [real(process.env.CODEX_HOME)] : [])];
+  if (within(h, dir) || path.dirname(dir) === h || secrets.some((s) => within(dir, s) || within(s, dir))) return [];
+  return [dir];
+}
+
+/**
+ * /tmp, and on macOS the user's own folder that holds $TMPDIR (T) and its siblings (C, 0). Asked
+ * of the system too: with TMPDIR unset, os.tmpdir() is /tmp and would not name that folder.
+ */
+export function userTmpRoots() {
+  const dirs = ['/tmp', os.tmpdir()];
+  if (process.platform === 'darwin' && !process.env.TMPDIR) dirs.push(spawnSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).stdout?.trim() || '/tmp');
+  return [...new Set(dirs.map(real).map((t) => (t.startsWith('/private/var/folders/') && path.basename(t) === 'T' ? path.dirname(t) : t)))];
 }
 
 // What the agent's process gets from Swarm's environment: the shell basics, node's, and Codex's
 // own sign-in and network settings. Nothing else, so a volunteer's DATABASE_URL or *_PASSWORD stays
-// out. Codex itself keeps names with KEY, SECRET or TOKEN from the agent's shell.
+// out. Of these, buildArgs keeps names with PROXY, KEY, SECRET or TOKEN from the agent's shell.
 const PASSED_ENV = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_[A-Z]+|TERM|NODE_(EXTRA_CA_CERTS|OPTIONS|PATH)|CODEX_(HOME|API_KEY|ACCESS_TOKEN|CA_CERTIFICATE|SQLITE_HOME)|OPENAI_(API_KEY|BASE_URL|ORG_ID|ORGANIZATION|PROJECT)|SSL_CERT_(FILE|DIR)|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy)$/;
 
 export function agentEnv(tmpDir, base = process.env) {
@@ -95,8 +128,26 @@ export function agentEnv(tmpDir, base = process.env) {
   return { ...env, TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir, GIT_CONFIG_GLOBAL: '/dev/null' };
 }
 
+/**
+ * Why Codex's sandbox does not start here with this profile, or null. No model call. Where Linux
+ * keeps unprivileged user namespaces from bubblewrap (Ubuntu 24.04 by default) every command the
+ * agent runs would fail, so no quota is spent on it.
+ */
+export async function sandboxProblem(cwd, args, env) {
+  const config = args.flatMap((a, i) => (args[i - 1] === '-c' ? ['-c', a] : []));
+  const res = await run('codex', ['sandbox', '-P', 'swarm', '-C', cwd, ...config, '--', '/bin/sh', '-c', 'true'], { cwd, env, timeoutMs: 30_000 }).catch((err) => ({ code: 1, stderr: err.message }));
+  if (res.code === 0 || /unexpected argument '-P'/.test(res.stderr)) return null; // shortcut: a Codex before `sandbox -P` is not checked here
+  const why = String(res.stderr || res.stdout || `exit ${res.code}`).trim().split('\n').pop().slice(0, 300);
+  const hint = /namespace|RTM_NEWADDR|loopback/.test(why) ? ' Codex sandboxes commands with bubblewrap, which needs unprivileged user namespaces, and this system does not allow them. On Ubuntu 23.10 and later, allow them with `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0` (or an AppArmor profile for bwrap). In a Docker container, run Swarm on the host instead: Docker\'s default seccomp profile blocks them (`--security-opt seccomp=unconfined`), and the host\'s setting still applies.' : '';
+  return `Codex's sandbox does not start on this machine, so no task is run with it (${why}).${hint}`;
+}
+
 export function buildArgs({ cwd, tmpDir, model, readOnly = false }) {
   const args = ['exec', '--json', '-c', 'default_permissions="swarm"', '-c', permissionProfile({ cwd, tmpDir, readOnly }), '--skip-git-repo-check', '--ignore-user-config', '-C', cwd];
+  // Codex needs its sign-in and proxy settings; the agent's shell, which has no network, needs none
+  // of them, and a proxy URL can carry a password. Patterns ignore case. Spelled out: `codex
+  // sandbox` showed *KEY* names reaching the shell without them.
+  args.push('-c', 'shell_environment_policy.exclude=["*PROXY*","*KEY*","*SECRET*","*TOKEN*"]');
   // No web search and no ChatGPT apps: the task is done from the repository alone.
   args.push('-c', 'web_search="disabled"', '--disable', 'apps');
   if (model) args.push('--model', model);
@@ -178,19 +229,26 @@ export function parseStream(stdout) {
 }
 
 export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
-  const old = await checkVersion();
+  const version = await installedVersion();
+  const old = versionProblem(version);
   if (old) return { ok: false, started: false, error: old, runner: name };
   const started = Date.now();
-  // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR.
-  const tmpDir = fs.mkdtempSync(`${cwd}-tmp-`);
+  // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR. Under
+  // SWARM_HOME, not beside cwd: `lint --ask-agent` runs in the volunteer's own checkout.
+  const tmpDir = fs.mkdtempSync(path.join(ensureDir(path.join(SWARM_HOME, 'tmp')), 'codex-'));
   let args;
   try {
     args = buildArgs({ cwd, tmpDir, model, readOnly });
   } catch (err) {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
     return { ok: false, started: false, error: err.message, runner: name };
   }
-  const res = await run('codex', args, { cwd, env: agentEnv(tmpDir), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const broken = await sandboxProblem(cwd, args, agentEnv(tmpDir));
+  if (broken) {
+    removeTree(tmpDir);
+    return { ok: false, started: false, error: broken, runner: name };
+  }
+  const res = await run('codex', args, { cwd, env: agentEnv(tmpDir), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => removeTree(tmpDir));
   const parsed = parseStream(res.stdout);
   parsed.transcript = keepTail(`${parsed.transcript}\n${res.stderr}`);
   parsed.rateLimit = await probeQuota();
@@ -208,7 +266,7 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
     [parsed.model, parsed.modelSource] = [fromConfig.model, fromConfig.source];
   }
   Object.assign(parsed.usage, estimateCost(parsed.model, parsed.tokens));
-  return { ...parsed, runner: name };
+  return { ...parsed, version, runner: name };
 }
 
 function readConfig() {

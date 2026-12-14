@@ -25,6 +25,19 @@ specify the editable files, reproduce an offline test and agree on a reviewer.
 Each candidate is a draft. Listing the project is a separate decision. If the
 project already uses Swarm, inspect it with `swarm tasks --repo owner/name`.
 
+### Give contributors a starting point
+
+Check the README and agent instructions for the Swarm protocol. If absent,
+include this line in the README and AGENTS.md in your reviewed setup PR.
+
+> **Start here.** This repository uses the [Swarm protocol](https://github.com/serg1210/swarm/blob/main/SWARM.md). Read it before coding.
+
+When ready tasks exist, maintainer `swarm sync` checks the published instructions
+and trusted issues and opens a Start here issue if needed. Closing that guide
+suppresses recreation. New task logs also link to the protocol. For older tasks
+without a reference, the first worker includes it in its signed claim. Neither
+a preview nor a volunteer run rewrites existing repository files.
+
 ### Prepare a setup proposal
 
 For a JavaScript project with `npm test` as its only detected check, a GitHub
