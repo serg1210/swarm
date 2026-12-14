@@ -9,6 +9,7 @@ const messages = {
   quota: 'Quota reserved. No task started.',
   blocked: 'Swarm could not submit from this device. No task started.',
   empty: 'No matching task is available.',
+  regression: 'A merged change broke the checks on the default branch. No task started.',
   interrupted: 'The run ended without a confirmed result.',
 };
 

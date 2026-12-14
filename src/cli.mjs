@@ -1153,8 +1153,10 @@ const commands = {
     const list = targets(args, ctx.config);
     const start = Math.floor(Math.random() * list.length);
     let stop = false;
+    const broken = new Set(); // repositories whose branch a merge broke in this run: no more merges or work there
     for (let i = 0; i < list.length && !stop && total.submitted + total.failed + total.held < maxTasks; i++) {
       const target = list[(start + i) % list.length];
+      if (broken.has(target.repo)) continue;
       const here = i === 0 && list.length === 1 ? ctx : await context(args, { repoSpec: target.repo });
       showShipped(here, target, args);
       // Nobody's quota goes into a task whose result could not be submitted from here.
@@ -1174,6 +1176,8 @@ const commands = {
         total.reviewed += done.reviewed;
         if (done.regression) {
           warn(`Not starting new work: ${here.mirror.branch} is broken after merging ${done.regression}.`);
+          broken.add(target.repo);
+          idle = 'regression';
           continue;
         }
         const others = await here.board.otherPullRequests?.().catch(() => []);

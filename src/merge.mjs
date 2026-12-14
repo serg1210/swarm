@@ -31,9 +31,6 @@ const selfCounts = (ctx, receipt, project) => ownerMayApprove(project) && receip
 export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = false, runChecks = true }) {
   const head = await ctx.board.fetchSubmission(sub);
   if (head !== sub.head) return { merged: false, waiting: true, reason: 'The submission changed. It needs a fresh review.' };
-  // A merge through the GitHub API does not update the mirror: fetch, or a second merge in one pass looks current.
-  await git(ctx.mirror.dir, ['fetch', '--quiet', 'origin', ctx.mirror.branch]);
-  const tip = (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
   if (runChecks) step(`Re-verifying ${sub.taskRef} (${sub.id}) in ${sandbox} sandbox`);
   const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox, runChecks });
   if (r.workDir) removeTree(r.workDir);
@@ -53,6 +50,9 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
     return { merged: false, waiting: true, reason: `Needs ${need} independent approval(s); has ${tally.approvals}. ${who}` };
   }
   if (dryRun) return { merged: false, waiting: true, reason: 'Ready to merge (dry run, nothing merged).' };
+  // Read just before merging: a GitHub API merge (ours or anyone's) does not update the mirror.
+  await git(ctx.mirror.dir, ['fetch', '--quiet', 'origin', ctx.mirror.branch]);
+  const tip = (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
   const merged = await ctx.board.merge(sub);
   if (merged.merged === false) return merged;
   ok(`Merged ${sub.taskRef} → ${merged.where}`);
