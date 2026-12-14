@@ -7,6 +7,7 @@ import { step, ok, fail, c } from './util.mjs';
 import { signDoc, verifyDoc } from './identity.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { buildReview, checkSubmission } from './receipt.mjs';
+import { kindsIn } from './secrets.mjs';
 import { makeWorkDir, loadProjectsAt } from './repo.mjs';
 import { projectContext } from './project.mjs';
 
@@ -134,6 +135,12 @@ export async function alreadyReviewed({ board, mirror, identity }, sub) {
   return (await board.reviews(sub)).some((r) => r.kind === 'review' && r.signer?.id === identity.id && r.work === work && verifyDoc(r).ok);
 }
 
+/**
+ * A hostile submission is what would steer a reviewer agent into quoting a credential, and the
+ * notes carry the submission's own test output too. Withhold them; the verdict still posts.
+ */
+export const publicNotes = (notes, identity) => (kindsIn(notes, identity?.privateKey).length ? 'Review notes withheld: they contained a credential-like string.' : notes);
+
 export async function reviewSubmission(ctx) {
   const presence = reviewPresence(ctx);
   try {
@@ -187,6 +194,7 @@ async function performReview({ repo, mirror, board, identity, runner, sub, opts 
     rubric = parseRubric(res.summary);
   }
   if (r.workDir) fs.rmSync(r.workDir, { recursive: true, force: true });
+  notes = publicNotes(notes, identity);
 
   // The rubric is part of what the reviewer signs, so it is signed with the rest of the review.
   const review = signDoc({ ...buildReview({ receipt: r.receipt, verdict, notes, verify: r.verify, agent, usage, sandbox: opts.sandbox, identity }), rubric }, identity);
