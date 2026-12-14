@@ -54,7 +54,7 @@ test('names and titles are one line of inert Markdown, and an unknown task id is
   assert.equal(text, [
     '# Swarm, 2026-12-12: 2 tasks merged', '',
     '## Core \\# \\[x\\]\\(y\\)',
-    '- Ping @​everyone \\*now\\* \\<b\\> (x)',
+    '- Ping @\u200beveryone \\*now\\* \\<b\\> (x)',
     '- b\\_\\[1\\] (x)', '',
     '\\#\\# v1 \\| \\`x\\`: 1 task today', '',
   ].join('\n'));

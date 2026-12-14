@@ -189,15 +189,15 @@ test('a lone carriage return or bidirectional control cannot hide submitted code
   const { session } = await startSponsorWork(f.plan, f);
   const finish = (content) => sponsorWork({ session, action: 'finish', changes: [{ path: 'src/app_test.go', content }] }, f);
   await assert.rejects(finish('package app\nevil();\r// fine\n'), /control characters/);
-  await assert.rejects(finish('package app\n// ‮;)(live\n'), /bidirectional/);
+  await assert.rejects(finish('package app\n// \u202e;)(live\n'), /bidirectional/);
   assert.equal((await sponsorWork(request(session, 'read'), f)).attemptsLeft, 3);
   assert.equal((await finish('package app\r\n// test\r\n')).status, 'verified');
 });
 
 test('approved base files may contain form feeds and bidirectional controls', async (t) => {
-  const f = localFixture(t, { app: 'package app\n\f\n// ‮ note\n' });
+  const f = localFixture(t, { app: 'package app\n\f\n// \u202e note\n' });
   const opened = await startSponsorWork(f.plan, f);
-  assert.equal(opened.files[0].content, 'package app\n\f\n// ‮ note\n');
+  assert.equal(opened.files[0].content, 'package app\n\f\n// \u202e note\n');
   await sponsorWork(request(opened.session, 'abandon'), f);
 });
 
