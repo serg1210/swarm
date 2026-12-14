@@ -65,7 +65,8 @@ export function firstPreview(rows, random = Math.random) {
 }
 
 export function renderFirst(p) {
-  const header = 'Preview only. No agent started, quota spent or task claimed.';
+  // The session asking for the preview already uses the volunteer's quota, so only promise what Swarm itself did not do.
+  const header = 'Preview only. No Swarm task agent started and nothing claimed.';
   if (!p.task) return header + '\n' + p.reason;
   const target = reviewTarget(p);
   return [
