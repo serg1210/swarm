@@ -64,3 +64,26 @@ test('soft hyphens, Arabic letter marks and blank-looking letters are removed', 
   assert.equal(show('\u{3164}\u{2800}'), undefined);
   assert.equal(show('Fix\u{3164}\u{2800}setup'), 'Fixsetup');
 });
+
+test('a joiner right after a virama stays at the end of a word', () => {
+  const malayalam = '\u{d05}\u{d35}\u{d28}\u{d4d}\u{200d} \u{d35}\u{d28}\u{d4d}\u{200d}'; // "അവന്‍ വന്‍", old-style chillu
+  assert.equal(show(malayalam), malayalam);
+  const bengali = '\u{9b8}\u{9ce}\u{9a4}\u{9cd}\u{200d}'; // khanda ta written with virama + ZWJ
+  assert.equal(show(bengali), bengali);
+});
+
+test('a joiner between two different scripts is removed', () => {
+  assert.equal(show('\u{915}\u{200d}\u{645}'), '\u{915}\u{645}');
+  assert.equal(show('\u{645}\u{200c}\u{915}'), '\u{645}\u{915}');
+  assert.equal(show('\u{915}\u{200c}\u{916}'), '\u{915}\u{200c}\u{916}');
+});
+
+test('the 160 cut never splits an emoji sequence', () => {
+  const family = '\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}';
+  const title = 'a'.repeat(156) + family;
+  const shown = show(title);
+  assert.equal(shown, 'a'.repeat(156) + ELLIPSIS);
+  assert.ok(!/\u{200d}/u.test(shown));
+  assert.ok(Array.from(show('a'.repeat(150) + family.repeat(3))).length <= 160);
+  assert.equal(show('a'.repeat(150) + family.repeat(3)), 'a'.repeat(150) + family + ELLIPSIS);
+});
