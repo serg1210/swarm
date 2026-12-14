@@ -1,5 +1,5 @@
 // Small shared helpers. No dependencies beyond the Node standard library.
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,26 +17,35 @@ export function ensureDir(dir) {
 }
 
 /**
- * Remove a tree that agents or verify commands could write. Never throws: a read-only directory
- * they left is made writable (u+rwx, without following symlinks) and retried once, then reported.
+ * Remove a tree that agents or verify commands could write. Never throws, and refuses (with a
+ * warning) any path not strictly inside Swarm's home or the temp folder, since some come from
+ * JSON files on disk. A read-only directory left inside is made u+rwx with `chmod -R`, which never
+ * follows symlinks below the top, and the removal is retried once.
  */
 export function removeTree(dir) {
-  try {
-    return fs.rmSync(dir, { recursive: true, force: true });
-  } catch {}
-  const unlock = (p) => {
-    try {
-      const st = fs.lstatSync(p);
-      if (!st.isDirectory()) return;
-      fs.chmodSync(p, st.mode | 0o700);
-      for (const name of fs.readdirSync(p)) unlock(path.join(p, name));
-    } catch {}
+  const target = path.resolve(String(dir));
+  const roots = [SWARM_HOME, os.tmpdir()].flatMap((r) => {
+    try { return [path.resolve(r), fs.realpathSync(r)]; } catch { return [path.resolve(r)]; }
+  });
+  const inside = (root) => {
+    const rel = path.relative(root, target);
+    return rel !== '' && rel.split(path.sep)[0] !== '..' && !path.isAbsolute(rel);
   };
-  unlock(dir);
+  if (target === path.parse(target).root || target === path.resolve(os.homedir()) || !roots.some(inside)) {
+    warn(`Refusing to remove ${target}: it is outside Swarm's folders.`);
+    return;
+  }
   try {
-    fs.rmSync(dir, { recursive: true, force: true });
+    return fs.rmSync(target, { recursive: true, force: true });
+  } catch {}
+  try {
+    // The top must be a real directory: chmod follows a symlink named on its command line.
+    if (fs.lstatSync(target).isDirectory()) execFileSync('chmod', ['-R', 'u+rwx', '--', target], { stdio: 'ignore' });
+  } catch {}
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
   } catch (err) {
-    warn(`Could not remove ${dir} (${err.code || err.message}). Remove it yourself.`);
+    warn(`Could not remove ${target} (${err.code || err.message}). Remove it yourself.`);
   }
 }
 
