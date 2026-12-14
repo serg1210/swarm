@@ -97,6 +97,7 @@ ${c.bold('Volunteer')}
 
 ${c.bold('For an agent that does the task itself')} (cloud sessions, any host with a shell; prints JSON)
   swarm task begin [--task <project/task>] [--agent <name>]   claim a task, get a clone and instructions
+  swarm task pulse --session <id>                           refresh writing progress while active
   swarm task finish --session <id> --summary <text>            verify, sign, open the pull request
   swarm presence start|watch [--agent ${agentNames.join('|')}|other]      publicly check in on serg1210/swarm#120
   swarm presence pulse|stop --session <number>                 refresh or end your check-in
@@ -119,7 +120,7 @@ ${c.bold('Maintainer')}
   swarm new-task --title <text> [--size S|M|L] [--scope must|cut] [--paths a,b] [--verify "<command>"]
                  [--outcome <text>] [--feature <text>]
                                                  print a task file skeleton (writes nothing)
-  swarm sync                                     open a log issue for each new task, close finished ones
+  swarm sync                                     publish missing protocol guidance and sync task issues
   swarm maintain                                 for an agent on a schedule: re-test, review and merge open submissions,
                                                  and close rejected or conflicting ones so their tasks open again
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
@@ -954,12 +955,13 @@ const commands = {
     }
     if (action === 'status') return out({ unfinishedSession: sessions.activeSession()?.id || null });
     if (!args.session) throw new Error('--session <id> is required (it is in the output of `swarm task begin`).');
+    if (action === 'pulse') return out(await sessions.pulseSession(args.session, { identity }));
     if (action === 'finish') {
       const res = await sessions.finishSession(args.session, { identity, summary: args.summary });
       return out(res, !res?.ok);
     }
     if (action === 'abandon') return out(await sessions.abandonSession(args.session, { identity, reason: args.reason }));
-    throw new Error('Usage: swarm task begin | finish | abandon | status');
+    throw new Error('Usage: swarm task begin | pulse | finish | abandon | status');
   },
 
   /** Print this worker's key so a cloud environment can sign as the same worker (SWARM_IDENTITY). */
@@ -1342,7 +1344,10 @@ const commands = {
     const ctx = await context(args);
     if (ctx.board.kind !== 'github') return ok('Nothing to sync: on a plain git remote every merged task file is claimable as is.');
     const done = new Map(ctx.mirror.projects.map((p) => [p.id, completedTasks(ctx.mirror.dir, p.id)]));
-    const res = await ctx.board.sync(ctx.mirror.projects, done);
+    if (args['dry-run']) return ok('Dry run. No guide or task issues published.');
+    const res = await ctx.board.sync(ctx.mirror.projects, done, { publishGuide: true });
+    if (res.guideDeferred) warn('Could not confirm whether a guide was closed. Skipped the guide and synced task logs.');
+    if (res.guide) ok(`Published the Swarm protocol guide → ${res.guide}`);
     for (const o of res.opened) ok(`Opened log issue for ${o.ref} → ${o.url}`);
     for (const x of res.closed) ok(`Closed log issue for ${x.ref}`);
     if (!res.opened.length && !res.closed.length) ok('Task issues are up to date.');

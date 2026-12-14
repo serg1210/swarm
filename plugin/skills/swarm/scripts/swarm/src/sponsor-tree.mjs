@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { git, runVerify } from './verify.mjs';
-import { sha256 } from './util.mjs';
+import { sha256, removeTree } from './util.mjs';
 import { detectVerify, validateRepo } from './sponsor.mjs';
 
 const MAX_BYTES = 32 * 1024 * 1024;
@@ -156,7 +156,7 @@ export async function checkTree(dir, tree, checks, image, verify = runVerify) {
       }
       results.push({ name: step.name, run: step.run, exit: check.exit, outputSha256: check.outputSha256 });
     } finally {
-      fs.rmSync(workDir, { recursive: true, force: true });
+      removeTree(workDir);
     }
   }
   return results;

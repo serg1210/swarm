@@ -13,8 +13,7 @@
 //
 // A rejected submission can never be merged, and while it stays open it holds its task. The
 // maintainer's pass therefore withdraws it (withdrawIfRejected), which opens the task again.
-import fs from 'node:fs';
-import { step, ok, fail, log, c } from './util.mjs';
+import { step, ok, fail, log, c, removeTree } from './util.mjs';
 import { describeFailure } from './verify.mjs';
 import { verifyDoc } from './identity.mjs';
 import { reverify, tallyReviews } from './review.mjs';
@@ -29,7 +28,7 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
   if (head !== sub.head) return { merged: false, waiting: true, reason: 'The submission changed. It needs a fresh review.' };
   if (runChecks) step(`Re-verifying ${sub.taskRef} (${sub.id}) in ${sandbox} sandbox`);
   const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox, runChecks });
-  if (r.workDir) fs.rmSync(r.workDir, { recursive: true, force: true });
+  if (r.workDir) removeTree(r.workDir);
   // A receipt that is not properly signed names no worker, so nothing can be said about reviews of it.
   const signed = Boolean(r.receipt) && verifyDoc(r.receipt).ok;
   const tally = signed ? tallyReviews(await ctx.board.reviews(sub), r.receipt, { allowSelf: selfCounts(ctx, r.receipt, r.project) }) : { approvals: 0, rejections: 0 };

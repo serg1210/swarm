@@ -12,6 +12,14 @@ function metadata(value, field) {
   return value.trim();
 }
 
+// Bidi overrides, isolates, zero-width marks and other controls can make the text
+// an agent follows differ from what a reviewer sees. `allowed` is removed first.
+function rejectHidden(value, field, allowed = /(?!)/g) {
+  if (/[\p{Cc}\p{Cf}]/u.test(value.replace(allowed, ''))) {
+    throw new Error(field + ' must not contain control or format characters');
+  }
+}
+
 function editableFiles(paths) {
   if (!Array.isArray(paths) || !paths.length || paths.length > 10) {
     throw new RangeError('Supply 1 to 10 editable paths');
@@ -35,11 +43,13 @@ export function issueDraft({ repo, issue, title, outcome, goal, acceptance, path
   validateRepo(repo);
   if (!Number.isSafeInteger(issue) || issue < 1) throw new RangeError('Expected a positive issue number');
   requireText(goal, 'goal');
+  rejectHidden(goal, 'goal', /\r\n|\n|\t/g);
   requireText(testSource, 'testSource');
   if (!Array.isArray(acceptance) || !acceptance.length) throw new TypeError('Supply acceptance criteria');
   const bullets = Array.from(acceptance, item => {
     requireText(item, 'acceptance item');
     if (/[\r\n\v\f\u0085\u2028\u2029]/.test(item)) throw new Error('Each acceptance item must fit on one line');
+    rejectHidden(item, 'acceptance item');
     return '- ' + item.trim();
   });
 

@@ -21,17 +21,26 @@ import { progressStatus, shouldPublish } from './progress.mjs';
  */
 export function progressReporter(board, claim, { runner, checks = [] } = {}) {
   const total = checks.length + 4;
-  let last = null;
+  // The host's self-description can contain arbitrary text. Only public labels
+  // from this list may appear on a task issue.
+  const agent = ({ __proto__: null, claude: 'Claude', 'claude code': 'Claude Code',
+    'claude cowork': 'Claude Cowork', cowork: 'Claude Cowork', codex: 'Codex',
+    hermes: 'Hermes', opencode: 'OpenCode' })[String(runner).trim().toLowerCase()] || 'Agent';
+  let last = null, active = null;
   const report = (kind, fields = {}) => {
     if (typeof board?.progress !== 'function' || !claim?.issue) return;
     try {
-      const status = progressStatus({ kind, runner, ...fields });
+      const status = progressStatus({ kind, runner: agent === 'Agent' ? 'Swarm' : agent, ...fields });
       const at = { claimed: 1, writing: 2, checking: 3 + Math.max(0, checks.indexOf(fields.check)), verified: total - 1, held: total - 1, submitted: total }[kind];
       const next = { kind, status, step: at ?? last?.step ?? 1, total };
       const now = Date.now();
-      if (!fields.heartbeat && !shouldPublish(last, next, now)) return;
-      last = { ...next, at: now, fields };
-      Promise.resolve(board.progress(claim, { phase: kind, status, step: next.step, total })).catch(() => {});
+      // The newest observed step can differ from the last published step.
+      // Never repeat a stale attempt on a heartbeat or hide a change of check.
+      active = { kind, fields };
+      const changedCheck = kind === 'checking' && last?.step !== next.step;
+      if (!fields.heartbeat && !changedCheck && !shouldPublish(last, next, now)) return;
+      last = { ...next, at: now };
+      Promise.resolve(board.progress(claim, { phase: kind, status, step: next.step, total, agent })).catch(() => {});
     } catch {
       /* progress is a courtesy to the site; it never fails the task */
     }
@@ -39,8 +48,8 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
   // Refresh the same signed comment during a long model call or check.
   // This never renews a claim or reopens a completed submission.
   report.heartbeat = () => {
-    if (last && ['writing', 'checking'].includes(last.kind) && Date.now() - last.at >= 5 * 60_000) {
-      report(last.kind, { ...last.fields, heartbeat: true });
+    if (last && ['writing', 'checking'].includes(active.kind) && Date.now() - last.at >= 60_000) {
+      report(active.kind, { ...active.fields, heartbeat: true });
     }
   };
   return report;
@@ -71,7 +80,10 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
     '- When you finish, an automated verifier runs these steps in a sandbox with no network access:',
     ...steps.map((s) => `    - ${s.name}: ${s.run}`),
     '  If a step fails you get its output and one more attempt.',
-    '- Before you write, read the README and any AGENTS.md or CLAUDE.md, and look for code that already does part of this task. Reuse it rather than adding a second copy.',
+    '- On GitHub, the Swarm host checks for a Swarm protocol reference and adds one to the claim if missing. The host handles progress. Never post a second signal or edit guidance outside your task.',
+    ...(mode === 'connector' ? ['- While actively editing, call swarm_pulse for this session once per minute. Stop on finish or abandonment.']
+      : mode === 'shell' ? [`- While actively editing, run the Swarm CLI once per minute with task pulse --session ${session}. Stop on finish or abandonment.`] : []),
+    '- Before you write, read the README and any SWARM.md, AGENTS.md or CLAUDE.md, and look for code that already does part of this task. Reuse it rather than adding a second copy.',
     '- Keep the change small and focused on the task. Follow the style of the surrounding code.',
     '- Add or update tests when you change behaviour.',
     `- ${dependencyRule(task)}`,

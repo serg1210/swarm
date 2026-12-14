@@ -330,3 +330,29 @@ test('GitHub merge is pinned, verifies the response, and separates CI from revie
   board.api = async () => { throw Error('raw details'); };
   assert.deepEqual(await board.merge(sub), { merged: false, reason: 'Could not confirm the merge with GitHub.' });
 });
+
+test('an old task gets its missing protocol link in the signed claim, once and without extra writes', async () => {
+  const { protocolUrl } = await import('../src/protocol.mjs');
+  const { parseMarker } = await import('../src/board/github.mjs');
+  const hub = fakeGitHub();
+  const worker = identity('guest');
+  const board = hub.as(worker, 'NONE', false);
+  await board.claims();
+  const comments = hub.gh.comments.get(1);
+  assert.equal(comments.length, 0);
+  const first = await board.claim({ project, task });
+  assert.equal(first.commentId, comments[0].id);
+  assert.equal(comments.length, 1);
+  assert.ok(comments[0].body.includes(protocolUrl));
+  assert.equal(parseMarker(comments[0].body, task.ref).kind, 'claim');
+  await board.release(first);
+  const second = await hub.as(worker, 'NONE', false).claim({ project, task });
+  assert.ok(second);
+  assert.equal(comments.length, 3);
+  assert.equal(comments.filter(row => row.body.includes(protocolUrl)).length, 1);
+  assert.equal(hub.gh.issues.length, 1);
+  const linked = fakeGitHub();
+  linked.gh.issues[0].body = protocolUrl;
+  await linked.as(worker, 'NONE', false).claim({ project, task });
+  assert.ok(!linked.gh.comments.get(1)[0].body.includes(protocolUrl));
+});
