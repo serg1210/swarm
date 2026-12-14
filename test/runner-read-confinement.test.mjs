@@ -9,6 +9,8 @@ import { buildArgs as claudeArgs } from '../src/runners/claude.mjs';
 
 // `codex sandbox -P` came after 0.131.0, so older ones skip the live check too.
 const hasCodex = /--permission-profile/.test(spawnSync('codex', ['sandbox', '--help'], { encoding: 'utf8' }).stdout ?? '');
+// Inside Swarm's own seatbelt verify sandbox a nested sandbox cannot start (sandbox_apply: Operation not permitted).
+const canNest = hasCodex && !/Operation not permitted/.test(spawnSync('codex', ['sandbox', '--', '/usr/bin/true'], { encoding: 'utf8' }).stderr ?? '');
 
 test('a Codex older than permission profiles is refused with the version to update to', () => {
   for (const ok of ['codex-cli 0.131.0', 'codex-cli 0.169.1', 'codex-cli 1.0.0', 'codex-cli 0.178.0-alpha.5']) assert.equal(versionProblem(ok), null, ok);
@@ -19,7 +21,7 @@ test('a Codex older than permission profiles is refused with the version to upda
 });
 
 // A real check of the profile through Codex's own sandbox, no model call: skipped where Codex is not installed.
-test('the Codex profile reads and writes only the clone and its temp directory', { skip: !hasCodex && 'codex not installed' }, (t) => {
+test('the Codex profile reads and writes only the clone and its temp directory', { skip: (!hasCodex && 'codex not installed') || (!canNest && 'already inside a sandbox') }, (t) => {
   // Under the home directory, like ~/.swarm/work.
   const root = fs.mkdtempSync(path.join(os.homedir(), '.swarm-readtest-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
