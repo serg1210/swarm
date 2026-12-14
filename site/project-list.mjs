@@ -79,9 +79,11 @@ export function selectSlice(input, strip, index) {
   input.parentElement.style.setProperty('--cursor', (index + 0.5) * 100 / tasks.length + '%');
 }
 
-function progress(p, group, mode) {
+function progress(p, group, mode, pin) {
   const { tasks, goal } = stripTasks(p, mode);
   if (!tasks.length) return '<span class="muted small">No tasks yet</span>';
+  const index = tasks.findIndex(t => t.ref === pin);
+  const marker = index < 0 ? '' : `<i class="pin" aria-hidden="true" style="left:${(index + .5) * 100 / tasks.length}%"></i>`;
   const ratio = 100 * p.merged / tasks.length;
   const id = 'sq-' + group + '-' + (p.key ? esc(p.key) + '-' : '');
   const attrs = 'aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"';
@@ -97,12 +99,12 @@ function progress(p, group, mode) {
     ? `<div class="breakdown">${p.pace.total} merged · ${manual} by maintainer</div>` : '';
   return `<div class="progress-text num"><span>${p.merged} / ${tasks.length} done</span></div>
     <div class="merged-track" aria-hidden="true"><i style="width:${ratio}%"></i></div>
-    <div class="bar-sq${dense ? ' dense' : ''}" role="group" data-size="${tasks.length <= 20 ? 'small' : tasks.length <= 100 ? 'medium' : 'large'}" aria-label="${label}">${pieces}</div>${split}`;
+    <div class="bar-sq${dense ? ' dense' : ''}" role="group" aria-label="${label}">${pieces}${marker}</div>${split}`;
 }
 
 // The same GitHub activity is shown in all three views.
 // Only the visible text animates. Screen readers get the complete status once.
-export function agentLine(e, label, view = 'row') {
+export function agentLine(e, label, view = 'row', drawer) {
   const compact = view === 'row';
   const tag = view === 'feed' ? 'li' : 'p';
   const key = JSON.stringify([e.repo || repo, e.ref, e.key, e.who, e.claimId]);
@@ -113,6 +115,16 @@ export function agentLine(e, label, view = 'row') {
   const at = esc(e.at);
   const locate = view !== 'feed' && view !== 'ticker' && !e.direct && e.ref;
   const message = `<span class="ll-full">${status}</span><span aria-hidden="true" class="ll-status" data-status="${status}">${status}</span>`;
+  if (drawer) {
+    const session = e.direct ? 'Session ' + String(e.key).slice(-5) : '';
+    const text = `<span class="spin" aria-hidden="true">✳</span> <span class="ll-message">${message}</span> · <span class="ll-task">${esc(session || label)}</span> ${step}`;
+    const content = `${initial(e.who)}<b>${esc(e.who)}</b><span class="chip work">Working</span>
+      <time class="num" aria-live="off" title="Time since the last update" datetime="${at}" data-at="${at}"></time>
+      <span class="assignment-text">${text}</span>`;
+    const attrs = `class="assignment" data-line="${esc(key)}"`;
+    if (e.direct) return href ? `<a ${attrs} href="${esc(href)}">${content}</a>` : `<div ${attrs}>${content}</div>`;
+    return pinButton(drawer, e.ref, content, attrs);
+  }
   const activity = locate
     ? `<button type="button" class="ll-message" data-locate="${esc(e.ref)}" title="Show task on progress bar" aria-label="${status}. Locate ${esc(label)} on the progress bar">${message}</button>`
     : `<span class="ll-message">${message}</span>`;
@@ -124,12 +136,16 @@ export function agentLine(e, label, view = 'row') {
   </${tag}>`;
 }
 
+function signalsFor(p, entries) {
+  return entries.filter(e => (e.repo || repo) === (p.repo || repo) && (e.direct ? e.project === p.id : p.tasks.some(t => t.ref === e.ref && t.state === 'w')));
+}
+
 function liveLines(p, entries, compact) {
-  const active = entries.filter(e => (e.repo || repo) === (p.repo || repo) && (e.direct ? e.project === p.id : p.tasks.some(t => t.ref === e.ref && t.state === 'w')));
+  const active = signalsFor(p, entries);
   if (!active.length) return '';
   return '<div class="live-lines">' + active.map(e => {
     const task = p.tasks.find(t => t.ref === e.ref);
-    return agentLine(e, task?.outcome || task?.title || 'Direct check-in', compact ? 'row' : 'overview');
+    return agentLine(e, task?.title || 'Session ' + String(e.key).slice(-5), compact ? 'row' : 'overview');
   }).join('') + '</div>';
 }
 
@@ -162,73 +178,75 @@ export function paceStrip(hours = []) {
   return `<div class="pace-strip" role="img" aria-label="Tasks merged per hour, last 24 hours, oldest first: ${counts.join(', ')}">${bars}</div>`;
 }
 
-export function projectCard(p, live = [], selected = false, mode = 'radar', drawer = null) {
+const initial = who => `<span class="initial" aria-hidden="true">${esc(String(who || '').slice(0, 2).toUpperCase())}</span>`;
+function pinButton({ id, pin }, ref, content, attrs = 'class="assignment"') {
+  return `<button type="button" ${attrs} id="pin-${id}-${esc(ref)}" data-pin="${esc(ref)}"
+    aria-pressed="${ref === pin}" title="Highlight task on progress bar">${content}</button>`;
+}
+
+function projectDrawer(p, active, state) {
+  const { id, pin, more, onlyPRs } = state;
+  const reviews = p.tasks.filter(t => t.state === 'r');
+  const busy = active.length + reviews.length;
+  const open = busy || onlyPRs ? [] : p.tasks.filter(t => t.state === 'o');
+  const total = busy || open.length;
+  const limit = busy ? Math.max(6, active.length) : 2;
+  const visible = more ? total : limit;
+  const heading = onlyPRs ? (p.reviewsUnknown ? 'PRs unconfirmed' : 'Tasks with an open PR') : busy ? (active.length ? 'Agent activity and open PRs' : 'Tasks with an open PR') : total ? 'Open tasks' :
+    p.available === false || p.tasks.some(t => t.state === 'u') ? 'Availability unknown' :
+    !p.tasks.length ? 'No tasks yet' : p.tasks.length === p.merged ? 'All tasks done' : 'No active check-ins';
+  const byRef = new Map(p.tasks.map(t => [t.ref, t]));
+  const cards = active.map(e => agentLine(e, byRef.get(e.ref)?.title, 'drawer', state));
+  for (const t of reviews.slice(0, visible - active.length)) {
+    const who = t.pr?.who || 'Pull request';
+    const number = validRepo(p.repo || repo) && Number.isSafeInteger(t.pr?.n) && t.pr.n > 0
+      ? `<a href="https://github.com/${esc(p.repo || repo)}/pull/${t.pr.n}">#${t.pr.n} ↗</a>` : '';
+    const time = t.pr?.created ? `<time title="Pull request opened" data-ago="${esc(t.pr.created)}"></time>` : '';
+    const card = pinButton(state, t.ref, `${initial(who)}<b>${esc(who)}</b>
+      <span class="chip review">${t.pr?.draft ? 'Draft PR' : 'Open PR'}</span>${time}
+      <span class="assignment-text">${esc(t.title)}</span>`);
+    cards.push(`<div class="pr-assignment">${card}${number}</div>`);
+  }
+  for (const t of open.slice(0, visible)) {
+    cards.push(`<button class="assignment available" type="button" data-view-task="${esc(t.ref)}" id="view-${id}-${esc(t.ref)}">
+      ${initial('↗')}<b>${esc(t.title)}</b><span class="view">View →</span>
+      <span class="assignment-text">${esc(t.outcome || t.ref)}</span></button>`);
+  }
+  return `<tr class="drawer" id="drawer-${id}" data-owner="${id}"><td colspan="7">
+    <div class="drawer-head"><strong>${heading}${total ? ' (' + total + ')' : ''}</strong>
+      ${pin ? action(p, 'clear', 'Clear highlight') : ''}${action(p, 'details', 'Project details')}${action(p, 'tasks', 'All tasks →')}</div>
+    ${cards.length ? '<div class="assignments">' + cards.join('') + '</div>' : ''}
+    ${!onlyPRs && total > limit ? `<button class="link" id="more-${id}" type="button" data-action="more" data-pid="${id}" aria-expanded="${Boolean(more)}">${more ? 'Show fewer' : 'Show ' + (total - limit) + ' more'}</button>` : ''}
+  </td></tr>`;
+}
+
+export function projectCard(p, live = [], selected = false, mode = 'radar', drawer = {}) {
   const id = esc(p.key || p.id);
+  const active = signalsFor(p, live);
+  const expanded = Boolean(drawer.expanded);
+  const pin = expanded && p.tasks.some(t => t.ref === drawer.pin && ['w', 'r'].includes(t.state)) ? drawer.pin : null;
   const quota = p.spend ? dollars(values.quota(p)) : '—';
   const slug = validRepo(p.repo) ? p.repo.toLowerCase() : '';
   const upstream = slug && slug !== repo && Number.isSafeInteger(p.repoId) && p.repoId > 0
     ? `<a class="desc" href="?project=${encodeURIComponent(slug)}&amp;repositoryId=${p.repoId}" data-repository="${esc(slug)}" data-repo-id="${p.repoId}">All GitHub work · ${esc(p.repo)}</a>` : '';
-  return `<tr class="prow${selected || drawer ? ' sel' : ''}" data-pid="${id}" id="row-${id}">
-    <td class="c-proj"><div class="pc">
-      <span class="chevron" aria-hidden="true">›</span>
+  return `<tr class="prow${selected ? ' sel' : ''}" data-pid="${id}" id="row-${id}">
+    <td class="c-proj"><div class="pc"><span class="chevron" aria-hidden="true"></span>
       <button type="button" class="thumb" id="watch-${id}" data-action="trailer" data-pid="${id}" aria-label="Watch trailer for ${esc(p.name)}">
         <span aria-hidden="true">${esc(letters(p))}</span><i aria-hidden="true">▶</i>
       </button>
       <div class="who-what">
-        <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${Boolean(drawer)}"${drawer ? ` aria-controls="drawer-${id}"` : ''}>${esc(p.name)}</button>${chip(p)}</div>
-        <p class="desc">${esc(oneLine(p))}</p>${upstream}<div class="project-meta">${paceLine(p)}${vision(p)}</div>${drawer && drawer !== 'prs' ? '' : liveLines(p, live, true)}
+        <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${expanded}"${expanded ? ' aria-controls="drawer-' + id + '"' : ''}>${esc(p.name)}</button>${active.length ? `<span class="chip work"><i class="pulse"></i>${active.length} active</span>` : chip(p)}</div>
+        <p class="desc">${esc(oneLine(p))}</p>${upstream}<div class="project-meta">${paceLine(p)}${vision(p)}</div>${expanded && !drawer.onlyPRs ? '' : liveLines(p, live, true)}
       </div></div></td>
-    <td class="c-prog"><div class="prog">${progress(p, 'row', mode)}</div></td>
+    <td class="c-prog"><div class="prog">${progress(p, 'row', mode, pin)}</div></td>
     <td class="c-num num" data-label="Open">${p.availabilityKnown === false ? '—' : count(p.open, '')}</td>
     <td class="c-num num" data-label="Working">${p.offline ? '—' : count(working(p), 'n-work')}</td>
     <td class="c-num num" data-label="With PR">${p.reviewsUnknown ? '—' : p.review
-      ? `<button type="button" class="pr-count n-rev" data-action="prs" data-pid="${id}" aria-label="Show ${p.review} tasks with an open PR in ${esc(p.name)}" aria-expanded="${drawer === 'prs'}">${p.review}</button>`
+      ? `<button type="button" class="pr-count n-rev" data-action="prs" data-pid="${id}" aria-label="Show ${p.review} tasks with an open PR in ${esc(p.name)}" aria-expanded="${Boolean(drawer.onlyPRs)}">${p.review}</button>`
       : count(0, '')}</td>
     <td class="c-num num" data-label="Quota"><span class="wide">${quota}</span></td>
     <td class="c-act">${p.open ? contribute(p) : reviewLink(p) || suggest(p)}</td>
-  </tr>${drawer ? assignments(p, live, drawer, id) : ''}`;
-}
-
-// A disclosure is part of the project row. Keep sessions without claims
-// separate from task PRs, which are never evidence of a running agent.
-function assignments(p, live, mode, id) {
-  const onlyPRs = mode === 'prs';
-  const cards = [];
-  if (!onlyPRs) {
-    for (const e of live) {
-      if ((e.repo || repo) !== (p.repo || repo)) continue;
-      const task = p.tasks.find(t => t.ref === e.ref && t.state === 'w');
-      if (e.direct ? e.project !== p.id : !task) continue;
-      cards.push(`<div class="assignment running">${agentLine(e, task?.title || 'Direct check-in', 'overview')}</div>`);
-    }
-  }
-  const prs = p.tasks.filter(t => t.state === 'r');
-  const available = !cards.length && !prs.length && !onlyPRs;
-  const tasks = available ? p.tasks.filter(t => t.state === 'o') : prs;
-  for (const t of tasks) {
-    const pr = t.pr;
-    const link = validRepo(p.repo || repo) && Number.isSafeInteger(pr?.n) && pr.n > 0
-      ? `<a href="https://github.com/${esc(p.repo || repo)}/pull/${pr.n}">#${pr.n} ↗</a>` : '';
-    const who = pr?.who || t.title;
-    const when = Date.parse(pr?.created);
-    cards.push(`<div class="assignment">
-      <button type="button" data-locate="${esc(t.ref)}" id="locate-${id}-${esc(t.ref)}" title="Locate on progress bar">
-        <span class="initial" aria-hidden="true">${esc(who.slice(0, 2).toUpperCase())}</span>
-        <b>${esc(who)}</b><span class="chip ${pr ? 'review' : 'open'}">${pr?.draft ? 'Draft PR' : names[t.state]}</span>
-        ${Number.isFinite(when) ? `<time data-ago="${esc(pr.created)}" title="PR opened ${esc(pr.created)}"></time>` : ''}
-        <span class="assignment-task">${esc(pr ? t.title : t.outcome || t.ref)}</span>
-      </button>${link}</div>`);
-  }
-  const limit = available ? 2 : 6;
-  const expanded = onlyPRs || mode === 'more';
-  const heading = onlyPRs ? 'Tasks with an open PR' : available ? 'Open tasks' : 'Agent activity and open PRs';
-  const empty = p.availabilityKnown === false || p.reviewsUnknown ? 'Waiting for GitHub' : p.tasks.length && p.merged === p.tasks.length ? 'All tasks done' : 'No matching activity';
-  return `<tr class="drawer" id="drawer-${id}"><td colspan="7">
-    <div class="drawer-head"><strong>${cards.length ? heading + ' (' + cards.length + ')' : empty}</strong>
-    ${action(p, 'overview', 'Overview')} ${action(p, 'tasks', 'All tasks →')}</div>
-    <div class="assignments">${cards.slice(0, expanded ? cards.length : limit).join('')}</div>
-    ${!onlyPRs && cards.length > limit ? action(p, 'more', expanded ? 'Show fewer' : 'Show ' + (cards.length - limit) + ' more') : ''}
-  </td></tr>`;
+  </tr>${expanded ? projectDrawer(p, drawer.onlyPRs ? [] : active, { id, pin, onlyPRs: drawer.onlyPRs, more: drawer.onlyPRs || drawer.more }) : ''}`;
 }
 
 export function taskRequest(project, ref, destination = repo) {
