@@ -22,6 +22,18 @@ GitHub CLI and your chosen agent. Select **Contribute**, choose your runner and
 copy the connection command from the project page into Terminal. On a phone use
 **Copy desktop link** to carry the selection to your computer.
 
+What each runner can read:
+
+- **Claude Code:** its file tools read only inside the task's clone.
+- **Codex:** your home folder and temp folders are closed to it, apart from the clone, its temp
+  folder and your Node.js install (on Linux, the Codex install too). Folders outside your home,
+  such as `/usr`, stay readable.
+- **OpenCode:** its file tools refuse any path outside the clone.
+
+Before anything is pushed, Swarm scans every submission's change, pull request text and receipt
+for credential-like strings: private keys, your Swarm signing key, and GitHub, AWS, Slack,
+Anthropic, OpenAI and Google keys. A match stops the submission.
+
 The command previews the exact task and prints a private link. Open that link on
 the same computer within ten minutes. Keep Terminal open and allow local network
 access if asked. The connection listens only on loopback and expires after one use.
@@ -178,7 +190,8 @@ swarm run --runner opencode
 - **Cost in receipts.** The sum of its step costs.
 
 A `hermes` runner exists but is not offered yet: it reports cost only at the end, so Swarm cannot
-stop it at a dollar amount, and it needs one verified real run first. Swarm refuses it for
+stop it at a dollar amount, it could read anything your account can apart from its own credential
+files, and it needs one verified real run first. Swarm refuses it for
 `first`, `connect` and unattended runs. Hermes as a host, below, is unaffected.
 
 Codex can also be the host, with Swarm as a connector. This route is written from the Codex
