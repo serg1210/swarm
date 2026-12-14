@@ -8,8 +8,9 @@
 // sandbox enforces that. Quota is a recent local estimate.
 import fs from 'node:fs';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { run, keepTail, removeTree } from '../util.mjs';
+import { SWARM_HOME, ensureDir, run, keepTail, removeTree } from '../util.mjs';
 import { readCodexQuota } from '../quota-codex.mjs';
 import { readAccountQuota } from '../codex-limits.mjs';
 import { codexModel } from '../report.mjs';
@@ -74,19 +75,25 @@ export function permissionProfile({ cwd, tmpDir, readOnly = false, home = os.hom
   const toml = (o) => `{${Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}=${typeof v === 'string' ? JSON.stringify(v) : toml(v)}`).join(', ')}}`;
   const profile = `permissions.swarm.filesystem=${toml(rules)}`;
   // One command-line argument: Linux takes at most 128 KiB. A work directory inside $TMPDIR has thousands of neighbours.
-  if (profile.length > 100_000) throw new Error(`Too many files beside the work directory to close them to the agent one by one (${Object.keys(rules).length}). Set SWARM_HOME to a directory with fewer neighbours, such as ~/.swarm.`);
+  if (Buffer.byteLength(profile) > 100_000) {
+    throw new Error(`Too many files beside the work directory to close them to the agent one by one (${Object.keys(rules).length}). Remove old work directories in ${path.dirname(cwd)}, or move SWARM_HOME (now ${SWARM_HOME}) to a folder with fewer files around it.`);
+  }
   return profile;
 }
 
-/** /tmp, and on macOS the user's own folder that holds $TMPDIR (T) and its siblings (C, 0). */
-function userTmpRoots() {
-  const t = real(os.tmpdir());
-  return ['/tmp', t.startsWith('/private/var/folders/') && path.basename(t) === 'T' ? path.dirname(t) : t];
+/**
+ * /tmp, and on macOS the user's own folder that holds $TMPDIR (T) and its siblings (C, 0). Asked
+ * of the system too: with TMPDIR unset, os.tmpdir() is /tmp and would not name that folder.
+ */
+export function userTmpRoots() {
+  const dirs = ['/tmp', os.tmpdir()];
+  if (process.platform === 'darwin' && !process.env.TMPDIR) dirs.push(spawnSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).stdout?.trim() || '/tmp');
+  return [...new Set(dirs.map(real).map((t) => (t.startsWith('/private/var/folders/') && path.basename(t) === 'T' ? path.dirname(t) : t)))];
 }
 
 // What the agent's process gets from Swarm's environment: the shell basics, node's, and Codex's
 // own sign-in and network settings. Nothing else, so a volunteer's DATABASE_URL or *_PASSWORD stays
-// out. Codex itself keeps names with KEY, SECRET or TOKEN from the agent's shell.
+// out. Of these, buildArgs keeps names with PROXY, KEY, SECRET or TOKEN from the agent's shell.
 const PASSED_ENV = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_[A-Z]+|TERM|NODE_(EXTRA_CA_CERTS|OPTIONS|PATH)|CODEX_(HOME|API_KEY|ACCESS_TOKEN|CA_CERTIFICATE|SQLITE_HOME)|OPENAI_(API_KEY|BASE_URL|ORG_ID|ORGANIZATION|PROJECT)|SSL_CERT_(FILE|DIR)|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy)$/;
 
 export function agentEnv(tmpDir, base = process.env) {
@@ -97,6 +104,10 @@ export function agentEnv(tmpDir, base = process.env) {
 
 export function buildArgs({ cwd, tmpDir, model, readOnly = false }) {
   const args = ['exec', '--json', '-c', 'default_permissions="swarm"', '-c', permissionProfile({ cwd, tmpDir, readOnly }), '--skip-git-repo-check', '--ignore-user-config', '-C', cwd];
+  // Codex needs its sign-in and proxy settings; the agent's shell, which has no network, needs none
+  // of them, and a proxy URL can carry a password. Patterns ignore case. Spelled out: `codex
+  // sandbox` showed *KEY* names reaching the shell without them.
+  args.push('-c', 'shell_environment_policy.exclude=["*PROXY*","*KEY*","*SECRET*","*TOKEN*"]');
   // No web search and no ChatGPT apps: the task is done from the repository alone.
   args.push('-c', 'web_search="disabled"', '--disable', 'apps');
   if (model) args.push('--model', model);
@@ -181,8 +192,9 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   const old = await checkVersion();
   if (old) return { ok: false, started: false, error: old, runner: name };
   const started = Date.now();
-  // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR.
-  const tmpDir = fs.mkdtempSync(`${cwd}-tmp-`);
+  // A private temp directory per attempt, outside the clone: test suites write to $TMPDIR. Under
+  // SWARM_HOME, not beside cwd: `lint --ask-agent` runs in the volunteer's own checkout.
+  const tmpDir = fs.mkdtempSync(path.join(ensureDir(path.join(SWARM_HOME, 'tmp')), 'codex-'));
   let args;
   try {
     args = buildArgs({ cwd, tmpDir, model, readOnly });

@@ -68,9 +68,10 @@ export function writeJson(file, value) {
  * Never rejects on a non-zero exit; callers decide what a failure means.
  */
 export function run(cmd, args = [], opts = {}) {
-  const { cwd, env, input, timeoutMs = 0, maxBuffer = 8 * 1024 * 1024, onStdout } = opts;
+  const { cwd, env, input, timeoutMs = 0, maxBuffer = 8 * 1024 * 1024, onStdout, onSpawn } = opts;
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    if (onSpawn) onSpawn(child);
     let stdout = '';
     let stderr = '';
     let timedOut = false;
