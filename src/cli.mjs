@@ -547,15 +547,24 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
         continue;
       }
       const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
-      // A change the project merges without review gets none here either: mergeIfReady runs its checks.
-      const unreviewed = Boolean(project?.review?.auto) && (await needsNoReview(ctx, sub).catch(() => false));
-      if (!unreviewed && (!sub.mine || ownerMayApprove(project)) && !(await alreadyReviewed(ctx, sub))) {
+      const review = async () => {
+        if ((sub.mine && !ownerMayApprove(project)) || (await alreadyReviewed(ctx, sub))) return;
         const res = await reviewSubmission({ ...ctx, runner, sub, opts: await runOptions(args, ctx.config, project) });
         done.costUsd += res.usage?.costUsd || 0;
         if (res.status === 'reviewed') done.reviewed++;
         justVerified = res.verdict === 'approve';
+      };
+      const merge = async () => mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
+      // A change the project merges without review gets none here first: mergeIfReady runs its checks.
+      const unread = Boolean(project?.review?.auto) && (await needsNoReview(ctx, sub).catch(() => false));
+      if (!unread) await review();
+      let res = await merge();
+      // Left unread, yet it did not merge and nobody said no (its checks fail here, say): it is
+      // reviewed after all, so it is closed or merged like any other and never holds its task.
+      if (unread && !res.merged && !res.rejected && !args['dry-run']) {
+        await review();
+        res = await merge();
       }
-      const res = await mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
       if (res.regression) {
         done.merged++;
         done.regression = sub.taskRef;

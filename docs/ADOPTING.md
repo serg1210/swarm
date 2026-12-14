@@ -125,14 +125,16 @@ optional; the defaults are shown in brackets.
   more on sensitive paths, for example `"tiers": [{ "paths": ["src/auth/**"], "quorum": 2 }]`.
   `maxRejections` (`3`) is how many rejected submissions park a task until you reopen it.
   `auto` (none) names low-risk paths where a small change merges with no review, for example
-  `"auto": { "paths": ["docs/**"], "maxLines": 40 }`. It applies when every changed file is under
-  those paths, none is in a tier and the change is at most `maxLines` lines (40 by default, 200 at
-  most). Only ordinary text files count: a change that adds a binary or executable file, or
-  deletes a file, goes to review, and a very long line counts as several. `swarm maintain` and
-  `swarm merge` still run your checks on the change first, and a rejection still blocks it.
+  `"auto": { "paths": ["docs/**/*.md"], "maxLines": 40 }`. It applies when every changed file is
+  under those paths, none is in a tier and the change is at most `maxLines` lines (40 by default,
+  200 at most). Only ordinary text files count: a change with a binary, executable, empty, hidden
+  or deleted file goes to review, and a very long line counts as several. A task gets one such
+  merge: a second submission for a task that is already delivered is reviewed. `swarm maintain`
+  and `swarm merge` still run your checks on the change first, and a rejection still blocks it.
   Removing `auto` also covers submissions already waiting. If your branch rules require an
   approval check on every pull request, that check still applies. Name only paths where an
-  unread change does no harm: a `docs` folder that GitHub Pages serves is not one.
+  unread change does no harm: pages that GitHub Pages serves, and files that agents read as
+  instructions, are not such paths.
 - `replication` (`1`): how many workers may hold a live claim on the same task at once.
 - `claimTtlMinutes` (`90`): when an unfinished claim lapses and the task reopens.
 - `rules` (none): up to 10 written rules every worker and reviewer is given, such as

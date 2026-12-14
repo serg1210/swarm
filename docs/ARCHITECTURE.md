@@ -168,10 +168,10 @@ Volunteers' agents never talk to each other, so the host enforces how they work 
   both hold.
 - **Low-risk changes can merge unreviewed.** With `"review": { "auto": { "paths": [...] } }` a small
   change of ordinary text files that touches only those paths, and no tier, needs no approval
-  (`src/quorum.mjs`). The merge pass still runs the checks itself first, and a rejection still
-  blocks. Both the manifest the change was built on and the one on the branch now must say so,
-  and the same holds for tiers: the larger number wins. It is off unless a project sets it, and
-  core does not.
+  (`src/quorum.mjs`). The merge pass still runs the checks itself first, a rejection still
+  blocks, and a task gets one such merge. Both the manifest the change was built on and the one
+  on the branch now must say so, and the same holds for tiers: the larger number wins. It is off
+  unless a project sets it, and core does not.
 - **Reviewers are measured in parts.** The eval in `eval/review` scores a rejection three ways:
   the verdict, whether it named the planted problem, and whether it quoted real text. A unit test
   fails when a review prompt in use has no results file from a run of every case, so a change to

@@ -34,7 +34,7 @@ export const ownerMayApprove = (project) => project?.review?.ownerMayApprove ===
 export const ownerAgentReview = (project) => ownerMayApprove(project) && project?.review?.ownerAgentReview === true;
 
 /**
- * "review": { "auto": { "paths": ["docs/**"], "maxLines": 40 } } lets a small change merge with no
+ * "review": { "auto": { "paths": ["docs/guides/**"], "maxLines": 40 } } lets a small change merge with no
  * review when every file it touches is under those paths and none is in a tier. Nothing else is
  * relaxed: the merge pass still runs the checks itself in its sandbox, the path policy still
  * applies and a rejection still blocks. Off unless the project sets it.
@@ -44,11 +44,12 @@ const AUTO_LINES_MAX = 200; // above this a change is no longer small, whatever 
 
 /**
  * The size the auto rule goes by. Only ordinary text files can be small: a binary file has no
- * lines to count, and a deleted, executable or otherwise special file is left to a reviewer. A
- * very long line counts as several, at 120 bytes of patch each.
+ * lines to count, and an empty, deleted, executable or otherwise special file is left to a
+ * reviewer. A very long line counts as several, at 120 bytes of patch each.
  */
 export function reviewableLines(diff) {
-  if (!Number.isFinite(diff?.bytes) || diff.files.some((f) => f.binary || f.mode !== '100644')) return Infinity;
+  // `opaque`: bytes that are not text, even where the repository's attributes make git call the file text.
+  if (!diff?.lines || !Number.isFinite(diff.bytes) || diff.opaque !== false || diff.files.some((f) => f.binary || f.mode !== '100644')) return Infinity;
   return Math.max(diff.lines, Math.ceil(diff.bytes / 120));
 }
 
@@ -63,10 +64,13 @@ export function requiredQuorum(project, files = [], lines = Infinity) {
       auto = null; // a tier that cannot be read may have been meant for these files
       continue;
     }
-    if (files.some((f) => matchesAny(f, tier.paths))) need = Math.max(need, tier.quorum);
-    // docs/Security is docs/security on a checkout that ignores case.
-    if (files.some((f) => matchesAny(lower(f), tier.paths.map(lower)))) auto = null;
+    // Letter case is ignored: docs/Security is docs/security on a checkout that does not tell them apart.
+    if (!files.some((f) => matchesAny(lower(f), tier.paths.map(lower)))) continue;
+    need = Math.max(need, tier.quorum);
+    auto = null;
   }
+  // A hidden file is configuration (.gitattributes, .nojekyll, .htaccess), never a low-risk text.
+  if (files.some((f) => f.split('/').some((part) => part.startsWith('.')))) auto = null;
   const paths = Array.isArray(auto?.paths) ? auto.paths.filter((p) => typeof p === 'string' && p) : [];
   const limit = Math.min(Number.isInteger(auto?.maxLines) && auto.maxLines > 0 ? auto.maxLines : AUTO_LINES, AUTO_LINES_MAX);
   if (paths.length && files.length && files.every((f) => matchesAny(f, paths)) && lines >= 1 && lines <= limit) return 0;

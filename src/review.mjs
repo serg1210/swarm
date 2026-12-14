@@ -111,7 +111,8 @@ export function verifiedEvidence(text, source) {
   const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
   // A heading in any of the ways a model writes one ("## Evidence", "**Evidence:**", "Evidence:"), up to
   // the next heading or the verdict. Only the end of a long reply is read: that is where the section is.
-  const section = /^[ \t]*(?:(?:#+[ \t]*|\*\*)Evidence\b[^\n`]{0,40}|Evidence:?[ \t]*)$([\s\S]*?)(?=^[ \t]*(?:#+[ \t]|\*\*\w)|^[ \t]*VERDICT:|(?![\s\S]))/im.exec(String(text ?? '').slice(-30_000))?.[1] ?? '';
+  // The last one counts: an earlier block may be the change's own text, quoted back by the reviewer.
+  const section = [...String(text ?? '').slice(-30_000).matchAll(/^[ \t]*(?:(?:#+[ \t]*|\*\*)Evidence\b[^\n`]{0,40}|Evidence:?[ \t]*)$([\s\S]*?)(?=^[ \t]*(?:#+[ \t]|\*\*\w)|^[ \t]*VERDICT:|(?![\s\S]))/gim)].at(-1)?.[1] ?? '';
   const hay = squash(source);
   // The first `...` on a line is the quote, unless it is the file name (`src/a.mjs`:3). What
   // follows the quote is the reviewer's own explanation.

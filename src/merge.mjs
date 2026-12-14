@@ -31,22 +31,28 @@ const selfCounts = (ctx, receipt, project) => ownerMayApprove(project) && receip
 
 /**
  * How many approvals a verified submission needs: the larger of what the project asked for at the
- * submission's base and what it asks for now. A submitter picks the base, so an old commit must
- * not bring back a rule the project has since tightened, least of all "no review".
+ * submission's base and what it asks for on the branch as last fetched. A submitter picks the
+ * base, so an old commit must not bring back a rule the project has since tightened, least of
+ * all "no review". `auto: false` rules out a merge with no review whatever the manifests say.
  */
-function approvalsNeeded(r, projects, { auto = true } = {}) {
+async function approvalsNeeded(ctx, r, { auto = true } = {}) {
   const files = r.diff.files.map((f) => f.file);
-  const lines = auto ? reviewableLines(r.diff) : Infinity;
-  const now = projects?.find((p) => p.id === r.project.id);
+  const at = (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
+  const now = (await loadProjectsAt(ctx.mirror.dir, at)).find((p) => p.id === r.project.id);
   // A project that is gone from the branch has no say now, and nothing merges unreviewed for it.
-  return now ? Math.max(requiredQuorum(r.project, files, lines), requiredQuorum(now, files, lines)) : requiredQuorum(r.project, files);
+  if (!now) return requiredQuorum(r.project, files);
+  // One unread merge for a task at most: once the branch holds a receipt for it, the next one is read.
+  const delivered = await git(ctx.mirror.dir, ['ls-tree', '-r', '--name-only', at, '--', `.swarm/receipts/${r.project.id}/${r.task.id}/`]).then((out) => Boolean(out.trim()), () => true);
+  const lines = auto && !delivered ? reviewableLines(r.diff) : Infinity;
+  return Math.max(requiredQuorum(r.project, files, lines), requiredQuorum(now, files, lines));
 }
 
-/** True for a submission the project merges without review. The maintainer's pass then spends none on it. */
+/** True for a submission the project merges without review. The maintainer's pass then spends none on it first. */
 export async function needsNoReview(ctx, sub) {
   const head = await ctx.board.fetchSubmission(sub);
+  await git(ctx.mirror.dir, ['fetch', '--quiet', 'origin', ctx.mirror.branch]);
   const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox: 'none', runChecks: false });
-  return r.ok && approvalsNeeded(r, ctx.mirror.projects) === 0;
+  return r.ok && (await approvalsNeeded(ctx, r)) === 0;
 }
 
 /** Returns { merged: true } or { merged: false, reason, waiting }, with `rejected` and the receipt when a review blocks it. */
@@ -66,10 +72,8 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
   const rejection = tally.rejections ? { rejected: true, receipt: r.receipt, project: r.project } : {};
   if (!r.ok) return { merged: false, ...rejection, reason: `Submission is not valid:\n${r.problems.map((p) => `- ${p}`).join('\n')}` };
   if (!r.verify.ok) return { merged: false, ...rejection, reason: `Verification failed:\n${describeFailure(r.verify)}` };
-  // The rules on the branch as fetched above count too. No review is needed only for a change whose
-  // checks this pass has just run itself.
-  const rulesNow = await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`]).then((at) => loadProjectsAt(ctx.mirror.dir, at.trim())).catch(() => null);
-  const need = approvalsNeeded(r, rulesNow, { auto: runChecks });
+  // No review is needed only for a change whose checks this pass has just run itself.
+  const need = await approvalsNeeded(ctx, r, { auto: runChecks });
   log(c.dim(`  reviews: ${tally.approvals} approve, ${tally.rejections} reject; needs ${need}`));
   if (tally.rejections && !force) return { merged: false, ...rejection, reason: 'A reviewer rejected this submission. Read the review, then use --force if you disagree.' };
   if (tally.approvals < need && !force) {
