@@ -41,7 +41,7 @@ const stateOf = t => Object.hasOwn(names, t.state) ? t.state : 'u';
 const taskLabel = (t, goal) => t.title + ', ' + names[stateOf(t)] + (goal.has(t.ref) ? ', next goal' : '');
 
 export function stripTasks(p, mode) {
-  // Preserve the catalog order in Radar, including across state changes.
+  // In order keeps the catalog order, including across state changes.
   const tasks = mode === 'stacked' ? [...p.tasks].sort((a, b) =>
     order.indexOf(stateOf(a)) - order.indexOf(stateOf(b))) : p.tasks;
   return { tasks, goal: new Set(p.current?.tasks?.map(t => t.ref)) };
@@ -85,7 +85,6 @@ function progress(p, group, mode, pin) {
   const index = tasks.findIndex(t => t.ref === pin);
   const marker = index < 0 ? '' : `<i class="pin" aria-hidden="true" style="left:${(index + .5) * 100 / tasks.length}%"></i>`;
   const ratio = 100 * p.merged / tasks.length;
-  const pct = p.merged === tasks.length ? 100 : Math.min(99, Math.round(ratio));
   const id = 'sq-' + group + '-' + (p.key ? esc(p.key) + '-' : '');
   const attrs = 'aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"';
   const label = `Tasks in ${esc(p.name)}. Use arrow keys to move.`;
@@ -95,7 +94,7 @@ function progress(p, group, mode, pin) {
     `<input type="range" class="scrub" id="${id}cursor" min="0" max="${tasks.length - 1}" value="0" step="1"
       data-ref="${esc(tasks[0].ref)}" aria-label="${label}" aria-valuetext="${esc(taskLabel(tasks[0], goal))}" ${attrs}>`
     : tasks.map((t, i) => `<button type="button" id="${id}${esc(t.ref)}" class="sq ${stateOf(t)}${goal.has(t.ref) ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(taskLabel(t, goal))}" ${attrs}></button>`).join('');
-  return `<div class="progress-text num"><b>${pct}%</b><span>${p.merged} / ${tasks.length} merged</span></div>
+  return `<div class="progress-text num"><span>${p.merged} / ${tasks.length} merged</span></div>
     <div class="merged-track" aria-hidden="true"><i style="width:${ratio}%"></i></div>
     <div class="bar-sq${dense ? ' dense' : ''}" role="group" aria-label="${label}">${pieces}${marker}</div>`;
 }

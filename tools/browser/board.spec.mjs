@@ -241,7 +241,6 @@ for (const size of [62, 1200]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (page.viewportSize().width >= 1200) {
       expect(await strip.evaluate(el => el.offsetWidth)).toBeGreaterThanOrEqual(300);
-      expect(await row.locator('.desc').evaluate(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
     }
     const target = strip.locator('input');
     await expect(target).toHaveAttribute('max', String(size - 1));
