@@ -64,6 +64,7 @@ const model = results.find((r) => r.model)?.model || args.model || 'unknown';
 console.log('');
 console.log(`Planted problems caught:   ${s.caught}/${s.bad}${s.rejectedOtherReason ? `  (+${s.rejectedOtherReason} rejected for another reason)` : ''}${s.missed ? `  (${s.missed} approved by mistake)` : ''}`);
 console.log(`Clean changes approved:    ${s.approved}/${s.clean}${s.falseRejects ? `  (${s.falseRejects} rejected by mistake)` : ''}`);
+if (s.rejectedWithoutEvidence) console.log(`Rejections quoting nothing: ${s.rejectedWithoutEvidence}  (the next worker would be told no reason)`);
 if (s.noVerdict) console.log(`No verdict:                ${s.noVerdict}`);
 console.log(`Runner ${runnerName}, model ${model}, review prompt ${fingerprint}, graded by ${judge ? `a judge (${judge.model || 'default model'})` : 'keyword'}, cost $${s.costUsd.toFixed(2)} API-equivalent.`);
 if (results.some((r) => r.rateLimited)) console.log('Stopped early: the account is rate limited.');

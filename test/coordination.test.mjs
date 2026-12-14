@@ -30,7 +30,7 @@ test('only owned, unexpired rules reach the prompts, at most MAX_RULES of them',
   assert.doesNotMatch(prompt, /Old habit|Nobody owns|No date|Bad date|Loose date/);
   const review = reviewPrompt({ project, task, diffText: '' });
   assert.match(review, /keep the project rule: Use the API only for urgent merges\./);
-  assert.match(review, /Back every problem you raise with evidence/);
+  assert.match(review, /`## Evidence` section with one line for each problem you found/);
 });
 
 test('lint caps the rulebook and requires an owner and a near sunset date', () => {

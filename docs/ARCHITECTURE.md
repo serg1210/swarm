@@ -11,6 +11,8 @@ src/cli.mjs              commands, quota guard
 src/worker.mjs           claim -> agent -> policy -> verify -> receipt -> submit
 src/review.mjs           independent re-verification, review tally
 src/merge.mjs            the merge rule                           
+src/dispatch.mjs         what an agent is shown in each state of a task
+src/recover.mjs          after a merge: did it break the default branch?
 src/project.mjs          manifests and task files (.swarm/projects/<id>/)
 src/repo.mjs             local mirror, fresh work clones, rules as of a given commit
 src/board/github.mjs     claims and submissions as pull requests, via gh
@@ -105,8 +107,9 @@ else are ignored). A claim is a comment carrying a signed document. `resolveClai
 clock is GitHub's comment timestamp rather than anything the worker wrote, and a worker can release
 only its own claim. A release may name the verify step that failed; only names that match the
 project's own step names are kept, and those counts are the one thing passed into later workers'
-prompts, together with one thing more: the notes of the review that rejected the last
-submission, when a maintainer's pass closed it. The reject marker is signed by an account with push
+prompts, together with one thing more: what the review that rejected the last submission
+quoted from it, when a maintainer's pass closed it (its notes, when the automated checks or an
+older Swarm wrote the review). The reject marker is signed by an account with push
 access, but the notes can quote the rejected change's own test output, so they are untrusted:
 capped at 1500 characters, quoted line by line between a heading and an end line, labelled as
 data rather than instructions, and cleared by `swarm reopen`. Closing a rejected submission and reopening a task are signed comments too, and count
@@ -119,6 +122,41 @@ hash as the lease. The remote decides the winner atomically. A rejected submissi
 `refs/swarm/rejected/<project>/<task>/<work commit>` behind when it is withdrawn. Merging deletes
 the submission branch, its review refs and those records, so the only long-lived ref is the
 default branch.
+
+## Coordination rules
+
+Volunteers' agents never talk to each other, so the host enforces how they work together.
+
+- **One worker holds a whole task.** A task is never continued from another worker's half-done
+  change: a new claim starts from a fresh clone. The sandboxed verify steps and the pinned tests
+  decide whether work counts, not an agent's opinion of it. `swarm lint` warns when an open task
+  builds on another open task, because that splits one line of reasoning between two strangers.
+- **A short rulebook that runs out.** A manifest's `rules` are shown to every worker and reviewer
+  agent (`activeRules()` in `src/project.mjs`). There are ten at most, each with an owner and a
+  date at most 180 days away, after which it is no longer shown. Manifests are closed to
+  contributions, so only a maintainer can add one.
+- **Claims run out and are rationed.** A claim lapses after `claimTtlMinutes` on GitHub's clock, a
+  task can name the reviewer who answers for it, and `limits.claimsPerWorker` caps the unfinished
+  claims one worker holds.
+- **Evidence travels, opinions do not.** Reviewers never see each other's reviews or the author's
+  summary. A reviewer quotes the line behind each objection, and `verifiedEvidence()` in
+  `src/review.mjs` keeps a line only when its quote is in the change, the task or the file it
+  names. Those lines, and the names of failed checks, are all that later workers are told.
+- **Each state has its own context.** `src/dispatch.mjs` lists the states in which an agent is
+  given work (write, fix, review) and the sections each may see, with a size limit. The host moves
+  a task between states, so an agent cannot skip verification, signing or review.
+- **Work is routed by tier.** A volunteer can declare `--tier small`, `standard` or `frontier`
+  (`src/pick.mjs`). A small model is offered size S tasks and does no reviews, a standard one gets
+  S and M, and a frontier model leans to the large tasks. The tier grants nothing. A volunteer's
+  `modelBySize` picks the model for the task that was drawn.
+- **A merge is checked again.** A maintainer's pass reruns a task's checks on the merged branch
+  when the submission was verified on an older base (`src/merge.mjs`). `swarm recover`
+  (`src/recover.mjs`) runs when the default branch fails after a merge. It keeps apart whether the
+  branch broke at that commit and whether that merge caused it, and prepares a revert only when
+  both hold.
+- **Reviewers are measured in parts.** The eval in `eval/review` scores a rejection three ways:
+  the verdict, whether it named the planted problem, and whether it quoted real text. CI runs the
+  pinned test of every delivered task on each pull request, so a fix cannot undo an earlier one.
 
 ## Sandbox
 

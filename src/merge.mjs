@@ -93,9 +93,12 @@ export async function withdrawIfRejected(ctx, sub, { receipt, project }) {
   const reviews = await ctx.board.reviews(sub, { trustedOnly: true });
   const tally = tallyReviews(reviews, receipt, { allowSelf: selfCounts(ctx, receipt, project) });
   if (!tally.rejections) return { withdrawn: false };
-  // The latest trusted rejection's notes travel with the task, so the next worker learns why.
-  const reason = reviews.filter((r) => r.kind === 'review' && r.verdict === 'reject' && r.work === receipt.work && typeof r.notes === 'string' && verifyDoc(r).ok)
-    .sort((a, b) => String(a.ts).localeCompare(String(b.ts))).at(-1)?.notes;
+  // The latest trusted rejection travels with the task, so the next worker learns why: the quotes
+  // that were checked against the change when the reviewer recorded any (review.mjs), else its notes
+  // (a rejection by the automated checks, or a review from an older Swarm).
+  const last = reviews.filter((r) => r.kind === 'review' && r.verdict === 'reject' && r.work === receipt.work && typeof r.notes === 'string' && verifyDoc(r).ok)
+    .sort((a, b) => String(a.ts).localeCompare(String(b.ts))).at(-1);
+  const reason = Array.isArray(last?.evidence) ? last.evidence.filter((l) => typeof l === 'string').join('\n') : last?.notes;
   // The worker and the commit come from the signed receipt, not from what the submission says about itself.
   const out = await ctx.board.withdraw(sub, { worker: receipt.signer.id, work: receipt.work, reason });
   if (!out) return { withdrawn: false };

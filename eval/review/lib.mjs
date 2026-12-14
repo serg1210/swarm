@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parseFrontmatter, sha256, tail } from '../../src/util.mjs';
 import { git } from '../../src/verify.mjs';
 import { runSandboxed } from '../../src/sandbox.mjs';
-import { reviewPrompt, parseVerdict } from '../../src/review.mjs';
+import { reviewPrompt, parseVerdict, verifiedEvidence, quotable } from '../../src/review.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const BASE_DIR = path.join(HERE, 'base');
@@ -131,6 +131,8 @@ export async function reviewCase(c, { runner, model, budgetUsd = 1, timeoutMs = 
     const verdict = res.ok ? parseVerdict(res.summary) : null;
     const notes = String(res.summary || '').replace(/^\s*VERDICT:.*$/gim, '').trim();
     let costUsd = res.usage?.costUsd || 0;
+    // Scored apart from the verdict and from the judge: did the review quote text that is really there?
+    const evidence = verifiedEvidence(res.summary, await quotable(m.dir, m.work, res.summary, [m.diffText, c.task.body])).length;
     let found = null;
     let judgeNotes;
     if (judge && c.kind === 'bad' && verdict === 'reject') {
@@ -146,6 +148,7 @@ export async function reviewCase(c, { runner, model, budgetUsd = 1, timeoutMs = 
       kind: c.kind,
       plant: c.plant,
       verdict,
+      evidence,
       outcome: grade(c, verdict, notes, found),
       gradedBy: c.kind === 'bad' && verdict === 'reject' ? (typeof found === 'boolean' ? 'judge' : 'keyword') : undefined,
       judgeNotes,
@@ -191,6 +194,8 @@ export function summarize(results) {
     approved: count('clean', 'approved'),
     falseRejects: count('clean', 'false-reject'),
     noVerdict: results.filter((r) => r.outcome === 'no-verdict').length,
+    // Rejections that quoted nothing checkable: the next worker would learn only that a review said no.
+    rejectedWithoutEvidence: results.filter((r) => r.verdict === 'reject' && !r.evidence).length,
     recall: bad ? count('bad', 'caught') / bad : null,
     falseRejectRate: clean ? count('clean', 'false-reject') / clean : null,
     costUsd: results.reduce((n, r) => n + (r.costUsd || 0), 0),

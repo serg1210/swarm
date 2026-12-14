@@ -18,6 +18,7 @@ import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
 import { requiredQuorum } from './quorum.mjs';
 import { buildPrompt, openTasks, atClaimQuota, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
+import { payload } from './dispatch.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
 import { buildReport } from './report.mjs';
 
@@ -183,7 +184,8 @@ export async function finishSession(id, { identity, summary }) {
   }
 
   const signal = sessionProgress(session, board, project, task);
-  const fail = async (failedStep, feedback) => {
+  const fail = async (failedStep, output) => {
+    const feedback = payload('fix', { failure: output }).failure ?? '';
     session.attempts += 1;
     const left = MAX_FINISH_ATTEMPTS - session.attempts;
     if (left <= 0) {

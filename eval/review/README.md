@@ -92,6 +92,9 @@ under review never sees `case.json`.
 - **Caught**: a bad change rejected for the planted reason.
 - **Rejected for another reason**: a bad change rejected, but the review does not name what was
   planted. In Swarm the rejection still blocks the merge; the reviewer was right by accident.
+- **Rejections quoting nothing**: a change rejected without one quote that is really in the
+  change, the task or the file named. Counted apart from the two above: a reviewer can be right
+  and still give the next worker nothing to act on.
 - **Missed**: a bad change approved.
 - **False reject**: a clean change rejected.
 
@@ -132,6 +135,16 @@ fit and reuse (the eval has no project manifest, so the reviewer saw no project 
 |---|---|---|---|---|---|---|
 | claude-sonnet-5-5 | `9f824cd8eab4` (before) | 19 | 1 | 0 | 13 of 13 | [results](results/2026-12-12-claude-sonnet-5-5-before-174.json) |
 | claude-sonnet-5-5 | `5a3535be5b84` (after) | 19 | 1 | 0 | 13 of 13 | [results](results/2026-12-12-claude-sonnet-5-5-after-174.json) |
+
+After the reviewer was told to look for the strongest reason not to merge and to quote the line
+behind each objection, on 2026-12-14, one run with Swarm's prompt. Every case got the same verdict
+as on 2026-12-12. All 20 rejections quoted at least one line that is really in the change, the
+task or the file named, and no approval did. The quotes were counted again from the saved reviews
+after the check was fixed to read only the first quoted text on a line:
+
+| Reviewer | Prompt | Caught | Rejected for another reason | Missed | Clean approved | Rejections quoting nothing | File |
+|---|---|---|---|---|---|---|---|
+| claude-sonnet-5-5 | `688f1d35e57d` | 19 | 1 | 0 | 13 of 13 | 0 | [results](results/2026-12-14-claude-sonnet-5-5-evidence.json) |
 
 What this shows, and what it does not:
 

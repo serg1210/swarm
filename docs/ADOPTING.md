@@ -254,6 +254,14 @@ checks that the branch is a work commit plus a receipt commit, the receipt signa
 task exists at the base, and the path and size policy, then reruns the verify steps. Other pull
 requests just run each project's verify steps.
 
+To hear when a merged submission breaks the default branch, also copy
+`.github/workflows/swarm-recover.yml`. When `swarm-verify` fails after a merge it runs
+`swarm recover`, which compares the checks before and after that merge. If the merge broke them, it
+pushes a branch that reverts it and opens an issue with a link that opens the pull request.
+Merging that pull request removes the receipt, so the task is offered again. A merge onto a branch
+that was already failing is left alone. You can run `swarm recover` in a checkout yourself; it
+exits with code 3 when the last merge is to blame.
+
 In your branch protection settings for the default branch:
 
 - Require the `verify` status check to pass before merging.
@@ -265,7 +273,10 @@ In your branch protection settings for the default branch:
 `swarm review` is run by volunteers other than the submitter. It re-checks the submission's
 structure, signature and policy, reruns the verify steps in the reviewer's own sandbox, then has a
 read-only agent read the diff against the task and look for cheating, unsafe code and unrelated
-changes. It posts a signed review with an approve or reject verdict.
+changes. It posts a signed review with an approve or reject verdict. For each problem the agent
+quotes the line it objects to, and Swarm keeps the quotes it finds in the change, the task or the
+file named. When a rejected submission is closed, the next worker's agent reads those quotes and
+nothing else of the review.
 
 `swarm merge <pull request number>` re-verifies the submission on your machine and counts reviews.
 Only signed reviews for that exact work commit count, at most one per reviewer (their latest), and

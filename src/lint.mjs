@@ -275,6 +275,10 @@ export function overlapWarnings(root) {
     open.forEach((x, i) => {
       for (const y of open.slice(i + 1)) {
         if (pathsOverlap(x.t.paths, y.t.paths) && similar(x, y)) warnings.push({ file: x.t.file, problem: `overlaps open task ${y.t.ref}: same paths and a similar goal` });
+        // Two volunteers who never talk would each hold half of one line of reasoning.
+        const names = (a, b) => new RegExp(`(?<![\\w/-])${b.t.ref}(?![\\w-])`).test(a.t.body);
+        const [later, earlier] = names(x, y) ? [x, y] : names(y, x) ? [y, x] : [];
+        if (later) warnings.push({ file: later.t.file, problem: `builds on open task ${earlier.t.ref}: mark it blocked until that one merges, or make them one task` });
       }
     });
   }
