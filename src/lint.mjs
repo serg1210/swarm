@@ -134,7 +134,6 @@ function lintRules(rules, file, problems, now = new Date()) {
   if (rules === undefined) return;
   if (!Array.isArray(rules)) return problems.push({ file, problem: 'rules must be a list' });
   if (rules.length > MAX_RULES) problems.push({ file, problem: `${rules.length} rules; a project keeps at most ${MAX_RULES}, so retire one before adding another` });
-  const today = now.toISOString().slice(0, 10);
   const latest = new Date(now.getTime() + MAX_RULE_DAYS * 86_400_000).toISOString().slice(0, 10);
   rules.forEach((r, i) => {
     const at = `rules[${i}]`;
@@ -143,7 +142,6 @@ function lintRules(rules, file, problems, now = new Date()) {
     else if (r.rule.trim().length > 200) problems.push({ file, problem: `${at} is longer than 200 characters` });
     if (typeof r.owner !== 'string' || !r.owner.trim()) problems.push({ file, problem: `${at} needs an owner who answers for it` });
     if (!isoDate(r.until) || r.until.length !== 10) problems.push({ file, problem: `${at} needs an "until" date (YYYY-MM-DD) when it lapses` });
-    else if (r.until < today) problems.push({ file, problem: `${at} lapsed on ${r.until}: renew it with a new date or remove it` });
     else if (r.until > latest) problems.push({ file, problem: `${at} runs past ${latest}; a rule lasts at most ${MAX_RULE_DAYS} days before someone renews it` });
   });
 }
@@ -233,6 +231,22 @@ function pathsOverlap(x, y) {
 
 const TITLE_SIMILAR = 0.5;
 const GOAL_SIMILAR = 0.4;
+
+/**
+ * Rules past their `until` date. The prompts already leave them out, and CI lints every pull request,
+ * so a date passing is a warning for the maintainer, never a failure for every contributor.
+ */
+export function lapsedRuleWarnings(root, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  let projects = [];
+  try {
+    projects = loadProjects(root);
+  } catch {
+    return []; // a project that does not load is already a lint problem
+  }
+  return projects.flatMap((p) => (Array.isArray(p.rules) ? p.rules : []).flatMap((r, i) =>
+    isoDate(r?.until) && r.until < today ? [{ file: `.swarm/projects/${p.id}/project.json`, problem: `rules[${i}] lapsed on ${r.until}: renew it with a new date or remove it` }] : []));
+}
 
 /**
  * Heuristic warnings, never errors: a ready task that reads like one already done (it has a merged

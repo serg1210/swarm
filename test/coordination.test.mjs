@@ -10,7 +10,7 @@ import path from 'node:path';
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-coord-')));
 process.env.SWARM_HOME = path.join(tmp, 'home'); // read when util.mjs loads, so set before the imports below
 const { activeRules, MAX_RULES } = await import('../src/project.mjs');
-const { lintRepo } = await import('../src/lint.mjs');
+const { lintRepo, lapsedRuleWarnings } = await import('../src/lint.mjs');
 const { buildPrompt, atClaimQuota } = await import('../src/worker.mjs');
 const { reviewPrompt } = await import('../src/review.mjs');
 const { verifyMerged } = await import('../src/merge.mjs');
@@ -42,7 +42,9 @@ test('lint caps the rulebook and requires an owner and a near sunset date', () =
   assert.deepEqual(lintRepo(root), []);
   manifest({ rules: [rule('Lapsed.', day(-2)), rule('Forever.', day(400)), rule('Orphan.', day(30), ' '), rule('Bad date.', '2027-02-30')], limits: { claimsPerWorker: 0 } });
   const problems = lintRepo(root).map((p) => p.problem).join('\n');
-  assert.match(problems, /rules\[0\] lapsed/);
+  // A date passing must not fail every contributor's CI: lapsed is a warning only.
+  assert.doesNotMatch(problems, /lapsed/);
+  assert.match(lapsedRuleWarnings(root).map((p) => p.problem).join('\n'), /rules\[0\] lapsed/);
   assert.match(problems, /rules\[1\] runs past/);
   assert.match(problems, /rules\[2\] needs an owner/);
   assert.match(problems, /rules\[3\] needs an "until" date/);
