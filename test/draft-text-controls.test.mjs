@@ -11,9 +11,9 @@ const input = Object.freeze({
 
 const hidden = [
   '\u0000', '\u0007', '\u0008', '\u000b', '\u000c', '\u000d', '\u001b', '\u007f', '\u0085',
-  '­', '؜', '᠎', '​', '‌', '‍', '‎', '‏',
-  '‪', '‫', '‬', '‭', '‮', '⁠', '⁦', '⁧', '⁨', '⁩',
-  '﻿', '￹', '\u{e0001}', '\u{e0041}',
+  '\u00ad', '\u061c', '\u180e', '\u200b', '\u200c', '\u200d', '\u200e', '\u200f',
+  '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2060', '\u2066', '\u2067', '\u2068', '\u2069',
+  '\ufeff', '\ufff9', '\u{e0001}', '\u{e0041}',
 ];
 
 test('acceptance items refuse control and format characters, including tabs', () => {
@@ -28,7 +28,7 @@ test('the goal refuses control and format characters', () => {
     const goal = 'Return ' + ch + 'an empty list.';
     assert.throws(() => issueDraft({ ...input, goal }), JSON.stringify(goal));
   }
-  assert.throws(() => issueDraft({ ...input, goal: 'Line one.\r\n‮Line two.' }));
+  assert.throws(() => issueDraft({ ...input, goal: 'Line one.\r\n\u202eLine two.' }));
   assert.throws(() => issueDraft({ ...input, goal: 'Line one.\n\rLine two.' }));
 });
 

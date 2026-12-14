@@ -38,7 +38,7 @@ test('the 160 code point limit keeps whole emoji', () => {
 });
 
 test('joiners stay where a script or an emoji sequence needs them', () => {
-  const persian = 'Translate \u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}'; // "می‌خواهم"
+  const persian = 'Translate \u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}'; // "می\u200cخواهم"
   assert.equal(show(persian), persian);
   const devanagari = 'Fix \u{915}\u{94d}\u{200d}\u{937} rendering'; // half-form ka + ssa
   assert.equal(show(devanagari), devanagari);
@@ -66,7 +66,7 @@ test('soft hyphens, Arabic letter marks and blank-looking letters are removed', 
 });
 
 test('a joiner right after a virama stays at the end of a word', () => {
-  const malayalam = '\u{d05}\u{d35}\u{d28}\u{d4d}\u{200d} \u{d35}\u{d28}\u{d4d}\u{200d}'; // "അവന്‍ വന്‍", old-style chillu
+  const malayalam = '\u{d05}\u{d35}\u{d28}\u{d4d}\u{200d} \u{d35}\u{d28}\u{d4d}\u{200d}'; // "അവന്\u200d വന്\u200d", old-style chillu
   assert.equal(show(malayalam), malayalam);
   const bengali = '\u{9b8}\u{9ce}\u{9a4}\u{9cd}\u{200d}'; // khanda ta written with virama + ZWJ
   assert.equal(show(bengali), bengali);
