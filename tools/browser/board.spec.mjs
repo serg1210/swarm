@@ -351,6 +351,10 @@ test('project disclosure, active reports and GitHub totals stay distinct', async
   await expect(drawer.locator('a')).toHaveAttribute('href', 'https://github.com/serg1210/swarm/pull/41');
   await drawer.locator('[data-pin]').click();
   await expect(row.locator('.pin')).toBeVisible();
+  await row.locator('.sq').first().focus();
+  await page.keyboard.press('End');
+  await expect(row.locator('.sq').last()).toBeFocused();
+  await page.keyboard.press('Escape');
   await page.locator('#project-search').fill('Communications');
   await expect(drawer).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

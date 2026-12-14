@@ -1264,7 +1264,7 @@ input, textarea { min-width: 0; }
   document.addEventListener('focusin', (ev) => {
     if (ev.target.matches(square)) {
       if (ev.target.matches('.sq')) {
-        for (const b of ev.target.parentElement.children) b.tabIndex = b === ev.target ? 0 : -1;
+        for (const b of ev.target.parentElement.querySelectorAll('.sq')) b.tabIndex = b === ev.target ? 0 : -1;
       }
       if (restoringFocus) return;
       ev.target.scrollIntoView({ block: 'nearest' });
@@ -1284,7 +1284,7 @@ input, textarea { min-width: 0; }
     } else if (ev.target.matches('.sq') && (ev.key.startsWith('Arrow') || ['Home', 'End'].includes(ev.key))) {
       ev.preventDefault();
       const group = ev.target.parentElement;
-      const buttons = [...group.children];
+      const buttons = [...group.querySelectorAll('.sq')];
       const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 };
       const index = ev.key === 'Home' ? 0 : ev.key === 'End' ? buttons.length - 1 : buttons.indexOf(ev.target) + delta[ev.key];
       buttons[index]?.focus();
