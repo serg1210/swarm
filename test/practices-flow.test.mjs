@@ -132,3 +132,33 @@ test('a long summary still leaves room for the checks', () => {
   assert.ok(body.length <= 6000);
   assert.match(body, /Practice checks[\s\S]+untested-change/);
 });
+
+test('public CI checks changed npm ranges in ordinary and signed PRs, while local CI stays offline', async t => {
+  const { cwd, git, cli, write, base, env } = sample(t);
+  const project = loadProject(cwd, 'p');
+  const task = project.tasks.find(t => t.id === 'strict');
+  write('package.json', '{"dependencies":{"lib":"^2.0.0"}}');
+  git('add', '.');
+  git('commit', '-qm', 'Change range');
+  const work = git('rev-parse', 'HEAD');
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const pub = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const identity = { id: fingerprint(pub), handle: 'test', publicKey: pub, privateKey: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') };
+  const receipt = buildReceipt({ project, task, base, work, tree: git('rev-parse', 'HEAD^{tree}'),
+    diff: await diffSummary(cwd, base, work), agent: {}, usage: {}, verify: { results: [] }, attempts: 1, sandbox: 'none', identity });
+  write(receiptPath('p', 'strict', identity.id), JSON.stringify(receipt));
+  git('add', '.');
+  git('commit', '-qm', 'Receipt');
+  const mock = "globalThis.fetch = async url => { console.error('looked up ' + url); return {ok:true,json:async()=>({'dist-tags':{latest:'2.1.0'},versions:{'2.1.0':{deprecated:'gone'}}})} }";
+  env.NODE_OPTIONS = '--import=data:text/javascript,' + encodeURIComponent(mock).replaceAll("'", '%27');
+  for (const title of ['Change range', '[swarm] p/strict']) {
+    const args = ['ci', '--base', base, '--title', title, '--unsafe-no-sandbox'];
+    const offline = cli(...args);
+    assert.equal(offline.status, 0, offline.stdout + offline.stderr);
+    assert.doesNotMatch(offline.stderr, /looked up/);
+    const online = cli(...args, '--registry', 'public');
+    assert.equal(online.status, 1, online.stdout + online.stderr);
+    assert.ok(online.stderr.includes('looked up https://registry.npmjs.org/lib'), online.stderr);
+    assert.match(online.stdout, /deprecated-dependency/);
+  }
+});

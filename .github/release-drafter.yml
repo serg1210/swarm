@@ -2,15 +2,37 @@ name-template: 'Swarm v$RESOLVED_VERSION'
 tag-template: 'v$RESOLVED_VERSION'
 tag-prefix: v
 categories:
-  - title: Features
+  - title: Swarm contributions
+    exclusive: true
     when:
-      labels: [feature, enhancement]
+      path: '.swarm/receipts/**'
   - title: Fixes
+    exclusive: true
     when:
-      labels: [bug, fix, bugfix]
+      - labels: [bug, fix, bugfix]
+      - conventional: { type: fix }
+  - title: Features
+    exclusive: true
+    when:
+      - labels: [feature, enhancement]
+      - conventional: { type: feat }
+  - title: Plugin
+    exclusive: true
+    when:
+      path: 'plugin/**'
+  - title: Project dashboard
+    exclusive: true
+    when:
+      path: 'site/**'
+  - title: CLI and workers
+    exclusive: true
+    when:
+      paths: ['src/**', 'bin/**']
   - title: Documentation
+    exclusive: true
     when:
-      label: documentation
+      - label: documentation
+      - paths: ['docs/**', 'README.md']
   - title: Other changes
 change-template: '- $TITLE (#$NUMBER) by $AUTHORS'
 change-title-escapes: '\<*_&@#`'

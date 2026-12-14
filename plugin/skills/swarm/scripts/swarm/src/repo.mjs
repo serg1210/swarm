@@ -69,12 +69,40 @@ export async function makeWorkDir(repo, mirror, { name, commit, branch }) {
   await must('git', ['clone', '--quiet', '--no-checkout', mirror.dir, dir]);
   await git(dir, ['remote', 'set-url', 'origin', repo.url]);
   await git(dir, branch ? ['checkout', '--quiet', '-b', branch, commit] : ['checkout', '--quiet', '--detach', commit]);
+  const links = await linksOutside(dir);
+  if (links.length) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw new Error(`Refusing to work on ${repo.github || repo.url} at ${String(commit).slice(0, 12)}: ${links.map((f) => `\`${f}\``).join(', ')} ${links.length > 1 ? 'are symlinks' : 'is a symlink'} pointing outside the clone, which would let the agent read or write files there. A maintainer needs to remove ${links.length > 1 ? 'them' : 'it'}.`);
+  }
   const email = await run('git', ['config', 'user.email'], { cwd: dir });
   if (!email.stdout.trim()) {
     await git(dir, ['config', 'user.email', 'swarm-worker@users.noreply.github.com']);
     await git(dir, ['config', 'user.name', 'Swarm worker']);
   }
   return dir;
+}
+
+/**
+ * Tracked symlinks in the checkout `dir` whose target, resolved, is outside it. A repository can
+ * commit `notes -> ~/.ssh/id_ed25519`; not every runner's file tools follow links to check.
+ */
+export async function linksOutside(dir) {
+  const root = fs.realpathSync(dir);
+  const files = (await git(dir, ['ls-files', '-s', '-z'])).split('\0').filter((l) => l.startsWith('120000 ')).map((l) => l.slice(l.indexOf('\t') + 1));
+  return files.filter((f) => {
+    const link = path.join(root, f);
+    let target;
+    try {
+      target = fs.realpathSync(link);
+    } catch {
+      try {
+        target = path.resolve(path.dirname(link), fs.readlinkSync(link)); // dangling: where a write would go
+      } catch {
+        return true;
+      }
+    }
+    return target !== root && !target.startsWith(root + path.sep);
+  });
 }
 
 /**

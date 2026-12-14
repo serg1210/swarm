@@ -68,7 +68,7 @@ const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex /
 ${c.bold('Volunteer')}
   swarm supply [--json]
   swarm connect --repo owner/name --task project/task --runner ${guidedNames.join('|')}
-  swarm first [--repo <repo>] [--task <project/task>] [--json]
+  swarm first [--repo <repo>] [--project <id>] [--task <project/task>] [--runner <name>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
   swarm doctor [--json]                          check tools, login, sandbox and that a finished task can be submitted
@@ -130,7 +130,7 @@ ${c.bold('Maintainer')}
   swarm release-notes <project> <milestone>      print Markdown notes, marked draft until verified available
   swarm digest [--out <file>]                    Markdown digest of the last 24 hours: merges, versions, who
   swarm practices --base <sha> [--head <sha>] [--json]   check a signed submission against npm
-  swarm ci --base <sha>                         verification entry point for CI
+  swarm ci --base <sha> [--registry public|off]  verify a PR, optionally checking public npm metadata
 
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
@@ -338,6 +338,8 @@ async function guidedPreflight(runner, config, { connecting = false } = {}) {
   const profile = guidedRunners.get(name);
   if (!profile && runner.quota !== 'none') throw new Error('Choose a supported runner for a first contribution.');
   if (!(await which(name))) throw Error('Install and sign in to ' + name + ' first.');
+  const outdated = await runner.checkVersion?.();
+  if (outdated) throw new Error(outdated);
   // No sign-in status or quota to read: a bad key or provider fails the run before it starts.
   if (runner.quota === 'none') return;
   const auth = await run(name, profile.status, { timeoutMs: 10_000, maxBuffer: 0 }).catch(() => null);
@@ -673,7 +675,7 @@ export function ledgerScorecard(receipts, { reviews = [], pulls } = {}) {
   return pulls ? rows : rows.map((r) => ({ ...r, submitted: null, rejected: null, mergeRate: null }));
 }
 
-// Only this opt-in command sends names to npm. Bound work, deduplicate targets and
+// Only practices and explicitly opted-in CI send names to npm. Bound work, deduplicate targets and
 // decline redirects. Failed or incomplete lookups stay explicitly unchecked.
 export async function fetchRegistry(changes, { fetchFn = globalThis.fetch } = {}) {
   const names = new Set();
@@ -1277,7 +1279,7 @@ const commands = {
       // the whole run can never spend more than what is left of the boost.
       const left = nextRunBudget(totalUsd, total.spent, { perRunCap: perRunCap * attempts });
       if (left === null) {
-        log(`Stopping: less than ${fmtUsd(BOOST_MIN_USD)} of the boost is left, the least one run starts with.`);
+        log(nextRunBudget(totalUsd, total.spent, { minRunUsd: 0.01 }) === null ? 'Boost spent.' : `Stopping: less than ${fmtUsd(BOOST_MIN_USD)} of the boost is left, the least one run starts with.`);
         break;
       }
       const split = unlimited ? { attempts, budgetUsd: perRunCap } : splitRun(left, attempts, perRunCap);
@@ -1466,7 +1468,9 @@ const commands = {
 
   async ci(args) {
     const cwd = path.resolve(args.cwd || '.');
-    if (!args.base) throw new Error('Usage: swarm ci --base <sha> [--cwd <checkout>] [--title <pr title>]');
+    if (!args.base) throw new Error('Usage: swarm ci --base <sha> [--cwd <checkout>] [--title <pr title>] [--registry public|off]');
+    if (!['off', 'public'].includes(args.registry ?? 'off')) throw new Error('Use --registry public or off.');
+    const lookup = args.registry === 'public' ? fetchRegistry : undefined;
     const sandbox = await pickSandbox({ requested: args['unsafe-no-sandbox'] ? 'none' : args.sandbox || 'auto' });
     const base = (await git(cwd, ['merge-base', args.base, 'HEAD'])).trim();
     const projects = await loadProjectsAt(cwd, base);
@@ -1475,6 +1479,13 @@ const commands = {
     if (!isSwarm) {
       // Ordinary pull request from a human: run every project's verify steps on the head.
       step('Not a swarm submission: running project verify steps on the head commit');
+      if (lookup) {
+        // Human changes do not have a task allow-list. Still check changed npm declarations.
+        const { findings } = await practiceReport(cwd, { base, work: 'HEAD', task: { dependencies: true } }, lookup);
+        const dependencies = findings.filter(f => f.code !== 'untested-change');
+        if (dependencies.length) printPractices(null, dependencies, false);
+        if (dependencies.some(f => f.level === 'fail')) return;
+      }
       const candidates = loadProjects(cwd);
       const changed = changedContract(projects, candidates);
       if (changed) throw new Error(changed);
@@ -1497,7 +1508,7 @@ const commands = {
     }
     ok(`Structure, signature and policy OK: ${check.project.id}/${check.task.id} by worker ${check.receipt.signer.id}`);
     // Before any of the submission's code runs: in CI it runs unsandboxed and could change what git shows.
-    const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task });
+    const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task }, lookup);
     printPractices(check.task.ref, findings, false);
     if (findings.some(f => f.level === 'fail')) return;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-ci-'));
