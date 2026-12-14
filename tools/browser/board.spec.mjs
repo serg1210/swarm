@@ -28,7 +28,7 @@ const test = base.extend({
     page.on('pageerror', error => errors.push(error.message));
     // Deliberately draw the second task to catch the historical first-row mismatch.
     await page.addInitScript(() => { Math.random = () => 0.75; });
-    async function open(query = '', blockVendors = false) {
+    async function open(query = '', blockVendors = false, data = snapshot()) {
       await page.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
         const path = url.pathname;
@@ -43,7 +43,7 @@ const test = base.extend({
               ['/issues', '/pulls', '/issues/comments'].some(p => path === '/repos/' + repo + p)) {
             return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
           }
-          if (url.origin === origin && path === '/swarm/data.json') return route.fulfill({ json: snapshot() });
+          if (url.origin === origin && path === '/swarm/data.json') return route.fulfill({ json: data });
           if (url.origin === origin && /^\/swarm\/(?:(?:vendor\/)?[\w.-]+\.(?:mjs|css))?$/.test(path)) {
             const file = path.slice('/swarm/'.length) || 'index.html';
             if (file.startsWith('vendor/') && blockVendors) return route.abort();
@@ -225,3 +225,39 @@ base('Claude project board follows the current run and explores tasks inline', a
   expect(await page.evaluate(() => window.calls)).toEqual([{ name: 'swarm_project', arguments: { job: 'demo' } }]);
   expect(errors).toEqual([]);
 });
+
+for (const size of [62, 1200]) {
+  test('horizontal progress and exact task inspection at ' + size + ' tasks', async ({ page, board }) => {
+    const data = snapshot();
+    data.projects[0].tasks = Array.from({ length: size }, (_, i) => ({
+      ref: 'core/item-' + i, title: 'Item ' + i, state: i % 2 ? 'done' : 'open', size: 'S',
+    }));
+    await board.open('', false, data);
+    const row = page.locator('#project-rows .prow').filter({ hasText: 'Sample tools' });
+    const strip = row.locator('.bar-sq');
+    await expect(row.locator('.progress-text')).toContainText(size / 2 + ' / ' + size + ' merged');
+    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= 24)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (page.viewportSize().width >= 1200) {
+      expect(await row.locator('.desc').evaluate(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
+    }
+    const target = strip.locator('input');
+    await expect(target).toHaveAttribute('max', String(size - 1));
+    expect(await target.evaluate(el => el.offsetHeight >= 24 && el.offsetWidth >= 24)).toBe(true);
+    if (size === 62) await expect(strip.locator('.slice.o').first()).not.toHaveCSS('box-shadow', 'none');
+    await target.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#piece-title')).toHaveText('Item 1');
+    await page.keyboard.press('Escape');
+    await page.locator('#stacked').click();
+    await expect(page.locator('#stacked')).toHaveAttribute('aria-pressed', 'true');
+    await target.focus();
+    await page.keyboard.press('Home');
+    await expect(page.locator('#piece-title')).toHaveText('Item 1');
+    await page.keyboard.press('End');
+    await expect(page.locator('#piece-title')).toHaveText('Item ' + (size - 2));
+    await page.locator('#task-tip [data-task]').click();
+    await expect(page.locator('#cmd')).toContainText('--task core/item-' + (size - 2));
+    expect(board.launches).toEqual([]);
+  });
+}

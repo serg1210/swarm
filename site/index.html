@@ -67,12 +67,12 @@ code { font: 0.92em var(--font-family-mono); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-property: opacity, background-color, color !important; translate: none !important; } }
 .top { background: var(--color-surface-alt); border-bottom: 1px solid var(--color-border); }
-.top > div { max-width: 1120px; margin: 0 auto; padding: var(--space-3) 20px; display: flex; align-items: center; gap: var(--space-5); }
+.top > div { max-width: 1360px; margin: 0 auto; padding: var(--space-3) 20px; display: flex; align-items: center; gap: var(--space-5); }
 .mark { font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--color-brand); margin-right: auto; }
 .live { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-brand); white-space: nowrap; }
 .live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 1px; animation: beat 2s ease-in-out infinite; }
 @keyframes beat { 50% { opacity: 0.35; } }
-main { max-width: 1120px; margin: 0 auto; padding: var(--space-6) 20px 96px; transition: padding-bottom var(--duration-normal) var(--ease-out); }
+main { max-width: 1360px; margin: 0 auto; padding: var(--space-6) 20px 96px; transition: padding-bottom var(--duration-normal) var(--ease-out); }
 h1 { font-size: clamp(24px, 3.4vw, 31px); line-height: var(--line-height-tight); font-weight: var(--font-weight-semibold); letter-spacing: -0.012em; margin: 0 0 var(--space-2); text-wrap: balance; }
 .lead { font-size: 16px; color: var(--color-text-muted); margin: 0 0 var(--space-5); max-width: 70ch; }
 .btn { min-height: 40px; border-radius: var(--radius-md); padding: 0 var(--space-4); border: 1px solid transparent; cursor: pointer; font-weight: var(--font-weight-semibold); white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-out), filter var(--duration-fast); }
@@ -121,7 +121,7 @@ th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
 .plist tr.prow:hover td { background: var(--color-surface-hover); }
 .plist tr.prow.sel td { background: #edf4ee; }
 .plist tr.prow.sel td:first-child { box-shadow: inset 3px 0 0 var(--color-brand); }
-.c-proj { padding-left: var(--space-4) !important; width: 42%; }
+.c-proj { padding-left: var(--space-4) !important; width: 44%; }
 .pc { display: flex; gap: var(--space-3); align-items: center; min-width: 0; }
 .thumb { position: relative; flex: none; width: 68px; height: 44px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: linear-gradient(135deg, var(--color-surface-alt), #dfe9f1); color: var(--color-brand); cursor: pointer; padding: 0; overflow: hidden; }
 .thumb span { font-weight: var(--font-weight-bold); font-size: var(--font-size-lg); opacity: 0.55; }
@@ -138,8 +138,19 @@ th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
 .pace-strip { display: flex; align-items: flex-end; gap: 2px; height: 32px; margin: 0 0 var(--space-2); }
 .pace-strip i { flex: 1; min-height: 2px; background: var(--color-progress-done); border-radius: 1px; }
 .pace-facts { list-style: none; margin: 0 0 var(--space-3); padding: 0; font-size: var(--font-size-sm); display: grid; gap: 2px; }
-.prog { display: flex; align-items: center; gap: var(--space-3); min-width: 210px; }
-.prog b { color: var(--color-brand); font-size: var(--font-size-md); min-width: 3em; text-align: right; }
+.project-meta { display: flex; align-items: baseline; gap: 0 var(--space-3); flex-wrap: wrap; }
+.project-meta .link { font-size: var(--font-size-xs); padding: 0; }
+.prow[data-pid] .c-prog { width: 276px; }
+.prog { min-width: 170px; max-width: 252px; }
+.progress-text { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-1); margin-bottom: var(--space-1); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.progress-text b { color: var(--color-brand); font-size: var(--font-size-md); }
+.merged-track { background: var(--color-progress-open); height: 3px; border-radius: 2px; overflow: hidden; }
+.merged-track i { display: block; height: 100%; background: var(--color-brand); }
+.strip-order { display: inline-flex; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-alt); }
+.strip-order button { min-height: 28px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.strip-order [aria-pressed=true] { background: var(--color-surface); color: var(--color-text); font-weight: var(--font-weight-semibold); box-shadow: 0 1px 3px #26302a22; }
+button.ll-message { border: 0; padding: 0; text-align: left; cursor: pointer; background: none; }
+button.ll-message:hover { text-decoration: underline; }
 .c-num { width: 1%; white-space: nowrap; font-size: var(--font-size-md); padding-left: var(--space-2) !important; padding-right: var(--space-2) !important; }
 .plist th.n { padding-left: var(--space-2); padding-right: var(--space-2); }
 .c-act { width: 1%; white-space: nowrap; text-align: right; padding-right: var(--space-4) !important; }
@@ -154,7 +165,7 @@ th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
   .plist tr.prow { grid-template-columns: auto auto auto minmax(0, 1fr); }
   .plist td.c-proj { grid-column: 1 / -1; }
   .c-prog { grid-column: 1 / -1; }
-  .prog { min-width: 0; }
+  .prog { min-width: 0; max-width: none; }
   .c-num { font-size: var(--font-size-xs); color: var(--color-text-muted); align-self: center; text-align: left !important; }
   .c-num::before { content: attr(data-label) " "; }
   .c-act { grid-column: 4; grid-row: 3; justify-self: end; }
@@ -243,7 +254,7 @@ details.need ul { margin: var(--space-1) 0 0; padding-left: 20px; }
 main > footer { font-size: var(--font-size-xs); color: var(--color-text-muted); max-width: 86ch; margin-top: var(--space-6); }
 main > footer p { margin: 0 0 var(--space-2); }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; height: var(--bar-height); background: var(--color-surface-alt); border-top: 1px solid var(--color-border); font-size: var(--font-size-xs); color: var(--color-text-muted); }
-.bar > div { max-width: 1120px; height: 100%; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: var(--space-5); white-space: nowrap; overflow: hidden; }
+.bar > div { max-width: 1360px; height: 100%; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: var(--space-5); white-space: nowrap; overflow: hidden; }
 .bar span:last-child { margin-left: auto; }
 .bar > div { white-space: normal; }
 .bar .live { font-weight: 400; }
@@ -253,7 +264,7 @@ main > footer p { margin: 0 0 var(--space-2); }
 .dock { position: fixed; left: 0; right: 0; bottom: var(--bar-height); z-index: 5; height: min(48vh, 460px); background: var(--color-surface); border-top: 1px solid var(--color-border); box-shadow: 0 -8px 28px #26302a1a;
   display: flex; flex-direction: column; opacity: 0; translate: 0 16px; visibility: hidden; transition: opacity var(--duration-normal) var(--ease-out), translate var(--duration-normal) var(--ease-out), visibility 0s linear var(--duration-normal); }
 .dock.on { opacity: 1; translate: 0 0; visibility: visible; transition-delay: 0s; }
-.dock .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 1120px; margin: 0 auto; }
+.dock .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 1360px; margin: 0 auto; }
 .dock .pane[hidden] { display: none; }
 .d-head, .tabs { flex: none; }
 .d-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 20px 0; }
@@ -266,19 +277,32 @@ main > footer p { margin: 0 0 var(--space-2); }
 .d-body { flex: 1; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--space-3); }
 .d-body [role="tabpanel"]:not([hidden]) { animation: reveal var(--duration-normal) var(--ease-out); }
 .d-body .rows li { padding-left: 20px; padding-right: 20px; }
-[role="tabpanel"] > .ov-what, [role="tabpanel"] > .p-progress, [role="tabpanel"] > .p-cap, [role="tabpanel"] > .facts, [role="tabpanel"] > .pace-facts, [role="tabpanel"] > .pace-strip, [role="tabpanel"] > .ov-actions { margin-left: 20px; margin-right: 20px; }
+[role="tabpanel"] > .ov-what, [role="tabpanel"] > .p-progress, [role="tabpanel"] > .facts, [role="tabpanel"] > .pace-facts, [role="tabpanel"] > .pace-strip, [role="tabpanel"] > .ov-actions { margin-left: 20px; margin-right: 20px; }
 .ov-what { margin-top: var(--space-4); margin-bottom: var(--space-3); max-width: 70ch; }
-.p-progress { display: flex; align-items: center; gap: var(--space-4); max-width: 760px; }
-.bar-sq { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-target), 1fr)); grid-auto-rows: 26px; gap: 3px; min-width: 0; }
-.sq { border: 0; padding: 0; border-radius: 3px; background: var(--color-progress-open); cursor: pointer; transition: translate var(--duration-fast) var(--ease-out); }
-.sq.m { background: var(--color-progress-done); }
-.sq.r { background: var(--color-review); }
-.sq.w { background: var(--color-active);  }
-.sq.v { box-shadow: inset 0 -4px 0 var(--color-brand); }
-.sq.o.v { box-shadow: inset 0 0 0 1px var(--color-text-muted), inset 0 -4px 0 var(--color-brand); }
-.sq:hover, .sq[aria-expanded="true"] { translate: 0 -2px; }
-.pct { font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); color: var(--color-brand); line-height: 1; }
-.p-cap { margin-top: var(--space-2); margin-bottom: var(--space-3); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.p-progress { max-width: 760px; margin-bottom: var(--space-3); }
+/* Keep the pointer targets contiguous. Only the painted faces have gaps. */
+.bar-sq { display: flex; height: 24px; position: relative; min-width: 0; }
+.sq, .bin { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; cursor: crosshair; }
+.sq::before, .bin { height: 14px; margin-top: 2px; }
+.sq::before { content: ""; position: absolute; inset: 0 1px auto; border-radius: 2px; }
+/* Separate adjacent tasks while leaving room for narrow columns. */
+.bin + .bin { box-shadow: -0.5px 0 var(--color-surface); }
+.bin { display: flex; flex-direction: column; pointer-events: none; }
+.sq.m::before, .slice.m { background: var(--color-progress-done); }
+.sq.o::before, .slice.o, .lg.o { background: var(--color-progress-open); box-shadow: inset 0 0 0 1px #657562; }
+.sq.r::before, .slice.r { background: var(--color-review); }
+.sq.w::before, .slice.w { background: var(--color-active); }
+.sq.q::before, .slice.q, .lg.q { background: repeating-linear-gradient(135deg, var(--color-text-muted) 0 2px, var(--color-surface-alt) 2px 4px); }
+.sq.u::before, .slice.u, .lg.u { background: var(--color-text-muted); }
+.sq.v::after, .bin.v::after { content: ""; position: absolute; inset: 18px 0 auto; height: 2px; background: var(--color-text); }
+.bin.v::after { top: 16px; }
+.sq:focus-visible::before, .sq[aria-expanded=true]::before { outline: 2px solid var(--color-text); outline-offset: 1px; z-index: 1; }
+.scrub { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: crosshair; }
+.dense:has(.scrub:is(:focus-visible,[aria-expanded=true]))::after { content: ""; pointer-events: none; position: absolute; top: 1px; height: 16px; width: 5px; border: 1px solid white; outline: 2px solid var(--color-text); left: clamp(0px, var(--cursor) - 2.5px, 100% - 5px); }
+@media (prefers-reduced-motion: no-preference) {
+  .sq.w::before, .slice.w { animation: strip-pulse 2s ease-in-out infinite; }
+  @keyframes strip-pulse { 50% { opacity: .66; } }
+}
 .facts { margin-top: 0; margin-bottom: var(--space-4); display: grid; gap: var(--space-2); }
 .facts > div { display: grid; grid-template-columns: 3.5em 1fr; gap: var(--space-3); align-items: baseline; }
 .facts dt { font-size: var(--font-size-xs); color: var(--color-text-muted); }
@@ -459,15 +483,10 @@ dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
 .live.off::before { animation: none; }
 .live:not(.off)::before { animation: none; }
 th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
-.bar-sq { grid-template-columns: repeat(auto-fill,20px); grid-auto-rows: 20px; gap: var(--space-1); }
-.sq { width: 20px; height: 20px; }
-.sq.o { border: 1px solid #778274; }
-.sq.v { box-shadow: 0 3px 0 -1px var(--ink); }
-.sq:focus-visible, .sq[aria-expanded=true] { outline: 2px solid var(--ink); outline-offset: 1px; }
 .piece.r, .story li.finishing::before { background: var(--color-review); }
 .piece.w { background: var(--blue); }
 .piece.o { background: var(--track); }
-.sq.q, .dot.q, .lg.q { background: var(--sage); border: 1px dashed var(--muted); }
+.dot.q { background: var(--sage); border: 1px dashed var(--muted); }
 .feed .k.submitted { color: var(--color-review); }
 .zero, .thumb span { opacity: 1; }
 .who-what { flex: 1; overflow-wrap: anywhere; }
@@ -570,7 +589,7 @@ input, textarea { min-width: 0; }
   .sq, .thumb i, .dock, dialog.dlg { translate: none !important; scale: none !important; }
   .ll-status { background: none; -webkit-text-fill-color: currentColor; }
 }
-  .piece.u, .pieces .u, .sq.u, .dot.u { background: transparent; border: 1px dashed currentColor; }
+  .piece.u, .pieces .u, .dot.u { background: transparent; border: 1px dashed currentColor; }
   #source-times { width: 100%; font-size: 13px; }
   .top > div { flex-wrap: wrap; row-gap: 4px; }
   #check-now { color: inherit; background: transparent; font: inherit; padding: 5px 10px; border: 1px solid currentColor; border-radius: 6px; cursor: pointer; }
@@ -616,8 +635,12 @@ input, textarea { min-width: 0; }
     <span class="muted" id="project-matches" role="status"></span>
   </div>
   <div class="toolbar">
-    <span class="legend"><i class="lg m"></i>Done <i class="lg r"></i>In review <i class="lg w"></i>Being worked on <i class="lg o"></i>Open <i class="lg q"></i>Quiet claim</span>
-    <button class="info" id="legend-help" type="button" aria-label="About task squares" data-info="Each square is a task. Underlined tasks belong to the next goal. A quiet claim means someone took the task but has no recent progress signal. Select a square to see the task and who is working on it." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
+    <div class="strip-order" role="group" aria-label="Task order">
+      <button id="radar" type="button" aria-pressed="true" title="Keep tasks in catalog order">Radar</button>
+      <button id="stacked" type="button" aria-pressed="false" title="Group tasks by status">Stacked</button>
+    </div>
+    <span class="legend"><i class="lg m"></i>Merged <i class="lg r"></i>Review <i class="lg w"></i>Working <i class="lg q"></i>Quiet claim <i class="lg o"></i>Open <i class="lg u"></i>Unknown</span>
+    <button class="info" id="legend-help" type="button" aria-label="About progress bars" data-info="The top line shows merged tasks. Radar preserves catalog order. Stacked groups tasks by status. A quiet claim has no recent signal. Unknown means availability is unconfirmed. Hover, tap or use arrow keys to inspect a task." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
     <button class="info" id="quota-help" type="button" aria-label="About weekly quota" data-info="Quota used this week, since Monday, valuing contributed AI usage at API prices. It is not a bill. Some runs have no cost data." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
     <div class="mobile-sort"><label for="sort-by">Sort by</label>
       <select id="sort-by"><option value="open">Open</option><option value="progress">Progress</option><option value="working">Working</option><option value="review">Review</option><option value="quota">Quota/week</option></select>
@@ -785,7 +808,7 @@ input, textarea { min-width: 0; }
   <button type="button" id="dismiss" class="x" aria-label="Close dialog">×</button>
   <div class="dlg-in" id="modal-body"></div>
 </dialog>
-<span id="piece-help" hidden>Press Enter for task details and actions. Escape closes the preview.</span>
+<span id="piece-help" hidden>Use arrow keys to inspect tasks. Press Enter for details and actions. Escape closes the preview.</span>
 <div id="task-tip" hidden role="dialog" aria-labelledby="piece-title" aria-describedby="tip-body">
   <div class="tip-paper">
     <div id="tip-body"></div>
@@ -819,7 +842,7 @@ input, textarea { min-width: 0; }
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
     "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
     "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
-    "./project-list.mjs": "./project-list.mjs?v=e57034455332",
+    "./project-list.mjs": "./project-list.mjs?v=c92ec01243a6",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
@@ -865,7 +888,7 @@ input, textarea { min-width: 0; }
   import { whoBuildsWhat } from './story.mjs';
   import { liveProject, selectedTask, pieceTip } from './cards.mjs';
   import { connectStreams, elapsed } from './stream.mjs';
-  import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
+  import { agentLine, stripTasks, selectSlice, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
   import { firstCard, pullLinks, recommendedRef, recommendation } from './first.mjs';
   import { impactSummary } from './impact.mjs';
@@ -889,7 +912,7 @@ input, textarea { min-width: 0; }
 
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
   const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, pickedRef: null,
-    layer: 'Overview', all: false, sort: 'open', direction: 'descending' };
+    layer: 'Overview', all: false, mode: 'radar', sort: 'open', direction: 'descending' };
   const firstDraw = Math.random();
   const params = new URLSearchParams(location.search);
   S.runner = Object.hasOwn(runnerLabels, params.get('runner') || '') ? params.get('runner') : 'claude';
@@ -1087,7 +1110,34 @@ input, textarea { min-width: 0; }
   const rows = $('project-rows'), dock = $('dock'), modal = $('modal');
   const search = projectSearch($('project-search'), $('project-matches'), rows, $('community-list'));
   const tip = $('task-tip'), paper = tip.querySelector('.tip-paper');
-  const square = '.sq[data-ref], [data-info]';
+  const square = '.sq[data-ref], .scrub, [data-info]';
+  const strips = new WeakMap();
+  function bindStrips(projects) {
+    for (const input of document.querySelectorAll('.scrub')) {
+      const pid = input.closest('[data-pid]').dataset.pid;
+      const strip = stripTasks(projects.find(p => p.key === pid), S.mode);
+      strips.set(input, strip);
+      const ref = anchor?.id === input.id ? anchor.dataset.ref : input.dataset.ref;
+      const index = strip.tasks.findIndex(t => t.ref === ref);
+      if (index < 0 && anchor?.id === input.id) closeTip();
+      selectSlice(input, strip, Math.max(index, 0));
+    }
+  }
+  function inspectSlice(input, index) {
+    selectSlice(input, strips.get(input), index);
+    showTip(input);
+  }
+  document.addEventListener('input', e => {
+    if (e.target.matches('.scrub')) inspectSlice(e.target, e.target.valueAsNumber);
+  });
+  document.addEventListener('pointermove', e => {
+    const input = e.target;
+    if (e.pointerType === 'touch' || e.buttons || !input.matches('.scrub') || tip.contains(document.activeElement)) return;
+    const rect = input.getBoundingClientRect();
+    const n = strips.get(input).tasks.length;
+    const index = Math.max(0, Math.min(n - 1, Math.floor(n * (e.clientX - rect.left) / rect.width)));
+    if (anchor !== input || input.valueAsNumber !== index) inspectSlice(input, index);
+  });
   let currentModel;
   const syncStreams = connectStreams(document, matchMedia('(prefers-reduced-motion: reduce)'));
   let tasks = new Map(), anchor = null, hideTimer, restoringFocus = false;
@@ -1134,21 +1184,21 @@ input, textarea { min-width: 0; }
     }
   }
   document.addEventListener('pointerover', (ev) => {
-    if (ev.pointerType !== 'touch' && ev.target.matches(square) && !tip.contains(document.activeElement)) showTip(ev.target);
+    if (ev.pointerType !== 'touch' && !ev.target.matches('.scrub') && ev.target.matches(square) && !tip.contains(document.activeElement)) showTip(ev.target);
   });
   tip.addEventListener('pointerover', () => clearTimeout(hideTimer));
   document.addEventListener('pointerout', leaveTip);
 
   document.addEventListener('focusin', (ev) => {
-    if (restoringFocus) return;
     if (ev.target.matches(square)) {
       if (ev.target.matches('.sq')) {
         for (const b of ev.target.parentElement.children) b.tabIndex = b === ev.target ? 0 : -1;
       }
+      if (restoringFocus) return;
       ev.target.scrollIntoView({ block: 'nearest' });
       showTip(ev.target);
     }
-    else if (!tip.contains(ev.target)) closeTip();
+    else if (!restoringFocus && !tip.contains(ev.target)) closeTip();
   });
   document.addEventListener('pointerdown', (ev) => {
     if (ev.target !== anchor && !tip.contains(ev.target)) closeTip();
@@ -1159,13 +1209,13 @@ input, textarea { min-width: 0; }
       closeTip(tip.contains(ev.target));
     } else if (ev.key === 'Escape' && S.selected && !modal.open) {
       closeDock();
-    } else if (ev.target.matches('.sq') && ev.key.startsWith('Arrow')) {
+    } else if (ev.target.matches('.sq') && (ev.key.startsWith('Arrow') || ['Home', 'End'].includes(ev.key))) {
       ev.preventDefault();
       const group = ev.target.parentElement;
       const buttons = [...group.children];
-      const cols = getComputedStyle(group).gridTemplateColumns.split(' ').length;
-      const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[ev.key];
-      buttons[buttons.indexOf(ev.target) + delta]?.focus();
+      const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 };
+      const index = ev.key === 'Home' ? 0 : ev.key === 'End' ? buttons.length - 1 : buttons.indexOf(ev.target) + delta[ev.key];
+      buttons[index]?.focus();
     } else if (ev.target.matches(square) && ['Enter', ' '].includes(ev.key)) {
       ev.preventDefault();
       showTip(ev.target);
@@ -1227,7 +1277,7 @@ input, textarea { min-width: 0; }
     if (!selected) S.selected = S.pickedRef = null;
     const inPane = dock.contains(focused);
     const projects = sortProjects(m.projects, S.sort, S.direction);
-    put('project-rows', projects.map(p => projectCard(p, m.live, p === selected)).join('') ||
+    put('project-rows', projects.map(p => projectCard(p, m.live, p === selected, S.mode)).join('') ||
       '<tr><td colspan="7">No projects yet. Suggest one above.</td></tr>');
     search.apply();
     dock.inert = !selected;
@@ -1242,7 +1292,7 @@ input, textarea { min-width: 0; }
       const result = S.layer === 'Contribute' && S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref
         ? confirmLaunch(selected) : null;
       put('dock', projectLayers(pane, {
-        active: S.layer, picked: S.pickedRef, live: m.live, expanded: S.all, result,
+        active: S.layer, picked: S.pickedRef, live: m.live, mode: S.mode, expanded: S.all, result,
         runner: S.runner, paired: pairMatches(selected, next?.ref),
         story: storyBlock(selected, m.groups.get(selected.repo)).html,
       }));
@@ -1259,6 +1309,7 @@ input, textarea { min-width: 0; }
     renderFame(m);
     renderStream(m);
     syncStreams();
+    bindStrips(projects);
     if (anchor) showTip(sameSquare(anchor));
     if (!focused.isConnected) {
       const area = activeFirst ? first : inPane ? dock : rows;
@@ -1423,6 +1474,15 @@ input, textarea { min-width: 0; }
     }
     render();
     poll();
+  }
+
+  for (const mode of ['radar', 'stacked']) {
+    $(mode).addEventListener('click', () => {
+      if (S.mode === mode) return;
+      S.mode = mode;
+      for (const id of ['radar', 'stacked']) $(id).setAttribute('aria-pressed', String(id === mode));
+      render();
+    });
   }
 
   function sortBy(key, reverse = key === S.sort) {
@@ -1817,6 +1877,20 @@ input, textarea { min-width: 0; }
   document.addEventListener('click', e => {
     const el = e.target;
     if (el.matches(square)) return showTip(el);
+    const line = el.closest('[data-locate]');
+    if (line) {
+      const bar = line.closest('[data-pid]')?.querySelector('.bar-sq');
+      const ref = line.dataset.locate;
+      const input = bar?.querySelector('.scrub');
+      if (input) {
+        const strip = strips.get(input);
+        const index = strip?.tasks.findIndex(t => t.ref === ref) ?? -1;
+        if (index < 0) return closeTip();
+        restoreFocus(input);
+        return inspectSlice(input, index);
+      }
+      return [...(bar?.querySelectorAll('.sq') || [])].find(b => b.dataset.ref === ref)?.focus();
+    }
     if (el.id === 'close-dock') return closeDock();
     if (el.id === 'work') return work();
     if (el.id === 'reset-pick') return openDock(S.selected, 'Contribute', null, true);

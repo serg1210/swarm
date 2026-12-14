@@ -167,3 +167,48 @@ test('copying a desktop link retains the Codex selection and never shares a pair
   assert.equal(url.searchParams.get('projectKey'), 'org/away#core');
   assert.equal(url.hash, '');
 });
+
+test('Radar holds catalog positions and Stacked groups by state without changing the project', () => {
+  const mixed = { ...p, tasks: [tasks[3], tasks[2], tasks[0], tasks[4], tasks[1]] };
+  const refs = html => Array.from(html.matchAll(/class="sq [^"]+" data-ref="([^"]+)"/g), x => x[1]);
+  const before = mixed.tasks.map(t => t.ref);
+  assert.deepEqual(refs(projectCard(mixed)), before);
+  assert.deepEqual(refs(projectCard(mixed, [], false, 'stacked')), tasks.map(t => t.ref));
+  assert.deepEqual(refs(projectLayers(mixed, { active: 'Overview', mode: 'stacked' })), tasks.map(t => t.ref));
+  assert.deepEqual(mixed.tasks.map(t => t.ref), before);
+  assert.match(projectCard(mixed), /1 \/ 5 merged/);
+  assert.match(projectCard(mixed), /width:20%/);
+  assert.doesNotMatch(projectCard({ ...mixed, tasks: [], merged: 0 }), /NaN|merged-track|bar-sq/);
+});
+
+test('large strips use bounded columns, count every state, and never round unfinished work to 100%', () => {
+  const list = Array.from({ length: 1200 }, (_, i) => ({ ref: 'core/a' + i, title: 'Task ' + i, state: 'mrwqou'[i % 6] }));
+  const dense = { ...p, tasks: list, merged: 200 };
+  for (const mode of ['radar', 'stacked']) {
+    const html = projectCard(dense, [], false, mode);
+    assert.equal(html.match(/class="bin/g).length, 144);
+    assert.equal(html.match(/class="scrub"/g).length, 1);
+    assert.match(html, /max="1199"/);
+    const counts = {};
+    for (const [, key, n] of html.matchAll(/class="slice (\w)" style="flex:(\d+)"/g)) counts[key] = (counts[key] || 0) + Number(n);
+    assert.deepEqual(counts, { m: 200, r: 200, w: 200, q: 200, o: 200, u: 200 });
+  }
+  const almost = list.map((t, i) => ({ ...t, state: i ? 'm' : 'o' }));
+  assert.match(projectCard({ ...dense, tasks: almost, merged: 1199 }), /99%<\/b>/);
+  assert.match(projectCard(finished), /100%<\/b>/);
+});
+
+test('only task-bound work has a strip shortcut, and activity text stays escaped', () => {
+  const entry = { who: 'Alice', ref: 'core/t2', status: 'Testing <img>', at: '2026-12-12T19:00:00Z' };
+  const row = projectCard(p, [entry, { ...entry, direct: true, project: 'core' }]);
+  assert.equal(row.match(/data-locate="core\/t2"/g).length, 1);
+  assert.doesNotMatch(row, /<img>/);
+});
+
+test('narrow strips switch to a single keyboard target before buttons shrink below 24px', () => {
+  const list = Array.from({ length: 8 }, (_, i) => ({ ref: 'core/item-' + i, title: 'Item ' + i, state: 'o' }));
+  assert.equal(projectCard({ ...p, tasks: list.slice(0, 7), merged: 0 }).match(/class="sq o/g).length, 7);
+  const strip = projectCard({ ...p, tasks: list, merged: 0 });
+  assert.match(strip, /class="scrub"[^>]+max="7"/);
+  assert.equal(strip.match(/class="slice o"/g).length, 8);
+});
