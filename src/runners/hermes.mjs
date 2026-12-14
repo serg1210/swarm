@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { run, keepTail } from '../util.mjs';
+import { run, keepTail, removeTree } from '../util.mjs';
 
 export const name = 'hermes';
 /** Hermes reports no plan quota windows: the first-contribution gate says so instead of checking. */
@@ -109,7 +109,7 @@ export async function runAgent({ cwd, prompt, model, effort, timeoutMs, readOnly
     if (!parsed.ok && !parsed.error) parsed.error = res.stderr.trim().split('\n').slice(-3).join(' ') || `hermes exited ${res.code}`;
     return { ...parsed, runner: name };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
   }
 }
 

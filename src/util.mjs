@@ -16,6 +16,30 @@ export function ensureDir(dir) {
   return dir;
 }
 
+/**
+ * Remove a tree that agents or verify commands could write. Never throws: a read-only directory
+ * they left is made writable (u+rwx, without following symlinks) and retried once, then reported.
+ */
+export function removeTree(dir) {
+  try {
+    return fs.rmSync(dir, { recursive: true, force: true });
+  } catch {}
+  const unlock = (p) => {
+    try {
+      const st = fs.lstatSync(p);
+      if (!st.isDirectory()) return;
+      fs.chmodSync(p, st.mode | 0o700);
+      for (const name of fs.readdirSync(p)) unlock(path.join(p, name));
+    } catch {}
+  };
+  unlock(dir);
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch (err) {
+    warn(`Could not remove ${dir} (${err.code || err.message}). Remove it yourself.`);
+  }
+}
+
 export function readJson(file, fallback) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));

@@ -2,7 +2,7 @@
 // in the sandbox, sign a receipt, submit.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration } from './util.mjs';
+import { SWARM_HOME, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree } from './util.mjs';
 import { completedTasks, protectedGlobs, verifySteps, receiptPath, projectContext } from './project.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices, dependencyRule } from './practices.mjs';
@@ -310,7 +310,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     report('submitted', { pr: sub.id });
     record({ repo: repo.slug, task: task.ref, status: 'submitted', usage, runner: runner.name, where: sub.where, ...(opts.boost ? { boost: true } : {}) });
     ok(`Submitted ${c.bold(task.ref)} → ${sub.where}  ${c.dim(`(${fmtUsd(usage.costUsd)} API-equivalent${usage.costEstimated ? ' (estimated)' : ''}, ${fmtDuration(usage.durationMs)})`)}`);
-    fs.rmSync(workDir, { recursive: true, force: true });
+    removeTree(workDir);
     return { status: 'submitted', usage, rateLimit, receipt, submission: sub };
   } catch (err) {
     report('released');

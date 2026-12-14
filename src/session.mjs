@@ -9,7 +9,7 @@
 // A session is a JSON file under ~/.swarm/sessions, so it survives a restart of the connector.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny } from './util.mjs';
+import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny, removeTree } from './util.mjs';
 import { findTask, protectedGlobs, verifySteps } from './project.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices } from './practices.mjs';
@@ -145,7 +145,7 @@ async function close(session, ctx, status, { failedStep, result }) {
   // Held work keeps its claim (it lapses on its own) and its directory: the next run submits it.
   if (status !== 'submitted' && status !== 'held') await ctx.board.release(session.claim, { failedStep }).catch(() => {});
   record({ repo: ctx.repo.slug, task: session.taskRef, status, usage: { costUsd: 0 }, runner: session.agent.runner, where: result?.where });
-  if (status === 'submitted') fs.rmSync(session.workDir, { recursive: true, force: true });
+  if (status === 'submitted') removeTree(session.workDir);
   return result;
 }
 

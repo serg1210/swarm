@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { run, keepTail } from '../util.mjs';
+import { run, keepTail, removeTree } from '../util.mjs';
 import { readCodexQuota } from '../quota-codex.mjs';
 import { readAccountQuota } from '../codex-limits.mjs';
 import { codexModel } from '../report.mjs';
@@ -187,10 +187,10 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   try {
     args = buildArgs({ cwd, tmpDir, model, readOnly });
   } catch (err) {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
     return { ok: false, started: false, error: err.message, runner: name };
   }
-  const res = await run('codex', args, { cwd, env: agentEnv(tmpDir), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const res = await run('codex', args, { cwd, env: agentEnv(tmpDir), input: prompt, timeoutMs, maxBuffer: 256 * 1024 * 1024 }).finally(() => removeTree(tmpDir));
   const parsed = parseStream(res.stdout);
   parsed.transcript = keepTail(`${parsed.transcript}\n${res.stderr}`);
   parsed.rateLimit = await probeQuota();
