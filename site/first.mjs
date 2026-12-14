@@ -54,6 +54,24 @@ export function pullLinks(repo, n) {
   return `<a href="${url}">View PR #${n}</a> · <a href="${url}/checks">Checks</a>`;
 }
 
+function openTasks(projects) {
+  return projects.filter(p => p.available !== false && p.availabilityKnown !== false && validRepo(p.repo || homeRepo)).flatMap(project => (project.tasks || [])
+    .filter(t => t.state === 'o' && validRef(t.ref) && t.ref.split('/')[0] === project.id)
+    .map(task => ({ project, task })));
+}
+
+function choose(open, draw) {
+  const best = open.reduce((n, { task }) => Math.min(n, rank(task.size)), Infinity);
+  const pool = open.filter(({ task }) => rank(task.size) === best);
+  return pool[Math.floor(draw * pool.length)];
+}
+
+// Contribute chooses the same task without rendering a separate preview card.
+export function recommendation(projects, draw) {
+  const pick = choose(openTasks(projects), draw);
+  return pick ? { repo: pick.project.repo || homeRepo, preview: pick.task.ref } : null;
+}
+
 export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
   const refs = new URLSearchParams(search).getAll('task');
   if (refs.length > 1) return unavailable('This link specifies more than one task.');
@@ -68,9 +86,7 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
     const pull = ['m', 'r'].includes(task?.state) && pullLinks(choice.repo, task.pr?.n);
     if (pull) return `<h2>${esc(task.title)}</h2><p>${esc(choice.repo)} · ${esc(choice.ref)} is no longer open.</p><p>${pull} · <a href="?">Find another task</a></p>`;
   }
-  const open = projects.filter(p => p.available !== false && p.availabilityKnown !== false && validRepo(p.repo || homeRepo)).flatMap(project => (project.tasks || [])
-    .filter(t => t.state === 'o' && validRef(t.ref) && t.ref.split('/')[0] === project.id)
-    .map(task => ({ project, task })));
+  const open = openTasks(projects);
   if (!open.length) {
     const reason = refs.length ? 'The linked task is missing or no longer open.' : 'No open tasks. Help find the next one.';
     return findWork(projects, otherPulls, draw, reason);
@@ -80,9 +96,7 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
     pick = open.find(({ project, task }) => task.ref === choice?.ref && (project.repo || homeRepo) === choice.repo);
     if (!pick) return unavailable('The linked task is missing or no longer open.');
   } else {
-    const best = open.reduce((n, { task }) => Math.min(n, rank(task.size)), Infinity);
-    const pool = open.filter(({ task }) => rank(task.size) === best);
-    pick = pool[Math.floor(draw * pool.length)];
+    pick = choose(open, draw);
   }
 
   const { project, task } = pick;

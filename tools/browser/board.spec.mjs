@@ -72,13 +72,24 @@ const test = base.extend({
 
 test('recommendation, Contribute and runner keep the same preview', async ({ page, board }) => {
   await board.open();
-  await expect(page.locator('#ask-ai')).toHaveAttribute('data-preview', second);
+  await expect(page.locator('#help, #first-task, #adopt, #community-refresh, #community-status, #ask-ai, a[href="#help"]')).toHaveCount(0);
+  await expect(page.getByText('How this is calculated')).toHaveCount(0);
+  await expect(page.locator('#signals')).toBeVisible();
   await page.locator('#project-rows ' + start).click();
   await expect(page.locator('#cmd')).toContainText('--task ' + second + ' --runner claude');
   await page.locator('#runner').selectOption('codex');
   await expect(page.locator('#cmd')).toContainText('--task ' + second + ' --runner codex');
   await expect(page.locator('#preview-request')).toContainText('--task ' + second);
   expect(board.launches).toEqual([]);
+});
+
+test('shared tool links mount only the requested tool', async ({ page, board }) => {
+  await board.open('#help');
+  await expect(page.locator('#device-check')).toBeEnabled();
+  await expect(page.locator('#first-task, #adopt')).toHaveCount(0);
+  await page.goto(origin + '/swarm/#adopt');
+  await expect(page.locator('#adopt summary')).toBeVisible();
+  await expect(page.locator('#help, #first-task')).toHaveCount(0);
 });
 
 test('a missing deep link never silently substitutes an available task', async ({ page, board }) => {
@@ -152,7 +163,8 @@ test('Copy and Contribute use the same task without starting a run', async ({ pa
       writeText: async text => { window.lastCopy = text; },
     } });
   });
-  await board.open();
+  await board.open('?task=' + second);
+  await page.locator('#close-dock').click();
   await page.locator('#ask-ai').click();
   await expect(page.locator('#ai-status')).toContainText('Copied');
   expect(await page.evaluate(() => window.lastCopy)).toContain('--task ' + second);
