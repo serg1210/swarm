@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "readiness-plural",
+  "base": "3f7b8f061a975561e86d1480740328021bce4302",
+  "work": "f231a04468b3887a2b916484800d0127a9415ee9",
+  "tree": "ecce60381c6ec6a04443f72f8f0641a600e2b095",
+  "diffSha256": "0210212e30ce2270f8f659659151e520bb22bb40c53091762c64a3d5b830241e",
+  "filesChanged": 2,
+  "linesChanged": 28,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 42936,
+    "outputTokens": 2351,
+    "costUsd": 0.1298078,
+    "turns": 10,
+    "durationMs": 21139
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 71076,
+      "outputSha256": "1786cb80246a5abb1e4c64ba09773ec3b3b7b80e6168e5110d67cbd867209e9c"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/readiness-plural.test.mjs",
+      "exit": 0,
+      "ms": 244,
+      "outputSha256": "274d4d9ae8c169544171d49e93ed2acda10d76a882f321192901d9379ce49dd0"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 1,
+      "Grep": 1,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "3e93c48df9afcc21ac8a0eabc97bcf3d1b9c1bb25a26dccf99ae6a0bf8cb36b7",
+    "approach": "- I added a small `plural(n, word)` helper inside `src/readiness.mjs`. It uses the `n === 1 ? '' : 's'` pattern that other modules already use (`digest.mjs`, `stats.mjs`, `ledger-markdown.mjs`). Each of those modules defines its own copy and none exports one, so there was no shared helper to import. Adding one would have meant editing files outside the allowed paths.\n- I used string concatenation to match the surrounding code. No new dependencies.\n- I added `test/readiness-plural.test.mjs` using `node:test` and `node:assert/strict`. It checks each combination of one and many for tasks and reviewers, plus 0/0. It also compares a full rendered report, to confirm the other lines are unchanged.\n- Against the pinned `.swarm/projects/core/tasks/readiness-plural.test.mjs`, the new code gives the expected strings for 1/1, 2/0 and 0/3. `test/readiness.test.mjs` only checks the `--json` output, which this change doesn't touch."
+  },
+  "ts": "2026-12-14T04:55:16.728Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "51VfQMFgt+VjNAUfK5no52MnqA7ENWHjQysgmjOSo/l/TRi+i2EoAwx6var3zFOvTT2EYmuENPYtwYnA7sZOAw=="
+}
