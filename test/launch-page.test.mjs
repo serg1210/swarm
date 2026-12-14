@@ -390,10 +390,11 @@ test('organization to published suggestion to a different browser and the correc
   assert.deepEqual(writes, []);
   assert.ok(urls.every(url => url.startsWith('https://api.github.com/')));
   saved = false;
-  b.get('community-refresh').fire('click');
+  const refreshed = await client(base(), request);
+  refreshed.window.fire('load');
   await settle();
-  assert.doesNotMatch(b.get('community-list').innerHTML, /example%2Fexample/);
-  assert.match(b.get('community-list').innerHTML, /excalidraw%2Fexcalidraw/);
+  assert.doesNotMatch(refreshed.get('community-list').innerHTML, /example%2Fexample/);
+  assert.match(refreshed.get('community-list').innerHTML, /excalidraw%2Fexcalidraw/);
 });
 
 test('closed, assigned, locked, blocked, foreign and malformed work stays out of recommendations', async () => {

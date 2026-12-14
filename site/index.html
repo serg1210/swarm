@@ -424,7 +424,7 @@ dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
   .fcard.you .who { color: var(--moss); }
   @keyframes slide { from { opacity: 0; transform: translateX(-16px); } }
   /* The browser check stays outside the live board's refresh cycle. */
-  .welcome { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; margin-bottom:14px; align-items:start }
+  .welcome { max-width: 760px; margin: 0 0 18px }
   #help, #first-task { min-width:0; padding:22px; background:var(--panel); border:1px solid var(--rule); border-radius:12px; overflow-wrap:anywhere }
   #help { background:var(--sage); scroll-margin-top:20px }
   #help h2, #first-task h2 { margin:9px 0; font-size:21px; line-height:1.22; letter-spacing:-.015em }
@@ -448,7 +448,6 @@ dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
   #help pre { white-space:pre-wrap; font:14px/1.45 var(--sans) }
   #adopt { border-top:1px solid var(--rule); border-radius:6px }
   @media(max-width:780px) {
-    .welcome { grid-template-columns:1fr; gap:12px }
     #help, #first-task { padding:16px }
     .welcome .actions button { flex:auto; padding:10px 12px }
     .welcome .cmd { flex-wrap:wrap }
@@ -496,8 +495,6 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .project-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 #project-search { width: min(100%, 24rem); min-height: 40px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0 var(--space-3); font: 16px var(--font-family-sans); background: var(--color-bg); color: var(--color-text); }
 #upstream ul { max-height: min(55vh, 36rem); overflow-y: auto; }
-.work-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; }
-.work-tools [aria-pressed="true"] { background: var(--color-brand); color: white; }
 .plist tr.upstream-row { cursor: auto; overflow-wrap: anywhere; }
 .plist tr.upstream-row td { border-color: var(--color-border); font-size: 14px; }
 .upstream-row small { display: block; color: var(--color-text-muted); font-size: 13px; }
@@ -580,7 +577,6 @@ input, textarea { min-width: 0; }
   #check-now:disabled { opacity: .65; cursor: default; }
   .agent-help { font-size: 14px; margin: 14px 0; overflow-wrap: anywhere; }
   .agent-help summary { cursor: pointer; }
-.intro-actions { margin:-8px 0 22px; font-size:14px; }
 </style>
 </head>
 <body>
@@ -594,9 +590,6 @@ input, textarea { min-width: 0; }
 <main>
   <h1>Choose a project for your spare AI quota.</h1>
   <p class="lead">Let Claude Code, Codex or OpenCode take one task, run the checks and open a pull request under your GitHub name. No coding needed.</p>
-  <div class="intro-actions">
-    <a href="#help">Try a browser check without installing anything.</a>
-  </div>
   <form class="add" id="add-form">
     <label for="add-url">Add a project</label>
     <input id="add-url" type="text" placeholder="GitHub organization or owner/repo" aria-describedby="add-msg" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -644,58 +637,60 @@ input, textarea { min-width: 0; }
     <tbody id="project-rows"><tr><td colspan="7">Loading projects… <a href="https://github.com/serg1210/swarm/tree/main/.swarm/projects">Browse tasks on GitHub</a></td></tr></tbody>
     <tbody id="community-list" aria-label="Public GitHub projects"></tbody>
   </table>
-  <div id="community-projects" class="work-tools">
-    <span id="community-status" class="muted" role="status"></span>
-    <button type="button" class="link" id="community-more" hidden>More suggestions</button>
-    <button type="button" class="link" id="community-refresh">Refresh suggestions</button>
-  </div>
-  <details class="how"><summary>How this is calculated</summary>
-    <p>Progress counts merged tasks. Each underlined square belongs to the next version. Forecasts use task size, work in progress and the past 14 days of merges, with more weight on recent merges. Weekly quota is usage since Monday at API prices. Some runs lack cost data.</p>
-    <p>Pace counts tasks merged in the last hour, in 24 hours and since launch, the same for every reader.</p>
-  </details>
-  <div class="welcome">
-    <section id="help" aria-labelledby="device-title">
-      <div class="first-meta">On your phone or computer · No sign-in</div>
-      <h2 id="device-title">Does Swarm work on your screen?</h2>
-      <p>Check task links, availability and layout in your browser. No installation. Results stay here unless you share them.</p>
-      <div class="actions" id="help-actions">
-        <button class="primary" id="device-check" type="button" aria-controls="check-result" disabled>Test on my device</button>
-        <button id="share-help" type="button" disabled>Invite a friend</button>
-      </div>
-      <noscript>Enable JavaScript to run these checks. <a href="https://github.com/serg1210/swarm/issues">Browse issues</a></noscript>
-      <p role="status" id="share-status"></p>
-      <textarea rows="3" readonly hidden aria-label="Invitation to copy" id="manual-invite"></textarea>
-      <div id="check-result" hidden>
-        <strong id="check-summary" role="status"></strong>
-        <ul id="check-list"></ul>
-        <p id="device-success" hidden>Everything passed here. Invite a friend to try a different device.</p>
-        <div class="actions"><button id="send-result" type="button">Share my result</button></div>
-        <p role="status" id="result-status"></p>
-        <textarea rows="4" readonly hidden aria-label="Result to copy" id="manual-result"></textarea>
-        <div id="report-help" hidden>
-          <p>Try again. If the same check fails, <a id="report-existing">look for an existing report</a> first.</p>
-          <details><summary>View or copy the report</summary><pre id="report-body"></pre></details>
-          <p><a id="report-draft">Review a draft on GitHub</a>. Sign-in required. Only you can publish it.</p>
+  <button type="button" class="link" id="community-more" hidden>More suggestions</button>
+
+  <!-- Direct links only. The project list flows straight into live activity. -->
+  <template id="device-view">
+    <div class="welcome">
+      <section id="help" aria-labelledby="device-title">
+        <div class="first-meta">On your phone or computer · No sign-in</div>
+        <h2 id="device-title">Does Swarm work on your screen?</h2>
+        <p>Check task links, availability and layout in your browser. No installation. Results stay here unless you share them.</p>
+        <div class="actions" id="help-actions">
+          <button class="primary" id="device-check" type="button" aria-controls="check-result" disabled>Test on my device</button>
+          <button id="share-help" type="button" disabled>Invite a friend</button>
         </div>
-      </div>
-    </section>
-    <section id="first-task" aria-label="Preview a first contribution" aria-live="polite">
-      <div class="first-meta">With Claude Code, Codex or OpenCode</div>
-      <h2>Finding a small task…</h2>
-      <p><a href="#start">How to set up your AI</a></p>
-    </section>
-  </div>
-  <details id="adopt">
-    <summary>Add my repository</summary>
-    <div class="adopt-body">
-      <label for="adopt-repo">Public GitHub URL or owner/name</label>
-      <input id="adopt-repo" type="text" placeholder="https://github.com/owner/name" aria-describedby="adopt-error"
-             autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div role="status" id="adopt-error"></div>
-      <div class="cmd"><code id="c-adopt"></code><button type="button" id="copy-adopt" data-copy="c-adopt" disabled>Copy</button></div>
-      <p>Run this preview in your terminal with the GitHub CLI signed in. It reads public data and suggests issues and checks. You decide which tasks to publish. <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Read the adoption guide</a>.</p>
+        <noscript>Enable JavaScript to run these checks. <a href="https://github.com/serg1210/swarm/issues">Browse issues</a></noscript>
+        <p role="status" id="share-status"></p>
+        <textarea rows="3" readonly hidden aria-label="Invitation to copy" id="manual-invite"></textarea>
+        <div id="check-result" hidden>
+          <strong id="check-summary" role="status"></strong>
+          <ul id="check-list"></ul>
+          <p id="device-success" hidden>Everything passed here. Invite a friend to try a different device.</p>
+          <div class="actions"><button id="send-result" type="button">Share my result</button></div>
+          <p role="status" id="result-status"></p>
+          <textarea rows="4" readonly hidden aria-label="Result to copy" id="manual-result"></textarea>
+          <div id="report-help" hidden>
+            <p>Try again. If the same check fails, <a id="report-existing">look for an existing report</a> first.</p>
+            <details><summary>View or copy the report</summary><pre id="report-body"></pre></details>
+            <p><a id="report-draft">Review a draft on GitHub</a>. Sign-in required. Only you can publish it.</p>
+          </div>
+        </div>
+      </section>
     </div>
-  </details>
+  </template>
+  <template id="task-view">
+    <div class="welcome">
+      <section id="first-task" aria-label="Preview a first contribution" aria-live="polite">
+        <div class="first-meta">With Claude Code, Codex or OpenCode</div>
+        <h2>Finding a small task…</h2>
+        <p><a href="#start">How to set up your AI</a></p>
+      </section>
+    </div>
+  </template>
+  <template id="adopt-view">
+    <details id="adopt">
+      <summary>Add my repository</summary>
+      <div class="adopt-body">
+        <label for="adopt-repo">Public GitHub URL or owner/name</label>
+        <input id="adopt-repo" type="text" placeholder="https://github.com/owner/name" aria-describedby="adopt-error"
+               autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div role="status" id="adopt-error"></div>
+        <div class="cmd"><code id="c-adopt"></code><button type="button" id="copy-adopt" data-copy="c-adopt" disabled>Copy</button></div>
+        <p>Run this preview in your terminal with the GitHub CLI signed in. It reads public data and suggests issues and checks. You decide which tasks to publish. <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Read the adoption guide</a>.</p>
+      </div>
+    </details>
+  </template>
 
   <details class="how signals" id="signals"><summary>Open pull requests, live agents and contributions</summary>
   <section class="impact" id="impact" aria-label="Project impact" hidden>
@@ -811,9 +806,9 @@ input, textarea { min-width: 0; }
     "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
     "./discovery-view.mjs": "./discovery-view.mjs?v=fea0381603c8",
     "./discovery.mjs": "./discovery.mjs?v=be5e1de3c630",
-    "./first.mjs": "./first.mjs?v=6d32b3764400",
+    "./first.mjs": "./first.mjs?v=d7104972cfea",
     "./forecast.mjs": "./forecast.mjs?v=368dbfff6cbe",
-    "./help.mjs": "./help.mjs?v=e63afa4e5d43",
+    "./help.mjs": "./help.mjs?v=6a1bd049e1f1",
     "./impact.mjs": "./impact.mjs?v=be634604bfde",
     "./join-confirm.mjs": "./join-confirm.mjs?v=b74a0af3ddc4",
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
@@ -872,7 +867,7 @@ input, textarea { min-width: 0; }
   import { connectStreams, elapsed } from './stream.mjs';
   import { agentLine, sortProjects, projectCard, projectLayers, tabs, visionView, trailerView, trailerFrames, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
-  import { firstCard, pullLinks, recommendedRef } from './first.mjs';
+  import { firstCard, pullLinks, recommendedRef, recommendation } from './first.mjs';
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
   import { pace, ago } from './pace.mjs';
@@ -904,14 +899,15 @@ input, textarea { min-width: 0; }
   const unpair = () => { paired = null; forgetPair(tabStore); };
   let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair);
   if (location.hash?.startsWith('#pair=')) history.replaceState(null, '', location.pathname + location.search);
-  // A new pairing link opened in this tab changes only the hash, which does not reload the page.
-  addEventListener('hashchange', () => { if (location.hash.startsWith('#pair=')) location.reload(); });
-  if (params.has('task')) {
-    const welcome = $('first-task').parentNode;
-    welcome.prepend($('first-task'));
-    $('add-form').before(welcome);
-  }
-  setupHelp(document, navigator);
+  // Keep existing shared links usable without mounting their controls on the homepage.
+  const linkedTool = hash => hash === '#help' ? 'device-view' : hash === '#adopt' ? 'adopt-view' : null;
+  const tool = linkedTool(location.hash);
+  addEventListener('hashchange', () => {
+    if (location.hash.startsWith('#pair=') || linkedTool(location.hash) !== tool) location.reload();
+  });
+  if (tool) $('add-form').before($(tool).content);
+  if (params.has('task')) $('add-form').before($('task-view').content);
+  if (tool === 'device-view' || params.has('task')) setupHelp(document, navigator);
 
   /** A signed Swarm comment carries its document as base64 inside an HTML comment. */
   function marker(body, kind) {
@@ -1208,16 +1204,18 @@ input, textarea { min-width: 0; }
     $('impact').hidden = false;
     const focused = document.activeElement;
     const first = $('first-task');
-    const activeFirst = first.contains(focused);
-    // Once a request has been copied, keep that choice on refresh, even if it is now taken.
-    const chosen = first.querySelector('#ai-note:not([hidden])') && first.querySelector('[data-preview]')?.dataset.preview;
-    if (chosen) S.previewQuery = taskLink(first.querySelector('[data-preview]').dataset.repo, chosen);
-    // Task-linked PRs are already offered through their task. Include other non-draft changes once.
-    const linked = new Set(m.projects.filter(p => p.repo === REPO).flatMap(p => p.tasks.filter(t => t.state === 'r').map(t => t.pr?.n)));
-    const availableReviews = m.repoPulls.filter(p => !p.draft && !linked.has(p.number)).map(p => ({ n: p.number }));
-    const query = S.previewQuery || location.search;
-    const pending = '<h2>Checking task availability</h2><p>Waiting for current claims and pull requests. <a href="https://github.com/serg1210/swarm/pulls">Check GitHub</a></p>';
-    put('first-task', S.live ? firstCard(m.projects, query, firstDraw, availableReviews) : pairedCard(m.projects) || pending);
+    const activeFirst = first?.contains(focused);
+    if (first) {
+      // Once a request has been copied, keep that choice on refresh, even if it is now taken.
+      const chosen = first.querySelector('#ai-note:not([hidden])') && first.querySelector('[data-preview]')?.dataset.preview;
+      if (chosen) S.previewQuery = taskLink(first.querySelector('[data-preview]').dataset.repo, chosen);
+      // Task-linked PRs are already offered through their task. Include other non-draft changes once.
+      const linked = new Set(m.projects.filter(p => p.repo === REPO).flatMap(p => p.tasks.filter(t => t.state === 'r').map(t => t.pr?.n)));
+      const availableReviews = m.repoPulls.filter(p => !p.draft && !linked.has(p.number)).map(p => ({ n: p.number }));
+      const query = S.previewQuery || location.search;
+      const pending = '<h2>Checking task availability</h2><p>Waiting for current claims and pull requests. <a href="https://github.com/serg1210/swarm/pulls">Check GitHub</a></p>';
+      put('first-task', S.live ? firstCard(m.projects, query, firstDraw, availableReviews) : pairedCard(m.projects) || pending);
+    }
     currentModel = m;
     tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
     if (!S.linkChecked) {
@@ -1445,7 +1443,7 @@ input, textarea { min-width: 0; }
     closeTip();
     if (modal.open) modal.close();
     if (layer === 'Contribute' && !reset && !pickedRef) {
-      pickedRef = recommendedRef(id, S, $('first-task').querySelector('[data-preview]')?.dataset,
+      pickedRef = recommendedRef(id, S, S.live && !params.has('task') ? recommendation(currentModel.projects, firstDraw) : null,
         resolveTarget(S.previewQuery || location.search, S.data.projects));
     }
     Object.assign(S, { selected: id, layer, pickedRef, all: false, joinStatus: '' });
@@ -1551,10 +1549,10 @@ input, textarea { min-width: 0; }
       listedSuggestions = [...(more ? listedSuggestions : []), ...suggestions(batch, S.data?.projects)];
       drawDirectory();
       $('community-more').hidden = batch.length < 100;
-      $('community-status').textContent = batch.length === 100 ? 'Older suggestions may be on the next page.' :
-        'Public projects stay under their GitHub owners’ control.';
+      $('community-more').textContent = 'More suggestions';
     } catch {
-      if (version === directoryVersion) $('community-status').textContent = lookupMessage('Suggestions may be incomplete. Try refreshing.');
+      // Keep the current list and let readers retry a failed page.
+      if (more && version === directoryVersion) $('community-more').textContent = 'Retry more suggestions';
     } finally {
       if (version === directoryVersion) $('community-more').disabled = false;
     }
@@ -1566,7 +1564,6 @@ input, textarea { min-width: 0; }
     loadProfile = null;
     load();
   });
-  $('community-refresh').addEventListener('click', () => refreshSuggestions());
   $('community-more').addEventListener('click', () => refreshSuggestions(true));
   for (const id of ['owner-choices', 'community-list', 'project-rows']) {
     $(id).addEventListener('click', event => {
@@ -1882,7 +1879,7 @@ input, textarea { min-width: 0; }
   } catch {}
 
   const repoInput = $('adopt-repo');
-  repoInput.addEventListener('input', () => {
+  repoInput?.addEventListener('input', () => {
     const command = adoptCommand(repoInput.value);
     const invalid = !command && repoInput.value.trim() !== '';
     repoInput.setAttribute('aria-invalid', String(invalid));
@@ -2077,7 +2074,7 @@ input, textarea { min-width: 0; }
     if (sharedProject && add.value === sharedProject && !goal.value && (S.data || communityCatalog.some(p => p.repo === sharedProject))) previewProject();
     if (!S.data) {
       const fallback = `<p class="muted">Retrying the project list… <a href="https://github.com/${REPO}/tree/main/.swarm/projects">Browse tasks on GitHub</a>.</p>`;
-      put('first-task', fallback);
+      if ($('first-task')) put('first-task', fallback);
       put('project-rows', '<tr><td colspan="7">' + fallback + '</td></tr>');
       return;
     }
