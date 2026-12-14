@@ -153,6 +153,8 @@ const action = (p, kind, label, style = 'link') =>
   `<button type="button" class="${style}" data-action="${kind}" data-pid="${esc(p.key || p.id)}">${label}</button>`;
 const suggest = p => action(p, 'suggest', 'Suggest a task', 'btn quiet sm');
 const contribute = p => action(p, 'contribute', 'Contribute', 'btn primary sm');
+// An external project is read only once opened: opening Contribute reads it before any start.
+const unconfirmed = p => Boolean(p.repo) && p.repo !== repo && p.available !== false && p.availabilityKnown === false && p.tasks.some(t => t.state === 'u');
 const vision = p => action(p, 'vision', 'Read vision');
 const trailer = p => action(p, 'trailer', 'Watch trailer');
 const letters = p => String(p.name || p.id).split(/\s+/).slice(0, 2).map(s => s.charAt(0)).join('').toUpperCase();
@@ -245,7 +247,7 @@ export function projectCard(p, live = [], selected = false, mode = 'radar', draw
       ? `<button type="button" class="pr-count n-rev" data-action="prs" data-pid="${id}" aria-label="Show ${p.review} tasks with an open PR in ${esc(p.name)}" aria-expanded="${Boolean(drawer.onlyPRs)}">${p.review}</button>`
       : count(0, '')}</td>
     <td class="c-num num" data-label="Quota"><span class="wide">${quota}</span></td>
-    <td class="c-act">${p.open ? contribute(p) : reviewLink(p) || suggest(p)}</td>
+    <td class="c-act">${p.open || unconfirmed(p) ? contribute(p) : reviewLink(p) || suggest(p)}</td>
   </tr>${expanded ? projectDrawer(p, drawer.onlyPRs ? [] : active, { id, pin, onlyPRs: drawer.onlyPRs, more: drawer.onlyPRs || drawer.more }) : ''}`;
 }
 

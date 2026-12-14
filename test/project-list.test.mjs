@@ -242,3 +242,13 @@ test('a drawer limits open task previews, and does not mistake stale data for co
   assert.match(draw(finished), /All tasks done/);
   assert.doesNotMatch(draw({ ...project, open: 0, tasks: [{ state: 'u' }] }), /All tasks done|data-view-task/);
 });
+
+test('a listed external project whose open tasks are not read yet still offers Contribute', () => {
+  const unread = { ...p, key: 'org/lib#lib', repo: 'org/lib', id: 'lib', name: 'lib', open: 0, merged: 0, working: 0, review: 0,
+    availabilityKnown: false, tasks: [{ ref: 'lib/a', title: 'A', state: 'u' }] };
+  assert.match(projectCard(unread, []), /data-action="contribute"/);
+  // An unavailable feed, finished work and the home project keep the quieter action.
+  assert.doesNotMatch(projectCard({ ...unread, available: false }, []), /data-action="contribute"/);
+  assert.doesNotMatch(projectCard({ ...unread, tasks: [{ ref: 'lib/a', title: 'A', state: 'm' }] }, []), /data-action="contribute"/);
+  assert.doesNotMatch(projectCard({ ...unread, repo: 'serg1210/swarm' }, []), /data-action="contribute"/);
+});
