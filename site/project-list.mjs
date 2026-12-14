@@ -298,8 +298,8 @@ function paceFacts(p) {
   const rows = [`Pace: ${esc(x?.text || 'No merges yet')}`, `Quota used: ${dollars(p.spend?.day)} today · ${dollars(p.spend?.week)} this week`];
   if (!x) return `<ul class="pace-facts">${rows.map(r => `<li>${r}</li>`).join('')}</ul>`;
   const after = [`Best hour: ${x.bestHour} merged`];
-  if (x.agentsToday > 0) after.push(`${x.agentsToday} agents merged work in 24 hours`);
-  if (x.leadHours != null) after.push(`Claim to merge: about ${x.leadHours} hours`);
+  if (x.agentsToday > 0) after.push(`${x.agentsToday} agent${x.agentsToday === 1 ? '' : 's'} merged work in 24 hours`);
+  if (x.leadHours != null) after.push(`Claim to merge: about ${x.leadHours} hour${x.leadHours === 1 ? '' : 's'}`);
   return `<ul class="pace-facts">${rows.map(r => `<li>${r}</li>`).join('')}</ul>${paceStrip(x.hours)}
     <ul class="pace-facts">${after.map(r => `<li>${r}</li>`).join('')}</ul>`;
 }
