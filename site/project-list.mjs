@@ -13,7 +13,6 @@ const base = 'https://github.com/' + repo;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
 const dollars = value => '$' + (Number.isFinite(value) ? value : 0).toFixed(2);
 const names = { u: 'Availability unknown', q: 'Claimed · no recent signal', m: 'Done', w: 'Working', r: 'In review', o: 'Open' };
-const percent = p => p.tasks.length ? Math.round(100 * p.merged / p.tasks.length) : 0;
 const working = p => p.working + (p.sessions?.length || 0);
 const values = {
   progress: p => p.tasks.length ? p.merged / p.tasks.length : 0, open: p => p.open,
@@ -37,15 +36,65 @@ function chip(p) {
   return '<span class="chip done">✓ Tasks merged</span>';
 }
 
-function squares(p, group) {
-  const goal = new Set(p.current?.tasks?.map(t => t.ref));
-  const tasks = [...p.tasks].sort((a, b) => 'mrwqou'.indexOf(a.state) - 'mrwqou'.indexOf(b.state));
+const order = 'mrwqou';
+const stateOf = t => Object.hasOwn(names, t.state) ? t.state : 'u';
+const taskLabel = (t, goal) => t.title + ', ' + names[stateOf(t)] + (goal.has(t.ref) ? ', next goal' : '');
+
+export function stripTasks(p, mode) {
+  // Preserve the catalog order in Radar, including across state changes.
+  const tasks = mode === 'stacked' ? [...p.tasks].sort((a, b) =>
+    order.indexOf(stateOf(a)) - order.indexOf(stateOf(b))) : p.tasks;
+  return { tasks, goal: new Set(p.current?.tasks?.map(t => t.ref)) };
+}
+
+// Beyond individual button widths, show the state mix in each column. One
+// native slider still addresses every task, even several at the same pixel.
+function columns(tasks, goal) {
+  const n = Math.min(tasks.length, 144);
+  let html = '';
+  for (let i = 0; i < n; i++) {
+    const start = Math.floor(i * tasks.length / n);
+    const end = Math.floor((i + 1) * tasks.length / n);
+    const counts = new Map();
+    let next = false;
+    for (let j = start; j < end; j++) {
+      const state = stateOf(tasks[j]);
+      counts.set(state, (counts.get(state) || 0) + 1);
+      if (goal.has(tasks[j].ref)) next = true;
+    }
+    const bands = [...order].filter(s => counts.has(s)).map(s =>
+      `<i class="slice ${s}" style="flex:${counts.get(s)}"></i>`).join('');
+    html += `<span class="bin${next ? ' v' : ''}" style="flex:${end - start}" aria-hidden="true">${bands}</span>`;
+  }
+  return html;
+}
+
+export function selectSlice(input, strip, index) {
+  const { tasks, goal } = strip;
+  const task = tasks[index];
+  if (!task) return;
+  input.value = index;
+  input.dataset.ref = task.ref;
+  input.setAttribute('aria-valuetext', taskLabel(task, goal));
+  input.parentElement.style.setProperty('--cursor', (index + 0.5) * 100 / tasks.length + '%');
+}
+
+function progress(p, group, mode) {
+  const { tasks, goal } = stripTasks(p, mode);
   if (!tasks.length) return '<span class="muted small">No tasks yet</span>';
-  return `<div class="bar-sq" role="group" aria-label="Tasks in ${esc(p.name)}. Use arrow keys to move.">${tasks.map((t, i) => {
-    const state = Object.hasOwn(names, t.state) ? t.state : 'o';
-    const next = goal.has(t.ref);
-    return `<button type="button" id="sq-${group}-${p.key ? esc(p.key) + "-" : ""}${esc(t.ref)}" class="sq ${state}${next ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(t.title)}, ${names[state]}${next ? ', next goal' : ''}" aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"></button>`;
-  }).join('')}</div>`;
+  const ratio = 100 * p.merged / tasks.length;
+  const pct = p.merged === tasks.length ? 100 : Math.min(99, Math.round(ratio));
+  const id = 'sq-' + group + '-' + (p.key ? esc(p.key) + '-' : '');
+  const attrs = 'aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"';
+  const label = `Tasks in ${esc(p.name)}. Use arrow keys to move.`;
+  const dense = tasks.length > 100;
+  const pieces = dense ? columns(tasks, goal) +
+    `<input type="range" class="scrub" id="${id}cursor" min="0" max="${tasks.length - 1}" value="0" step="1"
+      data-ref="${esc(tasks[0].ref)}" aria-label="${label}" aria-valuetext="${esc(taskLabel(tasks[0], goal))}" ${attrs}>`
+    : tasks.map((t, i) => `<button type="button" id="${id}${esc(t.ref)}" class="sq ${stateOf(t)}${goal.has(t.ref) ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(taskLabel(t, goal))}" ${attrs}></button>`).join('');
+  return `<div class="progress-text num"><b>${pct}%</b><span>${p.merged} / ${tasks.length} merged</span></div>
+    <div class="merged-track" aria-hidden="true"><i style="width:${ratio}%"></i></div>
+    <div class="bar-sq${dense ? ' dense' : tasks.length > 20 ? ' compact' : ''}" role="group" aria-label="${label}">${pieces}</div>`;
 }
 
 // The same GitHub activity is shown in all three views.
@@ -59,10 +108,15 @@ export function agentLine(e, label, view = 'row') {
   const status = esc(e.status);
   const step = e.step && e.total ? `<span class="ll-step num">step ${esc(e.step)} of ${esc(e.total)}</span>` : '';
   const at = esc(e.at);
+  const locate = view !== 'feed' && !e.direct && e.ref;
+  const message = `<span class="ll-full">${status}</span><span aria-hidden="true" class="ll-status" data-status="${status}">${status}</span>`;
+  const activity = locate
+    ? `<button type="button" class="ll-message" data-locate="${esc(e.ref)}" title="Show task on progress bar" aria-label="${status}. Locate ${esc(label)} on the progress bar">${message}</button>`
+    : `<span class="ll-message">${message}</span>`;
   return `<${tag} class="ll${compact ? ' compact' : ''}" data-line="${esc(key)}">
     <span class="spin" aria-hidden="true">✳</span>${owner}
     <span class="ll-task">${esc(label)}</span>
-    <span class="ll-message"><span class="ll-full">${status}</span><span aria-hidden="true" class="ll-status" data-status="${status}">${status}</span></span>
+    ${activity}
     ${step}<time class="ll-meta num" aria-live="off" title="Time since the last update" datetime="${at}" data-at="${at}"></time>
   </${tag}>`;
 }
@@ -105,7 +159,7 @@ export function paceStrip(hours = []) {
   return `<div class="pace-strip" role="img" aria-label="Tasks merged per hour, last 24 hours, oldest first: ${counts.join(', ')}">${bars}</div>`;
 }
 
-export function projectCard(p, live = [], selected = false) {
+export function projectCard(p, live = [], selected = false, mode = 'radar') {
   const id = esc(p.key || p.id);
   const quota = dollars(values.quota(p));
   const slug = validRepo(p.repo) ? p.repo.toLowerCase() : '';
@@ -118,9 +172,9 @@ export function projectCard(p, live = [], selected = false) {
       </button>
       <div class="who-what">
         <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${selected}" aria-controls="dock">${esc(p.name)}</button>${chip(p)}</div>
-        <p class="desc">${esc(oneLine(p))} ${vision(p)}</p>${upstream}${paceLine(p)}${liveLines(p, live, true)}
+        <p class="desc">${esc(oneLine(p))}</p>${upstream}<div class="project-meta">${paceLine(p)}${vision(p)}</div>${liveLines(p, live, true)}
       </div></div></td>
-    <td class="c-prog"><div class="prog">${squares(p, 'row')}<b class="num">${percent(p)}%</b></div></td>
+    <td class="c-prog"><div class="prog">${progress(p, 'row', mode)}</div></td>
     <td class="c-num num" data-label="Open">${p.availabilityKnown === false ? '—' : count(p.open, '')}</td>
     <td class="c-num num" data-label="Working">${p.offline ? '—' : count(working(p), 'n-work')}</td>
     <td class="c-num num" data-label="Review">${p.reviewsUnknown ? '—' : count(p.review, 'n-rev')}</td>
@@ -304,13 +358,12 @@ function paceFacts(p) {
     <ul class="pace-facts">${after.map(r => `<li>${r}</li>`).join('')}</ul>`;
 }
 
-function overview(p, live) {
+function overview(p, live, mode) {
   const status = p.current?.benefit || p.current?.title || (p.open ? 'Choose an open task' : 'Suggest the next improvement');
   const kept = p.promises && keptText(p.promises);
   const timing = p.current ? mergeTiming(p.current) : p.tasks.length && p.tasks.length === p.merged ? 'All tasks merged' : mergeTiming(p);
   return `<p class="ov-what vision">${esc(p.vision || p.description)}</p>
-    <div class="p-progress">${squares(p,'pane')}<b class="pct num">${percent(p)}%</b></div>
-    <p class="p-cap">${p.merged} of ${p.tasks.length} tasks done · Choose a square for details</p>
+    <div class="p-progress">${progress(p, 'pane', mode)}</div>
     <dl class="facts"><div><dt>Next</dt><dd>${esc(status)}</dd></div>
     <div><dt>Merge forecast</dt><dd>${esc(timing)}</dd></div>
     ${kept ? `<div><dt>Milestones</dt><dd>${esc(kept)}</dd></div>` : ''}
@@ -319,12 +372,12 @@ function overview(p, live) {
 }
 
 export const tabs = ['Overview','Tasks','Versions','Builders','Contribute'];
-export function projectLayers(p, { active, picked, live = [], story = '', expanded = false, runner = 'claude', paired = false, result = null }) {
+export function projectLayers(p, { active, picked, live = [], mode = 'radar', story = '', expanded = false, runner = 'claude', paired = false, result = null }) {
   const versions = roadmap(p, active === 'Versions');
   const people = (p.stats?.workers || []).map(w => `<li><i class="avatar" aria-hidden="true">${esc(w.handle?.[0]?.toUpperCase())}</i>
     <span class="t">${esc(w.handle)}<span class="sub">${esc(w.tasks)} merged · ${dollars(w.costUsd)}</span></span></li>`);
   const contents = {
-    Overview: () => overview(p, live),
+    Overview: () => overview(p, live, mode),
     Tasks: () => taskRows(p, expanded),
     Versions: () => versions.length ? more(versions, expanded) : '<p class="pad">No versions planned.</p>',
     Builders: () => story + more(people, expanded),
