@@ -2,6 +2,7 @@ import { verifySteps, protectedGlobs } from './project.mjs';
 import { matchesAny } from './util.mjs';
 import { previewCommand } from './first.mjs';
 import { SITE } from './offers.mjs';
+import { slug } from './catalog-entries.mjs';
 
 export const PILOT_SIZE = 5;
 const text = x => typeof x === 'string' && x.trim().length > 0;
@@ -69,7 +70,8 @@ export function pilotScore(log) {
     if (row.verifiedPR != null) {
       if (![row.startedAt, row.verifiedPrAt].every(isTimestamp) || Date.parse(row.verifiedPrAt) < Date.parse(row.startedAt)) throw new Error('Use ordered UTC start and verification times.');
       const url = row.verifiedPR;
-      if (typeof url !== 'string' || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(url) || links.has(url.toLowerCase())) {
+      const [, repo, pull] = (typeof url === 'string' && url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([1-9]\d*)$/)) || [];
+      if (!slug(repo) || !Number.isSafeInteger(Number(pull)) || links.has(url.toLowerCase())) {
         throw new Error('Use a different canonical GitHub pull request URL for each verified result.');
       }
       links.add(url.toLowerCase());
