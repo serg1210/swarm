@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "ledger-markdown-literal",
+  "base": "3f7b8f061a975561e86d1480740328021bce4302",
+  "work": "3a0b491588edc628038132344e890333ca6dbe58",
+  "tree": "e751c4a7d7d03230de151d7bcfaadb25c84a7f59",
+  "diffSha256": "6fdd8dca5e3b36abcd3bcd503f17941b43faf931834f0e3830319581be5b12ad",
+  "filesChanged": 2,
+  "linesChanged": 28,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 36390,
+    "outputTokens": 2446,
+    "costUsd": 0.10848059999999998,
+    "turns": 8,
+    "durationMs": 20137
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 73319,
+      "outputSha256": "0200a1ea74275582c75fc4ed598ddc6942bebc1e28b88ed88ceee42a09b2876a"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/ledger-markdown-literal.test.mjs",
+      "exit": 0,
+      "ms": 106,
+      "outputSha256": "9f51fb3cdd938d3d5486eac0823bdd36d9cfd35af64a1e471c580903639afee2"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 1,
+      "Glob": 1,
+      "Read": 4,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "f5c25798f333c3c68830bb4a1fecc0c335e25a890fba0c8ed2b4a6115b5f0e91",
+    "approach": "- No new dependencies. I changed the existing `cell` helper instead of adding a second escaping function, as the task asked. One regex replace (`/[\\\\`*_[\\]<>|]/g` → `'\\\\$&'`) matches how the file already handled `|`.\n- Whitespace is folded before escaping, so the one-line guarantee holds exactly as before.\n- Tests use `node:test` and `node:assert/strict`, like `test/ledger-markdown.test.mjs`. To verify, run `node --test test/*.test.mjs` and `node --test .swarm/projects/core/tasks/ledger-markdown-literal.test.mjs`."
+  },
+  "ts": "2026-12-14T04:59:19.366Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "fWkVfsBh/i/ZDeMNllnUf0B2w3HVM0gqxY/Yo9vps6RVWBylRvRil+DnJp2ac61HAYDQVUv/lIw3gAr+q1WkCQ=="
+}
