@@ -28,7 +28,7 @@ export function dailyDigest({ receipts = [], projects = [], now = new Date() }) 
     lines.push('', `## ${text(p.name)}`, ...merged.map((r) => `- ${text(titles.get(r.task) ?? r.task)} (${clean(r.who)})`));
     const ids = new Set(merged.map((r) => r.task));
     const moved = (p.milestones || [])
-      .map((m) => [m.title, (m.tasks || []).filter((id) => ids.has(id)).length])
+      .map((m) => [m.title || m.id, (m.tasks || []).filter((id) => ids.has(id)).length])
       .filter(([, n]) => n);
     if (moved.length) lines.push('', ...moved.map(([title, n]) => `${text(title)}: ${plural(n, 'task')} today`));
   }
