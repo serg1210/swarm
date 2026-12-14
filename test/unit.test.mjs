@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson } from '../src/util.mjs';
 import { signDoc, verifyDoc, fingerprint } from '../src/identity.mjs';
-import { checkPolicy } from '../src/verify.mjs';
+import { checkPolicy, describeFailure, tapFailures } from '../src/verify.mjs';
 import { parseStream } from '../src/runners/claude.mjs';
 import { parseStream as parseCodex, buildArgs as codexArgs, hasShell as codexHasShell } from '../src/runners/codex.mjs';
 import { quotaDecision, parseArgs } from '../src/cli.mjs';
@@ -125,9 +125,10 @@ test('codex stream parsing', () => {
   assert.equal(r.usage.inputTokens, 5); // input_tokens already includes the cached ones
   assert.equal(parseCodex(JSON.stringify({ type: 'turn.failed', error: { message: 'rate limited' } })).error, 'rate limited');
   assert.equal(codexHasShell, true);
-  const args = codexArgs({ cwd: '/w' });
-  assert.ok(args.includes('workspace-write') && args.includes('web_search="disabled"') && args.includes('--ignore-user-config'));
-  assert.ok(codexArgs({ cwd: '/w', readOnly: true }).includes('read-only'));
+  const args = codexArgs({ cwd: '/w', tmpDir: '/w-tmp' });
+  assert.ok(args.includes('default_permissions="swarm"') && args.includes('web_search="disabled"') && args.includes('--ignore-user-config'));
+  assert.ok(!args.includes('--sandbox'), 'the built-in sandboxes read the whole disk');
+  assert.ok(codexArgs({ cwd: '/w', tmpDir: '/w-tmp', readOnly: true }).some((a) => a.includes('":workspace_roots"="read"')));
 });
 
 test('quota guard keeps a reserve and honours --only-if-expiring', () => {
@@ -335,4 +336,13 @@ test('chosen projects decide where quota goes; --repo overrides', () => {
   assert.deepEqual(targets({}, { chosen: ['a/b', 'c/d#gtm'] }), [{ repo: 'a/b', project: undefined }, { repo: 'c/d', project: 'gtm' }]);
   assert.deepEqual(targets({ repo: 'x/y', project: 'core' }, { chosen: ['a/b'] }), [{ repo: 'x/y', project: 'core' }]);
   assert.equal(targets({}, {}).length, 1);
+});
+
+test('a failed verify step names its failing tests, not only the tail', () => {
+  const tap = ['ok 1 - fine', '# Subtest: breaks', 'not ok 2 - breaks', '  ---', '  duration_ms: 1', "  location: '/home/me/repo/test/a.test.mjs:3:1'",
+    "  error: 'boom'", '  stack: |-', '    at a.test.mjs:4', '  ...', 'ok 3 - after', ...Array(80).fill('# filler')].join('\n');
+  assert.equal(tapFailures(tap), "not ok 2 - breaks\n  location: 'test/a.test.mjs:3:1'\n  error: 'boom'");
+  assert.equal(tapFailures('ok 1 - fine'), '');
+  const text = describeFailure({ results: [{ name: 'unit-tests', run: 'node --test', exit: 1, tail: '# fail 1', failures: tapFailures(tap) }] });
+  assert.match(text, /Failing tests:\nnot ok 2 - breaks\n  location: 'test\/a\.test\.mjs:3:1'/);
 });

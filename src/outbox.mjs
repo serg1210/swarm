@@ -6,7 +6,7 @@
 // next run, before anything new is started. The volunteer is never asked to push it by hand.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, readJson, writeJson, ok, warn } from './util.mjs';
+import { SWARM_HOME, ensureDir, readJson, writeJson, ok, warn, removeTree } from './util.mjs';
 import { findTask, completedTasks } from './project.mjs';
 import { openRepo } from './open.mjs';
 import { record } from './worker.mjs';
@@ -50,7 +50,7 @@ export function held() {
 
 function drop(entry, { removeWork = true } = {}) {
   fs.rmSync(fileOf(entry.id), { force: true });
-  if (removeWork && entry.workDir) fs.rmSync(entry.workDir, { recursive: true, force: true });
+  if (removeWork && entry.workDir) removeTree(entry.workDir);
 }
 
 /**

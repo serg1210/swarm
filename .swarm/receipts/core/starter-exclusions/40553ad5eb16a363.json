@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "starter-exclusions",
+  "base": "d99d93225a626b6e7bfc4f1269c86e18c0b4c8cd",
+  "work": "dae6108011710817742aefb2f82fc963ee948227",
+  "tree": "0622f766bc2fc252e9119ad2538b7f260d80b4cf",
+  "diffSha256": "4bdd91674a51a50cd5de5d6a621a2a0c03e8ff7f44294969de0cc5d64d5dc002",
+  "filesChanged": 2,
+  "linesChanged": 37,
+  "agent": {
+    "runner": "codex",
+    "model": "gpt-6-astra",
+    "version": null,
+    "modelSource": "config"
+  },
+  "usage": {
+    "inputTokens": 320924,
+    "outputTokens": 1429,
+    "costUsd": 0.756658,
+    "turns": 1,
+    "durationMs": 53477,
+    "costEstimated": true
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 120471,
+      "outputSha256": "7832ab155614650cb3828636942a0491de3c653d3e8bb654a559b391fcacfe6d"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/starter-exclusions.test.mjs",
+      "exit": 0,
+      "ms": 101,
+      "outputSha256": "6057ae950590bdf7557c468da4747876ae189463bc95547d5f2094329b0a6d4e"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "gpt-6-astra",
+    "modelSource": "config",
+    "runner": "codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "61c30d337de9eff0a1fce0e0b985e1397a4e014cb705a369b9b25dc918382218",
+    "approach": "Reused the existing case-insensitive label matching and trimmed surrounding whitespace before matching. Added regression tests with Node’s built-in test runner and strict assertions for all three exclusions, label normalization, ordering, and limit handling.\n\nReviewed the changes against the existing and pinned tests. Swarm will run both checks offline."
+  },
+  "ts": "2026-12-14T00:46:30.078Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "692kjXmUkQps2c+EDx+XJKfQp6jjHDSlanFjhdy5+2fkauK8b0kjsCpD7pcE4lj1jv2vmkMbuRuvVpZWjHLuBw=="
+}

@@ -1,5 +1,7 @@
 # Swarm
 
+**Start here.** This repository uses the [Swarm protocol](SWARM.md). Read it before coding.
+
 Swarm puts your spare Claude Code, Codex or OpenCode quota to work on
 open-source tasks that maintainers wrote and checks verify. To see one task before spending any quota, run
 
@@ -15,8 +17,8 @@ recurring run.
 To try it, run the separate command it prints. Add `--runner codex` or `--runner opencode`
 to choose another agent.
 That command checks quota, makes **one attempt** at the exact revision and stops if
-the task is taken or the base changes. It may fork, post progress and open a pull
-request under your name. It leaves other submissions and your schedule alone.
+the task is taken or the base changes. It may fork, post a claim and progress, and open
+a public pull request under your name. It leaves other submissions and your schedule alone.
 See [how the first contribution works](docs/FIRST-CONTRIBUTION.md).
 
 ## Three steps
@@ -78,7 +80,7 @@ Maintain an open-source project? [Adopting Swarm in your repository](docs/ADOPTI
 The same pipeline as a plain command-line tool.
 
 Needs Node 20+, `git`, the [`gh`](https://cli.github.com) CLI (logged in), and Claude Code or Codex
-logged in with your own plan. No npm dependencies are installed.
+0.131.0 or later logged in with your own plan, or OpenCode with your own provider. No npm dependencies are installed.
 
 ```bash
 npx github:serg1210/swarm init
@@ -184,19 +186,21 @@ are not lending capacity to other people: nobody can send your agent a task of t
   reserve by default (`--reserve`). This check cannot predict the size of the next task.
 - `--only-if-expiring 12` does nothing unless your weekly window resets within 12 hours. That is
   the mode to put on a timer: it only spends quota that is about to be lost.
-- Claude Code accepts an API-equivalent cap (`--budget-usd`, default 3). Both runners have a time limit.
+- Claude Code and OpenCode stop at a per-attempt cap (`--budget-usd`, default 3): API-equivalent for
+  Claude Code, billed by your provider for OpenCode. Every runner has a time limit.
 - One task per run unless you say otherwise.
 
 ## What can go wrong, and what stops it
 
 | Risk | What Swarm does |
 |---|---|
-| A task tries to attack the volunteer's machine | Only task files merged by the project's maintainers are executed; issues and comments from strangers never are. The agent has no shell or network. Verify commands run sandboxed. |
+| A task tries to attack the volunteer's machine | Only task files merged by the project's maintainers are executed; issues and comments from strangers never are. The agent has no network, and no shell except Codex's inside its own sandbox. Verify commands run sandboxed. |
 | The agent "passes" by editing the tests | Task files, pinned acceptance tests, manifests, CI workflows and receipts are paths no contribution can change, and CI runs Swarm from the base branch, so a change cannot alter the verifier that checks it. A task can restrict the agent to specific files. Reviewers look for weakened tests. |
 | A volunteer lies about the result | Nothing from the volunteer's machine is trusted. CI recomputes the tree and diff hashes and re-runs every check from the base branch's rules. |
 | Repositories get flooded with junk PRs | Maintainers opt in. A pull request is opened only after verification passed on the worker's machine; claims and failed attempts are comments on one issue per task. One live claim per task. |
 | Review collusion | Reviews must be signed by a different key than the submission, for the exact commit, unless a project sets `review.ownerMayApprove` for its maintainers' own work. This is weak against one person with two keys; projects can require more approvals for sensitive paths (`review.tiers`), as this one does for its rule files, and a maintainer can always step in. |
-| Your credentials leak | Swarm never reads them. It starts the unmodified official binary and reads its JSON output. |
+| The agent reads private files on your computer | **Claude Code:** its file tools read only inside the task's clone. **Codex:** your home folder and temp folders are closed to it, apart from the clone, its temp folder and your Node.js install (on Linux, the Codex install too). Folders outside your home, such as `/usr`, stay readable. **OpenCode:** its file tools refuse any path outside the clone. **Hermes** is not offered as a runner: it could read anything your account can, apart from its own credential files. |
+| Your credentials leak | Swarm never reads them. It starts the unmodified official binary and reads its JSON output. Before anything is pushed, Swarm scans every submission's change, pull request text and receipt for credential-like strings: private keys, your Swarm signing key, and GitHub, AWS, Slack, Anthropic, OpenAI and Google keys. A match stops the submission. |
 
 Passing tests and one review do not prove a change is correct. They are what the merging agent
 goes on, and what a maintainer can look at afterwards.

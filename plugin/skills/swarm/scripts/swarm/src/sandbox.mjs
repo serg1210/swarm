@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { run, which, ensureDir } from './util.mjs';
+import { run, which, ensureDir, removeTree } from './util.mjs';
 
 export async function pickSandbox({ requested = 'auto', project } = {}) {
   if (requested !== 'auto') return requested;
@@ -55,7 +55,7 @@ export function bwrapProblem() {
   return bwrapProbe;
 }
 
-const real = (p) => {
+export const real = (p) => {
   try {
     return fs.realpathSync(p);
   } catch {
@@ -64,7 +64,7 @@ const real = (p) => {
 };
 
 /** Directories under $HOME that hold the toolchain (nvm, volta, mise...) and must stay readable. */
-function toolchainDirs(home) {
+export function toolchainDirs(home) {
   const dirs = new Set();
   const nodePrefix = path.dirname(path.dirname(real(process.execPath)));
   if (nodePrefix.startsWith(home + path.sep)) dirs.add(nodePrefix);
@@ -181,6 +181,6 @@ export async function runSandboxed(command, { workDir, mode, project, timeoutMs 
     }
     return { ...res, sandbox: mode };
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   }
 }

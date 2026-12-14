@@ -36,7 +36,7 @@ export function checkTools({ tools }) {
     names.add(tool.name);
     assert.equal(tool.inputSchema?.type, 'object', tool.name + ' needs an object input schema');
   }
-  for (const name of ['swarm_status', 'swarm_choose', 'swarm_begin', 'swarm_finish']) {
+  for (const name of ['swarm_status', 'swarm_choose', 'swarm_begin', 'swarm_finish', 'swarm_project', 'swarm_job']) {
     assert(names.has(name), 'Missing ' + name);
   }
   return names.size;

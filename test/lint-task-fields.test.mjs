@@ -20,6 +20,11 @@ function repo(tasks) {
 }
 const problemsOf = (root, id) => lintRepo(root).filter((p) => p.file.endsWith('/' + id + '.md')).map((p) => p.problem);
 
+test('only must and cut are valid explicit release scopes', () => {
+  const root = repo({ required: 'scope: must\n', optional: 'scope: "cut"\n', omitted: '', invalid: 'scope: false\n' });
+  assert.deepEqual(lintRepo(root), [{ file: '.swarm/projects/p/tasks/invalid.md', problem: 'scope "false" must be must or cut' }]);
+});
+
 test('lint reports a size the loader would not count as S, M or L', () => {
   const root = repo({ lower: 'size: s\n', big: 'size: XL\n', number: 'size: 1\n', s: 'size: S\n', m: 'size: M\n', l: 'size: L\n', none: '' });
   assert.deepEqual(problemsOf(root, 'lower'), ['size "s" must be S, M or L']);

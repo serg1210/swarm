@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { startHere } from './protocol.mjs';
 import { issueDraft } from './issue-draft.mjs';
 import { reviewTarget } from './project.mjs';
 import { validateRepo } from './sponsor.mjs';
@@ -47,6 +48,7 @@ export function adoptionKit(preview, plan) {
       'Check the default branch still points to the pinned base and no proposed file already exists.',
       'Reproduce the project checks offline and confirm the protected test catches the current bug.',
       'Confirm the reviewer agrees to the published response target.',
+      'If the repository has no Swarm protocol reference, include this line in README.md and AGENTS.md in the setup PR. ' + startHere,
       'Add the pinned CI verification described in Swarm’s docs/ADOPTING.md.',
       'Check branch protections, including the required verify check and merge commits.',
       'Review the full diff in one setup PR with the task still in draft.',

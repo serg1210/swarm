@@ -5,9 +5,11 @@
 Apply a single offline policy to the exact tree a worker proposes. The worker checks
 the index after verification and gives failures to the next attempt. CI independently
 checks the signed submission against the rules at its merge base. Editing a commit
-message cannot select a different policy. The additional `swarm practices` command
-can query public npm metadata. Only a maintainer can add that online step to a
-workflow. See [Adopting Swarm](ADOPTING.md#practice-checks).
+message cannot select a different policy. Swarm's public PR workflow also checks changed npm
+declarations against the registry before running PR code. Signed submissions
+keep the task's dependency policy. Ordinary PRs have no task allow-list.
+Local CI and other repositories default to offline verification. See
+[Adopting Swarm](ADOPTING.md#practice-checks).
 
 Shell and connector sessions share a finish step. Check the staged files there
 before signing, let the contributor fix a failure in the same session and carry

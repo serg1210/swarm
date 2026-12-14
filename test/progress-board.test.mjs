@@ -142,3 +142,114 @@ test('signed worker comments reach the project row after POST and PATCH and stop
     }
   }
 });
+
+test('a resumed Cowork or shell task edits only the signed comment for its own claim', async () => {
+  const { sessionProgress } = await import('../src/session.mjs');
+  const worker = identity('tester');
+  const ref = 'core/x';
+  const marker = (kind, fields) => '<!-- swarm:' + kind + ' ' +
+    Buffer.from(JSON.stringify(signDoc({ kind, task: ref, ...fields }, worker))).toString('base64') + ' -->';
+  const log = [
+    { id: 1, body: marker('claim'), user: { login: 'tester' } },
+    { id: 2, body: marker('progress', { claimId: 1 }), user: { login: 'tester' } },
+    { id: 3, body: marker('claim'), user: { login: 'tester' } },
+    { id: 4, body: marker('progress', { claimId: 3 }), user: { login: 'other' } },
+  ];
+  const calls = [];
+  const hub = () => {
+    const b = board(worker);
+    b.api = async (method, url, payload) => {
+      if (method === 'GET') return log;
+      calls.push([method, url]);
+      if (method === 'POST') {
+        log.push({ id: 5, user: { login: 'tester' }, body: payload.body });
+        return { id: 5 };
+      }
+      log.at(-1).body = payload.body;
+    };
+    return b;
+  };
+  const session = { id: 'private-session', agent: { runner: 'connector:cowork' },
+    claim: { task: ref, issue: { number: 12 }, commentId: 3 } };
+  const project = { verify: [{ name: 'unit' }] }, task = { ref, verify: [] };
+  const start = sessionProgress(session, hub(), project, task, true);
+  start('writing', { attempt: 1 });
+  await new Promise(resolve => setImmediate(resolve));
+  const doc = () => parseMarker(log.at(-1).body, ref);
+  assert.equal(doc().agent, 'Claude Cowork');
+  assert.equal(doc().claimId, 3);
+  assert.equal(doc().phase, 'writing');
+  assert.ok(!JSON.stringify(doc()).includes(session.id));
+  // Crossing a process boundary loses the in-memory queue.
+  const resume = sessionProgress({ ...session, id: 'restart', agent: { runner: 'shell:codex' } }, hub(), project, task);
+  resume('checking', { check: 'unit' });
+  resume('verified');
+  resume('submitted', { pr: 42 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(doc().phase, 'submitted');
+  assert.equal(doc().agent, 'Codex');
+  assert.equal(doc().step, 5);
+  assert.equal(log.length, 5);
+  assert.equal(calls[0][0], 'POST');
+  assert.deepEqual(calls.slice(1), Array(3).fill(['PATCH', 'repos/o/r/issues/comments/5']));
+});
+
+test('session progress keeps arbitrary agent names and private input off the board', async () => {
+  const { sessionProgress } = await import('../src/session.mjs');
+  const sent = [];
+  const session = { id: 'not-public', agent: { runner: 'connector:private/path' }, claim: handle };
+  const publish = sessionProgress(session, { progress: (_, p) => sent.push(p) }, { verify: [] }, { verify: [] });
+  publish('writing');
+  publish('held');
+  assert.equal(sent[0].agent, 'Agent');
+  assert.doesNotMatch(JSON.stringify(sent), /private|not-public|connector:/);
+  assert.equal(sent.at(-1).phase, 'held');
+});
+
+test('a long step refreshes at one minute and stops after release', t => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const sent = [];
+  const report = progressReporter({ progress: (_, update) => sent.push(update) }, handle, { runner: 'codex' });
+  report('writing');
+  now = 59999;
+  report.heartbeat();
+  assert.equal(sent.length, 1);
+  now++;
+  report.heartbeat();
+  report('checking', { check: 'unit' });
+  now += 60000;
+  report.heartbeat();
+  report('released');
+  now += 60000;
+  report.heartbeat();
+  assert.deepEqual(sent.map(s => s.phase), ['writing', 'writing', 'checking', 'checking', 'released']);
+});
+
+test('fast check transitions and throttled retries never replay a stale step on heartbeat', t => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const sent = [];
+  const report = progressReporter({ progress: (_, p) => sent.push(p) }, handle, { runner: 'codex', checks: ['lint', 'integration'] });
+  report('writing', { attempt: 1 });
+  report('writing', { attempt: 2 });
+  now = 60000;
+  report.heartbeat();
+  assert.match(sent.at(-1).status, /attempt 2/);
+  report('checking', { check: 'lint' });
+  now += 2000;
+  report('checking', { check: 'integration' });
+  now += 60000;
+  report.heartbeat();
+  assert.deepEqual(sent.slice(-3).map(p => p.step), [3, 4, 4]);
+  assert.equal(sent.at(-1).status, 'Running check: integration');
+});
+
+test('legacy shell sessions with no claim ID never create a new comment per pulse', async () => {
+  const worker = identity('legacy');
+  for (let i = 0; i < 3; i++) {
+    const b = board(worker);
+    await b.progress({ ...handle, resumeProgress: true }, { phase: 'writing', status: 'Writing' });
+    assert.equal(b.calls.length, 0);
+  }
+});

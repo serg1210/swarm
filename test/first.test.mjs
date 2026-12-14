@@ -38,7 +38,8 @@ for (const plan of ['dual', 'weekly']) test('local board with stub Codex and Doc
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "repo with 'quote");
   const home = path.join(root, 'home');
-  const env = { ...process.env, SWARM_HOME: home, SWARM_HANDLE: 'tester', CODEX_HOME: root,
+  // A small $TMPDIR of its own: the Codex profile closes the temp folder and every file beside the work directory.
+  const env = { ...process.env, SWARM_HOME: home, SWARM_HANDLE: 'tester', CODEX_HOME: root, TMPDIR: fs.mkdirSync(path.join(root, 'tmp'), { recursive: true }),
     PATH: root + ':' + process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', SWARM_NO_AUTO_UPDATE: '1',
     GIT_AUTHOR_NAME: 'tester', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'tester', GIT_COMMITTER_EMAIL: 'test@example.org' };
   delete env.SWARM_REPO;
@@ -62,10 +63,10 @@ for (const plan of ['dual', 'weekly']) test('local board with stub Codex and Doc
   const base = git('rev-parse', 'HEAD');
   const pilot = spawnSync(process.execPath, [bin, 'pilot', '--repo', repo, '--project', 'demo', '--json'], { env, encoding: 'utf8' });
   assert.equal(pilot.status, 0, pilot.stderr);
-  const plan = JSON.parse(pilot.stdout);
-  assert.deepEqual(plan.tasks.map(t => t.task), ['demo/a', 'demo/b']);
-  assert.equal(plan.shortage, 3);
-  assert.ok(plan.tasks.every(t => !t.preview.includes('--start')));
+  const previewPlan = JSON.parse(pilot.stdout);
+  assert.deepEqual(previewPlan.tasks.map(t => t.task), ['demo/a', 'demo/b']);
+  assert.equal(previewPlan.shortage, 3);
+  assert.ok(previewPlan.tasks.every(t => !t.preview.includes('--start')));
   write(path.join(root, 'codex'), '#!/bin/sh\necho called > "$CODEX_HOME/runner-called"\nexit 1\n');
   const result = first('--json', '--task', 'demo/b');
   assert.equal(fs.existsSync(path.join(root, 'runner-called')), false);
@@ -83,11 +84,13 @@ for (const plan of ['dual', 'weekly']) test('local board with stub Codex and Doc
   write(path.join(home, 'config.json'), '{"sandbox":"docker"}');
   write(path.join(root, 'codex'), `#!/bin/sh
 if [ "$*" = "login status" ]; then exit "\${STUB_LOGIN_STATUS:-0}"; fi
+if [ "$1" = --version ]; then echo "codex-cli \${STUB_VERSION:-0.131.0}"; exit 0; fi
 if [ "$1" = app-server ]; then
   read -r one; echo '{"id":1,"result":{}}'
   read -r two; read -r three; echo '{"id":2,"error":{"code":-32601}}'
   exit 0
 fi
+if [ "$1" = sandbox ]; then exit 0; fi
 if [ "$1" != exec ]; then exit 2; fi
 echo started >> "$CODEX_HOME/starts"
 cat >/dev/null
@@ -105,9 +108,12 @@ exit 1
     const win = minutes => ({ used_percent: used, window_minutes: minutes, resets_at: Math.floor(Date.now() / 1000) + 600 });
     write(path.join(root, 'sessions/rollout-example.jsonl'), JSON.stringify({ timestamp: new Date().toISOString(), type: 'token_count',
       rate_limits: plan === 'weekly'
-        ? { limit_id: 'codex', plan_type: 'self_serve_business_prolite', primary: win(10080), secondary: null }
+        ? { limit_id: 'codex', plan_type: 'pro', primary: win(10080), secondary: null }
         : { primary: win(300), secondary: win(10080) } }));
   };
+  env.STUB_VERSION = '0.130.9';
+  assert.match(first(...args).stderr, /Update Codex to 0\.131\.0 or later \(this is 0\.130\.9\)/);
+  delete env.STUB_VERSION;
   env.STUB_LOGIN_STATUS = '1';
   assert.match(first(...args).stderr, /codex login/);
   delete env.STUB_LOGIN_STATUS;
@@ -122,11 +128,15 @@ exit 1
   assert.equal(started.status, 0, started.stderr + started.stdout);
   assert.match(started.stdout, /Submitted demo\/b/);
   assert.match(git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm'), /^refs\/heads\/swarm\/demo\/b\/[a-f0-9]+$/);
+  const branch = git('for-each-ref', '--format=%(refname)', 'refs/heads/swarm').trim();
+  const receiptPath = git('show', '--name-only', '--format=', branch).split('\n').find((f) => f.startsWith('.swarm/receipts/'));
+  assert.equal(JSON.parse(git('show', `${branch}:${receiptPath}`)).agent.version, '0.131.0'); // the receipt names the Codex that ran
   assert.match(first(...args).stderr, /Task unavailable/);
   assert.equal(fs.readFileSync(path.join(root, 'starts'), 'utf8'), 'started\n');
   assert.equal(JSON.parse(first('--json').stdout).task, 'demo/a');
   // A runner with no readable quota starts with a plain notice instead of the windows check.
   write(path.join(root, 'opencode'), `#!/bin/sh
+cat >/dev/null
 echo ok > change.txt
 echo '{"type":"step_finish","part":{"tokens":{"input":1,"output":1},"cost":0.01}}'
 `);

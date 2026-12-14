@@ -3,11 +3,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { GitHubBoard } from '../src/board/github.mjs';
 import { fingerprint, signDoc } from '../src/identity.mjs';
 import { withdrawIfRejected } from '../src/merge.mjs';
 import { openTasks } from '../src/worker.mjs';
 import { setProgressSink } from '../src/util.mjs';
+import { tallyReviews } from '../src/review.mjs';
+import { readLedger } from '../src/receipt.mjs';
+import { receiptPath } from '../src/project.mjs';
+import { leaderboard } from '../src/ledger.mjs';
+import { routeProject } from '../site/route-project.mjs';
+import { taskLink } from '../site/target-links.mjs';
 
 setProgressSink(() => {}); // the pass reports each closure; keep that out of the test output
 
@@ -241,6 +250,55 @@ test('availability includes later pages of task logs, claims and open pull reque
   await assert.rejects(board.claims(), /incomplete or unstable/);
 });
 
+test('an external fork submission gets independent review and one receipt in its own repository', async t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'swarm-external-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const local = 'serg1210/swarm', external = 'o/r';
+  const entries = [local, external].map(repo => ({ repo, project: project.id, available: true,
+    tasks: [{ ref: task.ref, state: 'open' }] }));
+  const target = routeProject(taskLink(external, task.ref), entries, 'codex');
+  const hub = fakeGitHub();
+  const worker = identity('contributor'), reviewer = identity('reviewer');
+  const author = hub.as(worker, 'NONE', false, worker.handle);
+  const maintainer = hub.as(reviewer, 'OWNER', true, reviewer.handle);
+  assert.equal(author.repo, target.repo);
+  assert.ok(await author.claim({ project, task }));
+  assert.equal((await maintainer.claims()).get(target.ref)[0].worker, worker.id);
+  const receipt = hub.submit(worker, 'external-work', worker.handle);
+  const pr = hub.gh.pulls[0];
+  pr.head.ref = author.branchFor(task);
+  pr.html_url = 'https://github.com/' + external + '/pull/' + pr.number;
+  const [sub] = await maintainer.submissions();
+  assert.equal(sub.sameRepo, false);
+  assert.equal(sub.taskRef, target.ref);
+  assert.equal(sub.worker, worker.id);
+  await author.postReview(sub, review(receipt, 'approve', worker));
+  assert.equal(tallyReviews(await maintainer.reviews(sub), receipt).approvals, 0);
+  await maintainer.postReview(sub, review(receipt, 'approve', reviewer));
+  const tally = tallyReviews(await maintainer.reviews(sub), receipt);
+  assert.deepEqual(tally.reviewers, [{ id: reviewer.id, verdict: 'approve' }]);
+
+  // Simulate the merge endpoint applying the fork's signed receipt to the selected checkout.
+  const calls = [];
+  maintainer.api = async (method, endpoint, data) => {
+    assert.equal(method, 'PUT');
+    assert.deepEqual(data, { merge_method: 'merge', sha: sub.head });
+    calls.push([method, endpoint]);
+    assert.equal(endpoint, 'repos/' + target.repo + '/pulls/' + pr.number + '/merge');
+    const file = path.join(root, target.repo, receiptPath(project.id, task.id, worker.id));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(receipt), { flag: 'wx' });
+    return { merged: true };
+  };
+  assert.equal((await maintainer.merge(sub)).where, pr.html_url);
+  assert.deepEqual(calls, [['PUT', 'repos/o/r/pulls/' + pr.number + '/merge']]);
+  const ledger = leaderboard(readLedger(path.join(root, external)));
+  assert.equal(ledger.totals.tasks, 1);
+  assert.equal(ledger.recent[0].worker, worker.id);
+  assert.equal(ledger.recent[0].task, target.ref);
+  assert.deepEqual(readLedger(path.join(root, local)), []);
+});
+
 test('GitHub merge is pinned, verifies the response, and separates CI from review', async () => {
   const board = new GitHubBoard({ repo: 'o/r' });
   const sub = { id: 241, head: 'abc', url: 'https://github.com/o/r/pull/241' };
@@ -271,4 +329,30 @@ test('GitHub merge is pinned, verifies the response, and separates CI from revie
   assert.equal((await board.merge(sub)).merged, true);
   board.api = async () => { throw Error('raw details'); };
   assert.deepEqual(await board.merge(sub), { merged: false, reason: 'Could not confirm the merge with GitHub.' });
+});
+
+test('an old task gets its missing protocol link in the signed claim, once and without extra writes', async () => {
+  const { protocolUrl } = await import('../src/protocol.mjs');
+  const { parseMarker } = await import('../src/board/github.mjs');
+  const hub = fakeGitHub();
+  const worker = identity('guest');
+  const board = hub.as(worker, 'NONE', false);
+  await board.claims();
+  const comments = hub.gh.comments.get(1);
+  assert.equal(comments.length, 0);
+  const first = await board.claim({ project, task });
+  assert.equal(first.commentId, comments[0].id);
+  assert.equal(comments.length, 1);
+  assert.ok(comments[0].body.includes(protocolUrl));
+  assert.equal(parseMarker(comments[0].body, task.ref).kind, 'claim');
+  await board.release(first);
+  const second = await hub.as(worker, 'NONE', false).claim({ project, task });
+  assert.ok(second);
+  assert.equal(comments.length, 3);
+  assert.equal(comments.filter(row => row.body.includes(protocolUrl)).length, 1);
+  assert.equal(hub.gh.issues.length, 1);
+  const linked = fakeGitHub();
+  linked.gh.issues[0].body = protocolUrl;
+  await linked.as(worker, 'NONE', false).claim({ project, task });
+  assert.ok(!linked.gh.comments.get(1)[0].body.includes(protocolUrl));
 });

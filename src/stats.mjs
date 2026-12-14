@@ -4,6 +4,7 @@
 
 import { hallOfFame } from './fame.mjs';
 import { pace } from './pace.mjs';
+import { keptText, promiseLine } from './promise-line.mjs';
 
 const usd = (n) => '$' + (Number(n) || 0).toFixed(2);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -38,12 +39,26 @@ export function buildStats({ board, projects = [], me = null, models = [], now =
     projects: projects.map((p) => {
       const done = p.tasks.filter((t) => t.state === 'done').length;
       const total = p.tasks.length;
-      return { id: p.id, name: p.name, done, total, fraction: total ? done / total : 0, milestone: p.milestone || null, pace: pace({ history: p.history || [], now }) };
+      const deliveries = (p.milestones ?? []).filter(m => m.delivery).map(m => ({ id: m.id, benefit: m.benefit, ...m.delivery }));
+      return {
+        id: p.id, name: p.name, done, total, fraction: total ? done / total : 0, milestone: p.milestone || null,
+        ...(deliveries.length && { deliveries }),
+        ...(p.promises && { promises: p.promises }), pace: pace({ history: p.history || [], now }),
+      };
     }),
     me: me == null ? null : mine ? { id: me, handle: mine.handle, rank: mine.rank, tasks: mine.tasks, costUsd: mine.costUsd, linesChanged: mine.linesChanged } : { id: me, handle: null, rank: null, tasks: 0, costUsd: 0, linesChanged: 0 },
     people: people.length,
     models,
   };
+}
+
+function promiseLines(p) {
+  const promise = p.milestone?.promise;
+  const releases = (p.deliveries ?? []).map(d => {
+    const status = d.state === 'available' ? d.verifiedAt + ' · ' + d.url : d.state;
+    return d.id + ' · Release target ' + d.targetAt + ' · ' + status;
+  });
+  return [promise && promiseLine(promise), ...releases, p.promises && keptText(p.promises)].filter(Boolean);
 }
 
 /** The stats as plain text, for a terminal or a code block. */
@@ -61,6 +76,7 @@ export function renderStats(stats) {
       lines.push(`${' '.repeat(width)}  ${m.eta || 'no pace yet'}${m.benefit ? `. At 100%: ${m.benefit}` : ''}`);
       if (m.forecast?.basis?.[0]) lines.push(`${' '.repeat(width)}  ${m.forecast.basis[0]}`);
     }
+    for (const line of promiseLines(p)) lines.push(`${' '.repeat(width)}  ${line}`);
     if (p.pace) lines.push(`${' '.repeat(width)}  Pace: ${p.pace.text}`);
   }
   if (stats.me) {
@@ -83,7 +99,7 @@ ${
 ${m.forecast?.basis?.[0] ? `<p class="m">${esc(m.forecast.basis[0])}</p>` : ''}
 <p><span>${p.done} of ${p.total} tasks merged in the whole project</span></p>`
           : `<p><progress value="${p.done}" max="${p.total}">${p.done} of ${p.total}</progress> <span>${p.done} of ${p.total} tasks merged</span></p>`
-      }${p.pace ? `\n<p class="m">Pace: ${esc(p.pace.text)}</p>` : ''}</section>`;
+      }${promiseLines(p).map(line => `\n<p class="m">${esc(line)}</p>`).join('')}${p.pace ? `\n<p class="m">Pace: ${esc(p.pace.text)}</p>` : ''}</section>`;
     })
     .join('\n');
   const me = stats.me

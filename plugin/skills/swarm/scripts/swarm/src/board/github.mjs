@@ -22,6 +22,7 @@
 //                `review.maxRejections` of these it is parked until a maintainer posts `reopen`.
 //
 // Volunteers without push access work from their own fork.
+import { hasProtocolReference, protocolUrl, startHere, guideBody, guideMarker, guideTitle } from '../protocol.mjs';
 import { must, run } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
 import { git } from '../verify.mjs';
@@ -31,6 +32,9 @@ import { rubricLine } from '../review.mjs';
 import { previewCommand } from '../first.mjs';
 import { validateRepo } from '../sponsor.mjs';
 import { TITLE, isTrusted, taskLogRef, readPages, openIssues } from './task-logs.mjs';
+
+const trustedGuide = row => !row.pull_request && isTrusted(row) &&
+  (row.body?.includes(guideMarker) || (row.body?.includes(protocolUrl) && !TITLE.test(row.title)));
 
 const MARK = /<!-- swarm:(claim|release|reject|reopen|progress) ([A-Za-z0-9+/=]+) -->/;
 const WORKER_MARK = /<!-- swarm:worker ([0-9a-f]{16}) -->/;
@@ -222,11 +226,12 @@ export class GitHubBoard {
   /** Task issues opened by a maintainer (or by the repository's own Actions bot), by task ref. */
   async #taskIssues() {
     const list = await this.#pages(this.repoPath + openIssues);
+    this.guidePublished = list.some(trustedGuide);
     const issues = new Map();
     for (const n of list) {
       const ref = taskLogRef(n);
       if (!ref || issues.has(ref)) continue; // the oldest issue for a task is the log
-      issues.set(ref, { number: n.number, url: n.html_url, comments: n.comments ? await this.#log(n.number) : [] });
+      issues.set(ref, { number: n.number, url: n.html_url, hasProtocol: Boolean(n.body?.includes(protocolUrl)), comments: n.comments ? await this.#log(n.number) : [] });
     }
     return issues;
   }
@@ -321,14 +326,20 @@ export class GitHubBoard {
   async #comment(issue, kind, fields, text) {
     const doc = signDoc({ kind, ...fields, ts: new Date().toISOString() }, this.identity);
     const body = `${text}\n\n<!-- swarm:${kind} ${encode(doc)} -->`;
-    return (await this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body })).html_url;
+    return this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body });
   }
 
   async claim({ project, task }) {
     const issue = this.issues.get(task.ref) || (await this.#taskIssues()).get(task.ref);
     if (!issue) return null;
     const handle = { issue, task: task.ref };
-    await this.#comment(issue, 'claim', { task: task.ref }, `Claimed by Swarm worker \`${this.identity.id}\` (${this.identity.handle}). The claim lapses after ${project.claimTtlMinutes} minutes.`);
+    // An old log may predate sync's guide. Use the existing claim write so a
+    // volunteer never needs permission to edit a README or open a separate issue.
+    const linked = await hasProtocolReference(this.mirror) || this.guidePublished || issue.hasProtocol ||
+      issue.comments?.some(c => c.body?.includes(protocolUrl) && parseMarker(c.body, task.ref)?.kind === 'claim');
+    const notice = linked ? '' : startHere + '\n\n';
+    const posted = await this.#comment(issue, 'claim', { task: task.ref }, notice + `Claimed by Swarm worker \`${this.identity.id}\` (${this.identity.handle}). The claim lapses after ${project.claimTtlMinutes} minutes.`);
+    if (Number.isSafeInteger(posted?.id)) handle.commentId = posted.id;
     // Earliest live claim wins. Re-read the log and see where ours landed.
     const fresh = (await this.#taskIssues()).get(task.ref);
     const closed = await this.#closedPrs().catch(() => []);
@@ -347,13 +358,30 @@ export class GitHubBoard {
    * then edited in place. Updates for one claim run in order; a failure is swallowed, so progress
    * never fails a task. Returns a promise the caller need not wait for.
    */
-  progress(handle, { phase, status, step, total }) {
+  progress(handle, { phase, status, step, total, agent }) {
     if (!handle?.issue) return Promise.resolve();
-    this.progressLog ??= new Map(); // issue number -> { id, queue }, kept off the handle, which is saved to disk
-    const entry = this.progressLog.get(handle.issue.number) || { id: null, queue: Promise.resolve() };
-    this.progressLog.set(handle.issue.number, entry);
+    this.progressLog ??= new WeakMap();
+    const entry = this.progressLog.get(handle) || { id: null, queue: Promise.resolve() };
+    this.progressLog.set(handle, entry);
     const write = async () => {
-      const doc = signDoc({ kind: 'progress', task: handle.task, phase, status, step, total, ts: new Date().toISOString() }, this.identity);
+      const claimId = handle.commentId;
+      // A shell or restarted connector gets a fresh board. Only resume this
+      // worker's signed progress on this claim, never an arbitrary saved edit URL.
+      if (!entry.id && handle.resumeProgress) {
+        // Older releases did not store the claim ID. A new shell process
+        // cannot safely identify that run, so never post a fresh comment for it.
+        if (!Number.isSafeInteger(claimId) || claimId <= 0) return;
+        const log = await this.#log(handle.issue.number);
+        const claim = log.find(c => c.id === claimId);
+        const original = parseMarker(claim?.body, handle.task);
+        if (original?.kind !== 'claim' || original.signer.id !== this.identity.id || !claim.login) return;
+        entry.id = log.find(c => {
+          if (c.id <= claimId || c.login !== claim.login) return false;
+          const doc = parseMarker(c.body, handle.task);
+          return doc?.kind === 'progress' && doc.claimId === claimId && doc.signer.id === this.identity.id;
+        })?.id;
+      }
+      const doc = signDoc({ kind: 'progress', task: handle.task, ...(claimId && { claimId }), ...(agent && { agent }), phase, status, step, total, ts: new Date().toISOString() }, this.identity);
       const counter = step && total ? ` (step ${step} of ${total})` : '';
       const body = `Swarm worker \`${this.identity.id}\`: ${status}${counter}\n\n<!-- swarm:progress ${encode(doc)} -->`;
       if (entry.id) await this.api('PATCH', `${this.repoPath}/issues/comments/${entry.id}`, { body });
@@ -556,13 +584,45 @@ export class GitHubBoard {
     await this.#comment(issue, 'reopen', { task: task.ref }, 'Reopened by a maintainer. Earlier rejections no longer count against this task.');
   }
 
+  // Check recent closures directly. For a large history use one scoped search
+  // instead of paging through thousands of closed pull requests. An incomplete
+  // answer defers the optional guide without blocking ordinary task logs.
+  async #closedGuide() {
+    const recent = await this.api('GET', this.repoPath + '/issues?state=closed&per_page=100&sort=updated&direction=desc');
+    const closed = row => trustedGuide(row) && row.body.includes(guideMarker);
+    if (recent.some(closed)) return true;
+    if (recent.length < 100) return false;
+    const query = encodeURIComponent(`repo:${this.repo} is:issue is:closed in:body "swarm-protocol"`);
+    const result = await this.api('GET', `search/issues?q=${query}&per_page=100`);
+    if (result?.incomplete_results !== false || !Array.isArray(result.items) ||
+        result.items.length !== result.total_count) return null;
+    return result.items.some(closed);
+  }
+
   /**
    * Maintainers: open an issue for every ready task that has none, close issues of finished
    * tasks. `done` is a Map of project id -> Set of finished task ids.
    */
-  async sync(projects, done) {
+  async sync(projects, done, { publishGuide = false } = {}) {
     const issues = await this.#taskIssues();
     const result = { opened: [], closed: [] };
+    const ready = projects.flatMap(p => p.tasks.filter(t => t.status === 'ready' && !done.get(p.id)?.has(t.id)).map(t => [p, t]));
+    if (publishGuide && ready.length && !this.guidePublished && !await hasProtocolReference(this.mirror)) {
+      // Validate every target before creating a repository-wide issue.
+      for (const [project, task] of ready) {
+        if (task.ref !== project.id + '/' + task.id) throw new Error('Invalid task reference for the log.');
+        previewCommand(validateRepo(this.repo), task.ref);
+      }
+      const ownWorkflow = process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY === this.repo;
+      if (ownWorkflow || await this.canPush()) {
+        const closed = await this.#closedGuide().catch(() => null);
+        if (closed === null) result.guideDeferred = true;
+        if (closed === false) {
+          const guide = await this.api('POST', this.repoPath + '/issues', { title: guideTitle, body: guideBody });
+          result.guide = guide.html_url;
+        }
+      }
+    }
     for (const project of projects) {
       for (const task of project.tasks) {
         const issue = issues.get(task.ref);
@@ -572,6 +632,8 @@ export class GitHubBoard {
           const preview = previewCommand(validateRepo(this.repo), task.ref);
           const body = [
             `**${task.title}**  ·  project \`${project.id}\`  ·  size ${task.size}`,
+            '',
+            startHere,
             '',
             `This issue is the log for a Swarm task. The task itself is the file [\`${task.file}\`](../blob/${this.mirror.branch}/${task.file}); agents work from that file, never from this issue or its comments.`,
             '',

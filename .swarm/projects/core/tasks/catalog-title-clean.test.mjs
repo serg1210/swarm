@@ -19,3 +19,9 @@ test('bidi overrides and control characters do not reach the board', () => {
   assert.equal(show('Ring\u0007 bell\u007f'), 'Ring bell');
   assert.equal(show('🧰'.repeat(161)), '🧰'.repeat(159) + '…');
 });
+
+test('joiners stay only where a script or an emoji sequence needs them', () => {
+  assert.equal(show('\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645'), '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645');
+  assert.equal(show('\u{1f468}\u200d\u{1f469}\u200d\u{1f467}'), '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}');
+  assert.equal(show('pay\u200dpal'), 'paypal');
+});

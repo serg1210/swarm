@@ -15,9 +15,13 @@ machines. This page says what stands between each of them and harm, and where th
 - **The agent works in a fresh clone** under `~/.swarm/work`, never in your own repositories.
   - *Claude runner:* five tools (`Read`, `Edit`, `Write`, `Glob`, `Grep`) in `--restricted` mode.
     No shell, no web access, no MCP servers, no hooks. It cannot run code.
-  - *Codex runner:* Codex reads and edits through a shell, inside Codex's own `workspace-write`
-    sandbox, which confines writes to the work directory and turns network access off. Web
-    search is disabled.
+  - *Codex runner:* Codex reads and edits through a shell, inside Codex's own sandbox with a
+    permission profile: in your home directory it reads only the work directory, a private temp
+    directory for the run and the Node installation; it cannot read `/tmp`, your own temp folders
+    or global `npmrc` files; it writes only those two directories (not the clone's `.git`), and has
+    no network. It gets only the environment variables a shell, Node and Codex's sign-in need.
+    Web search is disabled.
+  - A clone with a tracked symlink that points outside it is refused before any agent runs.
   - *Connector (`swarm mcp`):* your own agent writes the change through Swarm's file tools. Every
     path is resolved inside the clone: no absolute paths, no `..`, no `.git`, no symlink that
     leaves it.
