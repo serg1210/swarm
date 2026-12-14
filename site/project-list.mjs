@@ -79,9 +79,11 @@ export function selectSlice(input, strip, index) {
   input.parentElement.style.setProperty('--cursor', (index + 0.5) * 100 / tasks.length + '%');
 }
 
-function progress(p, group, mode) {
+function progress(p, group, mode, pin) {
   const { tasks, goal } = stripTasks(p, mode);
   if (!tasks.length) return '<span class="muted small">No tasks yet</span>';
+  const index = tasks.findIndex(t => t.ref === pin);
+  const marker = index < 0 ? '' : `<i class="pin" aria-hidden="true" style="left:${(index + .5) * 100 / tasks.length}%"></i>`;
   const ratio = 100 * p.merged / tasks.length;
   const pct = p.merged === tasks.length ? 100 : Math.min(99, Math.round(ratio));
   const id = 'sq-' + group + '-' + (p.key ? esc(p.key) + '-' : '');
@@ -95,12 +97,12 @@ function progress(p, group, mode) {
     : tasks.map((t, i) => `<button type="button" id="${id}${esc(t.ref)}" class="sq ${stateOf(t)}${goal.has(t.ref) ? ' v' : ''}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(taskLabel(t, goal))}" ${attrs}></button>`).join('');
   return `<div class="progress-text num"><b>${pct}%</b><span>${p.merged} / ${tasks.length} merged</span></div>
     <div class="merged-track" aria-hidden="true"><i style="width:${ratio}%"></i></div>
-    <div class="bar-sq${dense ? ' dense' : ''}" role="group" aria-label="${label}">${pieces}</div>`;
+    <div class="bar-sq${dense ? ' dense' : ''}" role="group" aria-label="${label}">${pieces}${marker}</div>`;
 }
 
 // The same GitHub activity is shown in all three views.
 // Only the visible text animates. Screen readers get the complete status once.
-export function agentLine(e, label, view = 'row') {
+export function agentLine(e, label, view = 'row', drawer) {
   const compact = view === 'row';
   const tag = view === 'feed' ? 'li' : 'p';
   const key = JSON.stringify([e.repo || repo, e.ref, e.key, e.who, e.claimId]);
@@ -111,6 +113,16 @@ export function agentLine(e, label, view = 'row') {
   const at = esc(e.at);
   const locate = view !== 'feed' && !e.direct && e.ref;
   const message = `<span class="ll-full">${status}</span><span aria-hidden="true" class="ll-status" data-status="${status}">${status}</span>`;
+  if (drawer) {
+    const session = e.direct ? 'Session ' + String(e.key).slice(-5) : '';
+    const text = `<span class="spin" aria-hidden="true">✳</span> <span class="ll-message">${message}</span> · <span class="ll-task">${esc(session || label)}</span> ${step}`;
+    const content = `${initial(e.who)}<b>${esc(e.who)}</b><span class="chip work">Working</span>
+      <time class="num" aria-live="off" title="Time since the last update" datetime="${at}" data-at="${at}"></time>
+      <span class="assignment-text">${text}</span>`;
+    const attrs = `class="assignment" data-line="${esc(key)}"`;
+    if (e.direct) return href ? `<a ${attrs} href="${esc(href)}">${content}</a>` : `<div ${attrs}>${content}</div>`;
+    return pinButton(drawer, e.ref, content, attrs);
+  }
   const activity = locate
     ? `<button type="button" class="ll-message" data-locate="${esc(e.ref)}" title="Show task on progress bar" aria-label="${status}. Locate ${esc(label)} on the progress bar">${message}</button>`
     : `<span class="ll-message">${message}</span>`;
@@ -122,12 +134,16 @@ export function agentLine(e, label, view = 'row') {
   </${tag}>`;
 }
 
+function signalsFor(p, entries) {
+  return entries.filter(e => (e.repo || repo) === (p.repo || repo) && (e.direct ? e.project === p.id : p.tasks.some(t => t.ref === e.ref && t.state === 'w')));
+}
+
 function liveLines(p, entries, compact) {
-  const active = entries.filter(e => (e.repo || repo) === (p.repo || repo) && (e.direct ? e.project === p.id : p.tasks.some(t => t.ref === e.ref && t.state === 'w')));
+  const active = signalsFor(p, entries);
   if (!active.length) return '';
   return '<div class="live-lines">' + active.map(e => {
     const task = p.tasks.find(t => t.ref === e.ref);
-    return agentLine(e, task?.outcome || task?.title || 'Direct check-in', compact ? 'row' : 'overview');
+    return agentLine(e, task?.title || 'Session ' + String(e.key).slice(-5), compact ? 'row' : 'overview');
   }).join('') + '</div>';
 }
 
@@ -160,28 +176,71 @@ export function paceStrip(hours = []) {
   return `<div class="pace-strip" role="img" aria-label="Tasks merged per hour, last 24 hours, oldest first: ${counts.join(', ')}">${bars}</div>`;
 }
 
-export function projectCard(p, live = [], selected = false, mode = 'radar') {
+const initial = who => `<span class="initial" aria-hidden="true">${esc(String(who || '').slice(0, 2).toUpperCase())}</span>`;
+function pinButton({ id, pin }, ref, content, attrs = 'class="assignment"') {
+  return `<button type="button" ${attrs} id="pin-${id}-${esc(ref)}" data-pin="${esc(ref)}"
+    aria-pressed="${ref === pin}" title="Highlight task on progress bar">${content}</button>`;
+}
+
+function projectDrawer(p, active, state) {
+  const { id, pin, more } = state;
+  const reviews = p.tasks.filter(t => t.state === 'r');
+  const busy = active.length + reviews.length;
+  const open = busy ? [] : p.tasks.filter(t => t.state === 'o');
+  const total = busy || open.length;
+  const limit = busy ? Math.max(6, active.length) : 2;
+  const visible = more ? total : limit;
+  const heading = busy ? 'Agent assignments' : total ? 'Open tasks' :
+    p.available === false || p.tasks.some(t => t.state === 'u') ? 'Availability unknown' :
+    !p.tasks.length ? 'No tasks yet' : p.tasks.length === p.merged ? 'All tasks merged' : 'No active check-ins';
+  const byRef = new Map(p.tasks.map(t => [t.ref, t]));
+  const cards = active.map(e => agentLine(e, byRef.get(e.ref)?.title, 'drawer', state));
+  for (const t of reviews.slice(0, visible - active.length)) {
+    const who = t.pr?.who || 'Pull request';
+    const number = t.pr?.n ? ' #' + esc(t.pr.n) : '';
+    const time = t.pr?.created ? `<time title="Pull request opened" data-ago="${esc(t.pr.created)}"></time>` : '';
+    cards.push(pinButton(state, t.ref, `${initial(who)}<b>${esc(who)}${number}</b>
+      <span class="chip review">${t.pr?.draft ? 'Draft' : 'In review'}</span>${time}
+      <span class="assignment-text">${esc(t.title)}</span>`));
+  }
+  for (const t of open.slice(0, visible)) {
+    cards.push(`<button class="assignment available" type="button" data-view-task="${esc(t.ref)}" id="view-${id}-${esc(t.ref)}">
+      ${initial('↗')}<b>${esc(t.title)}</b><span class="view">View →</span>
+      <span class="assignment-text">${esc(t.outcome || t.ref)}</span></button>`);
+  }
+  return `<tr class="drawer" id="drawer-${id}" data-owner="${id}"><td colspan="7">
+    <div class="drawer-head"><strong>${heading}${total ? ' (' + total + ')' : ''}</strong>
+      ${pin ? action(p, 'clear', 'Clear highlight') : ''}${action(p, 'details', 'Project details')}${action(p, 'tasks', 'All tasks →')}</div>
+    ${cards.length ? '<div class="assignments">' + cards.join('') + '</div>' : ''}
+    ${total > limit ? `<button class="link" id="more-${id}" type="button" data-action="more" data-pid="${id}" aria-expanded="${Boolean(more)}">${more ? 'Show fewer' : 'Show ' + (total - limit) + ' more'}</button>` : ''}
+  </td></tr>`;
+}
+
+export function projectCard(p, live = [], selected = false, mode = 'radar', drawer = {}) {
   const id = esc(p.key || p.id);
+  const active = signalsFor(p, live);
+  const expanded = Boolean(drawer.expanded);
+  const pin = expanded && p.tasks.some(t => t.ref === drawer.pin && ['w', 'r'].includes(t.state)) ? drawer.pin : null;
   const quota = dollars(values.quota(p));
   const slug = validRepo(p.repo) ? p.repo.toLowerCase() : '';
   const upstream = slug && slug !== repo && Number.isSafeInteger(p.repoId) && p.repoId > 0
     ? `<a class="desc" href="?project=${encodeURIComponent(slug)}&amp;repositoryId=${p.repoId}" data-repository="${esc(slug)}" data-repo-id="${p.repoId}">All GitHub work · ${esc(p.repo)}</a>` : '';
   return `<tr class="prow${selected ? ' sel' : ''}" data-pid="${id}" id="row-${id}">
-    <td class="c-proj"><div class="pc">
+    <td class="c-proj"><div class="pc"><span class="chevron" aria-hidden="true"></span>
       <button type="button" class="thumb" id="watch-${id}" data-action="trailer" data-pid="${id}" aria-label="Watch trailer for ${esc(p.name)}">
         <span aria-hidden="true">${esc(letters(p))}</span><i aria-hidden="true">▶</i>
       </button>
       <div class="who-what">
-        <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${selected}" aria-controls="dock">${esc(p.name)}</button>${chip(p)}</div>
-        <p class="desc">${esc(oneLine(p))}</p>${upstream}<div class="project-meta">${paceLine(p)}${vision(p)}</div>${liveLines(p, live, true)}
+        <div class="nm"><button class="pname" type="button" id="project-${id}" aria-expanded="${expanded}"${expanded ? ' aria-controls="drawer-' + id + '"' : ''}>${esc(p.name)}</button>${active.length ? `<span class="chip work"><i class="pulse"></i>${active.length} active</span>` : chip(p)}</div>
+        <p class="desc">${esc(oneLine(p))}</p>${upstream}<div class="project-meta">${paceLine(p)}${vision(p)}</div>${expanded ? '' : liveLines(p, live, true)}
       </div></div></td>
-    <td class="c-prog"><div class="prog">${progress(p, 'row', mode)}</div></td>
+    <td class="c-prog"><div class="prog">${progress(p, 'row', mode, pin)}</div></td>
     <td class="c-num num" data-label="Open">${p.availabilityKnown === false ? '—' : count(p.open, '')}</td>
     <td class="c-num num" data-label="Working">${p.offline ? '—' : count(working(p), 'n-work')}</td>
     <td class="c-num num" data-label="Review">${p.reviewsUnknown ? '—' : count(p.review, 'n-rev')}</td>
     <td class="c-num num" data-label="Quota"><span class="wide">${quota}</span></td>
     <td class="c-act">${p.open ? contribute(p) : reviewLink(p) || suggest(p)}</td>
-  </tr>`;
+  </tr>${expanded ? projectDrawer(p, active, { id, pin, more: drawer.more }) : ''}`;
 }
 
 export function taskRequest(project, ref, destination = repo) {

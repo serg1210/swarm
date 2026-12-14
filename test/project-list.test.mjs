@@ -212,3 +212,33 @@ test('narrow strips switch to a single keyboard target before buttons shrink bel
   assert.match(strip, /class="scrub"[^>]+max="7"/);
   assert.equal(strip.match(/class="slice o"/g).length, 8);
 });
+
+test('inline assignments separate direct sessions, claimed tasks and pending PRs, keeping real task positions', () => {
+  const direct = { project: 'core', direct: true, who: 'Sam', status: 'Codex · testing', key: '123', ref: 'core/session-123',
+    url: 'https://github.com/serg1210/swarm/issues/120#issuecomment-123' };
+  const update = { ref: 'core/t2', who: 'Lee', status: 'Checking <script>', step: 2, total: 3 };
+  const card = mode => projectCard(p, [direct, update, { ...direct, repo: 'org/other', who: 'Other' }], false, mode,
+    { expanded: true, pin: 'core/t2' });
+  const html = card('radar');
+  assert.match(html, /aria-expanded="true" aria-controls="drawer-core"/);
+  assert.match(html, /Agent assignments \(3\)/);
+  assert.equal(html.match(/data-line=/g).length, 2);
+  assert.match(html, /issuecomment-123/);
+  assert.doesNotMatch(html, /data-pin="core\/session|Other|<script>/);
+  assert.match(html, /Checking &lt;script&gt;/);
+  assert.match(html, /step 2 of 3/);
+  assert.match(html, /data-pin="core\/t2"\s+aria-pressed="true"/);
+  assert.match(html, /class="pin".*left:50%/);
+  assert.ok(html.indexOf('Codex · testing') < html.indexOf('data-pin="core/t1"'));
+  assert.doesNotMatch(projectCard(finished, [], false, 'radar', { expanded: true, pin: 'end/t' }), /Clear highlight|class="pin"/);
+});
+
+test('a drawer limits open task previews, and does not mistake stale data for completion', () => {
+  const project = { ...p, working: 0, review: 0, open: 5, merged: 0, tasks: tasks.map(t => ({ ...t, state: 'o' })) };
+  const draw = (p, more) => projectCard(p, [], false, 'radar', { expanded: true, more });
+  assert.equal(draw(project, false).match(/data-view-task=/g).length, 2);
+  assert.match(draw(project, false), /Show 3 more/);
+  assert.equal(draw(project, true).match(/data-view-task=/g).length, 5);
+  assert.match(draw(finished), /All tasks merged/);
+  assert.doesNotMatch(draw({ ...project, open: 0, tasks: [{ state: 'u' }] }), /All tasks merged|data-view-task/);
+});
