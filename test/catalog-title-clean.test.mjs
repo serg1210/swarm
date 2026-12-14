@@ -14,7 +14,7 @@ test('bidi overrides and isolates are removed', () => {
 
 test('control characters are removed but tabs and newlines still fold', () => {
   assert.equal(show('Ring\x07 bell\x7f'), 'Ring bell');
-  assert.equal(show('a\x00b\x1bc\x85d'), 'abcd');
+  assert.equal(show('a\x00b\x1bc\x85d'), 'abc d'); // U+0085 is a line break
   assert.equal(show('Fix\t\n\r\v\fsetup'), 'Fix setup');
 });
 
@@ -35,4 +35,32 @@ test('the 160 code point limit keeps whole emoji', () => {
   const long = show('\u{1f9f0}'.repeat(161));
   assert.equal(long, '\u{1f9f0}'.repeat(159) + ELLIPSIS);
   assert.equal(Array.from(long).length, 160);
+});
+
+test('joiners stay where a script or an emoji sequence needs them', () => {
+  const persian = 'Translate \u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}'; // "می‌خواهم"
+  assert.equal(show(persian), persian);
+  const devanagari = 'Fix \u{915}\u{94d}\u{200d}\u{937} rendering'; // half-form ka + ssa
+  assert.equal(show(devanagari), devanagari);
+  const family = 'Add \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} icon';
+  assert.equal(show(family), family);
+  const flag = 'Use \u{1f3f3}\u{fe0f}\u{200d}\u{1f308}';
+  assert.equal(show(flag), flag);
+  const coder = '\u{1f9d1}\u{1f3fd}\u{200d}\u{1f4bb} docs';
+  assert.equal(show(coder), coder);
+});
+
+test('joiners are removed where they only hide a spoof', () => {
+  assert.equal(show('Pay pay\u{200d}pal invoice'), 'Pay paypal invoice');
+  assert.equal(show('go\u{200c}ogle'), 'google');
+  assert.equal(show('\u{200d}\u{645}\u{6cc}\u{200c}'), '\u{645}\u{6cc}');
+  assert.equal(show('\u{645}\u{6cc}\u{200c}\u{200c}\u{62e}'), '\u{645}\u{6cc}\u{62e}');
+  assert.equal(show('a\u{200d}\u{645}'), 'a\u{645}');
+  assert.equal(show('\u{1f468}\u{200d} x'), '\u{1f468} x');
+});
+
+test('soft hyphens, Arabic letter marks and blank-looking letters are removed', () => {
+  assert.equal(show('Re\u{ad}fac\u{61c}tor'), 'Refactor');
+  assert.equal(show('\u{3164}\u{2800}'), undefined);
+  assert.equal(show('Fix\u{3164}\u{2800}setup'), 'Fixsetup');
 });
