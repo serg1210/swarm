@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "impact-receipt-singular",
+  "base": "516e3e82911643437943fc76d338bc6defd766c9",
+  "work": "f47c85f631894e10523f97f5412756c783fa1dff",
+  "tree": "4eaa47701893a7a6e20adea5a96b3c15814d7444",
+  "diffSha256": "71a8794f7363d75c25d27bb482cfdd0d619320bda488e888b70bc734ed827c26",
+  "filesChanged": 3,
+  "linesChanged": 25,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 107657,
+    "outputTokens": 4595,
+    "costUsd": 0.2373714,
+    "turns": 16,
+    "durationMs": 46969
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 68081,
+      "outputSha256": "48bbd9bb3726ac2e27cf7ecd2a416e476592114b2f2a6cc5396e175393ee6b34"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/impact-receipt-singular.test.mjs",
+      "exit": 0,
+      "ms": 111,
+      "outputSha256": "f958f8bbb0042943adc9a6683757229427900b8dd4829e1c9fdce8514e19db88"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 3,
+      "Grep": 4,
+      "Read": 6,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "d18c3c580b16b3add47d9ea6ebd03afdf1fb5d918b65c756099827bfe5f653cc",
+    "approach": "- The change is one conditional on the existing `receipts` count inside `impactSummary`. No new helpers or dependencies.\n- I couldn't compute the SHA-256 by hand. The new hash is the expected value printed in the last run's failure, which `test/site-modules.test.mjs` works out from the current `site/impact.mjs`. That file hasn't changed since that run, so the hash should still match.\n- Tests use `node:test` and `node:assert/strict`, like the rest of the suite. The verifier runs `node --test test/*.test.mjs` and the pinned `impact-receipt-singular` check."
+  },
+  "ts": "2026-12-14T04:50:11.479Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "c1jzyCid2h2g3B6BGmeabT9kQrfxtR8f0t3V03k9ennvXt4z39oDgD5EoBwrDNglyU7byUru0ua8L1NCWe1BBg=="
+}
