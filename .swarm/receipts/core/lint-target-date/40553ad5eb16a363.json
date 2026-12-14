@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "lint-target-date",
+  "base": "3f7b8f061a975561e86d1480740328021bce4302",
+  "work": "be29d20a9642b60d736ca23de7088dc75c70451f",
+  "tree": "f0fde19ac0097030e7ce252d63c719fc96eccbc8",
+  "diffSha256": "88d36fc110289be1aae759f1d715b9755e4177526f0134c4b97e3596b1c54155",
+  "filesChanged": 2,
+  "linesChanged": 32,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 43549,
+    "outputTokens": 2507,
+    "costUsd": 0.1009844,
+    "turns": 8,
+    "durationMs": 23567
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 82977,
+      "outputSha256": "ec413d089687f5242ecd79233dd397bed11fb0340467e09ba4165b8d2c3a5706"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/lint-target-date.test.mjs",
+      "exit": 0,
+      "ms": 117,
+      "outputSha256": "23a20078e64fed64a677da2ad7a364594b9e292e0dc61f9969a64f129ec191b1"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 1,
+      "Grep": 4,
+      "Read": 1,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "e21be625e7baf934beca4f6a05c030ee98cf9e22074f82e7c65cc9c12a66a612",
+    "approach": "- **Reused code:** `isoDate` from `src/promise.mjs`, which lint already imports. It checks the ISO format with a regex, then makes sure the day survives a round trip through `toISOString`, so impossible days like 30 February fail. Using it means no second date checker and no new dependency.\n- **Tests:** `node:test` and `node:assert/strict`. The fixture builds a minimal temporary repo, runs `lintRepo`, and keeps only the problems that mention the target, following the pattern of the pinned task test.\n- **Existing tests:** I read through them for targets. `test/milestones.test.mjs` uses `2026-12-31`, which still passes, and `someday`, which is still rejected with the same message. No project files under `.swarm` set a `target`, so none should start failing lint."
+  },
+  "ts": "2026-12-14T04:57:23.634Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "yorbWHS8jeUzyrljpZf8G0cgzMF1eQKB6MGEnhcM1r5er5l7Wao/NjRsZb9KITdbaWzy5A9zjhU96YDjNLsmCw=="
+}

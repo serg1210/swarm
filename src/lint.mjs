@@ -92,7 +92,7 @@ function lintMilestones(milestones, taskIds, file, problems) {
     if (m.demo !== undefined && !validDemo(m.demo)) problems.push({ file, problem: `${label}: demo must be an https:// address` });
     if (typeof m.benefit !== 'string' || !m.benefit.trim()) problems.push({ file, problem: `${label} needs a "benefit": one line on what reaching it gives users` });
     else if (m.benefit.trim().length > 120) problems.push({ file, problem: `${label}: benefit is longer than 120 characters` });
-    if (m.target !== undefined && (typeof m.target !== 'string' || Number.isNaN(Date.parse(m.target)))) problems.push({ file, problem: `${label}: target must be a date such as 2026-12-31` });
+    if (m.target !== undefined && !isoDate(m.target)) problems.push({ file, problem: `${label}: target must be a date such as 2026-12-31` });
     if (m.opened !== undefined && !isoDate(m.opened)) problems.push({ file, problem: `${label}: opened must be an ISO date` });
     const move = m.promise;
     if (move !== undefined && !validMove(move)) problems.push({ file, problem: `${label}: promise needs promiseAt, at and a reason` });
