@@ -175,7 +175,7 @@ export async function finishSession(id, { identity, summary }) {
 
   // Swarm makes the only commits. An agent's own commit would be refused at sealing on every try.
   if (await branchMoved(session.workDir, mirror.base, session.workBranch)) {
-    return fail('policy', `The clone has commits or a checkout Swarm did not make. Keep the changes and drop the commits with \`git checkout ${session.workBranch}\` (if you switched branches) and \`git reset --soft ${mirror.base}\` in the clone, then finish again, or abandon the session.`);
+    return fail('policy', `The clone has commits or a checkout Swarm did not make. Keep the changes and drop the commits by running, in the clone and in this order, \`git reset --soft ${mirror.base}\` then \`git checkout ${session.workBranch}\`, then finish again, or abandon the session.`);
   }
   await git(session.workDir, ['add', '-A']);
   const diff = await diffSummary(session.workDir, mirror.base);
