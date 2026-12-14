@@ -67,12 +67,12 @@ code { font: 0.92em var(--font-family-mono); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-property: opacity, background-color, color !important; translate: none !important; } }
 .top { background: var(--color-surface-alt); border-bottom: 1px solid var(--color-border); }
-.top > div { max-width: 1360px; margin: 0 auto; padding: var(--space-3) 20px; display: flex; align-items: center; gap: var(--space-5); }
+.top > div { max-width: 1120px; margin: 0 auto; padding: var(--space-3) 20px; display: flex; align-items: center; gap: var(--space-5); }
 .mark { font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--color-brand); margin-right: auto; }
 .live { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-brand); white-space: nowrap; }
 .live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 1px; animation: beat 2s ease-in-out infinite; }
 @keyframes beat { 50% { opacity: 0.35; } }
-main { max-width: 1360px; margin: 0 auto; padding: var(--space-6) 20px 96px; transition: padding-bottom var(--duration-normal) var(--ease-out); }
+main { max-width: 1120px; margin: 0 auto; padding: var(--space-6) 20px 96px; transition: padding-bottom var(--duration-normal) var(--ease-out); }
 h1 { font-size: clamp(24px, 3.4vw, 31px); line-height: var(--line-height-tight); font-weight: var(--font-weight-semibold); letter-spacing: -0.012em; margin: 0 0 var(--space-2); text-wrap: balance; }
 .lead { font-size: 16px; color: var(--color-text-muted); margin: 0 0 var(--space-5); max-width: 70ch; }
 .btn { min-height: 40px; border-radius: var(--radius-md); padding: 0 var(--space-4); border: 1px solid transparent; cursor: pointer; font-weight: var(--font-weight-semibold); white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-out), filter var(--duration-fast); }
@@ -143,7 +143,6 @@ th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
 .prow[data-pid] .c-prog { width: 276px; }
 .prog { min-width: 170px; max-width: 252px; }
 .progress-text { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-1); margin-bottom: var(--space-1); font-size: var(--font-size-xs); color: var(--color-text-muted); }
-.progress-text b { color: var(--color-brand); font-size: var(--font-size-md); }
 .merged-track { background: var(--color-progress-open); height: 3px; border-radius: 2px; overflow: hidden; }
 .merged-track i { display: block; height: 100%; background: var(--color-brand); }
 .strip-order { display: inline-flex; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-alt); }
@@ -254,7 +253,7 @@ details.need ul { margin: var(--space-1) 0 0; padding-left: 20px; }
 main > footer { font-size: var(--font-size-xs); color: var(--color-text-muted); max-width: 86ch; margin-top: var(--space-6); }
 main > footer p { margin: 0 0 var(--space-2); }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; height: var(--bar-height); background: var(--color-surface-alt); border-top: 1px solid var(--color-border); font-size: var(--font-size-xs); color: var(--color-text-muted); }
-.bar > div { max-width: 1360px; height: 100%; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: var(--space-5); white-space: nowrap; overflow: hidden; }
+.bar > div { max-width: 1120px; height: 100%; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: var(--space-5); white-space: nowrap; overflow: hidden; }
 .bar span:last-child { margin-left: auto; }
 .bar > div { white-space: normal; }
 .bar .live { font-weight: 400; }
@@ -264,7 +263,7 @@ main > footer p { margin: 0 0 var(--space-2); }
 .dock { position: fixed; left: 0; right: 0; bottom: var(--bar-height); z-index: 5; height: min(48vh, 460px); background: var(--color-surface); border-top: 1px solid var(--color-border); box-shadow: 0 -8px 28px #26302a1a;
   display: flex; flex-direction: column; opacity: 0; translate: 0 16px; visibility: hidden; transition: opacity var(--duration-normal) var(--ease-out), translate var(--duration-normal) var(--ease-out), visibility 0s linear var(--duration-normal); }
 .dock.on { opacity: 1; translate: 0 0; visibility: visible; transition-delay: 0s; }
-.dock .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 1360px; margin: 0 auto; }
+.dock .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 1120px; margin: 0 auto; }
 .dock .pane[hidden] { display: none; }
 .d-head, .tabs { flex: none; }
 .d-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 20px 0; }
@@ -637,11 +636,11 @@ input, textarea { min-width: 0; }
   </div>
   <div class="toolbar">
     <div class="strip-order" role="group" aria-label="Task order">
-      <button id="radar" type="button" aria-pressed="true" title="Keep tasks in catalog order">Radar</button>
+      <button id="radar" type="button" aria-pressed="true" title="Keep tasks in catalog order">In order</button>
       <button id="stacked" type="button" aria-pressed="false" title="Group tasks by status">Stacked</button>
     </div>
     <span class="legend"><i class="lg m"></i>Merged <i class="lg r"></i>Review <i class="lg w"></i>Working <i class="lg q"></i>Quiet claim <i class="lg o"></i>Open <i class="lg u"></i>Unknown</span>
-    <button class="info" id="legend-help" type="button" aria-label="About progress bars" data-info="The top line shows merged tasks. Radar preserves catalog order. Stacked groups tasks by status. A quiet claim has no recent signal. Unknown means availability is unconfirmed. Hover, tap or use arrow keys to inspect a task." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
+    <button class="info" id="legend-help" type="button" aria-label="About progress bars" data-info="The top line shows merged tasks. In order keeps catalog order. Stacked groups tasks by status. A quiet claim has no recent signal. Unknown means availability is unconfirmed. Hover, tap or use arrow keys to inspect a task." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
     <button class="info" id="quota-help" type="button" aria-label="About weekly quota" data-info="Quota used this week, since Monday, valuing contributed AI usage at API prices. It is not a bill. Some runs have no cost data." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
     <div class="mobile-sort"><label for="sort-by">Sort by</label>
       <select id="sort-by"><option value="open">Open</option><option value="progress">Progress</option><option value="working">Working</option><option value="review">Review</option><option value="quota">Quota/week</option></select>
@@ -843,7 +842,7 @@ input, textarea { min-width: 0; }
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
     "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
     "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
-    "./project-list.mjs": "./project-list.mjs?v=c92ec01243a6",
+    "./project-list.mjs": "./project-list.mjs?v=dec91172346c",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",

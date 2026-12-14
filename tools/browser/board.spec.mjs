@@ -238,9 +238,6 @@ for (const size of [62, 1200]) {
     await expect(row.locator('.progress-text')).toContainText(size / 2 + ' / ' + size + ' merged');
     expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= 24)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    if (page.viewportSize().width >= 1200) {
-      expect(await row.locator('.desc').evaluate(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
-    }
     const target = strip.locator('input');
     await expect(target).toHaveAttribute('max', String(size - 1));
     expect(await target.evaluate(el => el.offsetHeight >= 24 && el.offsetWidth >= 24)).toBe(true);

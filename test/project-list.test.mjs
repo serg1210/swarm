@@ -168,7 +168,7 @@ test('copying a desktop link retains the Codex selection and never shares a pair
   assert.equal(url.hash, '');
 });
 
-test('Radar holds catalog positions and Stacked groups by state without changing the project', () => {
+test('In order holds catalog positions and Stacked groups by state without changing the project', () => {
   const mixed = { ...p, tasks: [tasks[3], tasks[2], tasks[0], tasks[4], tasks[1]] };
   const refs = html => Array.from(html.matchAll(/class="sq [^"]+" data-ref="([^"]+)"/g), x => x[1]);
   const before = mixed.tasks.map(t => t.ref);
@@ -194,8 +194,8 @@ test('large strips use bounded columns, count every state, and never round unfin
     assert.deepEqual(counts, { m: 200, r: 200, w: 200, q: 200, o: 200, u: 200 });
   }
   const almost = list.map((t, i) => ({ ...t, state: i ? 'm' : 'o' }));
-  assert.match(projectCard({ ...dense, tasks: almost, merged: 1199 }), /99%<\/b>/);
-  assert.match(projectCard(finished), /100%<\/b>/);
+  assert.match(projectCard({ ...dense, tasks: almost, merged: 1199 }), /1199 \/ 1200 merged/);
+  assert.doesNotMatch(projectCard({ ...dense, tasks: almost, merged: 1199 }), /\d%</);
 });
 
 test('only task-bound work has a strip shortcut, and activity text stays escaped', () => {
