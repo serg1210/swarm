@@ -1,0 +1,69 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "proposal-walkthrough",
+  "base": "516e3e82911643437943fc76d338bc6defd766c9",
+  "work": "cd589200e1f001bd9f451c148c0bc01c45867913",
+  "tree": "8b294338a12c67959f98a1752377eb0339f96963",
+  "diffSha256": "1a30aee2a84c3a2f1e1479460d924ea59cc5dd9ac6db67f340d5d5d9167c5a80",
+  "filesChanged": 1,
+  "linesChanged": 24,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 169495,
+    "outputTokens": 3321,
+    "costUsd": 0.250007,
+    "turns": 11,
+    "durationMs": 29394
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 85844,
+      "outputSha256": "3be3b4c1d3f8e89399a667d4a23598a7c3712ce5132a3b3052be340bf29fec7d"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/proposal-walkthrough.test.mjs",
+      "exit": 0,
+      "ms": 134,
+      "outputSha256": "bdbbbeb47942328087f6e4f4e1ff2e568ec3ea071a558d4310872341186102df"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 1,
+      "Grep": 4,
+      "Read": 5
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "fd1c49598e16152fcbacbc683184fe6032388be06fd5a6dcc8882a9f454e89a0",
+    "approach": "- **Documentation only.** There is no code change, so I added no tests; the pinned `proposal-walkthrough.test.mjs` covers the new section.\n- **Text taken from the site's code.** The button labels and status messages come from `site/index.html`: the `Check project` button, the `Review draft on GitHub` label, the `Copy share link` and `Cancel` buttons, the \"Saved on GitHub…\" status and the \"GitHub has paused requests… Retry after…\" message. The guide describes what the site actually shows.\n- **Matches the guide's style.** The example repository is the public one already used in `docs/COMMUNITY-PROJECTS.md`. Buttons are in bold, and paragraphs are short and wrapped like the surrounding text.\n- **Checked against the pinned test by reading it:**\n  - the heading matches the test's split regex;\n  - the section is under 225 words;\n  - it contains the site URL and all four labels;\n  - it contains the required terms (public, issue, cancel, try again, review, registry);\n  - `swarm adopt owner/name --json` is still in the guide.\n- **Existing suite.** `test/adoption-flow.test.mjs` only parses the JSON plan under \"Prepare a setup proposal\", which I didn't touch. The new text is plain ASCII, so it can't trip the hidden-character guard."
+  },
+  "ts": "2026-12-14T04:46:41.835Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "O+IaWHbKCQCm+PsV2rVvgJvgXEWsBW2hCmRBEpWegG5gj4dezICpOvlp1Ilio2JjGLmhHOkppCTSZ395iINfAQ=="
+}

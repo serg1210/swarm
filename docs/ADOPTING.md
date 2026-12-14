@@ -322,6 +322,30 @@ Review and merge the task through the normal PR process, then run `swarm sync`.
 Until then leave it in draft. The import does not copy issue bodies, labels,
 comments or shell commands into the task's instructions.
 
+## Submit a project from the browser
+
+Open [the Swarm site](https://serg1210.github.io/swarm/). Under **Add a
+project**, enter a public repository such as `excalidraw/excalidraw`, add an
+optional volunteer goal and select **Check project**. No token or other
+credential is needed.
+
+If no proposal exists yet, select **Review draft on GitHub**. GitHub opens a
+prefilled issue in `serg1210/swarm`. Sign in, keep the title and first line
+unchanged and select **Create**. The proposal becomes a public GitHub issue.
+Opening the draft saves nothing, so closing that tab without **Create** leaves
+no proposal behind. **Cancel** on the site clears the form.
+
+To find your saved proposal later, check the same repository again. The site
+shows "Saved on GitHub. Awaiting maintainer review." and a link to the issue.
+**Copy share link** copies an address that reopens this check for anyone.
+
+If GitHub limits requests, the site shows "GitHub has paused requests" with a
+time. Wait until then and try again instead of creating a second issue.
+
+A saved proposal is a request, not a listing. Swarm's maintainers review it,
+and the project appears only after a reviewed change to `src/registry.json`
+is merged. See [Before a public listing](#before-a-public-listing).
+
 ## Before a public listing
 
 Get the owner's agreement to a pilot in an independent repository. A maintainer
