@@ -123,3 +123,17 @@ test('auto picks the sandbox for this platform', { skip: nested || process.env.C
   if (process.platform === 'darwin') assert.equal(await pickSandbox({}), 'seatbelt');
   else if (process.platform === 'linux' && has('bwrap')) assert.equal(await pickSandbox({}), 'bwrap');
 });
+
+test('a read-only directory left in the sandbox temp dir does not crash verification', async () => {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-sbx-ro-'));
+  try {
+    const res = await runSandboxed('mkdir -p "$TMPDIR/locked/inner" && touch "$TMPDIR/locked/inner/f" && chmod 500 "$TMPDIR/locked/inner" "$TMPDIR/locked" && echo "$TMPDIR"',
+      { workDir, mode: 'none', timeoutMs: 20_000 });
+    assert.equal(res.code, 0);
+    const tmpDir = res.stdout.trim();
+    assert.match(path.basename(tmpDir), /^swarm-sbx-/);
+    assert.equal(fs.existsSync(tmpDir), false);
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+});

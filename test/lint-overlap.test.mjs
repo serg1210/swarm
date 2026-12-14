@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { removeTree } from '../src/util.mjs';
 import { lintRepo, overlapWarnings, parseOverlapVerdict, agentOverlapWarnings } from '../src/lint.mjs';
 import * as mock from '../src/runners/mock.mjs';
 
@@ -115,4 +117,36 @@ test('agent checks stop on a runner that cannot start, stop at --max-tasks, and 
   const loggedOut = { name: 'claude', async runAgent() { calls++; return { ok: false, started: false, error: 'not logged in' }; } };
   assert.deepEqual((await agentOverlapWarnings(root, loggedOut, {})).map((w) => w.problem), ['agent check stopped: not logged in']);
   assert.equal(calls, 1);
+});
+
+test('lint --ask-agent with Codex keeps its temp folder out of the checkout and removes it', () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lint-codex-')));
+  try {
+    // The checkout sits outside both of the child's roots (its SWARM_HOME and TMPDIR), as a volunteer's own does.
+    const root = repo([badge]);
+    const checkout = path.join(base, 'checkout');
+    fs.renameSync(root, checkout);
+    const bin = path.join(base, 'bin'), seen = path.join(base, 'seen');
+    fs.mkdirSync(bin);
+    // A stand-in Codex: answers the version check, records its temp folder and leaves a read-only directory there.
+    fs.writeFileSync(path.join(bin, 'codex'), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "codex-cli 0.169.1"; exit 0; fi\ncat >/dev/null\necho "$TMPDIR" > ${JSON.stringify(seen)}\nmkdir -p "$TMPDIR/ro/in" && touch "$TMPDIR/ro/in/f" && chmod 500 "$TMPDIR/ro/in" "$TMPDIR/ro"\n`, { mode: 0o755 });
+    for (const d of ['home', 'tmp', 'codex']) fs.mkdirSync(path.join(base, d));
+    const script = `import { agentOverlapWarnings } from ${JSON.stringify(new URL('../src/lint.mjs', import.meta.url).href)};
+      import * as codex from ${JSON.stringify(new URL('../src/runners/codex.mjs', import.meta.url).href)};
+      import { setProgressSink } from ${JSON.stringify(new URL('../src/util.mjs', import.meta.url).href)};
+      const notes = []; setProgressSink((m) => notes.push(m));
+      await agentOverlapWarnings(process.argv[1], codex, { timeoutMs: 20000 });
+      console.log(JSON.stringify(notes));`;
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', script, checkout], {
+      encoding: 'utf8', timeout: 60000,
+      env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, SWARM_HOME: path.join(base, 'home'), TMPDIR: path.join(base, 'tmp'), CODEX_HOME: path.join(base, 'codex'), NO_COLOR: '1' },
+    });
+    assert.deepEqual(JSON.parse(out).filter((m) => /Refusing|Could not remove/.test(m)), []);
+    const tmpDir = fs.readFileSync(seen, 'utf8').trim();
+    assert.equal(path.dirname(tmpDir), path.join(base, 'home', 'tmp'));
+    assert.equal(fs.existsSync(tmpDir), false);
+    assert.deepEqual(fs.readdirSync(base).filter((n) => n.startsWith('checkout-tmp-')), []);
+  } finally {
+    removeTree(base); // a failure can leave the read-only directory behind
+  }
 });

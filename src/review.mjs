@@ -1,9 +1,8 @@
 // Independent review of another worker's submission. The reviewer re-derives everything:
 // structure and signature, policy, the verify steps in its own sandbox, and finally an agent
 // reads the change against the task. Reviews are signed like receipts.
-import fs from 'node:fs';
 import { reviewPresence } from './presence.mjs';
-import { step, ok, fail, c } from './util.mjs';
+import { step, ok, fail, c, removeTree } from './util.mjs';
 import { signDoc, verifyDoc } from './identity.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { buildReview, checkSubmission } from './receipt.mjs';
@@ -193,7 +192,7 @@ async function performReview({ repo, mirror, board, identity, runner, sub, opts 
     notes = reviewNotes(res.summary);
     rubric = parseRubric(res.summary);
   }
-  if (r.workDir) fs.rmSync(r.workDir, { recursive: true, force: true });
+  if (r.workDir) removeTree(r.workDir);
   notes = publicNotes(notes, identity);
 
   // The rubric is part of what the reviewer signs, so it is signed with the rest of the review.
