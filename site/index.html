@@ -140,9 +140,44 @@ th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
 .pace-facts { list-style: none; margin: 0 0 var(--space-3); padding: 0; font-size: var(--font-size-sm); display: grid; gap: 2px; }
 .project-meta { display: flex; align-items: baseline; gap: 0 var(--space-3); flex-wrap: wrap; }
 .project-meta .link { font-size: var(--font-size-xs); padding: 0; }
-.prow[data-pid] .c-prog { width: 276px; }
-.prog { min-width: 170px; max-width: 252px; }
-.progress-text { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-1); margin-bottom: var(--space-1); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.prow[data-pid] .c-prog { width: 285px; }
+.prog { min-width: 180px; max-width: 270px; }
+.breakdown { font-size: 12px; line-height: 1.4; color: var(--color-text-muted); margin-top: var(--space-1); }
+.pr-count { border: 0; padding: 0; background: none; font: inherit; cursor: pointer; min-width: var(--size-target); min-height: var(--size-target); text-align: right; text-decoration: underline; text-underline-offset: 3px; }
+.n-work::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.chevron { color: var(--color-text-muted); font-size: 22px; transition: transform var(--duration-normal) var(--ease-out); }
+.pc:has(.pname[aria-expanded=true]) .chevron { transform: rotate(90deg); }
+.who-what { flex: 1; }
+.plist .drawer td { border: none; padding: 0 var(--space-4) var(--space-4); background: var(--color-surface-hover); }
+.drawer-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); margin-bottom: var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.drawer-head strong { margin-right: auto; }
+.drawer .link { padding: 0; font-size: var(--font-size-xs); }
+.drawer .assignments + button { margin-top: var(--space-2); }
+.assignments { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); }
+.assignment { min-width: 0; display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: var(--font-size-xs); }
+.assignment:has(button:hover), .assignment:focus-within { border-color: var(--color-active); }
+.assignment > button { flex: 1; border: none; padding: 0; color: inherit; background: none; text-align: left; cursor: pointer; min-width: 0; display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; gap: 2px 10px; align-items: center; }
+.initial { grid-row: 1/3; background: var(--color-surface-alt); width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--radius-sm); font: 600 11px var(--font-family-mono); }
+.assignment b, .assignment-task { overflow-wrap: anywhere; }
+.assignment-task { grid-column: 2/-1; color: var(--color-text-muted); }
+.assignment > a { white-space: nowrap; }
+.assignment time, #report time { font: 12px var(--font-family-mono); color: var(--color-text-muted); white-space: nowrap; }
+.running .ll { flex: 1; }
+.running .ll-task { order: 5; flex: 1 0 100%; max-width: none; }
+.projects-lead, #report { display: flex; align-items: center; gap: var(--space-3); }
+.projects-lead { flex-wrap: wrap; justify-content: space-between; margin: var(--space-3) 0; }
+.report-wrap { display: flex; gap: var(--space-2); align-items: center; max-width: 75%; min-width: 0; }
+#pause-report { font-size: var(--font-size-xs); padding: 0; }
+#report { color: var(--color-text-muted); font-size: var(--font-size-xs); min-width: 0; }
+#report > span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#report .ll { font-size: inherit; }
+#report .ll-task { order: -1; }
+#report .ll-message { flex-basis: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .drawer .assignments, #report > span { animation: reveal var(--duration-normal) var(--ease-out); }
+}
+.progress-text { display: flex; align-items: baseline; font-weight: var(--font-weight-semibold); gap: var(--space-1); margin-bottom: var(--space-1); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+
 .merged-track { background: var(--color-progress-open); height: 3px; border-radius: 2px; overflow: hidden; }
 .merged-track i { display: block; height: 100%; background: var(--color-brand); }
 .strip-order { display: inline-flex; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-alt); }
@@ -154,7 +189,10 @@ button.ll-message:hover { text-decoration: underline; }
 .plist th.n { padding-left: var(--space-2); padding-right: var(--space-2); }
 .c-act { width: 1%; white-space: nowrap; text-align: right; padding-right: var(--space-4) !important; }
 /* Phones: each row becomes a compact stacked block. */
-@media (max-width: 940px) {
+@media (max-width: 1159px) {
+  .plist .drawer { display: block; padding: 0 var(--space-3) var(--space-3); background: var(--color-surface-hover); }
+  .assignments { grid-template-columns: minmax(0,1fr); }
+  .prow .prog { max-width: none; }
   .plist thead { display: none; }
   .plist, .plist tbody { display: block; }
   .plist tr.prow { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border); }
@@ -282,10 +320,12 @@ main > footer p { margin: 0 0 var(--space-2); }
 /* Keep the pointer targets contiguous. Only the painted faces have gaps. */
 .bar-sq { display: flex; height: 24px; position: relative; min-width: 0; }
 .sq, .bin { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; cursor: crosshair; }
-.sq::before, .bin { height: 14px; margin-top: 2px; }
+.sq::before, .bin { height: var(--piece-height); margin-top: 2px; }
 .sq::before { content: ""; position: absolute; inset: 0 1px auto; border-radius: 2px; }
 /* Separate adjacent tasks while leaving room for narrow columns. */
-.bin + .bin { box-shadow: -0.5px 0 var(--color-surface); }
+.bar-sq { --piece-height: 18px; }
+.bar-sq[data-size=medium] .slice { margin-inline: .45px; border-radius: 1px; }
+.bar-sq[data-size=small] .slice { margin-inline: 1px; border-radius: 3px; }
 .bin { display: flex; flex-direction: column; pointer-events: none; }
 .sq.m::before, .slice.m { background: var(--color-progress-done); }
 .sq.o::before, .slice.o, .lg.o { background: var(--color-progress-open); box-shadow: inset 0 0 0 1px #657562; }
@@ -293,14 +333,14 @@ main > footer p { margin: 0 0 var(--space-2); }
 .sq.w::before, .slice.w { background: var(--color-active); }
 .sq.q::before, .slice.q, .lg.q { background: repeating-linear-gradient(135deg, var(--color-text-muted) 0 2px, var(--color-surface-alt) 2px 4px); }
 .sq.u::before, .slice.u, .lg.u { background: var(--color-text-muted); }
-.sq.v::after, .bin.v::after { content: ""; position: absolute; inset: 18px 0 auto; height: 2px; background: var(--color-text); }
-.bin.v::after { top: 16px; }
+.sq.v::after, .bin.v::after { content: ""; position: absolute; inset: calc(var(--piece-height) + 4px) 0 auto; height: 2px; background: var(--color-text); }
+.bin.v::after { top: calc(var(--piece-height) + 2px); }
 .sq:focus-visible::before, .sq[aria-expanded=true]::before { outline: 2px solid var(--color-text); outline-offset: 1px; z-index: 1; }
 .scrub { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: crosshair; }
-.dense:has(.scrub:is(:focus-visible,[aria-expanded=true]))::after { content: ""; pointer-events: none; position: absolute; top: 1px; height: 16px; width: 5px; border: 1px solid white; outline: 2px solid var(--color-text); left: clamp(0px, var(--cursor) - 2.5px, 100% - 5px); }
+.dense:has(.scrub:is(:focus-visible,[aria-expanded=true]))::after { content: ""; pointer-events: none; position: absolute; top: 1px; height: calc(var(--piece-height) + 2px); width: 5px; border: 1px solid white; outline: 2px solid var(--color-text); left: clamp(0px, var(--cursor) - 2.5px, 100% - 5px); }
 @media (prefers-reduced-motion: no-preference) {
-  .sq.w::before, .slice.w { animation: strip-pulse 2s ease-in-out infinite; }
-  @keyframes strip-pulse { 50% { opacity: .66; } }
+  .sq.w::before, .slice.w, .n-work::before { animation: strip-pulse 1.8s ease-in-out infinite; }
+  @keyframes strip-pulse { 50% { opacity: .44; } }
 }
 .facts { margin-top: 0; margin-bottom: var(--space-4); display: grid; gap: var(--space-2); }
 .facts > div { display: grid; grid-template-columns: 3.5em 1fr; gap: var(--space-3); align-items: baseline; }
@@ -538,7 +578,7 @@ input, textarea { min-width: 0; }
 #slide { padding: 20px; }
 #slide p { font-size: clamp(16px,2vw,22px); max-width: 39ch; }
 #dialog-heading { padding-right: 30px; }
-.dlg-in .field { margin-top: 16px; }
+.dlg-in .field { margin-top: calc(var(--piece-height) + 2px); }
 .fame { display: block; padding: 0; }
 .fcard, .fcard.big { padding: 10px 42px 10px 20px; border-radius: 0; border: 0; border-bottom: 1px solid var(--rule); background: none; }
 .fcard.big .noav, .fcard.big img { width: 40px; height: 40px; }
@@ -550,7 +590,7 @@ input, textarea { min-width: 0; }
 .mobile-sort { display: none; }
 :root:has(.dock.on) { --space-for-dock: calc(min(48vh,460px) + var(--bar-height) + 16px); scroll-padding-bottom: var(--space-for-dock); }
 :root:has(.dock.on) main { padding-bottom: var(--space-for-dock); }
-@media (max-width: 940px) {
+@media (max-width: 1159px) {
   .mobile-sort { display: flex; align-items: center; gap: 6px; margin-left: auto; }
   .mobile-sort select { padding: 5px; background: var(--panel); border: 1px solid var(--rule); color: var(--ink); font: inherit; }
   .c-proj, .c-prog { min-width: 0; }
@@ -595,6 +635,21 @@ input, textarea { min-width: 0; }
   #check-now:disabled { opacity: .65; cursor: default; }
   .agent-help { font-size: 14px; margin: 14px 0; overflow-wrap: anywhere; }
   .agent-help summary { cursor: pointer; }
+.plist .prow[hidden] + .drawer { display: none; }
+@media (min-width: 1160px) and (max-width: 1319px) {
+  .pc { gap: 7px; }
+  .thumb { width: 52px; height: 40px; }
+  .plist .prow td.c-prog { padding-inline: 8px; }
+}
+@media (max-width: 725px) {
+  .report-wrap { max-width: 100%; }
+  .assignment { padding: var(--space-2); gap: 6px; }
+  .assignment > button { grid-template-columns: minmax(0,1fr) auto auto; column-gap: 6px; }
+  .assignment .initial { display: none; }
+  .assignment-task { grid-column: 1/-1; }
+  .pr-count { text-align: left; }
+  .pc { gap: var(--space-2); }
+}
 </style>
 </head>
 <body>
@@ -628,7 +683,9 @@ input, textarea { min-width: 0; }
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
   <section class="discovery" id="upstream" aria-label="GitHub work" tabindex="-1" hidden></section>
-  <h2 class="projects-heading">Projects</h2>
+  <div class="projects-lead"><h2 class="projects-heading">Projects</h2>
+    <div class="report-wrap"><div id="report"></div>
+      <button type="button" class="link" id="pause-report" hidden>Pause</button></div></div>
   <div class="project-filter">
     <label class="sr" for="project-search">Search loaded projects and tasks</label>
     <input type="search" id="project-search" placeholder="Search projects and tasks" autocomplete="off" maxlength="100" aria-controls="rows">
@@ -639,11 +696,11 @@ input, textarea { min-width: 0; }
       <button id="radar" type="button" aria-pressed="true" title="Keep tasks in catalog order">In order</button>
       <button id="stacked" type="button" aria-pressed="false" title="Group tasks by status">Stacked</button>
     </div>
-    <span class="legend"><i class="lg m"></i>Merged <i class="lg r"></i>Review <i class="lg w"></i>Working <i class="lg q"></i>Quiet claim <i class="lg o"></i>Open <i class="lg u"></i>Unknown</span>
-    <button class="info" id="legend-help" type="button" aria-label="About progress bars" data-info="The top line shows merged tasks. In order keeps catalog order. Stacked groups tasks by status. A quiet claim has no recent signal. Unknown means availability is unconfirmed. Hover, tap or use arrow keys to inspect a task." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
-    <button class="info" id="quota-help" type="button" aria-label="About weekly quota" data-info="Quota used this week, since Monday, valuing contributed AI usage at API prices. It is not a bill. Some runs have no cost data." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
+    <span class="legend"><i class="lg m"></i>Done <i class="lg r"></i>Open PR <i class="lg w"></i>Working <i class="lg q"></i>Quiet claim <i class="lg o"></i>Open <i class="lg u"></i>Unknown</span>
+    <button class="info" id="legend-help" type="button" aria-label="About progress bars" data-info="Done includes merged tasks and maintainer completions. With PR counts tasks with an open pull request, including drafts. Review activity is unknown. Working includes active claims and direct check-ins. In order keeps catalog order. Stacked groups tasks by status. A quiet claim has no recent signal. Unknown means availability is unconfirmed. Hover, tap or use arrow keys to inspect a task." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
+    <button class="info" id="quota-help" type="button" aria-label="About weekly quota" data-info="Measured API value on signed task receipts since Monday UTC. Excludes estimates and runs without receipts. This is not a bill." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
     <div class="mobile-sort"><label for="sort-by">Sort by</label>
-      <select id="sort-by"><option value="open">Open</option><option value="progress">Progress</option><option value="working">Working</option><option value="review">Review</option><option value="quota">Quota/week</option></select>
+      <select id="sort-by"><option value="open">Open</option><option value="progress">Progress</option><option value="working">Working</option><option value="review">With PR</option><option value="quota">Quota/week</option></select>
       <button class="btn quiet sm" id="direction" type="button" aria-label="Sort ascending">↓</button>
     </div>
   </div>
@@ -653,7 +710,7 @@ input, textarea { min-width: 0; }
       <th scope="col" aria-sort="none"><button type="button" class="sort" data-sort="progress">Progress</button></th>
       <th scope="col" class="n" aria-sort="descending"><button type="button" class="sort" data-sort="open">Open</button></th>
       <th scope="col" class="n" aria-sort="none"><button type="button" class="sort" data-sort="working">Working</button></th>
-      <th scope="col" class="n" aria-sort="none"><button type="button" class="sort" data-sort="review">Review</button></th>
+      <th scope="col" class="n" aria-sort="none"><button type="button" class="sort" data-sort="review" title="Tasks with an open pull request, including drafts">With PR</button></th>
       <th scope="col" class="n" aria-sort="none"><button type="button" class="sort" data-sort="quota">Quota/wk</button></th>
       <th scope="col"><span class="sr">Action</span></th>
     </tr></thead>
@@ -718,9 +775,9 @@ input, textarea { min-width: 0; }
   <details class="how signals" id="signals"><summary>Open pull requests, live agents and contributions</summary>
   <section class="impact" id="impact" aria-label="Project impact" hidden>
     <dl class="num">
-      <div><dt>Tasks merged</dt><dd id="impact-merged">—</dd><dd><small>All projects, each with a signed receipt</small></dd></div>
+      <div><dt>Tasks merged</dt><dd id="impact-merged">—</dd><dd><small>Signed Swarm tasks · <a id="repo-merged" href="https://github.com/serg1210/swarm/pulls?q=is%3Apr+is%3Amerged"></a></small></dd></div>
       <div><dt>Open tasks</dt><dd id="impact-open">—</dd><dd><small><a href="#rows">Browse projects</a></small></dd></div>
-      <div><dt>Open PRs</dt><dd id="impact-review">—</dd><dd><small><a href="https://github.com/serg1210/swarm/pulls">View pull requests</a></small></dd></div>
+      <div><dt>Open repo PRs</dt><dd id="impact-review">—</dd><dd><small><a href="https://github.com/serg1210/swarm/pulls">View pull requests</a></small></dd></div>
       <div><dt>Tokens donated</dt><dd id="impact-tokens">—</dd><dd><small id="impact-coverage"></small></dd></div>
     </dl>
     <p class="muted" id="impact-freshness"></p>
@@ -799,7 +856,7 @@ input, textarea { min-width: 0; }
 <div class="bar"><div>
   <span class="live off" id="bar-live">Loading</span>
   <a class="num" href="#signals" id="bar-work"></a>
-  <span class="num mid" id="bar-pace"></span>
+  <a class="num mid" id="bar-pace" href="https://github.com/serg1210/swarm/pulls?q=is%3Apr+is%3Amerged"></a>
   <span class="num" id="bar-sync"></span>
 </div></div>
 
@@ -823,9 +880,9 @@ input, textarea { min-width: 0; }
   "imports": {
     "./activity-budget.mjs": "./activity-budget.mjs?v=3e84b6d3e0b2",
     "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
-    "./activity.mjs": "./activity.mjs?v=cb556afab699",
+    "./activity.mjs": "./activity.mjs?v=1193187d52bf",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
-    "./cards.mjs": "./cards.mjs?v=cf1533f3488e",
+    "./cards.mjs": "./cards.mjs?v=58d9ebbb4467",
     "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
     "./discovery-view.mjs": "./discovery-view.mjs?v=fea0381603c8",
     "./discovery.mjs": "./discovery.mjs?v=be5e1de3c630",
@@ -842,7 +899,7 @@ input, textarea { min-width: 0; }
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
     "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
     "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
-    "./project-list.mjs": "./project-list.mjs?v=dec91172346c",
+    "./project-list.mjs": "./project-list.mjs?v=d772af5d2a46",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
@@ -912,7 +969,7 @@ input, textarea { min-width: 0; }
 
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
   const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, pickedRef: null,
-    layer: 'Overview', all: false, mode: 'radar', sort: 'open', direction: 'descending' };
+    drawers: new Map([[REPO + '#core', 'summary']]), layer: 'Overview', all: false, mode: 'radar', sort: 'open', direction: 'descending' };
   const firstDraw = Math.random();
   const params = new URLSearchParams(location.search);
   S.runner = Object.hasOwn(runnerLabels, params.get('runner') || '') ? params.get('runner') : 'claude';
@@ -959,7 +1016,7 @@ input, textarea { min-width: 0; }
     const known = new Set(Object.values(d.byProject || {}).flatMap((p) => p.agents || []).map(key8));
     const pulls = (S.pulls || []).map((p) => {
       const m = /^swarm\/([^/]+)\/([^/]+)\/([0-9a-f]+)$/.exec(p.head.ref);
-      if (!m) return null;
+      if (!m || (scope === REPO && p.base?.ref && p.base.ref !== 'main')) return null;
       const body = p.body || '';
       const counts = Boolean(p.merged_at) || TRUSTED.has(p.author_association) || known.has(key8(m[3]));
       const cost = Math.min(Number((/API-equivalent cost \$(\d+(?:\.\d+)?)/.exec(body) || [])[1]) || 0, RUN_CAP);
@@ -1014,53 +1071,52 @@ input, textarea { min-width: 0; }
     const working = workingNow(claimed, updates, now);
     if (!S.signals) for (const claim of working.values()) claim.quiet = true;
 
-    // Spend is counted when an agent ran, merged or not: live from the pull requests, or
-    // from the merged receipts in the snapshot when that is all there is.
+    // Use measured receipts once. PR descriptions only cover a partial feed.
     const DAY = 86400000;
-    const day0 = new Date(); day0.setHours(0, 0, 0, 0);
-    const week0 = new Date(day0); week0.setDate(day0.getDate() - ((day0.getDay() + 6) % 7));
-    const spent = (pid, t0) => {
-      const live = pulls.filter((x) => x.project === pid && new Date(x.created) >= t0).reduce((n, x) => n + x.cost, 0);
-      const snap = Object.entries(d.byProject?.[pid]?.hours || {}).filter(([h]) => new Date(h + ':59:59Z') >= t0).reduce((n, [, b]) => n + b.costUsd, 0);
-      return Math.max(live, snap);
+    const day0 = Math.floor(now / DAY) * DAY;
+    const week0 = day0 - ((new Date(day0).getUTCDay() + 6) % 7) * DAY;
+    const spent = (hours, start) => Object.entries(hours)
+      .filter(([h]) => Date.parse(h + ':00:00Z') >= start && Date.parse(h + ':00:00Z') <= now)
+      .reduce((n, [, b]) => n + b.costUsd, 0);
+    const spend = pid => {
+      const hours = d.byProject?.[pid]?.hours;
+      return hours ? { day: spent(hours, day0), week: spent(hours, week0) } : null;
     };
-    const spend = (pid) => ({ day: spent(pid, day0), week: spent(pid, week0) });
-    // Development pace: the completions the forecast counts, with the merge's author where known.
-    const merges = (p, board) => {
-      const h = new Map();
-      const snapshot = Array.isArray(p.history) ? p.history : [...receipts.values()].map((r) => ({ ref: r.task, mergedAt: r.ts }));
-      for (const e of snapshot) {
-        if (typeof e?.ref !== 'string' || !e.ref.startsWith(p.id + '/') || !Number.isFinite(Date.parse(e.mergedAt))) continue;
-        const prior = h.get(e.ref);
-        if (!prior || Date.parse(e.mergedAt) < Date.parse(prior.mergedAt)) h.set(e.ref, { ...e, who: e.who || receipts.get(e.ref)?.handle });
-      }
-      // A confirmed merge replaces the receipt time, as in liveProject.
-      for (const t of board.tasks) if (t.state === 'm' && t.pr?.merged) h.set(t.ref, { ...h.get(t.ref), ref: t.ref, size: t.size, mergedAt: t.pr.merged, who: t.pr.who || h.get(t.ref)?.who });
-      return [...h.values()];
-    };
-
+    // Keep GitHub merge times and links after the PR leaves the recent feed.
+    const allPulls = pulls.concat((d.merges?.tasks || []).map(t => ({
+      ...t, url: 'https://github.com/' + scope + '/pull/' + t.n,
+    })));
     const sessions = S.signals ? checkIns(S.comments, now) : [];
     const projects = d.projects.map((p) => {
       const stats = d.byProject?.[p.id] || { agents: [], weekAgents: [], workers: [], first: null };
-      const board = liveProject(p, { forecast, now, receipts, pulls, working, live: S.live, prsFresh: S.prs });
-      const history = merges(p, board);
-      const dev = pace({ history, now });
+      const board = liveProject(p, { forecast, now, receipts, pulls: allPulls, working, live: S.live, prsFresh: S.prs });
+      const history = board.tasks.filter(t => t.pr?.merged).map(t => ({
+        ref: t.ref, mergedAt: t.pr.merged, who: t.pr.who, size: t.size,
+      }));
+      const dev = d.merges ? pace({ history, now }) : null;
       const since = now - 7 * DAY;
       const recent = new Set(events.filter((e) => String(e.ref).startsWith(p.id + '/') && e.key && Date.parse(e.t) > since).map((e) => key8(e.key)));
       for (const x of pulls) if (x.project === p.id && Date.parse(x.created) > since) recent.add(key8(x.key));
       for (const id of stats.weekAgents || []) recent.add(key8(id));
-      return { ...p, ...board, reviewsUnknown: !S.prs, offline: !S.signals, sessions: sessions.filter(s => s.project === p.id), vision: p.vision || p.description, stats, history, pace: dev, spend: spend(p.id), lastMergeAt: dev.lastMinutes == null ? null : new Date(now - dev.lastMinutes * 60000).toISOString(), weekAgents: recent.size };
+      return { ...p, ...board, reviewsUnknown: !S.prs, offline: !S.signals, sessions: sessions.filter(s => s.project === p.id), vision: p.vision || p.description, stats, history, pace: dev, spend: spend(p.id), lastMergeAt: dev?.lastMinutes == null ? null : new Date(now - dev.lastMinutes * 60000).toISOString(), weekAgents: recent.size };
     });
     const tasks = projects.flatMap((p) => p.tasks);
     for (const task of tasks) if (task.state !== 'w') working.delete(task.ref);
     const direct = projects.flatMap(p => p.sessions);
-    const running = taskActivity(tasks, S.signals ? updates : []).filter(e => working.has(e.ref))
+    const reports = taskActivity(tasks, S.signals ? updates : []);
+    // Preserve final reports as dated events after a claim closes. Never
+    // spin a live indicator for a submitted, held or released task.
+    for (const e of reports) if (!working.has(e.ref)) {
+      events.push({ t: e.at, kind: 'report', ref: e.ref, who: e.who, status: e.status, url: e.url });
+    }
+    events.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
+    const running = reports.filter(e => working.has(e.ref))
       .map(e => ({ ...e, claimId: working.get(e.ref).id }));
     const live = [...running, ...direct].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const active = projects.reduce((n, p) => n + p.working + p.sessions.length, 0);
     const repoPulls = openPulls(S.pulls);
     for (const row of [...events, ...pulls, ...live, ...working.values()]) row.repo = scope;
-    const overall = pace({ history: projects.flatMap((p) => p.history), now });
+    const overall = d.merges;
     return { projects, events, pulls, working, live, active, repoPulls, overall };
   }
 
@@ -1139,7 +1195,8 @@ input, textarea { min-width: 0; }
     if (anchor !== input || input.valueAsNumber !== index) inspectSlice(input, index);
   });
   let currentModel;
-  const syncStreams = connectStreams(document, matchMedia('(prefers-reduced-motion: reduce)'));
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const syncStreams = connectStreams(document, reduced);
   let tasks = new Map(), anchor = null, hideTimer, restoringFocus = false;
   // Restoring focus after Escape or a refresh must not reopen a dismissed preview.
   function restoreFocus(el) {
@@ -1277,7 +1334,7 @@ input, textarea { min-width: 0; }
     if (!selected) S.selected = S.pickedRef = null;
     const inPane = dock.contains(focused);
     const projects = sortProjects(m.projects, S.sort, S.direction);
-    put('project-rows', projects.map(p => projectCard(p, m.live, p === selected, S.mode)).join('') ||
+    put('project-rows', projects.map(p => projectCard(p, m.live, p === selected, S.mode, S.drawers.get(p.key))).join('') ||
       '<tr><td colspan="7">No projects yet. Suggest one above.</td></tr>');
     search.apply();
     dock.inert = !selected;
@@ -1327,6 +1384,7 @@ input, textarea { min-width: 0; }
       const pr = e.pr ? `<a href="${esc(e.url)}">#${e.pr}</a>` : '';
       const r = e.receipt;
       const what = {
+        report: `${esc(e.who)} · ${ref} · ${esc(e.status)}`,
         claimed: `<a href="${esc(e.url)}">${ref}</a> claimed by ${esc(e.who)} <span class="muted">${esc(key8(e.key))}</span>`,
         released: `<a href="${esc(e.url)}">${ref}</a> given back by ${esc(e.who)}${e.step ? `: did not get past ${esc(e.step)}` : ''}`,
         opened: `${pr} ${ref} · ${e.draft ? 'draft ' : ''}by ${esc(e.who)}`,
@@ -1346,9 +1404,48 @@ input, textarea { min-width: 0; }
     const lights = '<i aria-hidden="true" class="piece w"></i>'.repeat(Math.min(working, 5));
     const agents = !S.signals ? 'Agents unknown' : lights + (working ? working + ' active' : 'No active signals');
     put('bar-work', agents + ' · ' + review);
-    $('bar-pace').textContent = m.overall.streakHours >= 3 ? `${m.overall.streakHours} hours in a row` : `Best hour: ${m.overall.bestHour} merged`;
+    const total = m.overall?.total;
+    const mergedText = Number.isSafeInteger(total) ? total.toLocaleString() + ' merged PRs' : 'Merged PRs';
+    for (const link of [$('bar-pace'), $('repo-merged')]) {
+      link.textContent = mergedText + ' · entire repo';
+      link.title = m.overall ? 'GitHub as of ' + new Date(m.overall.at).toLocaleString() : 'Check GitHub';
+    }
     tick(false);
   }
+
+  // Rotate real reports when several sessions are active, or dated GitHub
+  // events when idle. Never manufacture a worker to animate an idle board.
+  let reportIndex = 0, paused = false;
+  const pauseReport = $('pause-report');
+  function renderReport(m) {
+    const recent = m.events.filter(e => e.kind === 'report' ||
+      (e.pr && ['opened', 'submitted', 'merged'].includes(e.kind))).slice(0, 5);
+    const items = m.live.length ? m.live : recent;
+    pauseReport.hidden = reduced.matches || items.length < 2;
+    if (!items.length) return put('report', '');
+    const item = items[(reduced.matches ? 0 : reportIndex) % items.length];
+    if (m.live.length) {
+      const project = m.projects.find(p => p.repo === item.repo &&
+        (item.direct ? p.id === item.project : p.tasks.some(t => t.ref === item.ref)));
+      return put('report', agentLine(item, project?.name || item.repo, 'ticker'));
+    }
+    const verb = item.kind === 'merged' ? 'Merged' : 'Opened';
+    const past = item.kind === 'report' ? esc(item.who + ' · ' + item.status)
+      : `<a href="${esc(item.url)}">${verb} #${item.pr}</a> · ${esc(item.ref)}`;
+    put('report', `<span>Recent · ${past}</span> <time data-ago="${esc(item.t)}"></time>`);
+  }
+  pauseReport.addEventListener('click', () => {
+    paused = !paused;
+    pauseReport.textContent = paused ? 'Resume' : 'Pause';
+  });
+  setInterval(() => {
+    if (!currentModel || paused || document.hidden || reduced.matches || pauseReport.hidden ||
+        $('report').matches(':hover, :focus-within')) return;
+    reportIndex++;
+    renderReport(currentModel);
+    syncStreams();
+    tick(false);
+  }, 6500);
 
   // Reuse each session across the board, dock and detailed activity feed.
   function renderStream(m) {
@@ -1367,6 +1464,7 @@ input, textarea { min-width: 0; }
     put('repo-pulls', S.prs ? `<strong>${heading}</strong>${links}`
       : '<strong>Current pull requests unconfirmed.</strong> <a href="https://github.com/serg1210/swarm/pulls">View on GitHub</a>');
     $('stream-h').textContent = S.signals ? 'Agents at work now' : 'Agent status unavailable';
+    renderReport(m);
     const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [p.repo + ':' + t.ref, t.outcome || t.title])));
     put('stream', m.live.map((e) => {
       const what = e.direct ? e.project + ' · session ' + e.key.slice(-5) : titles.get(e.repo + ':' + e.ref) || e.ref;
@@ -1887,7 +1985,10 @@ input, textarea { min-width: 0; }
     if (el.matches(square)) return showTip(el);
     const line = el.closest('[data-locate]');
     if (line) {
-      const bar = line.closest('[data-pid]')?.querySelector('.bar-sq');
+      const drawer = line.closest('.drawer');
+      const owner = drawer ? drawer.previousElementSibling : line.closest('[data-pid]');
+      const bar = owner?.querySelector('.bar-sq');
+      if (drawer) bar?.scrollIntoView({ block: 'nearest' });
       const ref = line.dataset.locate;
       const input = bar?.querySelector('.scrub');
       if (input) {
@@ -1926,12 +2027,25 @@ input, textarea { min-width: 0; }
       const { action, pid } = button.dataset;
       const p = currentModel.projects.find(project => project.key === pid);
       if (!p) return;
+      if (action === 'overview' || action === 'tasks') return openDock(pid, action === 'tasks' ? 'Tasks' : 'Overview');
+      if (action === 'prs' || action === 'more') return toggleDrawer(pid, action);
       if (action === 'contribute') return openDock(pid, 'Contribute');
       return showDialog(p, action);
     }
     const row = el.closest('tr.prow');
-    if (row?.dataset.pid && !el.closest('a')) return row.dataset.pid === S.selected ? closeDock() : openDock(row.dataset.pid);
+    if (row?.dataset.pid && !el.closest('a')) toggleDrawer(row.dataset.pid);
   });
+
+  function toggleDrawer(pid, action) {
+    closeTip();
+    const prior = S.drawers.get(pid);
+    if (action === 'more') S.drawers.set(pid, prior === 'more' ? 'summary' : 'more');
+    else if (action === 'prs' && prior !== 'prs') S.drawers.set(pid, 'prs');
+    else if (prior) S.drawers.delete(pid);
+    else S.drawers.set(pid, 'summary');
+    render();
+    if (action === 'prs' && S.drawers.has(pid)) $('drawer-' + pid)?.querySelector('[data-locate]')?.focus();
+  }
 
   // Install tabs: one panel at a time, arrow keys move between tabs, the choice is remembered.
   const itabs = [...document.querySelectorAll('#start [role="tab"]')];

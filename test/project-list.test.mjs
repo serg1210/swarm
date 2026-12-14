@@ -126,7 +126,7 @@ test('an unconfirmed task cannot appear as available, completed or launchable in
   const row = projectCard(stale);
   assert.match(row, /Availability unknown/);
   assert.doesNotMatch(row, /Finished|data-action="contribute"/);
-  for (const label of ['Open', 'Working', 'Review']) assert.ok(row.includes('data-label="' + label + '">—'));
+  for (const label of ['Open', 'Working', 'With PR']) assert.ok(row.includes('data-label="' + label + '">—'));
   for (const active of tabs) {
     assert.doesNotMatch(projectLayers(stale, { active, picked: stale.tasks[0].ref }), /id="work"|id="cmd"|Work on this/);
   }
@@ -176,7 +176,7 @@ test('In order holds catalog positions and Stacked groups by state without chang
   assert.deepEqual(refs(projectCard(mixed, [], false, 'stacked')), tasks.map(t => t.ref));
   assert.deepEqual(refs(projectLayers(mixed, { active: 'Overview', mode: 'stacked' })), tasks.map(t => t.ref));
   assert.deepEqual(mixed.tasks.map(t => t.ref), before);
-  assert.match(projectCard(mixed), /1 \/ 5 merged/);
+  assert.match(projectCard(mixed), /1 \/ 5 done/);
   assert.match(projectCard(mixed), /width:20%/);
   assert.doesNotMatch(projectCard({ ...mixed, tasks: [], merged: 0 }), /NaN|merged-track|bar-sq/);
 });
@@ -194,7 +194,7 @@ test('large strips use bounded columns, count every state, and never round unfin
     assert.deepEqual(counts, { m: 200, r: 200, w: 200, q: 200, o: 200, u: 200 });
   }
   const almost = list.map((t, i) => ({ ...t, state: i ? 'm' : 'o' }));
-  assert.match(projectCard({ ...dense, tasks: almost, merged: 1199 }), /1199 \/ 1200 merged/);
+  assert.match(projectCard({ ...dense, tasks: almost, merged: 1199 }), /1199 \/ 1200 done/);
   assert.doesNotMatch(projectCard({ ...dense, tasks: almost, merged: 1199 }), /\d%</);
 });
 

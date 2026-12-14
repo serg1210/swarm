@@ -18,7 +18,7 @@ const clip = (s, max = 78) => {
 };
 
 const ORDER = { u: 2, q: 1, w: 0, r: 1, o: 2, m: 3 };
-const LABEL = { u: 'Availability unknown', q: 'Claimed · no recent signal', m: 'Merged', r: 'In review', w: 'Working', o: 'Open' };
+const LABEL = { u: 'Availability unknown', q: 'Claimed · no recent signal', m: 'Done', r: 'Open PR', w: 'Working', o: 'Open' };
 const SHORT = 8;
 
 const stateOf = (task) => Object.hasOwn(LABEL, task.state) ? task.state : 'o';
@@ -65,11 +65,13 @@ function pullDetails(task, { inList = false } = {}) {
 export function pieceTip(task) {
   const state = stateOf(task);
   const size = task.size === 'S' ? 'small' : task.size === 'L' ? 'large' : 'medium';
+  const label = state === 'm' && task.pr ? 'Merged' : state === 'm' && task.deliveredBy === 'maintainer'
+    ? 'Done by maintainer' : state === 'r' && task.pr?.draft ? 'Draft PR' : LABEL[state];
   const target = task.state === 'o' && responseTarget(task);
   const who = task.pr ? pullDetails(task)
     : task.claim ? `Claimed by ${esc(task.claim.who)}`
     : task.receipt?.handle ? `By ${esc(task.receipt.handle)}` : '';
-  return `<div class="tip-meta"><i aria-hidden="true" class="piece ${state}"></i><b>${LABEL[state]}</b> · ${size}</div>
+  return `<div class="tip-meta"><i aria-hidden="true" class="piece ${state}"></i><b>${label}</b> · ${size}</div>
     <strong id="piece-title">${esc(task.title)}</strong>
     ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
     ${target ? `<p>${esc(target)}</p>` : ''}

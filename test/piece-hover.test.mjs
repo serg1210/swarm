@@ -43,7 +43,7 @@ test('tip names who is on it', () => {
   assert.match(text(merged), /#7/);
   assert.match(text(merged), /alice/);
   assert.match(text(merged), /Merged/);
-  assert.match(text(pieceTip(tasks[1])), /In review/);
+  assert.match(text(pieceTip(tasks[1])), /Open PR/);
   assert.match(text(pieceTip(tasks[2])), /carol/);
 });
 

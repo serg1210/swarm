@@ -235,7 +235,7 @@ for (const size of [62, 1200]) {
     await board.open('', false, data);
     const row = page.locator('#project-rows .prow').filter({ hasText: 'Sample tools' });
     const strip = row.locator('.bar-sq');
-    await expect(row.locator('.progress-text')).toContainText(size / 2 + ' / ' + size + ' merged');
+    await expect(row.locator('.progress-text')).toContainText(size / 2 + ' / ' + size + ' done');
     expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= 24)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const target = strip.locator('input');
@@ -258,3 +258,35 @@ for (const size of [62, 1200]) {
     expect(board.launches).toEqual([]);
   });
 }
+
+test('project disclosure, active reports and GitHub totals stay distinct', async ({ page, board }) => {
+  const data = snapshot();
+  const when = new Date(Date.now() - 10000).toISOString();
+  const tasks = data.projects[0].tasks;
+  tasks.push({ ref: 'core/manual', title: 'Manual', state: 'done', deliveredBy: 'maintainer' },
+    { ref: 'core/built', title: 'Built', state: 'done' });
+  data.merges = { at: Date.now(), total: 123, tasks: [{ ref: 'core/built', n: 23, merged: when, who: 'dev' }] };
+  const user = { login: 'dev' };
+  data.activity.pulls.rows.push({ number: 41, created_at: when, user, state: 'open', head: { ref: 'swarm/core/first/1234abcd' } });
+  data.activity.comments.rows.push({ id: 3, user, created_at: when, updated_at: when, body: 'Swarm active core codex testing',
+    issue_url: 'https://api.github.com/repos/serg1210/swarm/issues/120' });
+  await board.open('', false, data);
+  const row = page.locator('.prow').filter({ hasText: 'Sample tools' });
+  await expect(row.locator('.progress-text')).toContainText('2 / 4 done');
+  await expect(row.locator('.breakdown')).toHaveText('1 merged · 1 by maintainer');
+  await expect(page.locator('#bar-pace')).toContainText('123 merged PRs');
+  await expect(page.locator('#report .ll-status')).toHaveText('Codex · testing');
+  const drawer = page.locator('.drawer');
+  await expect(drawer.locator('.running')).toBeVisible();
+  await row.locator('.pname').click();
+  await expect(drawer).toHaveCount(0);
+  await row.locator('.pr-count').click();
+  await expect(drawer.locator('.assignment')).toHaveCount(1);
+  await expect(drawer.locator('a')).toHaveAttribute('href', 'https://github.com/serg1210/swarm/pull/41');
+  await drawer.locator('[data-locate]').click();
+  await expect(page.locator('#piece-title')).toHaveText('Initial task');
+  await page.keyboard.press('Escape');
+  await page.locator('#project-search').fill('Communications');
+  await expect(drawer).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

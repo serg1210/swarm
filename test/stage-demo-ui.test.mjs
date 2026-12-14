@@ -15,7 +15,7 @@ test('stages precede the escaped title in Versions and Vision, with the demo mar
     for (const html of [versions({ stage, demo }), visionView(project({ stage, demo }))]) {
       assert.ok(html.includes(label + '</span> <b>Level &lt;1&gt;</b>'));
       assert.match(html, /Unverified demo · <a href="https:\/\/example.org\/demo\?a=1&amp;b=2" rel="noopener">Try it<\/a>/);
-      assert.match(html, /2\/2 merged/);
+      assert.match(html, /2\/2 done/);
       assert.doesNotMatch(html, /Shipped|Available/);
     }
   }
