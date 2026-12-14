@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { run, which, ensureDir } from './util.mjs';
+import { run, which, ensureDir, removeTree } from './util.mjs';
 
 export async function pickSandbox({ requested = 'auto', project } = {}) {
   if (requested !== 'auto') return requested;
@@ -181,6 +181,6 @@ export async function runSandboxed(command, { workDir, mode, project, timeoutMs 
     }
     return { ...res, sandbox: mode };
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   }
 }

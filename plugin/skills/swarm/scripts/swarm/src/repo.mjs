@@ -3,7 +3,7 @@
 // maintainers' merged versions.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, must, run } from './util.mjs';
+import { SWARM_HOME, ensureDir, must, run, readJson } from './util.mjs';
 import { git } from './verify.mjs';
 import { loadProjects } from './project.mjs';
 import { stageRelease } from './update.mjs';
@@ -62,19 +62,72 @@ export async function syncMirror(repo) {
   return { dir, branch, base, projects: loadProjects(dir) };
 }
 
+const STALE_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Remove work directories in `parent` untouched for a week that no held submission and no active
+ * connector session still uses: failed runs leave theirs for inspection. Fewer neighbours also
+ * keep the Codex profile, which closes each of them by name, small.
+ */
+export function pruneWork(parent, { home = SWARM_HOME, now = Date.now() } = {}) {
+  const inUse = new Set();
+  for (const [sub, live] of [['outbox', () => true], ['sessions', (e) => e.status === 'active']]) {
+    const d = path.join(home, sub);
+    for (const f of fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith('.json')) : []) {
+      const e = readJson(path.join(d, f), null);
+      if (typeof e?.workDir === 'string' && live(e)) inUse.add(path.resolve(e.workDir));
+    }
+  }
+  for (const name of fs.existsSync(parent) ? fs.readdirSync(parent) : []) {
+    const p = path.resolve(parent, name); // inUse holds absolute paths, even when SWARM_HOME is relative
+    try {
+      if (!inUse.has(p) && now - fs.statSync(p).mtimeMs > STALE_MS) fs.rmSync(p, { recursive: true, force: true });
+    } catch {} // gone already, or not ours to remove: leave it
+  }
+}
+
 /** Fresh clone for one unit of work. Agents never run inside the mirror or the user's own repos. */
 export async function makeWorkDir(repo, mirror, { name, commit, branch }) {
   const dir = path.join(SWARM_HOME, 'work', repo.slug, `${name}-${Date.now().toString(36)}`);
+  pruneWork(path.dirname(dir));
   ensureDir(path.dirname(dir));
   await must('git', ['clone', '--quiet', '--no-checkout', mirror.dir, dir]);
   await git(dir, ['remote', 'set-url', 'origin', repo.url]);
   await git(dir, branch ? ['checkout', '--quiet', '-b', branch, commit] : ['checkout', '--quiet', '--detach', commit]);
+  const links = await linksOutside(dir);
+  if (links.length) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw new Error(`Refusing to work on ${repo.github || repo.url} at ${String(commit).slice(0, 12)}: ${links.map((f) => `\`${f}\``).join(', ')} ${links.length > 1 ? 'are symlinks' : 'is a symlink'} pointing outside the clone, which would let the agent read or write files there. A maintainer needs to remove ${links.length > 1 ? 'them' : 'it'}.`);
+  }
   const email = await run('git', ['config', 'user.email'], { cwd: dir });
   if (!email.stdout.trim()) {
     await git(dir, ['config', 'user.email', 'swarm-worker@users.noreply.github.com']);
     await git(dir, ['config', 'user.name', 'Swarm worker']);
   }
   return dir;
+}
+
+/**
+ * Tracked symlinks in the checkout `dir` whose target, resolved, is outside it. A repository can
+ * commit `notes -> ~/.ssh/id_ed25519`; not every runner's file tools follow links to check.
+ */
+export async function linksOutside(dir) {
+  const root = fs.realpathSync(dir);
+  const files = (await git(dir, ['ls-files', '-s', '-z'])).split('\0').filter((l) => l.startsWith('120000 ')).map((l) => l.slice(l.indexOf('\t') + 1));
+  return files.filter((f) => {
+    const link = path.join(root, f);
+    let target;
+    try {
+      target = fs.realpathSync(link);
+    } catch {
+      try {
+        target = path.resolve(path.dirname(link), fs.readlinkSync(link)); // dangling: where a write would go
+      } catch {
+        return true;
+      }
+    }
+    return target !== root && !target.startsWith(root + path.sep);
+  });
 }
 
 /**

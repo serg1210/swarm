@@ -107,8 +107,7 @@ export function setupHelp(doc, nav) {
   const share = $('share-help');
   let result;
   const buttons = $('help-actions');
-  run.disabled = share.disabled = false;
-  $('first-task').addEventListener('click', async event => {
+  $('first-task')?.addEventListener('click', async event => {
     const button = event.target.closest('button[data-preview],button[data-review],button[data-discover]');
     if (!button) return;
     const { preview, review } = button.dataset;
@@ -128,6 +127,8 @@ export function setupHelp(doc, nav) {
       note.select();
     }
   });
+  if (!run) return;
+  run.disabled = share.disabled = false;
   if (!nav.share) {
     share.textContent = 'Copy invite';
     $('send-result').textContent = 'Copy my result';

@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [browser, inspector, receipts, repomix, osv, semver]
+        tool: [browser, inspector, receipts, osv, semver]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,12 +55,6 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
           npm run smoke
-      - name: Check the optional outline against real Repomix
-        if: matrix.tool == 'repomix'
-        run: |
-          npm ci --prefix tools/repomix --ignore-scripts --no-fund --no-audit
-          node --test test/context.test.mjs
-          node tools/repomix/smoke.mjs "$GITHUB_WORKSPACE/tools/repomix/node_modules/repomix/bin/repomix.cjs"
       - name: Confirm that a new finding fails and an unchanged one passes
         if: matrix.tool == 'osv'
         run: node tools/osv/smoke.mjs

@@ -69,6 +69,7 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
       ms: Date.now() - started,
       outputSha256: sha256(output),
       tail: tail(output, 60),
+      failures: tapFailures(output),
     });
     if (res.code !== 0 || res.timedOut) break;
   }
@@ -107,10 +108,33 @@ export async function practiceReport(cwd, { base, work, task }, lookup) {
   return checkPractices({ changes, files: inputs.files, task, registry });
 }
 
+/** Each TAP `not ok` line with its error, location and values, so a failing test is named even when the tail misses it. */
+export function tapFailures(output, max = 10) {
+  const out = [];
+  let block = null, keyIndent = 0, keep = false;
+  for (const line of output.split('\n')) {
+    const indent = line.search(/\S/);
+    if (/^\s*not ok \d+ /.test(line)) {
+      if (out.length >= max) break;
+      out.push((block = [line]));
+      keyIndent = indent + 2;
+    } else if (block) {
+      if (indent >= 0 && indent < keyIndent) block = null; // the YAML block ended
+      else {
+        if (indent === keyIndent) keep = /^\s*(error|location|expected|actual|code):/.test(line);
+        // Locations keep the file and its folder: the absolute path names the machine's user, and notes are public.
+        if (keep && block.length < 30) block.push(line.replace(/^(\s*location: ')[^']*?([^/']+\/[^/']+')$/, '$1$2'));
+      }
+    }
+  }
+  return out.map((b) => b.join('\n')).join('\n');
+}
+
 export function describeFailure(verify) {
   const failed = verify.results.find((r) => r.exit !== 0);
   if (!failed) return '';
-  return `Verify step "${failed.name}" (${failed.run}) exited ${failed.exit}.\n\n${failed.tail}`;
+  const failures = failed.failures ? `Failing tests:\n${failed.failures}\n\n` : '';
+  return `Verify step "${failed.name}" (${failed.run}) exited ${failed.exit}.\n\n${failures}${failed.tail}`;
 }
 
 export async function isAncestor(cwd, ancestor, descendant) {

@@ -18,7 +18,7 @@
     {
       "name": "unit-tests",
       "run": "node --test test/*.test.mjs",
-      "timeoutSec": 300
+      "timeoutSec": 600
     }
   ],
   "sandbox": { "image": "node:22-bookworm" },

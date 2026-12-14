@@ -16,7 +16,8 @@ function board({ conflicts, retire = async () => ({ where: 'pr' }) }) {
     fetchSubmission: async () => { calls.fetch++; throw new Error('fetched'); },
   };
 }
-const ctx = (b) => ({ board: b, mirror: { projects: [{ id: 'core', review: { quorum: 1 } }] }, config: {} });
+// The mock stops at fetchSubmission, before any code runs. Skip host sandbox discovery.
+const ctx = (b) => ({ board: b, mirror: { projects: [{ id: 'core', review: { quorum: 1 } }] }, config: { sandbox: 'docker' } });
 
 test('a conflicting submission is closed and nothing else is spent on it', async () => {
   const b = board({ conflicts: async () => true });

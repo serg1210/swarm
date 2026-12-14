@@ -489,6 +489,14 @@ export const TOOLS = [
     },
   },
   {
+    name: 'swarm_pulse',
+    description: 'Refresh the signed writing status for this active GitHub task once per minute while working. Never extends the claim.',
+    inputSchema: S({ session: SESSION }, ['session']),
+    async run(a) {
+      return sessions.pulseSession(a.session, { identity: await identity() });
+    },
+  },
+  {
     name: 'swarm_list',
     description: 'List files in the session\'s clone, optionally under a directory.',
     inputSchema: S({ session: SESSION, path: str('Directory to list, relative to the repository root. Omit for everything.') }, ['session']),

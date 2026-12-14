@@ -194,6 +194,7 @@ test('connector mode: abandoning releases the claim; an unfinished session is re
   const c = connect('host');
   const begun = await c.call('swarm_begin', { repo: remote, task: 'demo/two' });
   assert.equal(refs('refs/swarm/claims').length, 1);
+  assert.deepEqual(await c.call('swarm_pulse', { session: begun.session }), { github: false });
   const again = await c.call('swarm_begin', { repo: remote, task: 'demo/three' });
   assert.equal(again.resumed, true);
   assert.equal(again.session, begun.session);
@@ -259,6 +260,21 @@ test('shell mode: an agent with its own tools edits the clone, Swarm verifies an
   assert.match(begun.json.instructions, /task finish --session/);
   assert.match(begun.json.instructions, /You may run the verify steps yourself/);
 
+  // An agent that commits on its own, even on another branch, gets a recoverable failure naming
+  // the way back, and following it word for word keeps the change.
+  const work = begun.json.workDir;
+  sh('git', ['checkout', '-qb', 'side'], work);
+  fs.writeFileSync(path.join(work, 'src/two.mjs'), 'export const two = () => 2;\n');
+  sh('git', ['add', '-A'], work);
+  sh('git', ['commit', '-qm', 'agent commit'], work);
+  const committed = swarm(['task', 'finish', '--session', begun.json.session, '--summary', 'x']);
+  assert.equal(committed.code, 1, committed.err);
+  assert.equal(committed.json.failedStep, 'policy');
+  const advice = [...committed.json.problem.matchAll(/`git ([^`]+)`/g)].map((m) => m[1].split(' '));
+  assert.deepEqual(advice.map((a) => a[0]), ['reset', 'checkout'], committed.json.problem);
+  for (const args of advice) sh('git', args, work);
+  assert.equal(fs.readFileSync(path.join(work, 'src/two.mjs'), 'utf8'), 'export const two = () => 2;\n');
+
   // Editing a protected file directly is caught by the policy check at the end.
   fs.writeFileSync(path.join(begun.json.workDir, 'check.mjs'), 'process.exit(0)\n');
   const bad = swarm(['task', 'finish', '--session', begun.json.session, '--summary', 'x']);
@@ -266,13 +282,13 @@ test('shell mode: an agent with its own tools edits the clone, Swarm verifies an
   assert.equal(bad.json.failedStep, 'policy');
 
   sh('git', ['checkout', 'HEAD', '--', 'check.mjs'], begun.json.workDir); // undo the edit, as an agent would
-  fs.writeFileSync(path.join(begun.json.workDir, 'src/two.mjs'), 'export const two = () => 2;\n');
   const good = swarm(['task', 'finish', '--session', begun.json.session, '--summary', 'Added src/two.mjs.']);
   assert.equal(good.code, 0, good.err);
   assert.equal(good.json.ok, true);
   assert.equal(good.json.sandbox, 'cloud-vm');
 
   const [branch] = refs('refs/heads/swarm').filter((r) => r.includes('/two/'));
+  assert.equal(sh('git', ['show', `${branch}~1:src/two.mjs`], remote), 'export const two = () => 2;\n'); // the committed change survived
   const receiptFile = sh('git', ['diff', '--name-only', `${branch}~1`, branch], remote).trim();
   const receipt = JSON.parse(sh('git', ['show', `${branch}:${receiptFile}`], remote));
   assert.equal(receipt.agent.runner, 'shell:cloud-session');

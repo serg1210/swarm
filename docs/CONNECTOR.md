@@ -74,6 +74,7 @@ Optional `agent` and `model` values on `swarm_begin` are self-reported.
 | `swarm_write` | `session`, `path`, `content` | Creates or overwrites a file. |
 | `swarm_edit` | `session`, `path`, `old_text`, `new_text` | Replaces exact text. It must occur once unless `replace_all` is set. |
 | `swarm_delete` | `session`, `path` | Deletes a file. |
+| `swarm_pulse` | `session` | Refreshes the signed writing update on an active GitHub task. Call once a minute during editing. The claim expiry stays fixed. |
 | `swarm_finish` | `session`, `summary` | Checks policy and runs sandboxed verification. On success it signs a receipt and submits the change. |
 | `swarm_abandon` | `session` | Releases the task without submitting. |
 

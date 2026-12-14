@@ -25,6 +25,19 @@ specify the editable files, reproduce an offline test and agree on a reviewer.
 Each candidate is a draft. Listing the project is a separate decision. If the
 project already uses Swarm, inspect it with `swarm tasks --repo owner/name`.
 
+### Give contributors a starting point
+
+Check the README and agent instructions for the Swarm protocol. If absent,
+include this line in the README and AGENTS.md in your reviewed setup PR.
+
+> **Start here.** This repository uses the [Swarm protocol](https://github.com/serg1210/swarm/blob/main/SWARM.md). Read it before coding.
+
+When ready tasks exist, maintainer `swarm sync` checks the published instructions
+and trusted issues and opens a Start here issue if needed. Closing that guide
+suppresses recreation. New task logs also link to the protocol. For older tasks
+without a reference, the first worker includes it in its signed claim. Neither
+a preview nor a volunteer run rewrites existing repository files.
+
 ### Prepare a setup proposal
 
 For a JavaScript project with `npm test` as its only detected check, a GitHub
@@ -275,19 +288,10 @@ Swarm submissions, `swarm ci` independently checks the work commit offline.
 A new disallowed dependency or a malformed npm manifest fails. Missing test changes
 produce a warning. Other supported manifests require human review.
 
-For public packages a maintainer can add this step after the two checkouts and
-before running any pull request code in `swarm-verify.yml`. It sends up to 32
-distinct changed npm package names to the public registry. Omit it if any of those
-names could be private. The condition keeps ordinary pull requests and pushes
-outside the signed submission check.
-
-```yaml
-- name: Check declared dependencies against npm
-  if: github.event_name == 'pull_request' && startsWith(github.event.pull_request.title, '[swarm] ')
-  env:
-    BASE_SHA: ${{ github.event.pull_request.base.sha }}
-  run: node base/bin/swarm.mjs practices --cwd pr --base "$BASE_SHA"
-```
+For public packages, pass `--registry public` to `swarm ci` to check both ordinary
+and signed pull requests. Swarm enables this only on its own public repository.
+The verifier queries up to 32 distinct added or changed npm names before running
+PR code. Use the default `--registry off` if names could be private.
 
 Run `swarm practices --base <sha> --head <sha> --json` for a signed two-commit
 submission. The head defaults to HEAD. A deprecated exact version fails. An older
