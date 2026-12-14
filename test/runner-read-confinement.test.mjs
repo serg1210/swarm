@@ -133,6 +133,19 @@ test('week-old work directories are pruned, except held submissions and active s
   assert.deepEqual(fs.readdirSync(parent).sort(), ['fresh', 'held', 'session']);
 });
 
+test('pruning keeps a held submission when the work folder is given as a relative path', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-prune-rel-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const held = path.join(home, 'work', 'slug', 'held');
+  fs.mkdirSync(held, { recursive: true });
+  const week = new Date(Date.now() - 8 * 24 * 3_600_000);
+  fs.utimesSync(held, week, week);
+  fs.mkdirSync(path.join(home, 'outbox'));
+  fs.writeFileSync(path.join(home, 'outbox', 'a.json'), JSON.stringify({ workDir: held }));
+  pruneWork(path.relative(process.cwd(), path.join(home, 'work', 'slug')), { home });
+  assert.ok(fs.existsSync(held));
+});
+
 test('the Claude runner keeps its file tools inside the working directory', () => {
   // --restricted confines Read, Glob and Grep to the working directories; no --add-dir widens them.
   for (const readOnly of [false, true]) {

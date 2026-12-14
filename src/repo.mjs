@@ -79,7 +79,7 @@ export function pruneWork(parent, { home = SWARM_HOME, now = Date.now() } = {}) 
     }
   }
   for (const name of fs.existsSync(parent) ? fs.readdirSync(parent) : []) {
-    const p = path.join(parent, name);
+    const p = path.resolve(parent, name); // inUse holds absolute paths, even when SWARM_HOME is relative
     try {
       if (!inUse.has(p) && now - fs.statSync(p).mtimeMs > STALE_MS) fs.rmSync(p, { recursive: true, force: true });
     } catch {} // gone already, or not ours to remove: leave it
