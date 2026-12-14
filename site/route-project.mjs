@@ -11,3 +11,8 @@ export function routeProject(search, entries, runner) {
   const command = targetCommand({ ...choice, runner });
   return command ? { ...choice, command } : null;
 }
+
+// The listed project for this repository that still has open tasks, if any.
+export const openProject = (projects, repo, id) => (projects || []).find(p =>
+  p?.repo?.toLowerCase() === repo?.toLowerCase() && p.repoId === id && p.available === true &&
+  Array.isArray(p.tasks) && p.tasks.some(t => t?.state === 'open'));

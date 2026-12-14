@@ -624,6 +624,7 @@ input, textarea { min-width: 0; }
       <p id="proposal-status" role="status"></p>
       <code hidden id="share-project"></code></div>
     <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener noreferrer">Review proposal on GitHub</a>
+    <a class="btn quiet sm" href="./launch.html" id="launch-kit" hidden>Create launch kit</a>
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
@@ -850,7 +851,7 @@ input, textarea { min-width: 0; }
     "./proposal-record.mjs": "./proposal-record.mjs?v=8328fb2d86de",
     "./proposal-repo.mjs": "./proposal-repo.mjs?v=a7bbf3aa1e8b",
     "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
-    "./route-project.mjs": "./route-project.mjs?v=0753ba320976",
+    "./route-project.mjs": "./route-project.mjs?v=eb58689b1613",
     "./search.mjs": "./search.mjs?v=478c98f7921d",
     "./story.mjs": "./story.mjs?v=9714fa5b999b",
     "./stream.mjs": "./stream.mjs?v=8389880f9887",
@@ -869,7 +870,7 @@ input, textarea { min-width: 0; }
   import { followTip } from './position.mjs';
   import { resumeSelection } from './join-resume.mjs';
   import { makeLauncher } from './join-launch.mjs';
-  import { routeProject } from './route-project.mjs';
+  import { routeProject, openProject } from './route-project.mjs';
   import { taskLink, resolveTarget } from './target-links.mjs';
   import { validRepo, runnerLabels } from './target-command.mjs';
   import { activityFor } from './target-activity.mjs';
@@ -1767,7 +1768,15 @@ input, textarea { min-width: 0; }
       $('repo-link').textContent = result.repo;
       const identity = metadata?.default_branch ? '&repositoryId=' + result.id : '';
       $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo) + identity;
+      const launch = new URLSearchParams({ project: result.repo, repositoryId: String(result.id) });
+      if (goal.value?.trim() && goal.value.trim().length <= 60) launch.set('scope', goal.value.trim());
+      const match = openProject(S.data?.projects, result.repo, result.id);
+      $('launch-kit').href = './launch.html?' + launch;
+      $('launch-kit').hidden = !match;
       $('project-preview').hidden = false;
+      if (location.hash === '#project-preview' && params.get('project') === result.repo) {
+        ($('row-' + match?.key) || $('project-preview')).scrollIntoView({ block: 'center' });
+      }
       $('add-msg').textContent = '';
       projectAddress(result.repo);
     } finally {
