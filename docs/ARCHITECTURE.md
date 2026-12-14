@@ -84,6 +84,11 @@ rejected submissions (3 unless the manifest says otherwise) the task is shown as
 no longer offered, because more attempts would likely spend quota the same way. A maintainer
 fixes the task and runs `swarm reopen <project/task>`.
 
+A submission is verified on the base it was built on. When that base is older than the branch it
+merges into, the merge pass runs the task's checks again on the merged branch, since two changes
+can each pass alone and break together. If they fail, `swarm maintain` stops merging and says
+which task to fix or revert.
+
 A project can ask for more approvals on sensitive paths with `review.tiers` in its manifest: a
 change needs the largest quorum among the base and every tier whose paths it touches
 (`src/quorum.mjs`). This project asks for two different approving workers on the sandbox, the

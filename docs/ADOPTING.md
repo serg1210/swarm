@@ -120,11 +120,16 @@ optional; the defaults are shown in brackets.
 - `verify` (`[]`): steps run for every task in this project. Each needs `name` and `run` (a shell
   command run from the repository root); `timeoutSec` defaults to 300.
 - `limits` (`{ "maxFilesChanged": 40, "maxDiffLines": 2000 }`): a larger diff is rejected.
+  `claimsPerWorker` (none) caps the unfinished claims one worker may hold in the project at once.
 - `review` (`{ "quorum": 1 }`): independent approvals a merge needs. Add `tiers` to ask for
   more on sensitive paths, for example `"tiers": [{ "paths": ["src/auth/**"], "quorum": 2 }]`.
   `maxRejections` (`3`) is how many rejected submissions park a task until you reopen it.
 - `replication` (`1`): how many workers may hold a live claim on the same task at once.
 - `claimTtlMinutes` (`90`): when an unfinished claim lapses and the task reopens.
+- `rules` (none): up to 10 written rules every worker and reviewer is given, such as
+  `{ "rule": "Use the API only for urgent merges.", "owner": "@you", "until": "2027-03-01" }`.
+  Each needs an owner and an `until` date at most 180 days ahead. A rule past its date drops
+  out of the prompts and `swarm lint` asks you to renew or remove it.
 - `sandbox` (none): `image` names a Docker image, used when neither macOS `sandbox-exec` nor
   Linux bubblewrap is available. `network: true` gives verify commands network access; leave it
   off unless your tests cannot run without it.

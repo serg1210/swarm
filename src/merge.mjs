@@ -11,10 +11,15 @@
 // unless the project sets "review": { "ownerMayApprove": true } and the worker merging is the
 // one who submitted it. Merging needs push access, so in practice that is a maintainer.
 //
+// After the merge, when the submission was built on an older base than the branch it lands on,
+// its checks run again on the merged branch: two changes can each pass alone and break together.
+// A failure comes back as `regression`, and `swarm maintain` stops merging until a person looks.
+//
 // A rejected submission can never be merged, and while it stays open it holds its task. The
 // maintainer's pass therefore withdraws it (withdrawIfRejected), which opens the task again.
-import { step, ok, fail, log, c, removeTree } from './util.mjs';
-import { describeFailure } from './verify.mjs';
+import { step, ok, warn, fail, log, c, removeTree } from './util.mjs';
+import { git, describeFailure, runVerify } from './verify.mjs';
+import { makeWorkDir, syncMirror } from './repo.mjs';
 import { verifyDoc } from './identity.mjs';
 import { reverify, tallyReviews } from './review.mjs';
 import { requiredQuorum, maxRejections, ownerMayApprove } from './quorum.mjs';
@@ -26,6 +31,7 @@ const selfCounts = (ctx, receipt, project) => ownerMayApprove(project) && receip
 export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = false, runChecks = true }) {
   const head = await ctx.board.fetchSubmission(sub);
   if (head !== sub.head) return { merged: false, waiting: true, reason: 'The submission changed. It needs a fresh review.' };
+  const tip = (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
   if (runChecks) step(`Re-verifying ${sub.taskRef} (${sub.id}) in ${sandbox} sandbox`);
   const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox, runChecks });
   if (r.workDir) removeTree(r.workDir);
@@ -48,7 +54,24 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
   const merged = await ctx.board.merge(sub);
   if (merged.merged === false) return merged;
   ok(`Merged ${sub.taskRef} → ${merged.where}`);
-  return { merged: true };
+  if (r.base === tip) return { merged: true }; // the merged tree is the one just verified
+  // The merge stands either way; a check that cannot run is no proof of a regression.
+  const regression = await verifyMerged(ctx, r, sandbox).catch((e) => (warn(`Could not check ${ctx.mirror.branch} after the merge: ${e.message.split('\n')[0]}`), null));
+  if (regression) fail(`${sub.taskRef} was verified on an older base, and its checks fail on ${ctx.mirror.branch} after the merge:\n${regression}`);
+  return regression ? { merged: true, regression } : { merged: true };
+}
+
+/** Run the merged task's checks on the branch as it is now. Returns the failure text, or null. */
+export async function verifyMerged(ctx, r, sandbox) {
+  Object.assign(ctx.mirror, await syncMirror(ctx.repo));
+  step(`Checking ${ctx.mirror.branch} after the merge`);
+  const workDir = await makeWorkDir(ctx.repo, ctx.mirror, { name: `merged-${r.project.id}-${r.task.id}`, commit: ctx.mirror.base });
+  try {
+    const v = await runVerify(r.project, r.task, { workDir, sandbox, onStep: (s) => step(`  ${s.name}: ${c.dim(s.run)}`) });
+    return v.ok ? null : describeFailure(v);
+  } finally {
+    removeTree(workDir);
+  }
 }
 
 /**

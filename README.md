@@ -166,6 +166,10 @@ maintainer cuts with each release, under `plugin/skills/swarm/scripts/swarm`), S
 skill instructions. Nothing to reinstall. To stay on the installed version, set
 `"autoUpdate": false` in `~/.swarm/config.json` or `SWARM_NO_AUTO_UPDATE=1`.
 
+To spend less on small work, `"modelBySize": { "S": "haiku" }` in the same file picks the model
+per task size. Reviews and tasks of other sizes keep `model` (or the agent CLI's default), and
+`--model` overrides both.
+
 ## You choose where your quota goes
 
 ```bash

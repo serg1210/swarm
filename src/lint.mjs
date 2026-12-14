@@ -2,11 +2,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter, matchesAny } from './util.mjs';
-import { ALWAYS_PROTECTED, reviewTarget, loadProjects, completedTasks } from './project.mjs';
+import { ALWAYS_PROTECTED, reviewTarget, loadProjects, completedTasks, MAX_RULES, MAX_RULE_DAYS } from './project.mjs';
 import { deliveryProblem } from './delivery.mjs';
 import { isoDate, validMove } from './promise.mjs';
 
-const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
+const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones', 'rules']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
 const SIZES = new Set(['S', 'M', 'L']);
 const STAGES = ['playable', 'vertical-slice', 'alpha', 'beta', '1.0'];
@@ -115,6 +115,9 @@ function lintManifest(manifest, file, problems) {
     if (!KNOWN_KEYS.has(key)) problems.push({ file, problem: `unknown key "${key}"` });
   }
   if (manifest.vision !== undefined && typeof manifest.vision !== 'string') problems.push({ file, problem: 'vision must be a string' });
+  lintRules(manifest.rules, file, problems);
+  const cap = manifest.limits?.claimsPerWorker;
+  if (cap !== undefined && !(Number.isInteger(cap) && cap >= 1)) problems.push({ file, problem: 'limits.claimsPerWorker must be a whole number of at least 1' });
   if (!Array.isArray(manifest.verify) || manifest.verify.length === 0) {
     problems.push({ file, problem: 'no verify steps' });
     return;
@@ -123,6 +126,25 @@ function lintManifest(manifest, file, problems) {
     if (!v || typeof v !== 'object') return problems.push({ file, problem: `verify[${i}] must be an object with name and run` });
     if (!v.name) problems.push({ file, problem: `verify[${i}] is missing "name"` });
     if (!v.run) problems.push({ file, problem: `verify[${i}] is missing "run"` });
+  });
+}
+
+/** Every rule has an owner and a sunset date within MAX_RULE_DAYS, and there are at most MAX_RULES. */
+function lintRules(rules, file, problems, now = new Date()) {
+  if (rules === undefined) return;
+  if (!Array.isArray(rules)) return problems.push({ file, problem: 'rules must be a list' });
+  if (rules.length > MAX_RULES) problems.push({ file, problem: `${rules.length} rules; a project keeps at most ${MAX_RULES}, so retire one before adding another` });
+  const today = now.toISOString().slice(0, 10);
+  const latest = new Date(now.getTime() + MAX_RULE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  rules.forEach((r, i) => {
+    const at = `rules[${i}]`;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return problems.push({ file, problem: `${at} must be an object with rule, owner and until` });
+    if (typeof r.rule !== 'string' || !r.rule.trim()) problems.push({ file, problem: `${at} is missing "rule"` });
+    else if (r.rule.trim().length > 200) problems.push({ file, problem: `${at} is longer than 200 characters` });
+    if (typeof r.owner !== 'string' || !r.owner.trim()) problems.push({ file, problem: `${at} needs an owner who answers for it` });
+    if (!isoDate(r.until) || r.until.length !== 10) problems.push({ file, problem: `${at} needs an "until" date (YYYY-MM-DD) when it lapses` });
+    else if (r.until < today) problems.push({ file, problem: `${at} lapsed on ${r.until}: renew it with a new date or remove it` });
+    else if (r.until > latest) problems.push({ file, problem: `${at} runs past ${latest}; a rule lasts at most ${MAX_RULE_DAYS} days before someone renews it` });
   });
 }
 

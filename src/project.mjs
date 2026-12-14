@@ -55,6 +55,21 @@ export function loadProject(root, id) {
   return project;
 }
 
+// Project rules: "rules": [{ "rule": "...", "owner": "@login", "until": "2027-03-01" }]. A rulebook
+// only grows, so each rule needs a named owner and a sunset date, and a project keeps at most
+// MAX_RULES: adding one means retiring or renewing another. Expired rules drop out by themselves.
+export const MAX_RULES = 10;
+export const MAX_RULE_DAYS = 180;
+
+/** The rules still in force today, as the prompts show them. Lint reports the ones left out. */
+export function activeRules(project, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  return (Array.isArray(project?.rules) ? project.rules : [])
+    .filter((r) => typeof r?.rule === 'string' && r.rule.trim() && typeof r.owner === 'string' && r.owner.trim() && typeof r.until === 'string' && r.until >= today)
+    .slice(0, MAX_RULES)
+    .map((r) => r.rule.trim().replace(/\s+/g, ' '));
+}
+
 /** A task can advertise a response target. It grants no review or approval rights. */
 export function reviewTarget(meta, report) {
   const hasLogin = Object.hasOwn(meta, 'reviewer');

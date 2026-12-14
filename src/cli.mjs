@@ -13,7 +13,7 @@ import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
 import { projectHtml } from './project-app.mjs';
 import { runResult } from './run-result.mjs';
-import { workOn, openTasks } from './worker.mjs';
+import { workOn, openTasks, atClaimQuota } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
@@ -235,11 +235,12 @@ async function context(args, { needsIdentity = true, repoSpec } = {}) {
   return { config, identity, repo, mirror, board };
 }
 
-async function runOptions(args, config, project) {
+async function runOptions(args, config, project, task) {
   const requested = args['unsafe-no-sandbox'] ? 'none' : args.sandbox || config.sandbox || 'auto';
   return {
     sandbox: await pickSandbox({ requested, project }),
-    model: args.model || config.model,
+    // "modelBySize": { "S": "haiku" } routes small tasks to a cheaper model; reviews pass no task and keep the default.
+    model: args.model || config.modelBySize?.[task?.size] || config.model,
     effort: args.effort,
     budgetUsd: Number(args['budget-usd'] ?? config.budgetUsd ?? 3),
     attempts: Number(args.attempts ?? 2),
@@ -548,6 +549,11 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
       }
       const res = await mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
       if (res.merged) done.merged++;
+      if (res.regression) {
+        done.regression = sub.taskRef;
+        warn(`Stopping: ${ctx.mirror.branch} fails ${sub.taskRef}'s checks after merging it. Fix or revert it before merging more.`);
+        break;
+      }
       else if (res.rejected && !args['dry-run'] && (await withdrawIfRejected(ctx, sub, res)).withdrawn) done.closed++;
       else {
         warn(`${sub.taskRef} (${sub.id}): ${res.reason.split('\n')[0]}`);
@@ -1185,14 +1191,14 @@ const commands = {
         first = false;
         const claims = await here.board.claims(here.mirror.projects);
         const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-        const candidates = rows.filter((r) => r.state === 'open' && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
+        const candidates = rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims) && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
           warn(args.task ? (total.submitted + total.failed + total.held ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
           break;
         }
         // Prefer the current release, features in progress and smaller tasks.
         const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
-        const opts = await runOptions(args, here.config, pick.project);
+        const opts = await runOptions(args, here.config, pick.project, pick.task);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
         outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
@@ -1295,13 +1301,13 @@ const commands = {
       }
       const claims = await here.board.claims(here.mirror.projects);
       const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
+      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims) && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
       if (!candidates.length) {
         warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);
         break;
       }
       const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
-      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
+      const opts = { ...(await runOptions(args, here.config, pick.project, pick.task)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
       tried.add(pick.task.ref);
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
       total.runs++;
