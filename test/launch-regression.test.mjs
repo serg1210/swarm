@@ -9,7 +9,7 @@ import { projectLayers } from '../site/project-list.mjs';
 import { firstCard } from '../site/first.mjs';
 import { taskLink } from '../site/target-links.mjs';
 import { routeProject } from '../site/route-project.mjs';
-import { pairedLauncher, contribute } from '../site/join-project.mjs';
+import { pairedLauncher, contribute, pairFragment, forgetPair, openPaired } from '../site/join-project.mjs';
 import { assistantNote } from '../site/help.mjs';
 
 test('the website renders current GitHub activity and handles partial refreshes', () => {
@@ -135,4 +135,45 @@ test('an expired pairing says so', async () => {
   } finally {
     console.error = original;
   }
+});
+
+test('a pairing survives a reload of the same task link until it is used or expires', async () => {
+  const state = new Map();
+  const tab = { getItem: k => state.get(k) ?? null, setItem: (k, v) => state.set(k, v), removeItem: k => state.delete(k) };
+  const hash = '#pair=5000.' + 'a'.repeat(64), search = '?task=core/a', now = 1_000_000;
+  assert.deepEqual(pairFragment(tab, hash, search, now), { hash, until: now + 600000 });
+  assert.equal(pairFragment(tab, '', search, now + 1000).hash, hash);
+  assert.equal(pairFragment(tab, '', '?task=core/b', now + 1000), null);
+  assert.equal(state.size, 1);
+  assert.equal(pairFragment(tab, '', search, now + 600000), null);
+  assert.equal(state.size, 0);
+  pairFragment(tab, hash, search, now);
+  forgetPair(tab);
+  assert.equal(pairFragment(tab, '', search, now), null);
+  // Blocked storage still allows the link that opened the page.
+  assert.equal(pairFragment(undefined, hash, search, now).hash, hash);
+  assert.equal(pairFragment(undefined, '', search, now), null);
+  // The local server answers 410 once the link is used or expired.
+  let gone = 0;
+  const used = pairedLauncher(hash, async () => ({ status: 410 }), assert.fail, () => gone++);
+  const choice = { repo: 'org/app', ref: 'core/a', runner: 'codex' };
+  assert.equal((await contribute(choice, [{ ...choice, state: 'open' }], true, used)).state, 'fallback');
+  assert.equal(gone, 1);
+});
+
+test('a paired task can start when the hourly GitHub read budget is used up', () => {
+  const p = { id: 'core', repo: 'org/app', availabilityKnown: false,
+    tasks: [{ ref: 'core/a', title: 'Fix A', state: 'u' }, { ref: 'core/b', title: 'Fix B', state: 'w' }] };
+  const panel = (project, paired) => projectLayers(project, { active: 'Contribute', picked: project.tasks[0].ref, runner: 'codex', paired });
+  assert.match(panel(p, false), /Checking task availability/);
+  assert.doesNotMatch(panel(p, false), /id="work"/);
+  assert.match(panel(openPaired(p, 'core/a'), true), /id="work"[^>]*Fix A/);
+  // Only the paired task opens, and stale evidence that a task is taken still wins.
+  assert.deepEqual(openPaired(p, 'core/a').tasks.map(t => t.state), ['o', 'w']);
+  assert.deepEqual(openPaired(p, 'core/b').tasks.map(t => t.state), ['u', 'w']);
+  const entry = q => [{ project: 'core', repo: 'org/app', available: true,
+    tasks: q.tasks.map(t => ({ repo: 'org/app', ref: t.ref, state: t.state === 'o' ? 'open' : 'unavailable' })) }];
+  const search = '?task=core/a&projectKey=org%2Fapp%23core';
+  assert.equal(routeProject(search, entry(p), 'codex'), null);
+  assert.equal(routeProject(search, entry(openPaired(p, 'core/a')), 'codex').ref, 'core/a');
 });

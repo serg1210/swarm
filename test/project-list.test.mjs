@@ -136,7 +136,8 @@ test('the deployed board waits for live data and keeps direct PR activity separa
   const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
   assert.match(page, /live: S.live, prsFresh: S.prs/);
   assert.match(page, /!S.live \? pending : firstCard/);
-  assert.match(page, /if \(!freshness\(samples\).live\) return render\(\)/);
+  // A paired start may use the snapshot for its own task only; the local start checks the board.
+  assert.match(page, /p === project \? openPaired\(p, S.pickedRef\) : p/);
   assert.match(page, /kind: 'opened'/);
   assert.match(page, /presence watch --agent codex/);
   assert.ok(page.includes("$('live').textContent = S.live ? 'Checked ' + age"));

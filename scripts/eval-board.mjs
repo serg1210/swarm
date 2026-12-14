@@ -29,6 +29,8 @@ get('dock').querySelector=()=>pane;
 
 document.hidden=false;
 Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null,setItem(){}}});
+const tab=new Map();
+Object.defineProperty(globalThis,'sessionStorage',{value:{getItem:k=>tab.get(k)??null,setItem:(k,v)=>tab.set(k,String(v)),removeItem:k=>tab.delete(k)}});
 Object.defineProperty(globalThis,'navigator',{value:{locks:{request:(k,fn)=>fn()}}});
 const data={generatedAt:new Date().toISOString(), recent:[], byProject:{},
  fame:[{handle:'past-builder', rank:1, tasks:1, linesChanged:12, costUsd:0, badges:[]}],
@@ -109,6 +111,7 @@ try {
   assert.match(get('stream').innerHTML,/step 1 of 5/);
   assert.equal(launches,0);
   assert.equal(location.hash,'');
+  assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);
   assert.match(get('dock').innerHTML,/Agree and start/);
   const timer = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...args) => ms === 60100 ? undefined : timer(fn,ms,...args);
@@ -116,6 +119,7 @@ try {
   await new Promise(resolve=>setImmediate(resolve));
   globalThis.setTimeout = timer;
   assert.equal(launches,1);
+  assert.equal(tab.size,0);
   assert.match(get('join-status').innerHTML,/Waiting for GitHub/);
   assert.doesNotMatch(get('dock').innerHTML,/Agree and start/);
   console.log('Paired page waited for consent, sent the selected Codex task once, and waited for GitHub.');

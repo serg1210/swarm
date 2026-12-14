@@ -260,7 +260,7 @@ function join(p, picked, runner, paired, result) {
     return task ? taskHeading(p, task) : `<p class="lead-s">${esc(destination)} · ${esc(picked)}</p>`;
   }
   if (p.available === false || !validRepo(destination)) return '<p class="pad">Project data unavailable. Check again later.</p>';
-  if (p.availabilityKnown === false) return `<p class="pad">Checking task availability on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
+  if (p.availabilityKnown === false && !paired) return `<p class="pad">Checking task availability on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
   const next = selectedTask(p, picked);
   const reset = picked ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
   const request = taskRequest(p.id, picked, destination);
