@@ -198,6 +198,8 @@ test('maintain: one agent re-tests, reviews and merges what another agent submit
   assert.match(other.out, /Merged demo\/add-thanks/);
   assert.match(other.out, /demo\/add-farewell .*not valid/s);
   assert.match(other.out, /1 reviewed, 1 merged/);
+  // A merge is counted once: never also as a failure.
+  assert.doesNotMatch(other.out, /add-thanks \(.*\): /);
   assert.match(sh('git', ['ls-tree', '-r', '--name-only', 'main'], remote), /src\/thanks\.mjs/);
 });
 

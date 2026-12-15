@@ -13,7 +13,7 @@ import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
 import { projectHtml } from './project-app.mjs';
 import { runResult } from './run-result.mjs';
-import { workOn, openTasks } from './worker.mjs';
+import { workOn, openTasks, atClaimQuota } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
@@ -39,7 +39,7 @@ import { receiptSamples, tokensBySize, dailyTokens, versionEffort, effortHours }
 import { deliveryState, changedContract } from './delivery.mjs';
 import { promisesKept } from './promise.mjs';
 import { milestoneNotes } from './release.mjs';
-import { lintRepo, overlapWarnings, agentOverlapWarnings } from './lint.mjs';
+import { lintRepo, overlapWarnings, agentOverlapWarnings, lapsedRuleWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -235,11 +235,12 @@ async function context(args, { needsIdentity = true, repoSpec } = {}) {
   return { config, identity, repo, mirror, board };
 }
 
-async function runOptions(args, config, project) {
+async function runOptions(args, config, project, task) {
   const requested = args['unsafe-no-sandbox'] ? 'none' : args.sandbox || config.sandbox || 'auto';
   return {
     sandbox: await pickSandbox({ requested, project }),
-    model: args.model || config.model,
+    // "modelBySize": { "S": "haiku" } routes small tasks to a cheaper model; reviews pass no task and keep the default.
+    model: args.model || (config.modelBySize && Object.hasOwn(config.modelBySize, task?.size ?? '') ? config.modelBySize[task.size] : undefined) || config.model,
     effort: args.effort,
     budgetUsd: Number(args['budget-usd'] ?? config.budgetUsd ?? 3),
     attempts: Number(args.attempts ?? 2),
@@ -547,6 +548,13 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
         justVerified = res.verdict === 'approve';
       }
       const res = await mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
+      if (res.regression) {
+        done.merged++;
+        done.regression = sub.taskRef;
+        process.exitCode = 1; // a scheduler sees the failure; the next pass would merge onto a broken branch
+        warn(`Stopping: ${ctx.mirror.branch} fails ${sub.taskRef}'s checks after merging it. Fix or revert it before merging more.`);
+        break;
+      }
       if (res.merged) done.merged++;
       else if (res.rejected && !args['dry-run'] && (await withdrawIfRejected(ctx, sub, res)).withdrawn) done.closed++;
       else {
@@ -1145,14 +1153,16 @@ const commands = {
     const list = targets(args, ctx.config);
     const start = Math.floor(Math.random() * list.length);
     let stop = false;
+    const broken = new Set(); // repositories whose branch a merge broke in this run: no more merges or work there
     for (let i = 0; i < list.length && !stop && total.submitted + total.failed + total.held < maxTasks; i++) {
       const target = list[(start + i) % list.length];
+      if (broken.has(target.repo)) continue;
       const here = i === 0 && list.length === 1 ? ctx : await context(args, { repoSpec: target.repo });
       showShipped(here, target, args);
       // Nobody's quota goes into a task whose result could not be submitted from here.
       const access = args['dry-run'] ? { ok: true } : await here.board.access({ prepare: true });
       if (!access.ok) {
-        idle = 'blocked';
+        if (idle !== 'regression') idle = 'blocked';
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
@@ -1164,6 +1174,12 @@ const commands = {
         const done = await maintainPass(here, runner, { ...args, force: false }, { projectId: target.project });
         total.costUsd += done.costUsd;
         total.reviewed += done.reviewed;
+        if (done.regression) {
+          warn(`Not starting new work: ${here.mirror.branch} is broken after merging ${done.regression}.`);
+          broken.add(target.repo);
+          idle = 'regression';
+          continue;
+        }
         const others = await here.board.otherPullRequests?.().catch(() => []);
         for (const pr of others || []) warn(`Waiting for you, not a Swarm submission: #${pr.number} ${pr.title} ${pr.url}`);
       } else {
@@ -1185,14 +1201,14 @@ const commands = {
         first = false;
         const claims = await here.board.claims(here.mirror.projects);
         const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-        const candidates = rows.filter((r) => r.state === 'open' && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
+        const candidates = rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, here.mirror.dir) && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
           warn(args.task ? (total.submitted + total.failed + total.held ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
           break;
         }
         // Prefer the current release, features in progress and smaller tasks.
         const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
-        const opts = await runOptions(args, here.config, pick.project);
+        const opts = await runOptions(args, here.config, pick.project, pick.task);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
         outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
@@ -1295,13 +1311,13 @@ const commands = {
       }
       const claims = await here.board.claims(here.mirror.projects);
       const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
+      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, here.mirror.dir) && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
       if (!candidates.length) {
         warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);
         break;
       }
       const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
-      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
+      const opts = { ...(await runOptions(args, here.config, pick.project, pick.task)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
       tried.add(pick.task.ref);
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
       total.runs++;
@@ -1380,6 +1396,7 @@ const commands = {
     if (!sub) throw new Error(`No open submission "${id}".`);
     const res = await mergeIfReady(ctx, sub, await mergeOptions(ctx, sub, args));
     if (!res.merged) throw new Error(res.reason);
+    if (res.regression) return void (process.exitCode = 1);
     const suggestion = mergeSuggestion(sub.taskRef, args);
     if (suggestion) log(suggestion);
   },
@@ -1412,7 +1429,7 @@ const commands = {
     const root = process.cwd();
     const problems = lintRepo(root);
     for (const p of problems) log(`${p.file}: ${p.problem}`);
-    const warnings = overlapWarnings(root);
+    const warnings = [...lapsedRuleWarnings(root), ...overlapWarnings(root)];
     if (args['ask-agent']) {
       const runner = await pickRunner(args, loadConfig());
       warnings.push(...(await agentOverlapWarnings(root, runner, {

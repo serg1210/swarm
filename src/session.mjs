@@ -17,7 +17,7 @@ import { pickSandbox } from './sandbox.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
 import { requiredQuorum } from './quorum.mjs';
-import { buildPrompt, openTasks, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
+import { buildPrompt, openTasks, atClaimQuota, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
 import { buildReport } from './report.mjs';
 
@@ -104,7 +104,7 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
       continue;
     }
     const claims = await board.claims(mirror.projects);
-    const open = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, taskRef, unpublished: board.unpublished, rejected: board.rejected }).filter((r) => r.state === 'open');
+    const open = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, taskRef, unpublished: board.unpublished, rejected: board.rejected }).filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, mirror.dir));
     if (!open.length) continue;
     const pick = open[Math.floor(Math.random() * open.length)];
     const branch = board.branchFor(pick.task);
