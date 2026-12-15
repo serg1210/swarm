@@ -100,5 +100,8 @@
     { "id": "1.1", "opened": "2026-12-12", "title": "v1.1 Ship day",
       "benefit": "A shipped version gets release notes and credits, and everyone who built it hears about it",
       "tasks": ["release-notes", "ship-notice", "stage-and-demo", "boost-effect", "nightly-digest"] }
+  ],
+  "rules": [
+    {"rule": "Change the wording of the review prompt in src/review.mjs only together with a new results file from eval/review.", "owner": "@serg1210", "until": "2027-06-01"}
   ]
 }

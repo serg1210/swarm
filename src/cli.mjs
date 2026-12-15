@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SWARM_HOME, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
 import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
-import { loadProjects, findTask, completedTasks } from './project.mjs';
+import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
 import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
@@ -22,10 +22,11 @@ import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
 import { pairTask } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
-import { pickTask } from './pick.mjs';
+import { pickTask, checkTier } from './pick.mjs';
 import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, medianUnitCost, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
-import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
+import { mergeIfReady, needsNoReview, withdrawIfRejected } from './merge.mjs';
+import { recheck } from './recover.mjs';
 import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
@@ -124,6 +125,8 @@ ${c.bold('Maintainer')}
   swarm maintain                                 for an agent on a schedule: re-test, review and merge open submissions,
                                                  and close rejected or conflicting ones so their tasks open again
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
+  swarm recover [--head <commit>] [--cwd <dir>]  after a merge: run the checks again, and if the merged task broke them
+                                                 print how to give it back (exit code 3)
   swarm merge <submission>                       re-verify, check review quorum, merge
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
@@ -138,6 +141,9 @@ ${c.bold('Options for run / review')}
   --project <id>                     only tasks from this project
   --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: first one installed)
   --model <name>                     model passed to the agent CLI
+  --tier <small|standard|frontier>   how capable your model is, for run and boost: small gets size S tasks and
+                                     skips the review a run does first, standard gets S and M, frontier
+                                     prefers the large ones (default: any task)
   --max-tasks <n>                    stop after n tasks (default 1)
   --budget-usd <n>                   API-equivalent spend cap per agent run (default 3)
   --attempts <n>                     agent attempts per task, with verifier feedback (default 2)
@@ -541,13 +547,24 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
         continue;
       }
       const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
-      if ((!sub.mine || ownerMayApprove(project)) && !(await alreadyReviewed(ctx, sub))) {
+      const review = async () => {
+        if ((sub.mine && !ownerMayApprove(project)) || (await alreadyReviewed(ctx, sub))) return;
         const res = await reviewSubmission({ ...ctx, runner, sub, opts: await runOptions(args, ctx.config, project) });
         done.costUsd += res.usage?.costUsd || 0;
         if (res.status === 'reviewed') done.reviewed++;
         justVerified = res.verdict === 'approve';
+      };
+      const merge = async () => mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
+      // A change the project merges without review gets none here first: mergeIfReady runs its checks.
+      const unread = Boolean(project?.review?.auto) && (await needsNoReview(ctx, sub).catch(() => false));
+      if (!unread) await review();
+      let res = await merge();
+      // Left unread, yet it did not merge and nobody said no (its checks fail here, say): it is
+      // reviewed after all, so it is closed or merged like any other and never holds its task.
+      if (unread && !res.merged && !res.rejected && !args['dry-run']) {
+        await review();
+        res = await merge();
       }
-      const res = await mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
       if (res.regression) {
         done.merged++;
         done.regression = sub.taskRef;
@@ -589,7 +606,7 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       const state = done.has(t.id) ? 'done' : review ? 'review' : live.length ? 'working' : 'open';
       const start = Date.parse(live[0]?.exp) - p.claimTtlMinutes * 60000;
       const since = review ? times.get(t.ref)?.openedAt : (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
-      return { ...t, state, since };
+      return { ...t, ...(waitsOn(t, done) && { status: 'blocked' }), state, since };
     });
     const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, promiseHistory, now });
     const sizes = new Map(tasks.map(t => [t.ref, t.size]));
@@ -821,6 +838,7 @@ const commands = {
     const config = { ...loadConfig() };
     if (args.repo) config.repo = args.repo;
     if (args.runner) config.runner = args.runner;
+    if (args.tier) config.tier = checkTier(args.tier);
     writeJson(configFile(), config);
     ok(`Worker ${c.bold(identity.id)} (${identity.handle})`);
     log(c.dim(`  Key stored in ${path.join(SWARM_HOME, 'identity.json')}. It signs your receipts and never leaves this machine.`));
@@ -1129,6 +1147,7 @@ const commands = {
     const reserve = Number(args.reserve ?? ctx.config.reserve ?? 0.2);
     const onlyIfExpiringHours = args['only-if-expiring'] != null ? Number(args['only-if-expiring']) : undefined;
     const guard = (rl) => quotaDecision(rl, { reserve, onlyIfExpiringHours, pace: paceOn(args, ctx.config) });
+    const tier = checkTier(args.tier ?? ctx.config.tier);
 
     if (!args.force && runner.name !== 'mock') {
       step('Checking your quota');
@@ -1182,9 +1201,10 @@ const commands = {
         }
         const others = await here.board.otherPullRequests?.().catch(() => []);
         for (const pr of others || []) warn(`Waiting for you, not a Swarm submission: #${pr.number} ${pr.title} ${pr.url}`);
-      } else {
+      } else if (tier !== 'small') {
         // Every merge waits for another worker's review, and only runs like this one produce them,
-        // so a run first reviews one waiting submission.
+        // so a run first reviews one waiting submission. An approval merges code, so a model that
+        // calls itself small leaves reviews to the others.
         for (const sub of await here.board.submissions()) {
           const project = here.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
           if (sub.mine || !project || (target.project && project.id !== target.project) || (await alreadyReviewed(here, sub))) continue;
@@ -1207,7 +1227,12 @@ const commands = {
           break;
         }
         // Prefer the current release, features in progress and smaller tasks.
-        const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
+        // A task named with --task is the volunteer's own choice, whatever the tier.
+        const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows), tier: args.task ? null : tier });
+        if (!pick) {
+          warn(`No open task in ${target.repo} fits tier ${tier}.`);
+          break;
+        }
         const opts = await runOptions(args, here.config, pick.project, pick.task);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
@@ -1249,6 +1274,7 @@ const commands = {
   async boost(args) {
     // Checked before anything else is read, so a typo costs nothing.
     if (args._.length) throw new RangeError('Unexpected boost argument. Use --usd <amount> or --unlimited.');
+    checkTier(args.tier);
     const { unlimited, totalUsd } = parseBoostAmount({ usd: args.usd, unlimited: args.unlimited });
     const attempts = Number(args.attempts ?? 2);
     if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('--attempts must be a positive integer.');
@@ -1316,7 +1342,12 @@ const commands = {
         warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);
         break;
       }
-      const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
+      const tier = args.task ? null : checkTier(args.tier ?? here.config.tier);
+      const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows), tier });
+      if (!pick) {
+        warn(`Nothing open in this scope fits tier ${tier}.`);
+        break;
+      }
       const opts = { ...(await runOptions(args, here.config, pick.project, pick.task)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
       tried.add(pick.task.ref);
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
@@ -1412,6 +1443,48 @@ const commands = {
     const ctx = await context(args);
     const runner = await pickRunner(args, ctx.config);
     await maintainPass(ctx, runner, args);
+  },
+
+  /**
+   * The step after a merge. Run in a checkout of the default branch (CI does, when its checks
+   * fail there): exits 3 when the submission merged at --head broke checks that passed before it.
+   */
+  async recover(args) {
+    const root = path.resolve(args.cwd || process.cwd());
+    const head = (await git(root, ['rev-parse', '--verify', `${args.head || 'HEAD'}^{commit}`])).trim();
+    const parents = (await git(root, ['rev-list', '--parents', '-n', '1', head])).trim().split(' ').slice(1);
+    if (!parents.length) return ok('The first commit has nothing before it to compare with.');
+    const added = (await git(root, ['diff', '--name-only', '--no-renames', '--diff-filter=A', parents[0], head, '--', '.swarm/receipts'])).split('\n').filter(Boolean);
+    const verifyAt = async (commit, refs, own) => {
+      const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-recover-')), 'tree');
+      try {
+        await git(root, ['worktree', 'add', '--detach', dir, commit]);
+        const projects = loadProjects(dir).filter((p) => refs.some((r) => r.startsWith(`${p.id}/`)));
+        // Nothing to compare with is not a pass: a commit is blamed only for breaking checks that ran before it.
+        if (!own && !projects.length) return { ok: false, failure: 'The project did not exist before this commit.' };
+        for (const project of projects) {
+          const verify = own ? refs.flatMap((r) => findTask([project], r)?.task.verify || []) : [];
+          const sandbox = await pickSandbox({ requested: args['unsafe-no-sandbox'] ? 'none' : args.sandbox || 'auto', project });
+          step(`${project.id} at ${commit.slice(0, 12)}: verifying in ${sandbox} sandbox`);
+          const v = await runVerify(project, { verify }, { workDir: dir, sandbox, onStep: (s) => step(`  ${s.name}: ${c.dim(s.run)}`) });
+          if (!v.ok) return { ok: false, failure: describeFailure(v) };
+        }
+        return { ok: true };
+      } finally {
+        await git(root, ['worktree', 'remove', '--force', dir]).catch(() => {});
+        fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+      }
+    };
+    const res = await recheck({ added, head, parent: parents[0], verifyAt });
+    const names = res.tasks.join(', ');
+    if (res.verdict === 'not-a-submission') return ok(`${head.slice(0, 12)} merged no Swarm submission. There is no task to give back.`);
+    if (res.verdict === 'passing') return ok(`${names}: the checks pass at ${head.slice(0, 12)}.`);
+    if (res.verdict === 'already-failing') {
+      return warn(`The checks fail at ${head.slice(0, 12)}, and they failed before ${names} was merged too. Not blamed on this merge: fix the earlier failure first.\n${res.failure}`);
+    }
+    fail(`${names}: the checks passed before this merge and fail after it.\n${res.failure}`);
+    log(`\nTo give the task back, revert the merge. That removes the receipt, so the task opens again:\n  git revert ${parents.length > 1 ? '-m 1 ' : ''}${head}`);
+    process.exitCode = 3;
   },
 
   /** Maintainers: offer a task again after rejected submissions parked it. */

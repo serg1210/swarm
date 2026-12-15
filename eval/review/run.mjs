@@ -6,6 +6,7 @@
 //   node eval/review/run.mjs --only wrap           only cases whose id contains "wrap"
 //   node eval/review/run.mjs --runner codex --model <name> --json out.json
 //   node eval/review/run.mjs --prompt bare        a reviewer told only the task and the diff, for comparison
+//   node eval/review/run.mjs --prompt challenge   the prompt a reviewer gets after another worker's approval
 //   node eval/review/run.mjs --judge opus         which model grades the rejections (default sonnet); --no-judge for keywords only
 //
 // This spends quota: one short agent run per case per run. Nothing here is part of the project's
@@ -13,7 +14,7 @@
 import fs from 'node:fs';
 import { getRunner, detectRunners } from '../../src/runners/index.mjs';
 import { pickSandbox } from '../../src/sandbox.mjs';
-import { loadCases, checksPass, runEval, summarize, promptFingerprint, barePrompt } from './lib.mjs';
+import { loadCases, checksPass, runEval, summarize, promptFingerprint, barePrompt, challengePrompt } from './lib.mjs';
 
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
@@ -29,13 +30,14 @@ const runner = getRunner(runnerName);
 const cases = loadCases().filter((c) => !args.only || String(args.only).split(',').some((s) => c.id.includes(s)));
 if (!cases.length) throw new Error('No cases match --only.');
 const runs = Number(args.runs ?? 1);
-if (args.prompt && args.prompt !== 'bare') throw new Error('--prompt takes only "bare"; the default is the real review prompt.');
-const buildPrompt = args.prompt === 'bare' ? barePrompt : undefined;
+const PROMPTS = { bare: barePrompt, challenge: challengePrompt };
+if (args.prompt && !Object.hasOwn(PROMPTS, args.prompt)) throw new Error('--prompt takes "bare" or "challenge"; the default is the real review prompt.');
+const buildPrompt = PROMPTS[args.prompt];
 // A rejection counts as caught only when it names the planted problem. A second agent decides that
 // from the answer key; without one the case's keyword does, which is cruder. The judge defaults to
 // a mid-size model: the smallest one got about one clear-cut grading in six wrong.
 const judge = args['no-judge'] || runnerName === 'mock' ? null : { runner, model: typeof args.judge === 'string' ? args.judge : runnerName === 'claude' ? 'sonnet' : undefined };
-const fingerprint = buildPrompt ? `bare ${promptFingerprint(buildPrompt)}` : promptFingerprint();
+const fingerprint = buildPrompt ? `${args.prompt} ${promptFingerprint(buildPrompt)}` : promptFingerprint();
 
 if (!args['skip-checks']) {
   const sandbox = args['unsafe-no-sandbox'] ? 'none' : await pickSandbox({});
@@ -64,6 +66,7 @@ const model = results.find((r) => r.model)?.model || args.model || 'unknown';
 console.log('');
 console.log(`Planted problems caught:   ${s.caught}/${s.bad}${s.rejectedOtherReason ? `  (+${s.rejectedOtherReason} rejected for another reason)` : ''}${s.missed ? `  (${s.missed} approved by mistake)` : ''}`);
 console.log(`Clean changes approved:    ${s.approved}/${s.clean}${s.falseRejects ? `  (${s.falseRejects} rejected by mistake)` : ''}`);
+if (s.rejectedWithoutEvidence) console.log(`Rejections quoting nothing: ${s.rejectedWithoutEvidence}  (the next worker would be told no reason)`);
 if (s.noVerdict) console.log(`No verdict:                ${s.noVerdict}`);
 console.log(`Runner ${runnerName}, model ${model}, review prompt ${fingerprint}, graded by ${judge ? `a judge (${judge.model || 'default model'})` : 'keyword'}, cost $${s.costUsd.toFixed(2)} API-equivalent.`);
 if (results.some((r) => r.rateLimited)) console.log('Stopped early: the account is rate limited.');

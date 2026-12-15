@@ -1,0 +1,101 @@
+name: swarm-recover
+
+# The step after a merge. When swarm-verify fails on main, this asks whether the Swarm submission
+# merged in that commit broke checks that passed before it (`swarm recover`). If so it pushes a
+# branch that reverts the merge and opens an issue with a link that turns the branch into a pull
+# request. Reverting removes the receipt, so the task opens again without anyone editing it.
+# A merge onto a main that was already failing is left alone.
+# shortcut: only each project's verify steps are compared, not the other steps of swarm-verify
+# (lint, the delivered task tests). To cover one of those, make it a verify step of the project.
+#
+# Two jobs, so that no job both runs the project's code and holds a token that can write: `check`
+# runs the tests with a read-only token, `bounce` can write and runs only git and gh.
+
+on:
+  workflow_run:
+    workflows: [swarm-verify]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: swarm-recover-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      regressed: ${{ steps.recover.outputs.regressed }}
+    steps:
+      - name: Check out the failing commit and the one before it
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+          path: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The Swarm code from before the merge decides, so a change that broke the CLI itself can
+      # still be judged. The runner is a throwaway VM, which is the sandbox here.
+      - name: Did the merged submission break main?
+        id: recover
+        run: |
+          git -C main worktree add --detach "$PWD/before" HEAD^1
+          code=0
+          # The code under test is not handed the files a step reports through.
+          env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY \
+            node before/bin/swarm.mjs recover --cwd main --unsafe-no-sandbox || code=$?
+          if [ "$code" = 3 ]; then echo "regressed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "regressed=false" >> "$GITHUB_OUTPUT"
+          exit "$code"
+
+  bounce:
+    needs: check
+    if: needs.check.outputs.regressed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+
+      - name: Push a revert branch and open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          MERGED_BY: ${{ github.event.workflow_run.actor.login }}
+        run: |
+          git config user.name "swarm-recover"
+          git config user.email "swarm-recover@users.noreply.github.com"
+          short=$(printf %.12s "$SHA")
+          branch="swarm-recover/$short"
+          # A merge commit has two parents: keep the first, which is main before the merge.
+          if git rev-parse --verify --quiet "$SHA^2" >/dev/null; then git revert --no-edit -m 1 "$SHA"; else git revert --no-edit "$SHA"; fi
+          # Fails when the branch exists already, so a second run opens no second issue.
+          git push origin "HEAD:refs/heads/$branch"
+          {
+            echo "The checks passed on main before $SHA and fail after it: $RUN_URL"
+            echo
+            echo "The branch \`$branch\` reverts that merge. Reverting removes the receipt, so the task opens again for another attempt."
+            echo
+            echo "Open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+          } > body.md
+          # The account that merged owns the follow-up. An account that cannot be assigned (a bot) is left out.
+          issue() { gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Main fails after merge $short" -F body=@body.md --jq .html_url "$@"; }
+          # Without an issue nobody hears of the branch: take it back, so a second run can try again.
+          issue -f "assignees[]=$MERGED_BY" || issue || { git push origin --delete "$branch"; exit 1; }

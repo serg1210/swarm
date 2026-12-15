@@ -124,6 +124,18 @@ optional; the defaults are shown in brackets.
 - `review` (`{ "quorum": 1 }`): independent approvals a merge needs. Add `tiers` to ask for
   more on sensitive paths, for example `"tiers": [{ "paths": ["src/auth/**"], "quorum": 2 }]`.
   `maxRejections` (`3`) is how many rejected submissions park a task until you reopen it.
+  `auto` (none) names low-risk paths where a small change merges with no review, for example
+  `"auto": { "paths": ["docs/**/*.md"], "maxLines": 40 }`. It applies when every changed file is
+  under those paths, none is in a tier and the change is at most `maxLines` lines (40 by default,
+  200 at most). Only ordinary text files count: a change with a binary, executable, empty, hidden
+  or deleted file goes to review, and a very long line counts as several. A task gets one such
+  merge, while it is still offered: a second submission for a delivered task is reviewed, and so
+  is one for a task you have since removed or held back. `swarm maintain`
+  and `swarm merge` still run your checks on the change first, and a rejection still blocks it.
+  Removing `auto` also covers submissions already waiting. If your branch rules require an
+  approval check on every pull request, that check still applies. Name only paths where an
+  unread change does no harm: pages that GitHub Pages serves, and files that agents read as
+  instructions, are not such paths.
 - `replication` (`1`): how many workers may hold a live claim on the same task at once.
 - `claimTtlMinutes` (`90`): when an unfinished claim lapses and the task reopens.
 - `rules` (none): up to 10 written rules every worker and reviewer is given, such as
@@ -193,6 +205,8 @@ Frontmatter keys:
   move to a later release to keep the promised date.
 - `status`: only `ready` (the default) tasks are offered. Use any other value, such as `draft`,
   to hold a task back.
+- `after`: the id of a task this one builds on, or a list of ids. The task is offered once those
+  have merged, so nobody starts it from work that is not checked yet.
 - `paths`: replaces the project's `paths` for this task.
 - `verify`: extra steps run after the project's. A string becomes a step named `task-1`,
   `task-2` and so on; you can also give `{ "name", "run", "timeoutSec" }`.
@@ -254,6 +268,16 @@ checks that the branch is a work commit plus a receipt commit, the receipt signa
 task exists at the base, and the path and size policy, then reruns the verify steps. Other pull
 requests just run each project's verify steps.
 
+To hear when a merged submission breaks the default branch, also copy
+`.github/workflows/swarm-recover.yml`. When `swarm-verify` fails after a merge it runs
+`swarm recover`, which compares the checks before and after that merge. If the merge broke them, it
+pushes a branch that reverts it and opens an issue with a link that opens the pull request.
+Merging that pull request removes the receipt, so the task is offered again. A merge onto a branch
+that was already failing is left alone. As with `swarm-verify`, replace `node before/bin/swarm.mjs`
+with `npx -y github:serg1210/swarm#<commit>` in your repository and drop the worktree line above
+it. You can run `swarm recover` in a checkout yourself; it exits with code 3 when the last merge is
+to blame.
+
 In your branch protection settings for the default branch:
 
 - Require the `verify` status check to pass before merging.
@@ -265,7 +289,11 @@ In your branch protection settings for the default branch:
 `swarm review` is run by volunteers other than the submitter. It re-checks the submission's
 structure, signature and policy, reruns the verify steps in the reviewer's own sandbox, then has a
 read-only agent read the diff against the task and look for cheating, unsafe code and unrelated
-changes. It posts a signed review with an approve or reject verdict.
+changes. It posts a signed review with an approve or reject verdict. For each problem the agent
+quotes the line it objects to with a short note, and Swarm keeps the lines whose quote it finds in
+the change, the task or the file named. When a rejected submission is closed, the next worker's
+agent reads those lines and nothing else of the review. A reviewer who comes after another
+worker's approval is told that one exists and asked to find what it missed.
 
 `swarm merge <pull request number>` re-verifies the submission on your machine and counts reviews.
 Only signed reviews for that exact work commit count, at most one per reviewer (their latest), and

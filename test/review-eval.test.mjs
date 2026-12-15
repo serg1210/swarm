@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pickSandbox } from '../src/sandbox.mjs';
-import { loadCases, materialize, checksPass, grade, runEval, summarize, promptFingerprint, barePrompt, parseFound } from '../eval/review/lib.mjs';
+import { loadCases, materialize, checksPass, grade, runEval, summarize, promptFingerprint, barePrompt, challengePrompt, parseFound } from '../eval/review/lib.mjs';
 
 // Nested OS sandboxes are not possible, and CI machines may have none: fall back to no sandbox there.
 const nested = Boolean(process.env.SWARM_SANDBOX) || (process.platform !== 'darwin' && process.env.SWARM_TEST_SANDBOX !== 'auto');
@@ -126,4 +126,17 @@ test('a judge decides whether a rejection named the planted problem, and the key
   assert.equal(idle.runner.seen.length, 0);
   assert.equal(parseFound('x\nFOUND: yes'), true);
   assert.equal(parseFound('maybe'), null);
+});
+
+// A fix to the review prompt can undo an earlier one, and only the eval shows it. So the prompts
+// in use must each have a run on record: change the wording and this fails until the eval has run.
+test('every review prompt in use has an eval run on record', () => {
+  const dir = new URL('../eval/review/results/', import.meta.url);
+  // A run with a real agent over every case; a mock run or one case proves nothing.
+  const cases = loadCases().length;
+  const recorded = new Set(fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(new URL(f, dir), 'utf8')))
+    .filter((d) => d.runner !== 'mock' && new Set((d.results || []).map((r) => r.id)).size >= cases).map((d) => d.prompt));
+  for (const [name, print] of [['review', promptFingerprint()], ['challenge', `challenge ${promptFingerprint(challengePrompt)}`]]) {
+    assert.ok(recorded.has(print), `The ${name} prompt changed (${print}) and no eval run is recorded for it. Run node eval/review/run.mjs${name === 'challenge' ? ' --prompt challenge' : ''} --json eval/review/results/<date>-<model>.json and commit the file (eval/review/README.md).`);
+  }
 });

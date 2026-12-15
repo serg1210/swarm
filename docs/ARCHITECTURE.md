@@ -11,6 +11,8 @@ src/cli.mjs              commands, quota guard
 src/worker.mjs           claim -> agent -> policy -> verify -> receipt -> submit
 src/review.mjs           independent re-verification, review tally
 src/merge.mjs            the merge rule                           
+src/dispatch.mjs         the states a task moves through, and what an agent is shown in each
+src/recover.mjs          after a merge: did it break the default branch?
 src/project.mjs          manifests and task files (.swarm/projects/<id>/)
 src/repo.mjs             local mirror, fresh work clones, rules as of a given commit
 src/board/github.mjs     claims and submissions as pull requests, via gh
@@ -105,8 +107,9 @@ else are ignored). A claim is a comment carrying a signed document. `resolveClai
 clock is GitHub's comment timestamp rather than anything the worker wrote, and a worker can release
 only its own claim. A release may name the verify step that failed; only names that match the
 project's own step names are kept, and those counts are the one thing passed into later workers'
-prompts, together with one thing more: the notes of the review that rejected the last
-submission, when a maintainer's pass closed it. The reject marker is signed by an account with push
+prompts, together with one thing more: what the review that rejected the last submission
+quoted from it, when a maintainer's pass closed it (its notes, when the automated checks or an
+older Swarm wrote the review). The reject marker is signed by an account with push
 access, but the notes can quote the rejected change's own test output, so they are untrusted:
 capped at 1500 characters, quoted line by line between a heading and an end line, labelled as
 data rather than instructions, and cleared by `swarm reopen`. Closing a rejected submission and reopening a task are signed comments too, and count
@@ -119,6 +122,61 @@ hash as the lease. The remote decides the winner atomically. A rejected submissi
 `refs/swarm/rejected/<project>/<task>/<work commit>` behind when it is withdrawn. Merging deletes
 the submission branch, its review refs and those records, so the only long-lived ref is the
 default branch.
+
+## Coordination rules
+
+Volunteers' agents never talk to each other, so the host enforces how they work together.
+
+- **One worker holds a whole task.** A task is never continued from another worker's half-done
+  change: a new claim starts from a fresh clone. The sandboxed verify steps and the pinned tests
+  decide whether work counts, not an agent's opinion of it. A task that builds on another names it
+  with `after` and is not offered until that one is verified and merged, so the second worker
+  starts from a checked result and not from a stranger's reasoning. `swarm lint` warns when an
+  open task mentions another open task without saying so.
+- **A short rulebook that runs out.** A manifest's `rules` are shown to every worker and reviewer
+  agent (`activeRules()` in `src/project.mjs`). There are ten at most, each with an owner and a
+  date at most 180 days away, after which it is no longer shown. Manifests are closed to
+  contributions, so only a maintainer can add one. Core's own manifest carries its rules this way.
+- **Claims run out and are rationed.** A claim lapses after `claimTtlMinutes` on GitHub's clock, a
+  task can name the reviewer who answers for it, and `limits.claimsPerWorker` caps the unfinished
+  claims one worker holds. When `swarm-recover` opens an issue, it is assigned to the account that
+  merged.
+- **Evidence travels, opinions do not.** Reviewers never see each other's reviews or the author's
+  summary. A reviewer quotes the line behind each objection, and `verifiedEvidence()` in
+  `src/review.mjs` keeps a line only when its quote is in the change, the task or the file it
+  names. Those lines, each a quote with the reviewer's short note on it, and the names of failed
+  checks are all that later workers are told. The note itself is not checked, so the worker's
+  prompt still marks the lines as data. A rejection that quotes nothing passes on no reason.
+- **Agents check each other.** A reviewer is told to find the strongest reason not to merge.
+  Whoever reviews after another worker's approval gets the `challenge` prompt: an approval exists,
+  not what it said, and the job is to find what it missed. The next worker is told to check each
+  quoted objection against the code before acting on it.
+- **A task moves through a table of states.** `NEXT` in `src/dispatch.mjs` lists the states (open,
+  write, fix, submitted, merged) and the only moves between them, and `STATES` lists what an agent
+  is shown in each, with a size limit. Only the host moves a task. The worker loop and the
+  connector session go through `next()`, which throws on a move the table does not list, so the
+  one way to a signed submission is a pass from the sandboxed verifier. The moves after that
+  happen on other machines, in `merge.mjs` and `recover.mjs`; the table describes them.
+- **Work is routed by tier.** A volunteer can declare `--tier small`, `standard` or `frontier`
+  (`src/pick.mjs`). A small model is offered size S tasks and does no reviews, a standard one gets
+  S and M, and a frontier model leans to the large tasks. The tier grants nothing. A volunteer's
+  `modelBySize` picks the model for the task that was drawn.
+- **A merge is checked again.** A maintainer's pass reruns a task's checks on the merged branch
+  when the submission was verified on an older base (`src/merge.mjs`). `swarm recover`
+  (`src/recover.mjs`) runs when the default branch fails after a merge. It keeps apart whether the
+  branch broke at that commit and whether that merge caused it, and prepares a revert only when
+  both hold.
+- **Low-risk changes can merge unreviewed.** With `"review": { "auto": { "paths": [...] } }` a small
+  change of ordinary text files that touches only those paths, and no tier, needs no approval
+  (`src/quorum.mjs`). The merge pass still runs the checks itself first, a rejection still
+  blocks, and a task gets one such merge. Both the manifest the change was built on and the one
+  on the branch now must say so, and the same holds for tiers: the larger number wins. It is off
+  unless a project sets it, and core does not.
+- **Reviewers are measured in parts.** The eval in `eval/review` scores a rejection three ways:
+  the verdict, whether it named the planted problem, and whether it quoted real text. A unit test
+  fails when a review prompt in use has no results file from a run of every case, so a change to
+  the wording has to come with one. CI runs the pinned test of every delivered task on each pull request, so a fix
+  cannot undo an earlier one.
 
 ## Sandbox
 

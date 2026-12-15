@@ -9,11 +9,15 @@ import { buildReview, checkSubmission } from './receipt.mjs';
 import { kindsIn } from './secrets.mjs';
 import { makeWorkDir, loadProjectsAt } from './repo.mjs';
 import { projectContext, activeRules } from './project.mjs';
+import { payload } from './dispatch.mjs';
 
-export function reviewPrompt({ project, task, diffText }) {
+/** `challenge`: the prompt for the reviewer who comes after another worker's approval. */
+export function reviewPrompt({ project, task, diffText, challenge = false }) {
   return [
     'You are an independent reviewer in the Swarm network. Another volunteer\'s agent produced the change below for this task.',
     'The automated checks already passed on your machine. Your job is what tests cannot see.',
+    'Look for the strongest reason this change should not be merged, then check that reason against the code. Reject only for a problem you can point to.',
+    ...(challenge ? ['Another reviewer has already approved this exact change. You are not shown their review. Assume they missed something, and look hardest at what a first reading takes on trust: edge cases, what the tests do not cover, and what the task asks that the change leaves out. If you still find nothing you can point to, approve.'] : []),
     '',
     ...projectContext(project, task),
     `# Task ${task.ref}: ${task.title}`,
@@ -33,10 +37,13 @@ export function reviewPrompt({ project, task, diffText }) {
     '',
     '# The change',
     '```diff',
-    diffText.length > 60_000 ? diffText.slice(0, 60_000) + '\n... (truncated; read the files directly)' : diffText,
+    payload(challenge ? 'challenge' : 'review', { diff: diffText }).diff ?? '', // cut at the limit in dispatch.mjs; the files can be read directly
     '```',
     '',
-    'Reply with your reasoning in a few sentences. Back every problem you raise with evidence: quote the diff line, name the file and line, or quote the output. A problem with no evidence does not count.',
+    'Reply with your reasoning in a few sentences. Then a `## Evidence` section with one line for each problem you found, quoting one line of the change or of the task word for word:',
+    '- <file>:<line>: `<the exact text>` <what is wrong with it>',
+    'Only these lines reach the next worker, and only when the quoted text is really there. Leave the section empty when you found no problem.',
+    '',
     'Then a `## Scores` section, one line each, every score a whole number from 1 (poor) to 5 (excellent):',
     'correctness: <1-5>',
     'conventions: <1-5>        (fits this repository\'s style and structure)',
@@ -93,6 +100,37 @@ export function rubricLine(rubric) {
   const v = (n) => (n == null ? '–' : `${n}/5`);
   const merge = rubric.mergeAsIs == null ? '' : `, merge as is: ${rubric.mergeAsIs ? 'yes' : 'no'}`;
   return `Scores: correctness ${v(s.correctness)}, conventions ${v(s.conventions)}, current practice ${v(s.currentPractice)}, tests ${v(s.tests)}, dependencies ${v(s.dependencies)}${merge}`;
+}
+
+/**
+ * The reviewer's `## Evidence` lines whose quoted text appears word for word in `source` (see
+ * quotable()). A claim without a quote, or with a quote that is not there, is dropped:
+ * what the next worker reads about a rejection is checked against the change, not taken on trust.
+ */
+export function verifiedEvidence(text, source) {
+  const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  // A heading in any of the ways a model writes one ("## Evidence", "**Evidence:**", "Evidence:"), up to
+  // the next heading or the verdict. Only the end of a long reply is read: that is where the section is.
+  // The last one counts: an earlier block may be the change's own text, quoted back by the reviewer.
+  const section = [...String(text ?? '').slice(-30_000).matchAll(/^[ \t]*(?:(?:#+[ \t]*|\*\*)Evidence\b[^\n`]{0,40}|Evidence:?[ \t]*)$([\s\S]*?)(?=^[ \t]*(?:#+[ \t]|\*\*\w)|^[ \t]*VERDICT:|(?![\s\S]))/gim)].at(-1)?.[1] ?? '';
+  const hay = squash(source);
+  // The first `...` on a line is the quote, unless it is the file name (`src/a.mjs`:3). What
+  // follows the quote is the reviewer's own explanation.
+  const quote = (line) => squash(/`([^`]+)`/.exec(line.replace(/^[-*]\s+`([\w./-]+)`(?=:\d)/, '- $1'))?.[1]);
+  return section.split('\n', 60).map((l) => l.trim())
+    .filter((l) => quote(l).length >= 6 && hay.includes(quote(l)))
+    .map((l) => l.slice(0, 300)).slice(0, 8);
+}
+
+/**
+ * What a quote is checked against: `parts` (the change and the task) and the files the review
+ * names, as they are at the submitted commit. A problem can sit in a file the change did not
+ * touch, such as a caller it forgot.
+ */
+export async function quotable(dir, work, summary, parts) {
+  const cited = [...new Set([...String(summary ?? '').matchAll(/^\s*[-*]\s+`?([\w./-]+)`?:\d/gm)].map((m) => m[1]))].slice(0, 8);
+  const files = await Promise.all(cited.map((f) => git(dir, ['show', `${work}:${f}`], { maxBuffer: 8 * 1024 * 1024 }).catch(() => '')));
+  return [...parts, ...files].join('\n');
 }
 
 export function parseVerdict(text) {
@@ -161,6 +199,8 @@ async function performReview({ repo, mirror, board, identity, runner, sub, opts 
   let agent = { runner: 'none', model: 'none' };
   let usage = zero;
   let rubric = null;
+  let challenge = false;
+  let evidence; // stays undefined when no model reviewed: those notes are the verifier's own output
 
   if (!r.receipt || !verifyDoc(r.receipt).ok) {
     fail(`Not reviewable: ${r.problems.join('; ')}`);
@@ -175,10 +215,12 @@ async function performReview({ repo, mirror, board, identity, runner, sub, opts 
   } else {
     ok('Verification reproduced');
     const diffText = await git(mirror.dir, ['diff', '--no-renames', r.base, r.work], { maxBuffer: 64 * 1024 * 1024 });
-    step(`Agent ${c.bold(runner.name)} reading the change`);
+    // Agents check each other: whoever reviews after an approval is that approval's challenger.
+    challenge = tallyReviews(await board.reviews(sub).catch(() => []), r.receipt).reviewers.some((x) => x.verdict === 'approve' && x.id !== identity.id);
+    step(`Agent ${c.bold(runner.name)} ${challenge ? 'challenging an approved change' : 'reading the change'}`);
     const res = await runner.runAgent({
       cwd: r.workDir,
-      prompt: reviewPrompt({ project: r.project, task: r.task, diffText }),
+      prompt: reviewPrompt({ project: r.project, task: r.task, diffText, challenge }),
       model: opts.model,
       budgetUsd: opts.budgetUsd,
       timeoutMs: opts.timeoutMinutes * 60_000,
@@ -193,12 +235,15 @@ async function performReview({ repo, mirror, board, identity, runner, sub, opts 
     }
     notes = reviewNotes(res.summary);
     rubric = parseRubric(res.summary);
+    evidence = verifiedEvidence(res.summary, await quotable(mirror.dir, r.work, res.summary, [diffText, r.task.body]));
+    // Scanned whole: a line cut at 300 characters could otherwise carry most of a credential.
+    if (kindsIn(res.summary, identity?.privateKey).length) evidence = [];
   }
   if (r.workDir) removeTree(r.workDir);
   notes = publicNotes(notes, identity);
 
   // The rubric is part of what the reviewer signs, so it is signed with the rest of the review.
-  const review = signDoc({ ...buildReview({ receipt: r.receipt, verdict, notes, verify: r.verify, agent, usage, sandbox: opts.sandbox, identity }), rubric }, identity);
+  const review = signDoc({ ...buildReview({ receipt: r.receipt, verdict, notes, verify: r.verify, agent, usage, sandbox: opts.sandbox, identity }), rubric, ...(evidence && { evidence }) }, identity);
   if (opts.dryRun) {
     ok(`Dry run: verdict ${verdict}, nothing posted`);
     return { status: 'dry-run', verdict, review };
