@@ -60,6 +60,12 @@ test('a worker at its claim quota takes no new task; submitted work does not cou
   claims.set('p/c', [{ mine: true }]);
   assert.equal(atClaimQuota(project, claims), true);
   assert.equal(atClaimQuota({ ...project, limits: {} }, claims), false);
+  // A claim left on a finished task (its receipt is on the branch) holds no place.
+  const dir = path.join(tmp, 'quota');
+  fs.mkdirSync(path.join(dir, '.swarm/receipts/p/c'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.swarm/receipts/p/c/w.json'), '{}');
+  const withIds = { ...project, id: 'p', tasks: project.tasks.map((t) => ({ ...t, id: t.ref.split('/')[1] })) };
+  assert.equal(atClaimQuota(withIds, claims, dir), false);
 });
 
 test('after a merge, the merged task\'s checks run on the branch as it now stands', async () => {
@@ -84,4 +90,17 @@ test('after a merge, the merged task\'s checks run on the branch as it now stand
   sh(['commit', '-qm', 'break'], seed);
   sh(['push', '-q', remote, 'main'], seed);
   assert.match(await verifyMerged(ctx, r, 'none'), /check/);
+  // The project renames its check. A submission built before that carries the old step, and it is
+  // the branch's own step that runs: no false alarm.
+  fs.writeFileSync(path.join(seed, 'fine'), '');
+  fs.writeFileSync(path.join(seed, '.swarm/projects/p/project.json'), JSON.stringify({ name: 'P', verify: [{ name: 'check', run: 'test -f fine' }] }));
+  sh(['add', '-A'], seed);
+  sh(['commit', '-qm', 'rename the check'], seed);
+  sh(['push', '-q', remote, 'main'], seed);
+  assert.equal(await verifyMerged(ctx, r, 'none'), null);
+
+  // A default branch whose name git would read as an option is refused before any command gets it.
+  sh(['update-ref', 'refs/heads/--upload-pack=x', 'HEAD'], remote);
+  sh(['symbolic-ref', 'HEAD', 'refs/heads/--upload-pack=x'], remote);
+  await assert.rejects(syncMirror(repo), /default branch has a name Swarm does not accept/);
 });
