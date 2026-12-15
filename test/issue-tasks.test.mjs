@@ -98,7 +98,7 @@ test('once merged, the solving agent cannot change the task or its check', (t) =
 
 test('a check that already passes proves nothing', () => {
   assert.equal(checkProves({ ok: true }), false);
-  assert.equal(checkProves({ ok: false }), true);
+  assert.equal(checkProves({ ok: false }), false);
   assert.equal(checkProves(null), false);
 });
 
@@ -125,4 +125,20 @@ test('a drafted task is reported as waiting for a maintainer, and its fix closes
   assert.equal(sourceIssueOf({ sourceIssue: 'https://github.com/Acme/Tools/issues/7' }, 'acme/tools'), 'https://github.com/Acme/Tools/issues/7');
   assert.equal(sourceIssueOf({ sourceIssue: 'https://github.com/other/repo/issues/7' }, 'acme/tools'), null);
   assert.equal(sourceIssueOf({}, 'acme/tools'), null);
+});
+
+test('reserved, declined and inconsistent snapshots stay out of the draft queue', () => {
+  const rows = [{ locked: true }, { assignees: [{ login: 'a' }] }, { assignee: {} },
+    ...['duplicate', 'blocked', 'claimed', 'submitted', 'completed', 'invalid', 'wontfix']
+      .map(name => ({ labels: [{ name }] }))].map((fields, i) => issue(i + 1, fields));
+  assert.deepEqual(rankIssues([...rows, issue(11), issue(11, {locked:true}), issue(12)]).map(i => i.number), [12]);
+});
+
+test('a failed process is insufficient evidence for drafting', () => {
+  const failures = "not ok 1 - adds\n  code: 'ERR_ASSERTION'";
+  const check = (exit, trace) => checkProves({ok:false, results:[{exit, failures:trace}]});
+  assert.ok(check(1, failures));
+  assert.ok(!check(124, failures));
+  assert.ok(!check(1, 'SyntaxError'));
+  assert.ok(!check(1, failures + "\nnot ok 2 - crashed\n  code: 'ERR_TEST_FAILURE'"));
 });
