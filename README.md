@@ -67,7 +67,14 @@ Since then:
 - [A change written by Hermes](https://github.com/serg1210/swarm/pull/15) through the
   connector, merged.
 
-Maintain an open-source project? [Adopting Swarm in your repository](docs/ADOPTING.md).
+## Build with Swarm
+
+- [Swarm Protocol](docs/PROTOCOL.md) defines the Swarm Project Framework and the
+  proposed rules for independent workers to claim, verify and deliver work.
+- [How to create a Swarm project](docs/PROJECT-GUIDE.md) walks maintainers through
+  a runnable first task, a volunteer pilot and a verified release.
+- [Adopting Swarm in your repository](docs/ADOPTING.md) documents the current
+  configuration, checks and GitHub setup.
 
 > **Status.** Tested end to end: the Claude Code and Codex runners, Hermes through the
 > connector, the macOS, Linux (bubblewrap) and Docker sandboxes, installing from the plugin
