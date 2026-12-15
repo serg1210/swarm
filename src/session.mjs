@@ -20,6 +20,7 @@ import { requiredQuorum, reviewableLines } from './quorum.mjs';
 import { buildPrompt, openTasks, atClaimQuota, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
 import { payload, next } from './dispatch.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
+import { ClaimLostError } from './board/claim-error.mjs';
 import { buildReport } from './report.mjs';
 
 export const MAX_FINISH_ATTEMPTS = 3;
@@ -232,6 +233,9 @@ export async function finishSession(id, { identity, summary }) {
   try {
     sub = await board.submit({ ...submission, project, task });
   } catch (err) {
+    if (err instanceof ClaimLostError) {
+      return close(session, ctx, 'failed', { failedStep: 'claim', result: { ok: false, final: true, problem: err.message } });
+    }
     hold({ ...submission, repoSpec: session.repoSpec, taskRef: task.ref, runner: session.agent.runner, usage, error: err });
     return close(session, ctx, 'held', {
       result: { ok: true, final: true, held: true, ...done, note: 'Verified and signed, but it could not be submitted right now. Swarm kept it and submits it at the start of its next run. There is nothing for you or the user to do: do not push it, copy it or make patches.' },

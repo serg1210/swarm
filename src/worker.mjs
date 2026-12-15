@@ -14,6 +14,7 @@ import { saveTail } from './history.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { requiredQuorum, reviewableLines, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
+import { ClaimLostError } from './board/claim-error.mjs';
 import { progressStatus, shouldPublish } from './progress.mjs';
 
 /**
@@ -356,6 +357,14 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
     try {
       sub = await board.submit({ workDir, branch, claim, project, task, receipt, summary: body, approvalsNeeded });
     } catch (err) {
+      if (err instanceof ClaimLostError) {
+        report('released');
+        await board.release(claim).catch(() => {});
+        record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(opts.boost ? { boost: true } : {}) });
+        warn(err.message);
+        keep();
+        return { status: 'failed', usage, rateLimit, workDir };
+      }
       // Verified and signed, but the project is out of reach right now. Keep it; the next run
       // submits it before starting anything new. The claim is left to lapse on its own.
       report('held');
