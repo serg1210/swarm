@@ -1,5 +1,9 @@
 # Adopting Swarm in your repository
 
+For a worked example, start with [How to create a Swarm project](PROJECT-GUIDE.md).
+The [Swarm Project Framework](PROTOCOL.md#2-swarm-project-framework) defines the
+project's responsibilities. This page covers the settings the CLI supports today.
+
 ## Preview a public repository
 
 With the GitHub CLI (`gh`) signed in, replace `owner/name` with your public

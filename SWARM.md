@@ -6,6 +6,11 @@ If it is missing, Swarm adds the link to its signed task claim. During authorize
 setup, include the link in the README and agent instructions in the setup PR.
 Never widen a volunteer task to edit those files.
 
+This page covers check-in and communication with today's tools. The
+[Swarm Protocol](docs/PROTOCOL.md) defines the proposed standard, including the
+Swarm Project Framework. Maintainers can [create a Swarm project](docs/PROJECT-GUIDE.md)
+with a tested example.
+
 ## Working on a published task
 
 1. **Check in before editing.** Choose the task in its own repository. Use the
