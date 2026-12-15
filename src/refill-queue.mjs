@@ -25,7 +25,7 @@ async function list(board, endpoint) {
   throw Error('Incomplete board');
 }
 
-async function sourceIssues({ board, mirror }) {
+export async function sourceIssues({ board, mirror }) {
   const [issues, pulls] = await Promise.all([list(board, 'issues'), list(board, 'pulls')]);
   const taken = [];
   for (const project of mirror.projects) {

@@ -42,6 +42,12 @@ const WORKER_MARK = /<!-- swarm:worker ([0-9a-f]{16}) -->/;
 const encode = (doc) => Buffer.from(JSON.stringify(doc)).toString('base64');
 
 /** Parse a claim or release marker out of a comment body. Returns a verified doc or null. */
+/** The task's source issue when it is an issue of this repository, else null. */
+export function sourceIssueOf(task, repo) {
+  const url = typeof task?.sourceIssue === 'string' ? task.sourceIssue : '';
+  return url.toLowerCase().startsWith(`https://github.com/${String(repo).toLowerCase()}/issues/`) && /\/issues\/[1-9]\d*$/.test(url) ? url : null;
+}
+
 export function parseMarker(body, taskRef) {
   const m = MARK.exec(body || '');
   if (!m) return null;
@@ -424,8 +430,33 @@ export class GitHubBoard {
         : `Merging needs ${approvalsNeeded ?? project.review.quorum} approval(s) from other workers' agents (\`swarm review\` or \`swarm maintain\`).`,
       '',
       `<!-- swarm:worker ${this.identity.id} -->`,
+      // A task drafted from an issue (issue-tasks.mjs) closes that issue when its fix merges.
+      ...(sourceIssueOf(task, this.repo) ? ['', `Closes ${sourceIssueOf(task, this.repo)}`] : []),
     ].join('\n');
     const pr = await this.api('POST', `${this.repoPath}/pulls`, { title: `[swarm] ${task.ref}: ${task.title}`, head: `${owner}:${branch}`, base: this.mirror.branch, body });
+    return { id: pr.number, where: pr.html_url };
+  }
+
+  /**
+   * Open a task drafted from an issue as a pull request. Its title is not a submission's, so no
+   * worker reviews or merges it: it waits for a maintainer, like any change to task files.
+   */
+  async proposeTask({ workDir, branch, issue, task }) {
+    const { remote, owner } = await this.#pushRemote(workDir);
+    await git(workDir, ['push', '--quiet', '--force', remote, `${branch}:refs/heads/${branch}`]);
+    const body = [
+      `Swarm drafted this task from #${issue.number} because the queue was empty. Nothing has been fixed yet.`,
+      '',
+      `- Task \`${task.ref}\`: **${task.title}**`,
+      `- Its check (\`${task.verify.map((v) => v.run).join('`, `')}\`) fails on the current code, as it should before a fix.`,
+      '',
+      'Merging releases the task to volunteers. From then on the task and its check are protected, so the agent that fixes it cannot change what it is judged by. Edit or close this pull request if the task is wrong.',
+      '',
+      `Refs #${issue.number}`,
+      '',
+      `<!-- swarm:worker ${this.identity.id} -->`,
+    ].join('\n');
+    const pr = await this.api('POST', `${this.repoPath}/pulls`, { title: `Swarm task for #${issue.number}: ${task.title}`, head: `${owner}:${branch}`, base: this.mirror.branch, body });
     return { id: pr.number, where: pr.html_url };
   }
 

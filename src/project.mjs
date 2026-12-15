@@ -110,6 +110,7 @@ function loadTasks(root, project) {
         outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
         feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
         ...reviewTarget(meta),
+        ...(typeof meta.sourceIssue === 'string' && { sourceIssue: meta.sourceIssue }),
         // Tasks that must be merged first: until then this one is not offered (openTasks in worker.mjs).
         after: (Array.isArray(meta.after) ? meta.after : meta.after === undefined ? [] : [meta.after]).map(String),
         // New dependencies the task allows: true for any, else a list of package names (none by default).
