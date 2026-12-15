@@ -20,7 +20,7 @@ const sourceNumber = (source, fullName) => {
  * Metadata only: issue bodies/comments are never forwarded to an execution agent.
  */
 export function planningInventory({ repoId, repo, issues, pulls, tasks, complete = false, limit = 10 }) {
-  if (!complete || !Number.isSafeInteger(repoId) || repoId < 1 || !/^[\w.-]+\/[\w.-]+$/.test(repo || '') ||
+  if (complete !== true || !Number.isSafeInteger(repoId) || repoId < 1 || !/^[\w.-]+\/[\w.-]+$/.test(repo || '') ||
       !Array.isArray(issues) || !Array.isArray(pulls) || !Array.isArray(tasks) ||
       !Number.isSafeInteger(limit) || limit < 0 || limit > 100) {
     return { state: 'unreachable', candidates: [], excluded: [], reason: 'Incomplete or invalid authority snapshot' };
@@ -28,13 +28,18 @@ export function planningInventory({ repoId, repo, issues, pulls, tasks, complete
   const taken = new Map();
   for (const task of tasks) {
     const number = sourceNumber(task?.sourceIssue, repo);
+    if (!task || typeof task !== 'object' || Array.isArray(task) ||
+        (Object.hasOwn(task, 'sourceIssue') && !number)) {
+      return { state: 'unreachable', candidates: [], excluded: [], reason: 'Unresolved task source' };
+    }
     if (number) {
       const key = issueKey(repoId, number);
       if (!taken.has(key)) taken.set(key, 'existing_contract');
     }
   }
   for (const pr of pulls) {
-    if (!Number.isSafeInteger(pr?.number)) return { state: 'unreachable', candidates: [], excluded: [], reason: 'Invalid PR snapshot' };
+    if (!Number.isSafeInteger(pr?.number) || pr.number < 1 || typeof pr.title !== 'string' ||
+        (pr.body !== null && typeof pr.body !== 'string')) return { state: 'unreachable', candidates: [], excluded: [], reason: 'Invalid PR snapshot' };
     // PR body/title references may indicate existing work. Conservatively hold for review,
     // but no issue text or PR content is executed.
     const refs = String(pr.title || '') + ' ' + String(pr.body || '');

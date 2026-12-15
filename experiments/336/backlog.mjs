@@ -1,4 +1,5 @@
 import { planningInventory } from '../../src/planning-inventory.mjs';
+import { issueSource } from '../../src/import-issue.mjs';
 import { waitsOn } from '../../src/project.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -13,8 +14,12 @@ export function projectGraph(snapshot, expected, now) {
       base !== expected.base || !/^[a-f0-9]{40}$/.test(base) ||
       !Number.isSafeInteger(now) || !Number.isSafeInteger(captured) ||
       now < captured || now - captured > 60000 || !Array.isArray(issues) || issues.length > 100 ||
-      !Array.isArray(tasks) || tasks.some(t => !t?.sourceIssue?.startsWith('https://github.com/'+repo+'/issues/') ||
-        !/\/issues\/[1-9]\d*$/.test(t.sourceIssue))) throw Error('Untrusted snapshot');
+      !Array.isArray(tasks) || tasks.some(t => {
+        const source = issueSource(t?.sourceIssue);
+        return source.repo !== repo.toLowerCase() || source.url !== t.sourceIssue;
+      }) || !Array.isArray(pulls) || pulls.some(pr => !Number.isSafeInteger(pr?.number) || pr.number < 1 ||
+        typeof pr.title !== 'string' || (pr.body !== null && typeof pr.body !== 'string')))
+    throw Error('Untrusted snapshot');
   const byId = new Map();
   for (const i of issues) {
     if (byId.has(i.number) || i.repoId !== repoId || !Array.isArray(i.after) ||
@@ -68,6 +73,7 @@ export function beads(graph) {
     const start = performance.now();
     const ready = new Set(bd('ready','--limit','0').map(i => i.id));
     const queryMs = performance.now()-start;
+    // Compare membership only. Swarm supplies the final order.
     const selected = graph.rows.filter(r => ready.has(ids.get(r.id))).map(r=>r.id);
     return {selected,queryMs};
   } finally { rmSync(cwd,{recursive:true,force:true}); }

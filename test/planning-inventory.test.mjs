@@ -37,3 +37,13 @@ test('closed, declined and task-log issues never appear as candidates', () => {
   assert.equal(r.state, 'empty');
   assert.equal(r.excluded.length,4);
 });
+
+test('unresolved reservations cannot create new candidates', () => {
+  const input = { ...args, issues:[issue(1,'fix')] };
+  for (const override of [{complete:'yes'}, {pulls:[{number:10}]}, {pulls:[{number:10,title:'work'}]},
+    {tasks:[null]}, {tasks:[{sourceIssue:'https://github.com/owner/repo/issues/xyz/issues/1'}]},
+    {tasks:[{sourceIssue:'https://github.com/old/repo/issues/1'}]}]) {
+    assert.equal(planningInventory({...input,...override}).state,'unreachable');
+  }
+  assert.equal(planningInventory({...input,tasks:[{id:'native'}],pulls:[{number:10,title:'fix #1',body:null}]}).state,'empty');
+});

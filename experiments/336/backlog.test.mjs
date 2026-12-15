@@ -10,7 +10,7 @@ const issues = [...rows,{number:900,title:'Cosmetic',state:'open'}].map(i => ({
   authority:({331:'claimed',332:'submitted',333:'accepted',337:'blocked'})[i.number] || 'open',
   after:({330:[331],338:[339],339:[333]})[i.number] || []
 }));
-const snapshot = {...expected,issues,complete:true,captured:100,tasks:[],pulls:[{number:335,title:'Refs #329'}]};
+const snapshot = {...expected,issues,complete:true,captured:100,tasks:[],pulls:[{number:335,title:'Refs #329',body:null}]};
 test('only explicitly eligible work in reviewed dependency order', () => {
   const graph = projectGraph(snapshot,expected,100);
   assert.deepEqual(graph.ready,[339,344,343,900]);
@@ -21,7 +21,7 @@ test('only explicitly eligible work in reviewed dependency order', () => {
   }
 });
 test('unknown state, transfer, cycle, duplicate, stale snapshot and ambiguous links fail closed', () => {
-  for (const update of [{complete:false},{repo:'new/name'},{repoId:1},{captured:-90000},
+  for (const update of [{complete:false},{pulls:[{number:10}]},{tasks:[{sourceIssue:'https://github.com/serg1210/swarm/issues/xyz/issues/1'}]},{repo:'new/name'},{repoId:1},{captured:-90000},
     {base:'a'.repeat(40)},{tasks:[{sourceIssue:'https://github.com/old/name/issues/329'}]},
     {issues:[...issues,issues[0]]},...[{after:[329]},{after:[1]},{authority:'unknown'},{repoId:2}]
       .map(x=>({issues:[{...issues[0],...x}]}))])
