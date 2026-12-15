@@ -1,0 +1,52 @@
+[
+  {
+    "number": 329,
+    "title": "[P0] Protocol conformance: revoked claim can still publish a submission",
+    "state": "open"
+  },
+  {
+    "number": 330,
+    "title": "[P0] Run the compiler protocol pilot through real GitHub and live dashboard",
+    "state": "open"
+  },
+  {
+    "number": 331,
+    "title": "[P1] Verify production sandbox and native independent reviewer during protocol pilot",
+    "state": "open"
+  },
+  {
+    "number": 332,
+    "title": "[P1] Enforce integrated milestone regression and release evidence across agent contributions",
+    "state": "open"
+  },
+  {
+    "number": 333,
+    "title": "[P2] Benchmark Swarm efficiency and scale against a single-agent control",
+    "state": "open"
+  },
+  {
+    "number": 337,
+    "title": "[P1] Stop repeatedly retrying unchanged verification failures; diagnose and recover",
+    "state": "open"
+  },
+  {
+    "number": 338,
+    "title": "[P0] Keep plugin update/version requests separate from donation and prove effective runtime",
+    "state": "open"
+  },
+  {
+    "number": 339,
+    "title": "[P0] Plugin release 0.6.3 can ignore task prerequisites implemented on main",
+    "state": "open"
+  },
+  {
+    "number": 343,
+    "title": "[P1] Empty-queue draft selector spends quota on reserved and declined issues",
+    "state": "open"
+  },
+  {
+    "number": 344,
+    "title": "[P0] Draft check accepts crashed or timed-out verification as proof of a bug",
+    "state": "open"
+  }
+]
