@@ -1221,7 +1221,7 @@ const commands = {
         first = false;
         const claims = await here.board.claims(here.mirror.projects);
         const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-        const candidates = rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims) && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
+        const candidates = rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, here.mirror.dir) && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
           warn(args.task ? (total.submitted + total.failed + total.held ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
           break;
@@ -1337,7 +1337,7 @@ const commands = {
       }
       const claims = await here.board.claims(here.mirror.projects);
       const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims) && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
+      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, here.mirror.dir) && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
       if (!candidates.length) {
         warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);
         break;

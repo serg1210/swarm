@@ -15,7 +15,7 @@
 //
 // After the merge, when the submission was built on an older base than the branch it lands on,
 // its checks run again on the merged branch: two changes can each pass alone and break together.
-// A failure comes back as `regression`, and `swarm maintain` stops merging until a person looks.
+// A failure comes back as `regression`, and `swarm maintain` stops that pass.
 //
 // A rejected submission can never be merged, and while it stays open it holds its task. The
 // maintainer's pass therefore withdraws it (withdrawIfRejected), which opens the task again.
@@ -99,10 +99,14 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
 /** Run the merged task's checks on the branch as it is now. Returns the failure text, or null. */
 export async function verifyMerged(ctx, r, sandbox) {
   Object.assign(ctx.mirror, await syncMirror(ctx.repo));
+  // The checks as the branch states them now: the submission's base may name a step since renamed.
+  const project = ctx.mirror.projects.find((p) => p.id === r.project.id);
+  const task = project?.tasks.find((t) => t.id === r.task.id);
+  if (!task) return null; // the task is gone from the branch, so it has no checks to fail
   step(`Checking ${ctx.mirror.branch} after the merge`);
-  const workDir = await makeWorkDir(ctx.repo, ctx.mirror, { name: `merged-${r.project.id}-${r.task.id}`, commit: ctx.mirror.base });
+  const workDir = await makeWorkDir(ctx.repo, ctx.mirror, { name: `merged-${project.id}-${task.id}`, commit: ctx.mirror.base });
   try {
-    const v = await runVerify(r.project, r.task, { workDir, sandbox, onStep: (s) => step(`  ${s.name}: ${c.dim(s.run)}`) });
+    const v = await runVerify(project, task, { workDir, sandbox, onStep: (s) => step(`  ${s.name}: ${c.dim(s.run)}`) });
     return v.ok ? null : describeFailure(v);
   } finally {
     removeTree(workDir);

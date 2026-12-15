@@ -133,13 +133,15 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
 
 /**
  * "limits": { "claimsPerWorker": 2 } caps how many unfinished claims one worker holds in a project at
- * once, so one fast worker cannot hoard the board. Submitted work does not count. Unset: no cap.
+ * once, so one fast worker cannot hoard the board. Submitted work does not count, nor does a claim
+ * left on a task that is finished (on GitHub it lasts until the task's issue is closed). Unset: no cap.
  */
-export function atClaimQuota(project, claims) {
+export function atClaimQuota(project, claims, mirrorDir) {
   const cap = Number(project?.limits?.claimsPerWorker);
   if (!Number.isInteger(cap) || cap < 1) return false;
+  const done = mirrorDir ? completedTasks(mirrorDir, project.id) : new Set();
   let held = 0;
-  for (const task of project.tasks || []) held += (claims.get(task.ref) || []).filter((c) => c.mine && !c.submitted).length;
+  for (const task of project.tasks || []) if (!done.has(task.id)) held += (claims.get(task.ref) || []).filter((c) => c.mine && !c.submitted).length;
   return held >= cap;
 }
 

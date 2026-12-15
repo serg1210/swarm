@@ -34,6 +34,8 @@ export async function defaultBranch(cwd) {
   const out = await must('git', ['ls-remote', '--symref', 'origin', 'HEAD'], { cwd });
   const m = /ref: refs\/heads\/(\S+)\s+HEAD/.exec(out);
   if (!m) throw new Error('Could not determine the default branch of the remote (is the repository empty?)');
+  // The name is passed to git as an argument in several places, and git reads a leading "-" as an option.
+  if (m[1].startsWith('-')) throw new Error(`The remote's default branch has a name Swarm does not accept: ${m[1]}`);
   return m[1];
 }
 
