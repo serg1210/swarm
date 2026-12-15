@@ -10,7 +10,7 @@ import { buildBriefing } from '../src/briefing.mjs';
 import { runResult } from '../src/run-result.mjs';
 import { sourceIssueOf } from '../src/board/github.mjs';
 
-const issue = (number, fields = {}) => ({ number, title: `Issue ${number}`, state: 'open', author_association: 'OWNER', labels: [], body: '', ...fields });
+const issue = (number, fields = {}) => ({ number, title: `Issue ${number}`, state: 'open', author_association: 'OWNER', locked: false, assignees: [], labels: [], body: '', ...fields });
 
 test('only issues a maintainer filed or labelled are eligible', () => {
   for (const who of ['OWNER', 'MEMBER', 'COLLABORATOR']) assert.ok(eligibleIssue(issue(1, { author_association: who })), who);
@@ -128,16 +128,17 @@ test('a drafted task is reported as waiting for a maintainer, and its fix closes
 });
 
 test('reserved, declined and inconsistent snapshots stay out of the draft queue', () => {
-  const rows = [{ locked: true }, { assignees: [{ login: 'a' }] }, { assignee: {} },
+  const rows = [{ locked: undefined }, { assignees: undefined }, { locked: true }, { assignees: [{ login: 'a' }] }, { assignee: {} },
     ...['duplicate', 'blocked', 'claimed', 'submitted', 'completed', 'invalid', 'wontfix']
       .map(name => ({ labels: [{ name }] }))].map((fields, i) => issue(i + 1, fields));
-  assert.deepEqual(rankIssues([...rows, issue(11), issue(11, {locked:true}), issue(12)]).map(i => i.number), [12]);
+  assert.deepEqual(rankIssues([...rows, issue(15), issue(15, {locked:true}), issue(16)]).map(i => i.number), [16]);
 });
 
 test('a failed process is insufficient evidence for drafting', () => {
   const failures = "not ok 1 - adds\n  code: 'ERR_ASSERTION'";
   const check = (exit, trace) => checkProves({ok:false, results:[{exit, failures:trace}]});
   assert.ok(check(1, failures));
+  assert.ok(!check(1, Array(10).fill(failures).join('\n')));
   assert.ok(!check(124, failures));
   assert.ok(!check(1, 'SyntaxError'));
   assert.ok(!check(1, failures + "\nnot ok 2 - crashed\n  code: 'ERR_TEST_FAILURE'"));

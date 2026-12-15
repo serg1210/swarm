@@ -25,8 +25,8 @@ const labelNames = (issue) => (issue.labels || []).map((l) => String(typeof l ==
 export function eligibleIssue(issue, { label = ISSUE_LABEL } = {}) {
   if (!issue || issue.pull_request || issue.state !== 'open') return false;
   if (!Number.isSafeInteger(issue.number) || issue.number < 1 || typeof issue.title !== 'string') return false;
-  if (!issue.title.trim() || issue.locked || issue.assignee ||
-      (issue.assignees !== undefined && (!Array.isArray(issue.assignees) || issue.assignees.length)) ||
+  if (!issue.title.trim() || issue.locked !== false || issue.assignee ||
+      !Array.isArray(issue.assignees) || issue.assignees.length ||
       !Array.isArray(issue.labels) || labelNames(issue).some(name =>
         ['', 'blocked', 'claimed', 'submitted', 'duplicate', 'invalid', 'declined', 'wontfix', 'completed'].includes(name.trim()))) return false;
   if (/^\s*\[swarm\]/i.test(issue.title)) return false;
@@ -107,7 +107,8 @@ export function checkProves(verify) {
   const step = verify.results[0];
   if (step?.exit !== 1 || typeof step.failures !== 'string') return false;
   const failures = step.failures.split(/\n(?=\s*not ok \d+ )/);
-  return failures.length > 0 && failures.every(block =>
+  // tapFailures caps diagnostics at ten. The next failure may be a crash.
+  return failures.length < 10 && failures.every(block =>
     /^\s*not ok \d+ /.test(block) && /^\s+code: ['"]?ERR_ASSERTION['"]?\s*$/m.test(block));
 }
 
