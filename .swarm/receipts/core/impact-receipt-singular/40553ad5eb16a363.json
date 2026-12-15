@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "impact-receipt-singular",
+  "base": "e088188328dba7e26f0d902ee709764187e2e109",
+  "work": "4377300573ae4e66e9c49640ab139321f838bf3a",
+  "tree": "317145c9ce6d1bd573731938c85b6c30d8fc863a",
+  "diffSha256": "5207dccc71b2991db7e8aa144dbbc35423262ef3a01b6a7d498fe62ad6c1b8bd",
+  "filesChanged": 3,
+  "linesChanged": 36,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-fable-5-2",
+    "version": "2.1.346"
+  },
+  "usage": {
+    "inputTokens": 92615,
+    "outputTokens": 4889,
+    "costUsd": 0.555014,
+    "turns": 18,
+    "durationMs": 43637
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 58538,
+      "outputSha256": "cff8fa56639cc73a362df444bb8338b5e157b7ed0c73d6b154b0e81fe7753c18"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/impact-receipt-singular.test.mjs",
+      "exit": 0,
+      "ms": 105,
+      "outputSha256": "b5b1e6164fd1be393022746987679d9ef4c07972305e572c891e39806f0fc0ca"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-fable-5-2",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.346",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 2,
+      "Grep": 3,
+      "Read": 8,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "059c538b74ed0638fec1a7fa52aa753ab187cc78126521f3f7d1e5f335ae8045",
+    "approach": "- The change is one inline ternary on `receipts === 1` in the existing string concatenation in `impactSummary`, with no new helper or dependency, in keeping with the module's compact style.\n- The plural keys on the receipt count, not the report count, as the task specifies — so \"1 of 3 receipts\" stays plural.\n- The `?v=` value follows the repo's convention enforced by `test/site-modules.test.mjs`: the first 12 hex characters of the module's SHA-256. I took it from the verifier's output rather than computing it, since I cannot run commands.\n- Tests use `node:test` and `node:assert/strict` like the rest of the suite, and no verification rules were changed.\n- Tested: nothing was run locally. I read the pinned task check and `test/site-modules.test.mjs` against the code, and both should pass with the current tree."
+  },
+  "ts": "2026-12-14T06:47:20.364Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "wH2yXI/gV1FO+B8rPIDrs4N4Ag95ZX/sZZ/1u60DKhi0NvOlmlGlOHbAZztih9YpUjGHtnouT0DgtGBId6v+BA=="
+}
