@@ -131,7 +131,7 @@ test('malformed MCP boost choices cannot fall through to a regular job', (t) => 
     { boost_unlimited: true, budget_usd: 0 },
   ];
   const input = invalid.map((args, id) => JSON.stringify({
-    jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'swarm_donate', arguments: args },
+    jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'swarm_donate', arguments: { ...args, intent:'donate' } },
   })).join('\n') + '\n';
   const result = spawnSync(process.execPath, [path.join(root, 'bin/swarm.mjs'), 'mcp'], {
     env: { ...process.env, SWARM_HOME: home, SWARM_HANDLE: 'test', SWARM_IDENTITY: '', PATH: '/nonexistent' },

@@ -21,11 +21,11 @@ test('full set: three offers, then the invite', () => {
   assert.deepEqual(o.map((x) => x.kind), ['another', 'boost', 'explore', 'invite']);
   assert.equal(o[0].label, 'Do one more');
   assert.equal(o[0].detail, 'Write per-channel review rubrics for copy');
-  assert.deepEqual(o[0].action, { tool: 'swarm_donate', args: { repo: 'serg1210/swarm', project: 'gtm', task: 'gtm/review-rubrics', max_tasks: 1 } });
+  assert.deepEqual(o[0].action, { tool: 'swarm_donate', args: { intent: 'donate', repo: 'serg1210/swarm', project: 'gtm', task: 'gtm/review-rubrics', max_tasks: 1 } });
   assert.equal(o[1].label, 'Boost Swarm GTM harness');
   assert.deepEqual(o[1].choices.map((c) => c.label), ['$5', '$20', '$50', 'No limit']);
-  assert.deepEqual(o[1].choices[0].action, { tool: 'swarm_donate', args: { boost_usd: 5, repo: 'serg1210/swarm', project: 'gtm' } });
-  assert.deepEqual(o[1].choices[3].action, { tool: 'swarm_donate', args: { boost_unlimited: true, repo: 'serg1210/swarm', project: 'gtm' } });
+  assert.deepEqual(o[1].choices[0].action, { tool: 'swarm_donate', args: { intent: 'donate', boost_usd: 5, repo: 'serg1210/swarm', project: 'gtm' } });
+  assert.deepEqual(o[1].choices[3].action, { tool: 'swarm_donate', args: { intent: 'donate', boost_unlimited: true, repo: 'serg1210/swarm', project: 'gtm' } });
   assert.equal(o[2].label, 'Try Racing game for…: 4 open');
   assert.deepEqual(o[2].action, { tool: 'swarm_choose', args: { repo: 'acme/race#game' } });
   assert.equal(o[3].label, 'Invite a friend to Swarm');

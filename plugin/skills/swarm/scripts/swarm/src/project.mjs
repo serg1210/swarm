@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, parseFrontmatter } from './util.mjs';
+import { isoDate } from './promise.mjs';
 
 export const SWARM_DIR = '.swarm';
 
@@ -55,6 +56,21 @@ export function loadProject(root, id) {
   return project;
 }
 
+// Project rules: "rules": [{ "rule": "...", "owner": "@login", "until": "2027-03-01" }]. A rulebook
+// only grows, so each rule needs a named owner and a sunset date, and a project keeps at most
+// MAX_RULES: adding one means retiring or renewing another. Expired rules drop out by themselves.
+export const MAX_RULES = 10;
+export const MAX_RULE_DAYS = 180;
+
+/** The rules still in force today, as the prompts show them. Lint reports the ones left out. */
+export function activeRules(project, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  return (Array.isArray(project?.rules) ? project.rules : [])
+    .filter((r) => typeof r?.rule === 'string' && r.rule.trim() && typeof r.owner === 'string' && r.owner.trim() && isoDate(r.until) && r.until.length === 10 && r.until >= today)
+    .slice(0, MAX_RULES)
+    .map((r) => r.rule.trim().replace(/\s+/g, ' ').slice(0, 200));
+}
+
 /** A task can advertise a response target. It grants no review or approval rights. */
 export function reviewTarget(meta, report) {
   const hasLogin = Object.hasOwn(meta, 'reviewer');
@@ -94,6 +110,8 @@ function loadTasks(root, project) {
         outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
         feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
         ...reviewTarget(meta),
+        // Tasks that must be merged first: until then this one is not offered (openTasks in worker.mjs).
+        after: (Array.isArray(meta.after) ? meta.after : meta.after === undefined ? [] : [meta.after]).map(String),
         // New dependencies the task allows: true for any, else a list of package names (none by default).
         dependencies: meta.dependencies === true ? true : Array.isArray(meta.dependencies) ? meta.dependencies.filter((d) => typeof d === 'string') : [],
         body,
@@ -101,6 +119,9 @@ function loadTasks(root, project) {
       };
     });
 }
+
+/** True while a task named in `after` has not merged: `done` is the set of the project's finished task ids. */
+export const waitsOn = (task, done) => (task.after || []).some((id) => !done?.has(id));
 
 /** Maintainer work closes the queue without manufacturing a signed receipt or volunteer credit. */
 export function completedTasks(root, projectId, tasks) {

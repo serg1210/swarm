@@ -116,7 +116,7 @@ test('briefing: what the host shows before anything is spent', async () => {
   assert.ok(b.choices.some((ch) => ch.id === demo.id && ch.current));
   assert.ok(b.text.length >= 2);
   // The task it names is one the run can be told to do.
-  const begun = await c.call('swarm_begin', { repo: remote, task: b.next.task, agent: 'test-host' });
+  const begun = await c.call('swarm_begin', { intent:'donate', repo: remote, task: b.next.task, agent: 'test-host' });
   assert.equal(begun.task, b.next.task);
   const board = (await c.request('tools/call', { name: 'swarm_project', arguments: { session: begun.session } })).result;
   assert.equal(board.structuredContent.focus, begun.task);
@@ -130,7 +130,7 @@ test('briefing: what the host shows before anything is spent', async () => {
 
 test('connector mode: confined file tools, verifier feedback, signed submission', async () => {
   const c = connect('host');
-  const begun = await c.call('swarm_begin', { repo: remote, task: 'demo/one', agent: 'test-host', model: 'none' });
+  const begun = await c.call('swarm_begin', { intent:'donate', repo: remote, task: 'demo/one', agent: 'test-host', model: 'none' });
   assert.equal(begun.task, 'demo/one', JSON.stringify(begun));
   assert.match(begun.instructions, /swarm_finish/);
   const s = begun.session;
@@ -192,10 +192,10 @@ test('connector mode: confined file tools, verifier feedback, signed submission'
 
 test('connector mode: abandoning releases the claim; an unfinished session is resumed', async () => {
   const c = connect('host');
-  const begun = await c.call('swarm_begin', { repo: remote, task: 'demo/two' });
+  const begun = await c.call('swarm_begin', { intent:'donate', repo: remote, task: 'demo/two' });
   assert.equal(refs('refs/swarm/claims').length, 1);
   assert.deepEqual(await c.call('swarm_pulse', { session: begun.session }), { github: false });
-  const again = await c.call('swarm_begin', { repo: remote, task: 'demo/three' });
+  const again = await c.call('swarm_begin', { intent:'donate', repo: remote, task: 'demo/three' });
   assert.equal(again.resumed, true);
   assert.equal(again.session, begun.session);
   const out = await c.call('swarm_abandon', { session: begun.session, reason: 'cannot be done' });
@@ -209,7 +209,7 @@ test('connector mode: abandoning releases the claim; an unfinished session is re
 
 test('delegate mode: a background job runs the CLI and can be polled', async () => {
   const c = connect('delegate', { SWARM_MOCK_CMD: "echo 'export const three = () => 3;' > src/three.mjs" });
-  const started = await c.call('swarm_donate', { repo: remote, task: 'demo/three', runner: 'mock' });
+  const started = await c.call('swarm_donate', { intent:'donate', repo: remote, task: 'demo/three', runner: 'mock' });
   assert.equal(started.state, 'running', JSON.stringify(started));
   let status;
   for (let i = 0; i < 120; i++) {
@@ -227,7 +227,7 @@ test('delegate mode: a background job runs the CLI and can be polled', async () 
 
 test('unattended jobs report only their own outcome and skip the offer probe', async () => {
   const c = connect('scheduled', { SWARM_REPO: remote });
-  const started = await c.call('swarm_donate', { task: 'demo/missing', runner: 'mock', unattended: true });
+  const started = await c.call('swarm_donate', { intent:'scheduled-donation', task: 'demo/missing', runner: 'mock', unattended: true });
   let status;
   for (let i = 0; i < 120; i++) {
     status = await c.call('swarm_job', { job: started.job });
@@ -446,4 +446,43 @@ test('a change of chosen projects invalidates the previous invite briefing', asy
   } finally {
     c.close();
   }
+});
+
+test('connector stops equivalent repairs and filters the next offer after restart', async () => {
+  const seed = path.join(tmp, 'retry-seed');
+  const repo = path.join(tmp, 'retry.git');
+  write(path.join(seed, '.swarm/projects/retry/project.json'),JSON.stringify({
+    name:'Retry',paths:['src/**'],protect:['check.mjs'],verify:[{name:'assertions',run:'node --test check.mjs'}],
+  }));
+  for (const id of ['first','second']) {
+    write(path.join(seed,'.swarm/projects/retry/tasks',id+'.md'),'---\ntitle: '+id+'\n---\nImplement a change.\n');
+  }
+  write(path.join(seed,'src/value.mjs'),'export const value = 1;\n');
+  write(path.join(seed,'check.mjs'),[
+    "import test from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    "import {value} from './src/value.mjs';",
+    "test('preserve one',()=>assert.equal(value,1));",
+  ].join('\n'));
+  sh('git',['init','-q','-b','main'],seed);
+  sh('git',['add','-A'],seed);
+  sh('git',['commit','-qm','base'],seed);
+  sh('git',['clone','-q','--bare',seed,repo],tmp);
+  const host = connect('retry-home');
+  const {session} = await host.call('swarm_begin',{intent:'donate',repo,task:'retry/first'});
+  assert.ok(session);
+  await host.call('swarm_write',{session,path:'src/value.mjs',content:'export const value = 0;\n'});
+  const first = await host.call('swarm_finish',{session,summary:'first'});
+  assert.equal(first.final,false,JSON.stringify(first));
+  const repeat = await host.call('swarm_finish',{session,summary:'retry'});
+  assert.equal(repeat.parked,true,JSON.stringify(repeat));
+  assert.equal(repeat.final,true);
+  host.close();
+  const resumed = connect('retry-home');
+  const state = await resumed.call('swarm_tasks',{repo});
+  assert.equal(state.tasks.find(r=>r.task==='retry/first').state,'parked');
+  const brief = await resumed.call('swarm_brief',{repo,probe_quota:false});
+  assert.equal(brief.next.task,'retry/second');
+  assert.equal(sh('git',['for-each-ref','refs/swarm/claims','refs/heads/swarm'],repo),'');
+  resumed.close();
 });

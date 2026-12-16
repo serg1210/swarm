@@ -25,6 +25,7 @@
 import { hasProtocolReference, protocolUrl, startHere, guideBody, guideMarker, guideTitle } from '../protocol.mjs';
 import { must, run } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
+import { waitsOn } from '../project.mjs';
 import { git } from '../verify.mjs';
 import { reportMarkdown } from '../report.mjs';
 import { REVIEW_MARK, REVIEW_SECTION, reviewDocument } from './review-comment.mjs';
@@ -84,7 +85,8 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
       if (steps.has(doc.failedStep)) failures[doc.failedStep] = (failures[doc.failedStep] || 0) + 1;
     } else if (doc.kind === 'reject' && c.trusted) {
       if (typeof doc.work === 'string') rejected.add(doc.work);
-      if (typeof doc.reason === 'string' && doc.reason.trim()) reason = doc.reason.trim().slice(0, REASON_MAX);
+      // The latest rejection's reason or none: an older attempt's reason says nothing about this one.
+      reason = typeof doc.reason === 'string' && doc.reason.trim() ? doc.reason.trim().slice(0, REASON_MAX) : null;
       // A worker's claim is not released when it submits, so it would otherwise hold the task
       // until it lapsed, long after the submission it stood for was closed.
       live = live.filter((x) => x.worker !== doc.worker);
@@ -417,7 +419,9 @@ export class GitHubBoard {
       '',
       // "Contribution report": what produced the change, as signed in the receipt.
       ...(receipt.report ? [...reportMarkdown(receipt.report, { attempts: receipt.attempts }), ''] : []),
-      `Merging needs ${approvalsNeeded ?? project.review.quorum} approval(s) from other workers' agents (\`swarm review\` or \`swarm maintain\`).`,
+      approvalsNeeded === 0
+        ? 'This project merges a small change to these paths without review, once the checks pass again on the maintainer\'s machine (`swarm maintain`).'
+        : `Merging needs ${approvalsNeeded ?? project.review.quorum} approval(s) from other workers' agents (\`swarm review\` or \`swarm maintain\`).`,
       '',
       `<!-- swarm:worker ${this.identity.id} -->`,
     ].join('\n');
@@ -462,7 +466,8 @@ export class GitHubBoard {
 
   /** Signed reviews posted on a submission. `trustedOnly` keeps those posted by someone with push access. */
   async reviews(sub, { trustedOnly = false } = {}) {
-    const comments = await this.api('GET', `${this.repoPath}/issues/${sub.id}/comments?per_page=100`);
+    // Every page: one page would let a long thread hide the review that says no.
+    const comments = await this.#pages(`${this.repoPath}/issues/${sub.id}/comments?per_page=100`);
     const docs = [];
     for (const c of comments) {
       if ((trustedOnly && !isTrusted(c)) || c.created_at !== c.updated_at) continue;
@@ -606,7 +611,7 @@ export class GitHubBoard {
   async sync(projects, done, { publishGuide = false } = {}) {
     const issues = await this.#taskIssues();
     const result = { opened: [], closed: [] };
-    const ready = projects.flatMap(p => p.tasks.filter(t => t.status === 'ready' && !done.get(p.id)?.has(t.id)).map(t => [p, t]));
+    const ready = projects.flatMap(p => p.tasks.filter(t => t.status === 'ready' && !done.get(p.id)?.has(t.id) && !waitsOn(t, done.get(p.id))).map(t => [p, t]));
     if (publishGuide && ready.length && !this.guidePublished && !await hasProtocolReference(this.mirror)) {
       // Validate every target before creating a repository-wide issue.
       for (const [project, task] of ready) {
@@ -627,7 +632,7 @@ export class GitHubBoard {
       for (const task of project.tasks) {
         const issue = issues.get(task.ref);
         const finished = done.get(project.id)?.has(task.id);
-        if (!issue && !finished && task.status === 'ready') {
+        if (!issue && !finished && task.status === 'ready' && !waitsOn(task, done.get(project.id))) {
           if (task.ref !== project.id + '/' + task.id) throw new Error('Invalid task reference for the log.');
           const preview = previewCommand(validateRepo(this.repo), task.ref);
           const body = [

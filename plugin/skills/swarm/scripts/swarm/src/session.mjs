@@ -1,3 +1,4 @@
+import { noteFailure, PARK_REASON } from './retry-budget.mjs';
 // Connector sessions: the "bring your own agent" path.
 //
 // When Swarm is installed as an MCP connector, the host agent (Claude in Cowork, Hermes, Codex,
@@ -16,8 +17,9 @@ import { withPractices } from './practices.mjs';
 import { pickSandbox } from './sandbox.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
-import { requiredQuorum } from './quorum.mjs';
-import { buildPrompt, openTasks, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
+import { requiredQuorum, reviewableLines } from './quorum.mjs';
+import { buildPrompt, openTasks, atClaimQuota, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
+import { payload, next } from './dispatch.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
 import { buildReport } from './report.mjs';
 
@@ -104,7 +106,7 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
       continue;
     }
     const claims = await board.claims(mirror.projects);
-    const open = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, taskRef, unpublished: board.unpublished, rejected: board.rejected }).filter((r) => r.state === 'open');
+    const open = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, taskRef, unpublished: board.unpublished, rejected: board.rejected }).filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, mirror.dir));
     if (!open.length) continue;
     const pick = open[Math.floor(Math.random() * open.length)];
     const branch = board.branchFor(pick.task);
@@ -183,9 +185,14 @@ export async function finishSession(id, { identity, summary }) {
   }
 
   const signal = sessionProgress(session, board, project, task);
-  const fail = async (failedStep, feedback) => {
+  const fail = async (failedStep, output, parked = false) => {
+    const feedback = payload('fix', { failure: output }).failure ?? '';
+    session.state = next(session.state || 'write', 'fail');
     session.attempts += 1;
     const left = MAX_FINISH_ATTEMPTS - session.attempts;
+    if (parked) {
+      return close(session, ctx, 'failed', { failedStep, result: { ok:false, final:true, failedStep, parked:true, problem: feedback + '\n\n' + PARK_REASON } });
+    }
     if (left <= 0) {
       return close(session, ctx, 'failed', { failedStep, result: { ok: false, final: true, failedStep, problem: `${feedback}\n\nNo attempts left. The task was released and nothing was submitted.` } });
     }
@@ -210,7 +217,10 @@ export async function finishSession(id, { identity, summary }) {
     verify = await runVerify(project, task, { workDir: session.workDir, sandbox,
       onStep: step => signal('checking', { check: step.name }) });
   } finally { clearInterval(timer); }
-  if (!verify.ok) return fail(verify.results.at(-1).name, describeFailure(verify));
+  if (!verify.ok) {
+    const step = verify.results.at(-1);
+    return fail(step.name, describeFailure(verify), noteFailure(mirror, task, step, id, session.attempts + 1));
+  }
 
   const { findings } = await practiceReport(session.workDir, { base: mirror.base, task });
   const failures = findings.filter(f => f.level === 'fail');
@@ -221,9 +231,10 @@ export async function finishSession(id, { identity, summary }) {
   // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
   const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
   const body = withPractices(summary, findings);
+  session.state = next(session.state || 'write', 'pass'); // signed only from here, as in the worker loop
   const receipt = await sealWork({ workDir: session.workDir, project, task, base: mirror.base, diff, agent: session.agent, usage, verify, sandbox, attempts: session.attempts + 1, identity, report, summary: body, branch: session.workBranch });
   const done = { task: task.ref, verified: verify.results.map((r) => r.name), filesChanged: diff.files.length, linesChanged: diff.lines, sandbox };
-  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: body, approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file)) };
+  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: body, approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file), reviewableLines(diff)) };
   let sub;
   try {
     sub = await board.submit({ ...submission, project, task });

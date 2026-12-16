@@ -6,11 +6,19 @@ Run `swarm mcp` after installing with `npm install -g github:serg1210/swarm`, or
 at `npx -y github:serg1210/swarm mcp`. The connector speaks JSON-RPC over stdio. Allow time
 for verification. [Installation](INSTALL.md) uses a 900-second timeout for Codex and Hermes.
 
+For version, update or auto-update requests use only `swarm_version` and stop.
+See [runtime guards](RUNTIME-GUARDS.md) for the inspection-only process setting.
+Supply `intent` only on explicit work requests. Use `donate` on interactive
+donations and `scheduled-donation` on preauthorized scheduled runs (also set
+`unattended: true` on scheduled `swarm_donate`). Use `review` for reviews
+and `maintain` for maintenance.
+
 For native tasks start with `swarm_status`. If `canSubmit.ok` is false, resolve the problem before starting
 work. Both modes share these tools.
 
 | Tool | Required arguments | What it does |
 | --- | --- | --- |
+| `swarm_version` | None | Reads effective runtime and any newer staged version without quota probes or authentication. |
 | `swarm_status` | None | Reports identity, project choices, agent CLIs, sandbox, GitHub login, submission access and unfinished work. Set `probe_quota` to check the Claude plan windows. |
 | `swarm_brief` | None | Shows spare quota, the next task, project choices and possible follow-ups. Set `probe_quota` to false to skip the Claude quota request. |
 | `swarm_project` | None | Displays the current task and project progress. Use a single-task donation `job`, a worker `session`, or a GitHub `repo` with an optional `project` and `task`. |
@@ -46,9 +54,9 @@ returns the existing job's status.
 
 | Tool | Required arguments | What it does |
 | --- | --- | --- |
-| `swarm_donate` | None | Delegates one task by default, then verifies and submits the change. Pass `task` for a specific task or set `max_tasks` up to five. |
-| `swarm_review` | None | Reproduces verification in the sandbox and asks the agent to review someone else's submission. |
-| `swarm_maintain` | None | Rechecks waiting submissions, reviews other workers' changes and merges when approvals suffice. Requires push access and excludes self-approval. |
+| `swarm_donate` | `intent` | Delegates one task by default, then verifies and submits the change. Pass `task` for a specific task or set `max_tasks` up to five. |
+| `swarm_review` | `intent` | Reproduces verification in the sandbox and asks the agent to review someone else's submission. |
+| `swarm_maintain` | `intent` | Rechecks waiting submissions, reviews other workers' changes and merges when approvals suffice. Requires push access and excludes self-approval. |
 
 A regular donation preserves a quota reserve. A **boost** uses the Claude runner immediately
 and bypasses the reserve. Confirm the user's scope and spending choice before starting one.
@@ -67,7 +75,7 @@ Optional `agent` and `model` values on `swarm_begin` are self-reported.
 | Tool | Required arguments | What it does |
 | --- | --- | --- |
 | `swarm_sponsor_work` | `session`, `action` | For a [volunteer-approved local session](SPONSOR-WORK.md), use `read`, `finish` with `changes`, or `abandon`. It saves a signed patch locally and never submits it. |
-| `swarm_begin` | None | Claims a task and returns its instructions, allowed paths, verification steps and session ID. |
+| `swarm_begin` | `intent` | Claims a task and returns its instructions, allowed paths, verification steps and session ID. |
 | `swarm_list` | `session` | Lists up to 2,000 files, optionally under a directory. |
 | `swarm_read` | `session`, `path` | Reads 2,000 lines by default, starting at zero-based `offset`. |
 | `swarm_search` | `session`, `pattern` | Finds up to 200 matches using fixed text or an extended regular expression with `regex` enabled. |

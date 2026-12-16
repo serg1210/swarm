@@ -174,8 +174,9 @@ export function alive(pid) {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
     // A zombie leader with live threads is still running: only a single-thread zombie is gone.
     return stat[stat.lastIndexOf(')') + 2] !== 'Z' || fs.readdirSync(`/proc/${pid}/task`).length > 1;
-  } catch {
-    return true; // No /proc (macOS): signal 0 is the answer.
+  } catch (e) {
+    // Reaped since signal 0 (Linux) is gone; no /proc at all (macOS) leaves signal 0 as the answer.
+    return !(e.code === 'ENOENT' && fs.existsSync('/proc/self/stat'));
   }
 }
 
@@ -195,7 +196,11 @@ export function removeProfile(home, base = process.env) {
   spawnSync('hermes', ['gateway', 'stop', '-y'], { env: { ...base, HERMES_HOME: home }, stdio: 'ignore', timeout: 60_000 });
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; pid && alive(pid) && i < 150; i++) Atomics.wait(pause, 0, 0, 100);
-  if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
+  try {
+    if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
+  } catch {
+    // It ended between the check and the kill.
+  }
   fs.rmSync(home, { recursive: true, force: true });
 }
 

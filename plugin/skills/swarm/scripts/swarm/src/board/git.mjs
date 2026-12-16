@@ -61,7 +61,9 @@ export class GitBoard {
     }
     for (const s of await this.submissions()) {
       const list = live.get(s.taskRef) || [];
-      if (!list.some((c) => c.worker.startsWith(s.worker))) list.push({ worker: s.worker, submitted: true });
+      const own = list.find((c) => c.worker.startsWith(s.worker));
+      if (own) own.submitted = true;
+      else list.push({ worker: s.worker, submitted: true });
       live.set(s.taskRef, list);
     }
     return live;

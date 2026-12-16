@@ -1,3 +1,4 @@
+import { parked, noteFailure, PARK_REASON } from './retry-budget.mjs';
 // The volunteer's work loop: pick a task, claim it, let the agent edit a fresh clone, verify
 // in the sandbox, sign a receipt, submit.
 import fs from 'node:fs';
@@ -162,7 +163,7 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
       // One line of reasoning is never split between two strangers: the second task waits for the
       // first to be verified and merged, then starts from that result.
       const waiting = waitsOn(task, done);
-      const state = done.has(task.id) ? 'done' : task.status !== 'ready' ? task.status : waiting ? 'blocked' : unpublished.has(task.ref) ? 'unpublished' : stuck ? 'stuck' : live.length >= project.replication ? 'claimed' : 'open';
+      const state = done.has(task.id) ? 'done' : task.status !== 'ready' ? task.status : waiting ? 'blocked' : unpublished.has(task.ref) ? 'unpublished' : stuck ? 'stuck' : parked(project, task, mirrorDir) ? 'parked' : live.length >= project.replication ? 'claimed' : 'open';
       open.push({ project, task, state, claims: live });
     }
   }
@@ -324,6 +325,11 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       failedStep = verify.results.at(-1).name;
       fail(`Verification failed at "${failedStep}"`);
       report('failed', { check: failedStep });
+      if (!opts.dryRun && noteFailure(mirror, task, verify.results.at(-1), workDir, attempts)) {
+        error = PARK_REASON;
+        warn(error);
+        break;
+      }
     }
 
     if (state !== 'submitted') {

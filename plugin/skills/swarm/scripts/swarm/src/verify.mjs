@@ -34,7 +34,7 @@ export async function diffSummary(cwd, base, head = null) {
       };
     });
   const patch = await git(cwd, ['diff', '--no-renames', '--binary', ...range], { maxBuffer: 64 * 1024 * 1024 });
-  return { files, lines: files.reduce((n, f) => n + f.added + f.removed, 0), sha256: sha256(patch) };
+  return { files, lines: files.reduce((n, f) => n + f.added + f.removed, 0), bytes: Buffer.byteLength(patch), opaque: /[\0\uFFFD]/.test(patch), sha256: sha256(patch) };
 }
 
 /** Returns a list of human-readable violations; empty means the diff is allowed. */
@@ -45,6 +45,8 @@ export function checkPolicy(diff, project, task) {
   for (const f of diff.files) {
     if (matchesAny(f.file, protect)) problems.push(`${f.file} is protected and cannot be changed by a contribution`);
     else if (!matchesAny(f.file, task.paths)) problems.push(`${f.file} is outside the paths this task may touch (${task.paths.join(', ')})`);
+    // Git puts a name with a quote, a tab or a line break in quotes, and no glob here would match that form.
+    if (f.file.startsWith('"')) problems.push(`${f.file} has characters a file name here cannot have; rename it`);
     if (f.mode === '120000') problems.push(`${f.file} is a symlink; symlinks are not accepted`);
     if (f.mode === '160000') problems.push(`${f.file} is a submodule; submodules are not accepted`);
   }
