@@ -34,7 +34,7 @@ test('issue discovery holds canonical reservations and rejects incomplete snapsh
     return sourceIssues({board, mirror});
   };
   assert.deepEqual(await probe('https://github.com/Team/App/issues/7/'), {issues:[issue],taken:[7]});
-  assert.deepEqual((await probe(undefined,[{number:12,title:'Fix #7',body:null}])).taken,[7]);
+  assert.deepEqual((await probe(undefined,[{number:12,title:'Fix #7',body:null,head:{repo:{full_name:'fork/app'}}}])).taken,[7]);
   for (const pr of [{number:12}, {number:12,title:'work'}, {number:12,title:'work',body:{}}, null])
     await assert.rejects(probe(undefined,[pr]), /Invalid PR snapshot/);
   for (const source of [null, [], 'https://github.com/team/app/issues/xyz/issues/7',
