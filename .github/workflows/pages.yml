@@ -16,6 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   issues: read
   pull-requests: read
@@ -62,9 +63,16 @@ jobs:
       - uses: actions/configure-pages@v5
       # Artifacts from earlier attempts stay on the run, and deploy-pages refuses two with one name.
       - uses: actions/upload-pages-artifact@v3
+        id: upload
         with:
           path: site
           name: github-pages-${{ github.run_attempt }}
+      - name: Wait for the current Pages upload
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: node scripts/pages-artifact.mjs
       - id: deploy
         uses: actions/deploy-pages@v4
         with:
