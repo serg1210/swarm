@@ -1,3 +1,4 @@
+import { noteFailure, PARK_REASON } from './retry-budget.mjs';
 // Connector sessions: the "bring your own agent" path.
 //
 // When Swarm is installed as an MCP connector, the host agent (Claude in Cowork, Hermes, Codex,
@@ -189,11 +190,14 @@ export async function finishSession(id, { identity, summary }) {
   }
 
   const signal = sessionProgress(session, board, project, task);
-  const fail = async (failedStep, output) => {
+  const fail = async (failedStep, output, parked = false) => {
     const feedback = payload('fix', { failure: output }).failure ?? '';
     session.state = next(session.state || 'write', 'fail');
     session.attempts += 1;
     const left = MAX_FINISH_ATTEMPTS - session.attempts;
+    if (parked) {
+      return close(session, ctx, 'failed', { failedStep, result: { ok:false, final:true, failedStep, parked:true, problem: feedback + '\n\n' + PARK_REASON } });
+    }
     if (left <= 0) {
       return close(session, ctx, 'failed', { failedStep, result: { ok: false, final: true, failedStep, problem: `${feedback}\n\nNo attempts left. The task was released and nothing was submitted.` } });
     }
@@ -218,7 +222,10 @@ export async function finishSession(id, { identity, summary }) {
     verify = await runVerify(project, task, { workDir: session.workDir, sandbox,
       onStep: step => signal('checking', { check: step.name }) });
   } finally { clearInterval(timer); }
-  if (!verify.ok) return fail(verify.results.at(-1).name, describeFailure(verify));
+  if (!verify.ok) {
+    const step = verify.results.at(-1);
+    return fail(step.name, describeFailure(verify), noteFailure(mirror, task, step, id, session.attempts + 1));
+  }
 
   const { findings } = await practiceReport(session.workDir, { base: mirror.base, task });
   const failures = findings.filter(f => f.level === 'fail');

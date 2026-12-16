@@ -1,3 +1,4 @@
+import { bindBase } from './retry-budget.mjs';
 // Local mirror of a project repository, kept under ~/.swarm/repos. The mirror's working tree
 // always sits at the remote default branch, so the tasks and manifests read from it are the
 // maintainers' merged versions.
@@ -61,7 +62,7 @@ export async function syncMirror(repo) {
       // Staging is best effort; the run goes on with the version it has.
     }
   }
-  return { dir, branch, base, projects: loadProjects(dir) };
+  return { dir, branch, base, projects: bindBase(loadProjects(dir), base) };
 }
 
 const STALE_MS = 7 * 24 * 3_600_000;

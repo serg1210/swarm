@@ -461,3 +461,42 @@ test('a change of chosen projects invalidates the previous invite briefing', asy
     c.close();
   }
 });
+
+test('connector stops equivalent repairs and filters the next offer after restart', async () => {
+  const seed = path.join(tmp, 'retry-seed');
+  const repo = path.join(tmp, 'retry.git');
+  write(path.join(seed, '.swarm/projects/retry/project.json'),JSON.stringify({
+    name:'Retry',paths:['src/**'],protect:['check.mjs'],verify:[{name:'assertions',run:'node --test check.mjs'}],
+  }));
+  for (const id of ['first','second']) {
+    write(path.join(seed,'.swarm/projects/retry/tasks',id+'.md'),'---\ntitle: '+id+'\n---\nImplement a change.\n');
+  }
+  write(path.join(seed,'src/value.mjs'),'export const value = 1;\n');
+  write(path.join(seed,'check.mjs'),[
+    "import test from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    "import {value} from './src/value.mjs';",
+    "test('preserve one',()=>assert.equal(value,1));",
+  ].join('\n'));
+  sh('git',['init','-q','-b','main'],seed);
+  sh('git',['add','-A'],seed);
+  sh('git',['commit','-qm','base'],seed);
+  sh('git',['clone','-q','--bare',seed,repo],tmp);
+  const host = connect('retry-home');
+  const {session} = await host.call('swarm_begin',{repo,task:'retry/first'});
+  assert.ok(session);
+  await host.call('swarm_write',{session,path:'src/value.mjs',content:'export const value = 0;\n'});
+  const first = await host.call('swarm_finish',{session,summary:'first'});
+  assert.equal(first.final,false,JSON.stringify(first));
+  const repeat = await host.call('swarm_finish',{session,summary:'retry'});
+  assert.equal(repeat.parked,true,JSON.stringify(repeat));
+  assert.equal(repeat.final,true);
+  host.close();
+  const resumed = connect('retry-home');
+  const state = await resumed.call('swarm_tasks',{repo});
+  assert.equal(state.tasks.find(r=>r.task==='retry/first').state,'parked');
+  const brief = await resumed.call('swarm_brief',{repo,probe_quota:false});
+  assert.equal(brief.next.task,'retry/second');
+  assert.equal(sh('git',['for-each-ref','refs/swarm/claims','refs/heads/swarm'],repo),'');
+  resumed.close();
+});
