@@ -342,8 +342,8 @@ export class GitHubBoard {
     for (const pr of pulls) {
       if (pr.state === 'closed' || TITLE.exec(pr.title)?.slice(1).join('/') === task.ref) continue;
       // Body mentions alone are not evidence of competing implementation.
-      const body = (pr.body || '').split('\n').filter(line => /^\s*(?:refs?|fix(?:es|ed)?|clos(?:e[sd]?)|resolv(?:e[sd]?))\b/i.test(line));
-      const text = [pr.title, ...body].join('\n');
+      const links = (pr.body || '').matchAll(/\b(?:refs?|fix(?:es|ed)?|close[sd]?|resolve[sd]?)\s*:?\s+(\S+)/gi);
+      const text = [pr.title, ...Array.from(links, m => m[1])].join('\n');
       const refs = /(?:^|[\s([<{:,])(?:(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)|(?:([\w.-]+\/[\w.-]+)?#))([1-9]\d*)\b/gi;
       for (const [, urlRepo, shortRepo, number] of text.matchAll(refs)) {
         const repo = (urlRepo || shortRepo || source.repo).toLowerCase();

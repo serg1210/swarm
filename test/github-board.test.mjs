@@ -378,6 +378,7 @@ test('direct PR #363 appearing after claim holds publication without releasing t
 test('check direct PR links before claiming, scoped to open work and this repository', async () => {
   const linked = {...task,sourceIssue:'https://github.com/o/r/issues/340'};
   for (const [body, expected, state = 'open'] of [
+    ['- Fixes #340',false],['This fixes #340',false],['Fixes #123, see #340 for context',true],
     ['Refs #340.',false],['Fixes O/R#340',false],['Closes https://github.com/o/r/issues/340#issuecomment-12',false],['See #340 for context',true],
     ['other/r#340',true],['https://github.com/other/r/issues/340',true],
     ['Refs #3400',true],['Refs #340',true,'closed'],['Unrelated',true],
