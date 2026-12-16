@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "issue-340",
+  "base": "c61abceb7488bd8fb128e6a81e190a09c4067dc5",
+  "work": "807567d07c634409e50f96f0faef77fb0956b3e1",
+  "tree": "8589b6fe707cdd3daa2124e9f0e58b3c25768545",
+  "diffSha256": "b46556056b2c50de8d054a40896e319fc833f822ff402d31757e51c0751355e8",
+  "filesChanged": 2,
+  "linesChanged": 104,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.347"
+  },
+  "usage": {
+    "inputTokens": 418698,
+    "outputTokens": 12128,
+    "costUsd": 0.6512604000000002,
+    "turns": 27,
+    "durationMs": 111052
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 63602,
+      "outputSha256": "fadf5890cfecb2d0f789f7a7da005391c935fe79537c15734f2776c7f740206c"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/issue-340.test.mjs",
+      "exit": 0,
+      "ms": 105,
+      "outputSha256": "857a2094bb6fddae751f9622891b5771466f541eae7fa3dc6554ed492f07dd59"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.347",
+    "effort": null,
+    "tools": {
+      "Edit": 10,
+      "Glob": 1,
+      "Grep": 6,
+      "Read": 8,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "1ac7b821d4e5b0b002dd2da4ccaa1c9dad3a3a3722fb588af27aa11ad9469d9c",
+    "approach": "- I reused `protectedGlobs` and the existing `matchesAny` glob matcher from `src/util.mjs`. No new dependencies.\n- The prompt is still built as one array of lines with mode ternaries, the same style as before.\n- The CLI attempt count comes from the existing `opts.attempts` loop. Session modes rely on the `attemptsLeft` and \"No attempts left\" results that `finishSession` already returns, so `src/session.mjs` didn't need to change.\n- `plugin/` still has an old copy of `worker.mjs` with the old wording. I couldn't edit it because `plugin/**` is protected."
+  },
+  "ts": "2026-12-16T06:40:50.097Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "UDObrmhblzbZkX6NHWysIos452fveq0OPpo45KeXJha3F2HQLvQmr+fDabaeDNmLEMWeyFG3mG0ceIewnMTdBA=="
+}
