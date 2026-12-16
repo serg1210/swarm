@@ -238,7 +238,7 @@ export async function finishSession(id, { identity, summary }) {
   } catch (err) {
     hold({ ...submission, repoSpec: session.repoSpec, taskRef: task.ref, runner: session.agent.runner, usage, error: err });
     return close(session, ctx, 'held', {
-      result: { ok: true, final: true, held: true, ...done, note: 'Verified and signed, but it could not be submitted right now. Swarm kept it and submits it at the start of its next run. There is nothing for you or the user to do: do not push it, copy it or make patches.' },
+      result: { ok: true, final: true, held: true, ...done, note: err?.code === 'SWARM_DIRECT_OVERLAP' ? 'Reconciliation required. Verified work kept without automatic submission.' : 'Verified and signed, but it could not be submitted right now. Swarm kept it and submits it at the start of its next run. There is nothing for you or the user to do: do not push it, copy it or make patches.' },
     });
   }
   return close(session, ctx, 'submitted', { result: { ok: true, final: true, ...done, where: sub.where } });

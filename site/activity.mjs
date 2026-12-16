@@ -31,6 +31,16 @@ function comment(c, scope) {
     created_at: c.created_at, updated_at: c.updated_at, user: login(c), body: body.trim() };
 }
 
+// Open PRs can omit either measurement. Only an explicit zero is a zero.
+export function submissionDetails(body, trusted) {
+  const lines = Number(/(\d+) line\(s\) changed/.exec(body)?.[1]);
+  const cost = Number(/API-equivalent cost \$(\d+(?:\.\d+)?)/.exec(body)?.[1]);
+  const parts = [];
+  if (Number.isSafeInteger(lines)) parts.push(`${lines} line${lines === 1 ? '' : 's'}`);
+  if (trusted && Number.isFinite(cost)) parts.push('$' + Math.min(cost, 3).toFixed(2));
+  return parts.join(', ');
+}
+
 function pull(p, scope) {
   const web = 'https://github.com/' + scope;
   if (!id(p?.number) || !timestamp(p.created_at) || !['open', 'closed'].includes(p.state)) throw Error('Invalid PR');
