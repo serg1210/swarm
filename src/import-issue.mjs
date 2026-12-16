@@ -6,6 +6,9 @@ import { loadProject } from './project.mjs';
 const sourcePattern = /^https:\/\/github\.com\/([a-z\d][a-z\d-]{0,38})\/([\w.-]{1,100})\/issues\/([1-9]\d*)\/?$/i;
 const validId = /^[a-z0-9][a-z0-9-]*$/;
 
+// Swarm's own standing check-in thread is infrastructure, even after a rename of its title.
+export const presenceThread = Object.freeze({ repo: 'serg1210/swarm', number: 120 });
+
 export function issueSource(url) {
   const m = sourcePattern.exec(url);
   if (!m || /^\.{1,2}$/.test(m[2]) || !Number.isSafeInteger(Number(m[3]))) {

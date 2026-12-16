@@ -79,7 +79,7 @@ function quotaView({ rateLimit, decision, reserve, cloud, now, allowance }) {
  * waiting:    how many finished tasks from earlier runs still wait to be submitted
  * allowance:  paceAllowance() result, when pacing is on: what looks spare in each window
  */
-export function buildBriefing({ rateLimit = null, decision = null, allowance = null, reserve = 0.2, cloud = false, registry = [], chosen = [], usingDefault = false, tasksByRepo = {}, activity = {}, milestones = {}, shipped = [], boostInputs = {}, access = {}, waiting = 0, now = new Date() }) {
+export function buildBriefing({ rateLimit = null, decision = null, allowance = null, reserve = 0.2, cloud = false, registry = [], chosen = [], usingDefault = false, tasksByRepo = {}, activity = {}, milestones = {}, shipped = [], boostInputs = {}, access = {}, drafts = {}, waiting = 0, now = new Date() }) {
   const quota = quotaView({ rateLimit, decision, reserve, cloud, now, allowance });
 
   const isChosen = (repo, project) => chosen.some((c) => c === repo || c === `${repo}#${project}`);
@@ -129,9 +129,13 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
   const withWork = mine.find((p) => p._open.length && p.canSubmit);
   const stuck = withWork ? null : mine.find((p) => p._open.length && !p.canSubmit) || (mine.length && mine.every((p) => p.unreachable) ? mine[0] : null);
   const blocked = stuck ? { project: stuck.id, reason: stuck.cannotSubmitReason || `the project could not be reached (${stuck.unreachable})` } : null;
+  // Nothing queued in a chosen project: a run drafts a task from an eligible issue instead.
+  const drafting = withWork || blocked ? null : mine.find((p) => p.canSubmit && p.openTasks === 0 && drafts[p.id]);
   const next = withWork
     ? { project: withWork.id, projectName: withWork.name, task: withWork._open[0].ref, title: withWork._open[0].title, size: withWork._open[0].size, sizeWord: SIZE_WORD[withWork._open[0].size] || 'unsized', outcome: withWork._open[0].outcome ?? null, feature: withWork._open[0].feature ?? null }
-    : null;
+    : drafting
+      ? { project: drafting.id, projectName: drafting.name, task: null, issue: drafts[drafting.id].number, issueUrl: drafts[drafting.id].url ?? null, title: drafts[drafting.id].title, size: 'S', sizeWord: SIZE_WORD.S, outcome: null, feature: null, draft: true }
+      : null;
   const elsewhere = projects.find((p) => !p.chosen && p.openTasks && p.canSubmit);
   const suggestion = !next && !blocked && elsewhere ? { project: elsewhere.id, name: elsewhere.name, reason: `Nothing open in your project${mine.length === 1 ? '' : 's'}. ${elsewhere.name} has ${elsewhere.openTasks}.` } : null;
 
@@ -161,7 +165,9 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
       ? ['Cannot submit from here', 'No task started, nothing spent']
       : !next
         ? [crowd, quota.line, 'Nothing open, nothing spent']
-        : [crowd, quota.line, boost, `Claim task: ${shortTitle(next.title)}`, 'Agent writes the change', 'Checks run in sandbox', 'Pull request opens'];
+        : next.draft
+          ? [crowd, quota.line, `Draft from #${next.issue}: ${shortTitle(next.title, 4)}`, 'Agent writes the task and its check', 'Check must fail on current code', 'Task pull request opens for approval']
+          : [crowd, quota.line, boost, `Claim task: ${shortTitle(next.title)}`, 'Agent writes the change', 'Checks run in sandbox', 'Pull request opens'];
 
   // A suggestion is for the person at the keyboard. It never becomes a runnable task.
   const idle = quota.go && !blocked && !next && mine.some(p => p.canSubmit && p.openTasks === 0);
@@ -220,7 +226,7 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
     text,
   };
   // What to offer once the run is over, so it never ends at a dead end.
-  const input = next && boostInputs[next.project];
+  const input = withWork && boostInputs[withWork.id];
   const boostEffects = {};
   if (input?.usdPerUnit > 0) {
     // Keep work in progress in the forecast, but never sell an unavailable task.

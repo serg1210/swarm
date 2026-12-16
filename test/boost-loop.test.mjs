@@ -39,8 +39,16 @@ test('a boost between the minimum and two attempts\' worth runs once, with one a
     return { code: r.status, out: r.stdout + r.stderr };
   };
 
+  const dry = spawnSync(process.execPath, [BIN, 'run', '--repo', remote, '--runner', 'mock', '--dry-run', ...SANDBOX], {
+    env: { ...process.env, ...GIT_ENV, NO_COLOR: '1', SWARM_HOME: path.join(tmp, 'home-dry'), SWARM_MOCK_CMD: "echo 'export const one = () => 1;' > src/one.mjs" },
+    encoding: 'utf8', timeout: 60000,
+  });
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout + dry.stderr, /Session: 0 submitted, 1 dry run,/);
+
   const small = boost('0.4');
   assert.equal(small.code, 0, small.out);
+  assert.match(small.out, /Boost: .*0 submitted/);
   assert.match(small.out, /\$0\.40 left: 1 attempt\(s\) instead of 2, since each needs at least \$0\.25/);
   assert.equal(small.out.match(/working \(attempt/g)?.length, 1, small.out);
   assert.match(small.out, /working \(attempt 1\/1, budget \$0\.40\)/);
