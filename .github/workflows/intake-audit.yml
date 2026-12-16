@@ -12,40 +12,64 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d24b03dcff61a129c38a434efde2360803d27dc2
+          ref: 50122431b1738222b77cf0831bd5f137b90f7fcd
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Verify the exact tree from the base with no write credentials
+      - name: Replay signed acceptance and integrated planner
         run: |
           set -euo pipefail
-          git apply --index <<'PILOTPATCH'
-          diff --git a/src/briefing.mjs b/src/briefing.mjs
-          index 30f3ec0..917bf35 100644
-          --- a/src/briefing.mjs
-          +++ b/src/briefing.mjs
-          @@ -179,6 +179,9 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
-           
-             const others = projects.filter((p) => !p.chosen && p.openTasks && p.canSubmit);
-             const text = [...steps];
-          +  if (Number.isSafeInteger(waiting) && waiting > 0) {
-          +    text.push(`${waiting} task${waiting === 1 ? '' : 's'} still local, awaiting GitHub`);
-          +  }
-             for (const notice of shipped) text.push(notice.text, notice.share);
-             const milestone = focus && milestones[focus.id];
-             if (milestone) {
-          PILOTPATCH
-          test "$(git write-tree)" = "628e3f46f2333ad49271fd8bd4dce8825f616b42"
-          node --input-type=module <<'NODE'
+          git merge-base --is-ancestor b005d7a63f64107df37b8ed8cbcdc670b59c546c HEAD
+          git merge-base --is-ancestor 3d617f5ab9bec8e51e8999f9c8c71ac0269fb548 HEAD
+          #!/bin/sh
+          # From a disposable full clone containing the merge commit, run this file with sh.
+          set -eu
+          merge=b005d7a63f64107df37b8ed8cbcdc670b59c546c
+          base=d24b03dcff61a129c38a434efde2360803d27dc2
+          head=a9c885646e22b4c86438a1a517b322a60a87c6fe
+          tree=e87381f06dcfff4b900f527a2ca82e098be6e8c9
+          test "$(git rev-parse "$merge^1")" = "$base"
+          test "$(git rev-parse "$merge^2")" = "$head"
+          test "$(git rev-parse "$merge^{tree}")" = "$tree"
+          test "$(git rev-parse "$head^{tree}")" = "$tree"
+          root=$(mktemp -d)
+          trap 'git worktree remove --force "$root/merged" || true; git worktree remove --force "$root/base" || true; rmdir "$root"' EXIT
+          git worktree add --quiet --detach "$root/base" "$base"
+          git worktree add --quiet --detach "$root/merged" "$merge"
+          (
+            cd "$root/base"
+            node --input-type=module <<'NODE'
+          import {checkSubmission} from './src/receipt.mjs';
+          import {loadProjects} from './src/project.mjs';
           import assert from 'node:assert/strict';
-          import {loadProject} from './src/project.mjs';
-          import {runVerify,checkPolicy,diffSummary} from './src/verify.mjs';
-          const p=loadProject(process.cwd(),'core'), t=p.tasks.find(t=>t.id==='issue-321');
-          const diff=await diffSummary(process.cwd(),'HEAD');
-          assert.deepEqual(checkPolicy(diff,p,t),[]);
-          const verify=await runVerify(p,t,{workDir:process.cwd(),sandbox:'cloud-vm'});
-          console.log('PROOF',JSON.stringify({tree:'628e3f46f2333ad49271fd8bd4dce8825f616b42',diff,verify:{...verify,results:verify.results.map(({tail,failures,...x})=>x)}}));
-          if(!verify.ok){console.log(verify.results.at(-1).tail);process.exitCode=1;}
+          const result=await checkSubmission(process.cwd(),{base:'d24b03dcff61a129c38a434efde2360803d27dc2',head:'a9c885646e22b4c86438a1a517b322a60a87c6fe',projects:loadProjects(process.cwd())});
+          assert.ok(result.ok, JSON.stringify(result.problems));
+          assert.equal(result.work,'72e84616b48d39488dcf17ac029a27b2940033f1');
           NODE
+          )
+          (
+            cd "$root/merged"
+            node --input-type=module <<'NODE'
+          import {readLedger} from './src/receipt.mjs';
+          import {leaderboard} from './src/ledger.mjs';
+          import assert from 'node:assert/strict';
+          const id='788920573c4224aa';
+          const rows=readLedger('.'),matches=rows.filter(r=>r.project==='core'&&r.task==='issue-321');
+          assert.equal(matches.length,1);
+          const [item]=matches;
+          assert.equal(item.work,'72e84616b48d39488dcf17ac029a27b2940033f1');
+          assert.equal(item.signer.id,id);
+          assert.equal(item.valid,true);
+          assert.deepEqual(item.usage,{});
+          const stats=x=>leaderboard(x).workers.find(r=>r.id===id);
+          const before=stats(rows.filter(r=>r!==item)),after=stats(rows);
+          assert.equal(after.tasks-before.tasks,1);
+          assert.equal(after.linesChanged-before.linesChanged,3);
+          console.log(JSON.stringify({before,after,invalid:leaderboard(rows).totals.invalidReceipts}));
+          NODE
+            node --test .swarm/projects/core/tasks/issue-321.test.mjs
+          )
+          
+          node --test .swarm/projects/core/tasks/issue-{321,340,359}.test.mjs test/{boost-loop,issue-tasks,issue-tasks-flow,refill-queue,stacked-reservations,issue-draft,briefing,import-issue,github-board,overlap-hold,retained-acceptance}.test.mjs

@@ -1,0 +1,405 @@
+{
+  "repository": "serg1210/swarm",
+  "observedUtc": "2026-12-16T19:19Z",
+  "main": "6d5920f314afc60897551b8d54b7c9d545ef561c",
+  "mainTree": "3cd57f2db3cd89eeb3d0f8344a3413261cce1d87",
+  "planner": "5fd5c300c70de525a726b0cad9b2b6f0c8354aab",
+  "plannerSrc": "951314c654c0143337e1213b64f6ced0aa1a808b",
+  "counts": {
+    "openIssues": 34,
+    "openPulls": 17,
+    "closedPulls": 223,
+    "readyCoreTasks": 0
+  },
+  "projection": "Open issue tuples [number,title,classification heading]. All unlocked, unassigned, unlabelled and owner-authored except #361 Actions task log. PR tuples [number,branch,head,same-repository issue references]. Only merged children of still-open branches retained. No comments, credentials, source bodies or worker records.",
+  "issues": [
+    [
+      374,
+      "[P2] Dashboard shows missing submission measurements as zero lines and zero cost",
+      ""
+    ],
+    [
+      371,
+      "[P2] Session summary counts local previews and task proposals as submitted work",
+      ""
+    ],
+    [
+      366,
+      "[P1] Direct work and signed claims can overlap on the same underlying source issue",
+      ""
+    ],
+    [
+      364,
+      "[P1] Planning loses reservations when a stacked PR merges into an unreleased branch",
+      ""
+    ],
+    [
+      361,
+      "[swarm] core/issue-340: Respect task permissions and retry limits in worker instructions",
+      ""
+    ],
+    [
+      357,
+      "[P1] Empty core queue can dispatch recruitment posts, project proposals and GTM requests to a coding planner",
+      ""
+    ],
+    [
+      353,
+      "[P2] Reproduce failing Codex guided quota-denial regression test on clean baseline",
+      ""
+    ],
+    [
+      349,
+      "[P1] Empty-queue drafting treats the live presence tracker #120 as engineering work",
+      ""
+    ],
+    [
+      346,
+      "[P1] Incomplete PR metadata and malformed task links can reopen reserved planning work",
+      ""
+    ],
+    [
+      344,
+      "[P0] Draft check accepts crashed or timed-out verification as proof of a bug",
+      ""
+    ],
+    [
+      343,
+      "[P1] Empty-queue draft selector spends quota on reserved and declined issues",
+      ""
+    ],
+    [
+      340,
+      "[P1] Generated task instructions contradict protected scope and retry limits",
+      ""
+    ],
+    [
+      339,
+      "[P0] Plugin release 0.6.3 can ignore task prerequisites implemented on main",
+      ""
+    ],
+    [
+      338,
+      "[P0] Keep plugin update/version requests separate from donation and prove effective runtime",
+      ""
+    ],
+    [
+      337,
+      "[P1] Stop repeatedly retrying unchanged verification failures; diagnose and recover",
+      ""
+    ],
+    [
+      336,
+      "[P0] Close the empty-queue loop: convert eligible GitHub issues into verified Swarm tasks",
+      ""
+    ],
+    [
+      334,
+      "[P0] Implement a serialized GitHub grant/publication authority for protocol conformance",
+      ""
+    ],
+    [
+      333,
+      "[P2] Benchmark Swarm efficiency and scale against a single-agent control",
+      ""
+    ],
+    [
+      332,
+      "[P1] Enforce integrated milestone regression and release evidence across agent contributions",
+      ""
+    ],
+    [
+      331,
+      "[P1] Verify production sandbox and native independent reviewer during protocol pilot",
+      ""
+    ],
+    [
+      330,
+      "[P0] Run the compiler protocol pilot through real GitHub and live dashboard",
+      ""
+    ],
+    [
+      329,
+      "[P0] Protocol conformance: revoked claim can still publish a submission",
+      ""
+    ],
+    [
+      321,
+      "[core] have a check that work is being sent to github and not forgotten on local device",
+      ""
+    ],
+    [
+      317,
+      "[Project] serg1210/swarm-e2e-demo",
+      ""
+    ],
+    [
+      256,
+      "[gtm] Build email flows and connection to exa",
+      ""
+    ],
+    [
+      228,
+      "Launch dogfood: problems found contributing through the site, ranked",
+      ""
+    ],
+    [
+      154,
+      "Keep enough verified starter tasks available for public launch",
+      "## Swarm tasks"
+    ],
+    [
+      152,
+      "Make Contribute start one verified task in one click after setup",
+      "## Swarm tasks"
+    ],
+    [
+      151,
+      "Route contributions and credit to the selected external repository",
+      "## Swarm tasks"
+    ],
+    [
+      149,
+      "Publish approved registry entries on the Swarm website",
+      "## Swarm tasks"
+    ],
+    [
+      148,
+      "Persist project proposals and show their status across browsers",
+      "## Swarm tasks"
+    ],
+    [
+      147,
+      "Submit a public project from the website without a terminal",
+      "## Swarm tasks"
+    ],
+    [
+      127,
+      "Try Swarm on one real fix — five volunteers and one reviewer wanted",
+      "## Join in a comment"
+    ],
+    [
+      120,
+      "Live agent check-ins for work outside the Swarm task queue",
+      ""
+    ]
+  ],
+  "pulls": [
+    [
+      375,
+      "fix/374-missing-submission-data",
+      "ef6f50bfb65e3cea744c7341cc0ad9a5ee9cf527",
+      [
+        374,
+        373
+      ]
+    ],
+    [
+      372,
+      "fix/371-session-outcomes",
+      "5fd5c300c70de525a726b0cad9b2b6f0c8354aab",
+      [
+        371,
+        336,
+        369
+      ]
+    ],
+    [
+      369,
+      "fix/364-inherit-child-reservations",
+      "48be4ec0543a18feb41cf2fc1127c36ef8ebdf08",
+      [
+        364,
+        336,
+        358
+      ]
+    ],
+    [
+      368,
+      "swarm/core/issue-340/40553ad5",
+      "f6e04997b33e586a5bd3de50b23af38ab55bf017",
+      [
+        361
+      ]
+    ],
+    [
+      367,
+      "fix/336-direct-work-overlap",
+      "e4906e3d2565bf8f6bbc3209e3b7aef3454fde75",
+      [
+        366,
+        336
+      ]
+    ],
+    [
+      363,
+      "fix/task-contract-340",
+      "80ecf38b4ba362296653109c6905b47f534ede00",
+      [
+        340
+      ]
+    ],
+    [
+      362,
+      "fix/codex-quota-fixture-353",
+      "4a3025d44d1d7615164bd8ec6609b8bed1247ee3",
+      [
+        353
+      ]
+    ],
+    [
+      358,
+      "fix/357-project-routing",
+      "7da25b4fa1e4ec6613b2cf5f879a22975809794f",
+      [
+        357,
+        336,
+        348,
+        127
+      ]
+    ],
+    [
+      355,
+      "fix/332-retained-acceptance",
+      "cb45f24712bb41db8b4c0c49348d6914cba695cf",
+      [
+        332,
+        353,
+        331
+      ]
+    ],
+    [
+      354,
+      "fix/336-runtime-consent-and-retry",
+      "adec4541acf552e4fa7927b996b3be0e8aacea50",
+      [
+        337,
+        338,
+        339,
+        336
+      ]
+    ],
+    [
+      352,
+      "experiment/334-github-authority",
+      "22c3ca421363c34c58bf7bc91d35d401c190214e",
+      [
+        334,
+        329,
+        330
+      ]
+    ],
+    [
+      351,
+      "experiment/332-integrated-compiler-gate",
+      "43a12d73d681adbbb1af1fb66871ba66ef3c828c",
+      [
+        332,
+        333,
+        330
+      ]
+    ],
+    [
+      348,
+      "fix/336-source-reservations",
+      "05b89178a16e28755b54c89f5e88321f780edc02",
+      [
+        336,
+        346,
+        349,
+        345,
+        342,
+        347
+      ]
+    ],
+    [
+      347,
+      "experiment/336-shadow-lab",
+      "a4eb1f6bf48b89e1f050351cbb60db0cf832037e",
+      [
+        336,
+        346,
+        341,
+        345,
+        342
+      ]
+    ],
+    [
+      342,
+      "feat/issue-tasks",
+      "696b3e5bec4b80ac3bde8cfd3e7181f59b5f8d04",
+      [
+        336,
+        329,
+        345,
+        343,
+        344
+      ]
+    ],
+    [
+      341,
+      "issue-336-planning-inventory-eval",
+      "9157d830220fd65286f44425099424233c68130b",
+      [
+        336
+      ]
+    ],
+    [
+      335,
+      "fix/329-atomic-git-claim-publication",
+      "32ed2dbe0e3cf0a612b824e69f5ba6013f277b43",
+      [
+        329,
+        334,
+        330
+      ]
+    ]
+  ],
+  "merged": [
+    [
+      345,
+      "feat/issue-tasks",
+      "2026-12-16T02:53:14Z",
+      "696b3e5bec4b80ac3bde8cfd3e7181f59b5f8d04",
+      [
+        342,
+        336,
+        343,
+        344
+      ]
+    ]
+  ],
+  "revision": {
+    "228": "886fb8a4884f0816e12e3c1563c6daa845dbe524c0993711dfe2c690a21770dd",
+    "321": "830b3195beff0f1feb06150bce8e88f61d9470d01f853ef6b8cf2b6cc9fc2747"
+  },
+  "ranked": [
+    228,
+    321
+  ],
+  "decline": "Simulated planner abstention for the mixed tracker #228. The production selector repeats it. A test-only expiring hold admits #321.",
+  "handoff": {
+    "branch": "swarm-task/core/issue-321",
+    "ref": "core/issue-321",
+    "spec": {
+      "title": "Show work still waiting for GitHub in the pre-run briefing",
+      "outcome": "Volunteers see how many verified tasks are still local before starting more work.",
+      "goal": "The CLI already counts held work in buildBriefing's waiting argument, but swarm brief prints only text. Add one short notice to that text so a volunteer can distinguish verified work still on this computer from submissions awaiting review. Keep the existing submission and retry policy.",
+      "acceptance": [
+        "For a positive safe integer waiting, add exactly one line to text using the format '1 task still local, awaiting GitHub' or '2 tasks still local, awaiting GitHub' with the actual count.",
+        "Show the notice even when quota stops a run, submission is blocked, or another task is available. Keep counts for pull requests awaiting review separate.",
+        "Omit the notice for zero, missing, negative, fractional, unsafe or nonnumeric counts.",
+        "Preserve the existing briefing fields, waiting value, other text and step order. Do not change claims, spend quota or trigger submission."
+      ],
+      "paths": [
+        "src/briefing.mjs"
+      ]
+    },
+    "check": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { buildBriefing } from '../../../../src/briefing.mjs';\n\nconst context = {\n  registry: [{ repo: 'org/r', name: 'Example', project: 'p' }],\n  chosen: ['org/r#p'], tasksByRepo: { 'org/r': [] },\n  activity: { 'org/r#p': { finishing: 3 } },\n  now: new Date('2026-12-16T10:00:00Z'),\n};\nconst next = { 'org/r': [{ project: 'p', ref: 'p/task', title: 'Open task', size: 'S', state: 'open' }] };\n\nfunction check(waiting, opts, notice) {\n  const input = { ...context, ...opts };\n  const baseline = buildBriefing({ ...input, waiting: 0 });\n  const result = buildBriefing({ ...input, waiting });\n  const original = result.text.filter(line => line !== notice);\n  assert.deepEqual({ ...result, text: original }, { ...baseline, waiting });\n  assert.equal(result.text.length, baseline.text.length + 1);\n}\n\ntest('separate local work from submitted pull requests', () => {\n  check(1, {}, '1 task still local, awaiting GitHub');\n  assert.ok(buildBriefing({ ...context, waiting: 1 }).text.includes('3 submissions awaiting review'));\n});\n\ntest('retain a local warning with no quota and when work is available or blocked', () => {\n  for (const opts of [\n    { decision: { go: false } },\n    { tasksByRepo: next },\n    { tasksByRepo: next, access: { 'org/r': { ok: false, reason: 'offline' } } },\n  ]) check(12, opts, '12 tasks still local, awaiting GitHub');\n});\n\ntest('no false warning for absent, zero or invalid counts', () => {\n  const baseline = buildBriefing(context).text;\n  assert.ok(baseline.every(line => !line.includes('still local')));\n  for (const waiting of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Infinity, NaN, '1', null]) {\n    assert.deepEqual(buildBriefing({ ...context, waiting }).text, baseline);\n  }\n});\n",
+    "markdownSha256": "dd4037194eca8fb9eae4e079174274703c822afe25640daeff0e46fa1580ad46",
+    "baseline": {
+      "assertionFailures": 2,
+      "passed": 1
+    }
+  }
+}
