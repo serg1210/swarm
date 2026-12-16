@@ -25,6 +25,7 @@
 import { hasProtocolReference, protocolUrl, startHere, guideBody, guideMarker, guideTitle } from '../protocol.mjs';
 import { must, run } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
+import { issueSource } from '../import-issue.mjs';
 import { waitsOn } from '../project.mjs';
 import { git } from '../verify.mjs';
 import { reportMarkdown } from '../report.mjs';
@@ -331,7 +332,31 @@ export class GitHubBoard {
     return this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body });
   }
 
+  // A direct PR can appear after a worker checked in. Re-read all open pages
+  // before publishing. This advisory check cannot serialize GitHub writes.
+  async #directOverlap(task) {
+    if (!task.sourceIssue) return null;
+    const source = issueSource(task.sourceIssue);
+    if (source.repo !== this.repo.toLowerCase()) return null;
+    const pulls = await this.#pages(this.repoPath + '/pulls?state=open&per_page=100&sort=created&direction=asc');
+    for (const pr of pulls) {
+      if (pr.state === 'closed' || TITLE.exec(pr.title)?.slice(1).join('/') === task.ref) continue;
+      // Body mentions alone are not evidence of competing implementation.
+      const links = (pr.body || '').matchAll(/\b(?:refs?|fix(?:es|ed)?|close[sd]?|resolve[sd]?)\s*:?\s+(\S+)/gi);
+      const text = [pr.title, ...Array.from(links, m => m[1])].join('\n');
+      const refs = /(?:^|[\s([<{:,])(?:(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)|(?:([\w.-]+\/[\w.-]+)?#))([1-9]\d*)\b/gi;
+      for (const [, urlRepo, shortRepo, number] of text.matchAll(refs)) {
+        const repo = (urlRepo || shortRepo || source.repo).toLowerCase();
+        if (repo === source.repo && Number(number) === source.number) {
+          return { pull: pr.number, issue: source.number };
+        }
+      }
+    }
+    return null;
+  }
+
   async claim({ project, task }) {
+    if (await this.#directOverlap(task)) return null;
     const issue = this.issues.get(task.ref) || (await this.#taskIssues()).get(task.ref);
     if (!issue) return null;
     const handle = { issue, task: task.ref };
@@ -401,6 +426,13 @@ export class GitHubBoard {
   }
 
   async submit({ workDir, branch, claim, project, task, receipt, summary, approvalsNeeded }) {
+    try {
+      const overlap = await this.#directOverlap(task);
+      if (overlap) throw Error('Reconcile PR #' + overlap.pull + ' for source issue #' + overlap.issue + ' before submission.');
+    } catch (cause) {
+      throw Object.assign(new Error('Cannot clear source issue for submission. ' + cause.message, { cause }),
+        { code: 'SWARM_DIRECT_OVERLAP' });
+    }
     const { remote, owner } = await this.#pushRemote(workDir);
     await git(workDir, ['push', '--quiet', '--force', remote, `${branch}:refs/heads/${branch}`]);
     const body = [
