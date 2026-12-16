@@ -95,6 +95,9 @@ test('opt-in Swarm CI refuses to certify a head-only check as a merge-queue gate
 test('exact-tree publication rejects a replaced submission and preserves current branch',async()=>{
  const {GitBoard}=await import('../src/board/git.mjs');
  const root=fixture('cas');const remote=path.join(tmp,'cas.git');git(root,['clone','--bare','-q','.',remote]);
+ // GitBoard.merge runs in this process, outside the CLI helper's GIT_ENV.
+ git(root,['config','--local','user.name',GIT_ENV.GIT_COMMITTER_NAME]);
+ git(root,['config','--local','user.email',GIT_ENV.GIT_COMMITTER_EMAIL]);
  const base=git(root,['rev-parse','HEAD']);
  assert.equal(swarm(root,'cas-worker',['init','--repo',remote]).status,0);
  assert(finish(root,'cas-worker',start(root,remote,'cas-worker','one','42\n')).ok);
@@ -105,6 +108,7 @@ test('exact-tree publication rejects a replaced submission and preserves current
  git(root,['--git-dir='+remote,'update-ref','refs/heads/'+sub.id,base,sub.head]);
  assert.equal(await board.fetchSubmission(sub),base);
  const r=await board.merge(sub,{expectedBase:base,expectedTree:tree});assert.equal(r.merged,false);
+ assert.match(r.reason,/expected base and submission/);
  assert.equal(git(root,['--git-dir='+remote,'rev-parse','main']),base);
  assert.equal(git(root,['--git-dir='+remote,'rev-parse','refs/heads/'+sub.id]),base);
 });
