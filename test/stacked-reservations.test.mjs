@@ -88,3 +88,13 @@ test('reserve title, task and implementation links, including direct PR #363 and
   assert.deepEqual(await check('Example numbers #331 #366. See #340 for context.'), []);
   assert.deepEqual(await check('Examples included #331, #366. This resolves #385.'), [385]);
 });
+
+test('issue and task-log directives reserve work while leading examples do not', async () => {
+  const check = body => probe({ open: [{ ...parent, body }], closed: [] });
+  assert.deepEqual(await check('Addresses issue #17'), [17]);
+  assert.deepEqual(await check('Closes issue #18'), [18]);
+  assert.deepEqual(await check('Task log #20'), [20]);
+  assert.deepEqual(await check('#331 was used as an example in this test.'), []);
+  assert.deepEqual(await check('#331 was illustrative. Fixes #385, #386.'), [385, 386]);
+  assert.deepEqual(await check('- #21, #22 and #23\n#24 was an example.\nRefs: #25'), [21, 22, 23, 25]);
+});
