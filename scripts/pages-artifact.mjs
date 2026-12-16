@@ -13,7 +13,9 @@ export async function waitForArtifact(env, request = fetch, sleep = delay) {
   const url = 'https://api.github.com/repos/serg1210/swarm/actions/runs/' + run + '/artifacts?per_page=100&name=' + name;
   let seen = false;
   for (let i = 0; i < 6; i++) {
-    if (i) await sleep(2000);
+    // REST listed the upload 2.45s after creation while deploy-pages still
+    // saw no matching artifact. Allow propagation, then confirm the same ID.
+    if (i) await sleep(seen ? 8000 : 2000);
     const response = await request(url, {
       redirect: 'error', signal: AbortSignal.timeout(5000),
       headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + env.GH_TOKEN },
