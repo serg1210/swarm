@@ -1,0 +1,2203 @@
+{
+ "pulls?state=open&per_page=100&page=1": [
+  {
+   "number": 368,
+   "head": {
+    "sha": "f6e04997b33e586a5bd3de50b23af38ab55bf017",
+    "ref": "swarm/core/issue-340/40553ad5",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "[swarm] core/issue-340: Respect task permissions and retry limits in worker instructions",
+   "body": null
+  },
+  {
+   "number": 367,
+   "head": {
+    "sha": "e4906e3d2565bf8f6bbc3209e3b7aef3454fde75",
+    "ref": "fix/336-direct-work-overlap",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Check for overlapping direct PRs before claim and publication",
+   "body": null
+  },
+  {
+   "number": 363,
+   "head": {
+    "sha": "80ecf38b4ba362296653109c6905b47f534ede00",
+    "ref": "fix/task-contract-340",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Render actual scoped task contract and retry budgets (#340)",
+   "body": null
+  },
+  {
+   "number": 362,
+   "head": {
+    "sha": "4a3025d44d1d7615164bd8ec6609b8bed1247ee3",
+    "ref": "fix/codex-quota-fixture-353",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Fix isolated Codex quota test PATH restoration (#353)",
+   "body": null
+  },
+  {
+   "number": 360,
+   "head": {
+    "sha": "063e91a2e795db0853ae07a5c4c0b46cb27d0e13",
+    "ref": "swarm-task/core/issue-359",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Swarm task for #359: Sign receipts without inventing missing usage measurements",
+   "body": null
+  },
+  {
+   "number": 358,
+   "head": {
+    "sha": "7da25b4fa1e4ec6613b2cf5f879a22975809794f",
+    "ref": "fix/357-project-routing",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Skip recruitment, structured submissions and other projects before planning",
+   "body": null
+  },
+  {
+   "number": 355,
+   "head": {
+    "sha": "cb45f24712bb41db8b4c0c49348d6914cba695cf",
+    "ref": "fix/332-retained-acceptance",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Retain accepted task checks and gate exact integrated local merge tree (#332)",
+   "body": null
+  },
+  {
+   "number": 354,
+   "head": {
+    "sha": "adec4541acf552e4fa7927b996b3be0e8aacea50",
+    "ref": "fix/336-runtime-consent-and-retry",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Require explicit work intent, inspect runtime and park repeated local assertions",
+   "body": null
+  },
+  {
+   "number": 352,
+   "head": {
+    "sha": "22c3ca421363c34c58bf7bc91d35d401c190214e",
+    "ref": "experiment/334-github-authority",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Prototype a serialized GitHub grant and submission gate",
+   "body": null
+  },
+  {
+   "number": 351,
+   "head": {
+    "sha": "43a12d73d681adbbb1af1fb66871ba66ef3c828c",
+    "ref": "experiment/332-integrated-compiler-gate",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Validate integrated compiler regressions and compare one vs two GitBoard clients",
+   "body": null
+  },
+  {
+   "number": 348,
+   "head": {
+    "sha": "05b89178a16e28755b54c89f5e88321f780edc02",
+    "ref": "fix/336-source-reservations",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Preserve task and PR reservations in live empty-queue discovery",
+   "body": null
+  },
+  {
+   "number": 347,
+   "head": {
+    "sha": "a4eb1f6bf48b89e1f050351cbb60db0cf832037e",
+    "ref": "experiment/336-shadow-lab",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Evaluate optional backlog, specification and orchestration tools and guard unresolved intake",
+   "body": null
+  },
+  {
+   "number": 342,
+   "head": {
+    "sha": "696b3e5bec4b80ac3bde8cfd3e7181f59b5f8d04",
+    "ref": "feat/issue-tasks",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Draft a task from an eligible issue when the queue is empty",
+   "body": "When a chosen project has no open task, a run now drafts one from a GitHub issue instead of stopping. Refs #336.\n\n## How it works\n\n1. **Pick an issue.** Open issues filed by the owner, a member or a collaborator qualify, and so do issues labelled `swarm-ok`. On GitHub, adding a label needs triage access. Issues already linked to a task or an open pull request are skipped. Order: `[P0]`/`P0` label first, then `[P1]`…, then oldest.\n2. **Draft, don't fix.** An agent writes only `.swarm-issue-task.json` (title, outcome, goal, acceptance, paths) and `.swarm/projects/<p>/tasks/issue-N.test.mjs`. The issue text is fenced as untrusted data. Swarm rebuilds the task file with `issueDraft`, which rejects hidden characters, limits paths to `src/` and `test/` JS files and pins the check to that test. A draft that touches anything else is dropped.\n3. **The check must prove something.** The new test has to fail on the current code, in the sandbox. A test that already passes is dropped.\n4. **Task pull request.** Titled `Swarm task for #N: …`, so it is not treated as a submission and no worker reviews or merges it. A maintainer merges it.\n5. **Normal flow.** After the merge the task is in the queue as `ready`. Task files are always protected, so the solving agent cannot edit its check. The fix's pull request body says `Closes <issue url>`.\n\nThe briefing shows the draft as `next` (`draft: true`, `task: null`, `issue: N`) with its own checklist, so the connector's donate path reaches it. `SKILL.md` says to pass no task in that case.\n\n## Why two steps\n\nEvery check after submission (receipts, CI verify, peer review, `verifyMerged`) reads the task from the default branch: \"only what maintainers have merged is ever executed\". Merging the task pull request is what freezes the check before any solver starts, and it keeps that invariant.\n\n## Known limits\n\n- A test that fails because it is broken, not because of the bug, also passes step 3. Reviewing the task pull request catches that.\n- Paths are limited to JS under `src/` and `test/` (existing `issueDraft` rule).\n- No fallback in boost runs or on local-git boards.\n- Two runs that find the queue empty at the same moment could draft the same issue.\n- The plugin's bundled CLI copy was already out of date on main, so this reaches plugin users at the next `build-plugin`.\n\n## Checks\n\n- `node --test test/*.test.mjs`: 787 pass. `npm test`: 796 + 263 pass. `swarm lint`: OK.\n- New tests: `test/issue-tasks.test.mjs` covers eligibility, priority, the prompt fencing, the pinned and frozen check, the briefing and the run result. `test/issue-tasks-flow.test.mjs` is end to end with a fake agent: proposed, check already passes, agent edits code.\n- Against the real issues of this repo, the ranking picks #329 first.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+  },
+  {
+   "number": 341,
+   "head": {
+    "sha": "9157d830220fd65286f44425099424233c68130b",
+    "ref": "issue-336-planning-inventory-eval",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "feat: add fail-closed shadow planning inventory for #336",
+   "body": null
+  },
+  {
+   "number": 335,
+   "head": {
+    "sha": "32ed2dbe0e3cf0a612b824e69f5ba6013f277b43",
+    "ref": "fix/329-atomic-git-claim-publication",
+    "repo": {
+     "full_name": "serg1210/swarm"
+    }
+   },
+   "title": "Prevent stale Git-board grants from publishing submissions",
+   "body": null
+  }
+ ],
+ "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=1": [
+  {
+   "number": 365,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "bc5ca233085dbf1592bb9e4b051077165ec81f9b",
+   "updated_at": "2026-12-16T03:06:34Z"
+  },
+  {
+   "number": 356,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-16T03:03:26Z",
+   "merge_commit_sha": "c61abceb7488bd8fb128e6a81e190a09c4067dc5",
+   "updated_at": "2026-12-16T03:03:28Z"
+  },
+  {
+   "number": 328,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-16T03:01:42Z",
+   "merge_commit_sha": "c3552ce2d4524cb5eee5c6b6e09604f827e875aa",
+   "updated_at": "2026-12-16T03:01:44Z"
+  },
+  {
+   "number": 350,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-16T02:53:41Z",
+   "merge_commit_sha": "c53be30cd1220878656a8805c927622011d5c9dd",
+   "updated_at": "2026-12-16T02:53:41Z"
+  },
+  {
+   "number": 345,
+   "base": {
+    "ref": "feat/issue-tasks"
+   },
+   "merged_at": "2026-12-16T02:53:14Z",
+   "merge_commit_sha": "696b3e5bec4b80ac3bde8cfd3e7181f59b5f8d04",
+   "updated_at": "2026-12-16T02:53:14Z",
+   "title": "Filter reserved issues and reject inconclusive draft checks",
+   "body": "Stacked on #342 for #336. Addresses #343 and #344"
+  },
+  {
+   "number": 327,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-15T06:17:46Z",
+   "merge_commit_sha": "609e8d3c2b3d0b118b05835772b081be91ac5cec",
+   "updated_at": "2026-12-15T06:17:46Z"
+  },
+  {
+   "number": 324,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-15T06:17:24Z",
+   "merge_commit_sha": "e4727099d8f631cab4d40efead8ecde2e0cb2422",
+   "updated_at": "2026-12-15T06:17:24Z"
+  },
+  {
+   "number": 322,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-15T06:16:16Z",
+   "merge_commit_sha": "f0c4de0aa699c0e0e752eb7fa150b3dddfc41b89",
+   "updated_at": "2026-12-15T06:16:16Z"
+  },
+  {
+   "number": 326,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-15T00:17:38Z",
+   "merge_commit_sha": "1d0dc4811749e47a581a0fac17dbd45d801ae2ee",
+   "updated_at": "2026-12-15T00:17:38Z"
+  },
+  {
+   "number": 325,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-15T00:13:59Z",
+   "merge_commit_sha": "24c8daecabde547ab515be00c0ce7e03ea89060a",
+   "updated_at": "2026-12-15T00:13:59Z"
+  },
+  {
+   "number": 310,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T07:48:08Z",
+   "merge_commit_sha": "6656203ceeddb072c5512010c4a9f4993f90d704",
+   "updated_at": "2026-12-14T07:48:10Z"
+  },
+  {
+   "number": 309,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T07:46:48Z",
+   "merge_commit_sha": "782ea46a393496047af3a5682cd73d6a5c13872a",
+   "updated_at": "2026-12-14T07:46:50Z"
+  },
+  {
+   "number": 308,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T07:45:26Z",
+   "merge_commit_sha": "e870b99f306f3bf2cf8fa7971966d2a50ff1a7c5",
+   "updated_at": "2026-12-14T07:45:28Z"
+  },
+  {
+   "number": 306,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T07:44:07Z",
+   "merge_commit_sha": "e6829e51ff34e8c075da78d3df86343bce9e2075",
+   "updated_at": "2026-12-14T07:44:10Z"
+  },
+  {
+   "number": 314,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:23:22Z",
+   "merge_commit_sha": "e088188328dba7e26f0d902ee709764187e2e109",
+   "updated_at": "2026-12-14T06:23:22Z"
+  },
+  {
+   "number": 313,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:22:49Z",
+   "merge_commit_sha": "11cd9b51e4ea11d7abbcd02022aa67e407ef4719",
+   "updated_at": "2026-12-14T06:22:49Z"
+  },
+  {
+   "number": 312,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:22:05Z",
+   "merge_commit_sha": "e6e464bcb7dc734fc8bdb9340ce69e3b99822b06",
+   "updated_at": "2026-12-14T06:22:05Z"
+  },
+  {
+   "number": 311,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:21:32Z",
+   "merge_commit_sha": "6956d11ead6fa72321a4edd11fedaccc4261b58e",
+   "updated_at": "2026-12-14T06:21:32Z"
+  },
+  {
+   "number": 300,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:20:22Z",
+   "merge_commit_sha": "ef0705cb9d7ed25dd4dd9e2db85b1fd63c20702a",
+   "updated_at": "2026-12-14T06:20:22Z"
+  },
+  {
+   "number": 323,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:18:36Z",
+   "merge_commit_sha": "f23f5eb30465f0654be5b29a7bbb641775c71965",
+   "updated_at": "2026-12-14T06:18:36Z"
+  },
+  {
+   "number": 305,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:17:43Z",
+   "merge_commit_sha": "1580b810249bca7f3d2f3d23642e8fc98ae77466",
+   "updated_at": "2026-12-14T06:17:43Z"
+  },
+  {
+   "number": 302,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:17:03Z",
+   "merge_commit_sha": "8d622abbb8ad7c7a2b154f2ec799e89439ae1a20",
+   "updated_at": "2026-12-14T06:17:03Z"
+  },
+  {
+   "number": 298,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:16:09Z",
+   "merge_commit_sha": "30685e1c9d6b63cfadc16bf2ba2326aa9b67978d",
+   "updated_at": "2026-12-14T06:16:09Z"
+  },
+  {
+   "number": 304,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-14T06:05:25Z"
+  },
+  {
+   "number": 303,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-14T06:05:21Z"
+  },
+  {
+   "number": 319,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T06:01:14Z",
+   "merge_commit_sha": "098c8663aca1ff1f3d50c6afd4571f6929d17aaf",
+   "updated_at": "2026-12-14T06:01:15Z"
+  },
+  {
+   "number": 318,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T05:52:36Z",
+   "merge_commit_sha": "53306598a8c49d29d90eb25a4e0d8dbde5e768d8",
+   "updated_at": "2026-12-14T05:52:36Z"
+  },
+  {
+   "number": 320,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T05:51:50Z",
+   "merge_commit_sha": "7b08ac0ae463d264f7a86713f9d0ca5773686173",
+   "updated_at": "2026-12-14T05:51:50Z"
+  },
+  {
+   "number": 316,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T05:47:44Z",
+   "merge_commit_sha": "abc0bf256c359aab30d351b18841bc7f16d3e942",
+   "updated_at": "2026-12-14T05:47:44Z"
+  },
+  {
+   "number": 315,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T05:43:11Z",
+   "merge_commit_sha": "641e1b95abe4c80b3a46d6b815e10c6c653d6b65",
+   "updated_at": "2026-12-14T05:43:11Z"
+  },
+  {
+   "number": 257,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T05:39:03Z",
+   "merge_commit_sha": "c085b97544632d8b6d7f5a11863e9ba69eb91fb0",
+   "updated_at": "2026-12-14T05:39:03Z"
+  },
+  {
+   "number": 276,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T05:29:31Z",
+   "merge_commit_sha": "ee1981bf755803f65cbdd54e171c04c6a739b407",
+   "updated_at": "2026-12-14T05:29:31Z"
+  },
+  {
+   "number": 307,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T05:22:57Z",
+   "merge_commit_sha": "b78b4670119f32fd339fd62d67261c6f50bec759",
+   "updated_at": "2026-12-14T05:22:57Z"
+  },
+  {
+   "number": 301,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T04:46:50Z",
+   "merge_commit_sha": "3f7b8f061a975561e86d1480740328021bce4302",
+   "updated_at": "2026-12-14T04:46:50Z"
+  },
+  {
+   "number": 299,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T04:42:09Z",
+   "merge_commit_sha": "516e3e82911643437943fc76d338bc6defd766c9",
+   "updated_at": "2026-12-14T04:42:09Z"
+  },
+  {
+   "number": 296,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T04:36:04Z",
+   "merge_commit_sha": "99f48d5c5ab13581d10ed01ff5c8eb94acb544ad",
+   "updated_at": "2026-12-14T04:36:04Z"
+  },
+  {
+   "number": 297,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T04:34:56Z",
+   "merge_commit_sha": "204dffe29f86abc864d4fbab936655aa20472e0c",
+   "updated_at": "2026-12-14T04:34:56Z"
+  },
+  {
+   "number": 295,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T01:18:01Z",
+   "merge_commit_sha": "2f5fb2436cabab24b8c01823a6c85c86926890ee",
+   "updated_at": "2026-12-14T01:18:01Z"
+  },
+  {
+   "number": 284,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T01:11:24Z",
+   "merge_commit_sha": "56ccad03c3fcb8c421cf94d35b8b9d5dbf802554",
+   "updated_at": "2026-12-14T01:11:24Z"
+  },
+  {
+   "number": 280,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T01:10:59Z",
+   "merge_commit_sha": "cca234c4c86c689e30047751adbf86e6ddffce58",
+   "updated_at": "2026-12-14T01:10:59Z"
+  },
+  {
+   "number": 283,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T01:05:56Z",
+   "merge_commit_sha": "146d24681b30fd990e0c400ccc3c6ea526717477",
+   "updated_at": "2026-12-14T01:05:56Z"
+  },
+  {
+   "number": 282,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T01:00:16Z",
+   "merge_commit_sha": "384096f6ec7792c6e4bdac6349835a88e4e72c86",
+   "updated_at": "2026-12-14T01:00:16Z"
+  },
+  {
+   "number": 274,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:59:23Z",
+   "merge_commit_sha": "369340b15f6bf7d0c17bd07df7ec9c6ee4b53f02",
+   "updated_at": "2026-12-14T00:59:23Z"
+  },
+  {
+   "number": 279,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:55:49Z",
+   "merge_commit_sha": "87d14da3f6f0cbbd416e2bc40be89b6a330a5db9",
+   "updated_at": "2026-12-14T00:55:49Z"
+  },
+  {
+   "number": 277,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:52:22Z",
+   "merge_commit_sha": "52b56067c6693152a0b2ae909a648d17296d5137",
+   "updated_at": "2026-12-14T00:52:22Z"
+  },
+  {
+   "number": 266,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:42:32Z",
+   "merge_commit_sha": "d99d93225a626b6e7bfc4f1269c86e18c0b4c8cd",
+   "updated_at": "2026-12-14T00:42:32Z"
+  },
+  {
+   "number": 278,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:42:25Z",
+   "merge_commit_sha": "48345b3f60eb057d065c8ea82aee06d91d3a2934",
+   "updated_at": "2026-12-14T00:42:25Z"
+  },
+  {
+   "number": 273,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:42:19Z",
+   "merge_commit_sha": "650ed9c7858dc362e4a4f5c2d4e733b7fd068047",
+   "updated_at": "2026-12-14T00:42:19Z"
+  },
+  {
+   "number": 275,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:40:01Z",
+   "merge_commit_sha": "28d14e360060fea22693456f4523d40d95da0308",
+   "updated_at": "2026-12-14T00:40:01Z"
+  },
+  {
+   "number": 249,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:36:00Z",
+   "merge_commit_sha": "b02be7b799435e1f99beeea28a9c8d5c5010ca1e",
+   "updated_at": "2026-12-14T00:36:00Z"
+  },
+  {
+   "number": 272,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:31:55Z",
+   "merge_commit_sha": "f58d244c8ad2f17be437f1af6bcff749b2a90e47",
+   "updated_at": "2026-12-14T00:31:55Z"
+  },
+  {
+   "number": 271,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:26:52Z",
+   "merge_commit_sha": "0b719deea49d2360a618a0f5f9c01ed808ea977f",
+   "updated_at": "2026-12-14T00:26:52Z"
+  },
+  {
+   "number": 270,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:26:20Z",
+   "merge_commit_sha": "05ca42898149c0ebd5e8bf76f3e30d983dd64dc8",
+   "updated_at": "2026-12-14T00:26:20Z"
+  },
+  {
+   "number": 267,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:25:27Z",
+   "merge_commit_sha": "9505465848d62d858b7f76fdb72eb2e18028455f",
+   "updated_at": "2026-12-14T00:25:27Z"
+  },
+  {
+   "number": 269,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:22:02Z",
+   "merge_commit_sha": "0bb492c6628e77e070f8f1d2f61440f0c2922f0a",
+   "updated_at": "2026-12-14T00:22:02Z"
+  },
+  {
+   "number": 268,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-14T00:11:45Z",
+   "merge_commit_sha": "8f805418d32207bd01e62b992753041ba21922d8",
+   "updated_at": "2026-12-14T00:11:46Z"
+  },
+  {
+   "number": 265,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:59:48Z",
+   "merge_commit_sha": "323e011fa12065652481b178fe9627b70c573059",
+   "updated_at": "2026-12-13T23:59:49Z"
+  },
+  {
+   "number": 260,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:59:39Z",
+   "merge_commit_sha": "369bb2ec357198807543bd347d82962a01078b3d",
+   "updated_at": "2026-12-13T23:59:39Z"
+  },
+  {
+   "number": 263,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:58:27Z",
+   "merge_commit_sha": "2f2b9315d035cdbd496a79ac969c350c020e2d54",
+   "updated_at": "2026-12-13T23:58:27Z"
+  },
+  {
+   "number": 261,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:41:00Z",
+   "merge_commit_sha": "33fc0419b7c487feed1bfb2e26b9beca700d4678",
+   "updated_at": "2026-12-13T23:41:00Z"
+  },
+  {
+   "number": 264,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:38:44Z",
+   "merge_commit_sha": "ac069b8ccc0974f2381e2a31d5a4770ccebeaf56",
+   "updated_at": "2026-12-13T23:38:44Z"
+  },
+  {
+   "number": 259,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:35:06Z",
+   "merge_commit_sha": "bbd20e32a23edfe16da14a45c730eb84eb376552",
+   "updated_at": "2026-12-13T23:35:06Z"
+  },
+  {
+   "number": 255,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:33:04Z",
+   "merge_commit_sha": "e9300b29b71aebf668951ed529909696db8b05a2",
+   "updated_at": "2026-12-13T23:33:04Z"
+  },
+  {
+   "number": 258,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:31:24Z",
+   "merge_commit_sha": "57f5e62c9112b4716928e5585ff1c5b5fb335489",
+   "updated_at": "2026-12-13T23:31:24Z"
+  },
+  {
+   "number": 252,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "90e90138ed714f4f78a43859162491f6f62feeab",
+   "updated_at": "2026-12-13T23:29:34Z"
+  },
+  {
+   "number": 247,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:26:13Z",
+   "merge_commit_sha": "0088aac5ec5f6e3318aa1bc323ac9f943aae86b1",
+   "updated_at": "2026-12-13T23:26:13Z"
+  },
+  {
+   "number": 253,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:25:07Z",
+   "merge_commit_sha": "83a0d9c79dfc546c3176bdb2216e8bca477c2c63",
+   "updated_at": "2026-12-13T23:25:08Z"
+  },
+  {
+   "number": 248,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:19:24Z",
+   "merge_commit_sha": "39f2a2d162d4ecfb954cbd2c1d5283dd1e7c32e6",
+   "updated_at": "2026-12-13T23:19:24Z"
+  },
+  {
+   "number": 251,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:17:19Z",
+   "merge_commit_sha": "6f8da4508483c6924a8dbc6900cc9a193300b14b",
+   "updated_at": "2026-12-13T23:17:19Z"
+  },
+  {
+   "number": 244,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "f5c7a02d1e2f98838c36d78c86ffd34117b8a3eb",
+   "updated_at": "2026-12-13T23:11:46Z"
+  },
+  {
+   "number": 241,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:06:39Z",
+   "merge_commit_sha": "dc6d1106124ef8fdfc4144c059db70730f8ad692",
+   "updated_at": "2026-12-13T23:06:40Z"
+  },
+  {
+   "number": 246,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "222ff604c366840aa0df8559be8bc80910d3c02c",
+   "updated_at": "2026-12-13T23:05:51Z"
+  },
+  {
+   "number": 245,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:04:53Z",
+   "merge_commit_sha": "9f07145f6ff53281541ba1c77a2c7561f5728cf5",
+   "updated_at": "2026-12-13T23:04:53Z"
+  },
+  {
+   "number": 240,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T23:00:38Z",
+   "merge_commit_sha": "717d982598a5b22bb124431390f4fa1aa7c0e087",
+   "updated_at": "2026-12-13T23:00:38Z"
+  },
+  {
+   "number": 243,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T22:56:20Z",
+   "merge_commit_sha": "c9f3ec6159df6d8a1c8d5836f149e147101c3183",
+   "updated_at": "2026-12-13T22:56:20Z"
+  },
+  {
+   "number": 242,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T22:39:48Z",
+   "merge_commit_sha": "10a13989d751c0d5fcbcfa43f381dca5a731f516",
+   "updated_at": "2026-12-13T22:39:48Z"
+  },
+  {
+   "number": 237,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T22:31:15Z",
+   "merge_commit_sha": "626ef6acde36f25b4ae7283dc29850d8f4cd739a",
+   "updated_at": "2026-12-13T22:31:15Z"
+  },
+  {
+   "number": 238,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "6ed150b00b764e7ff0e497df2cbeb11903a8fbae",
+   "updated_at": "2026-12-13T22:28:31Z"
+  },
+  {
+   "number": 236,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "ce87161d5a61176a53976cf4a83487944791b8ac",
+   "updated_at": "2026-12-13T22:25:39Z"
+  },
+  {
+   "number": 234,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T22:08:50Z",
+   "merge_commit_sha": "f341e714d40fe98c03c0208a9c4d44dcd681613e",
+   "updated_at": "2026-12-13T22:08:50Z"
+  },
+  {
+   "number": 235,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T22:01:17Z",
+   "merge_commit_sha": "f0fc9521e8b2145b11bab87aa9fdf57b1e9f5184",
+   "updated_at": "2026-12-13T22:01:17Z"
+  },
+  {
+   "number": 223,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T21:26:19Z",
+   "merge_commit_sha": "4cc5afcac327d567742ce385bb0a40bd9dc61ed8",
+   "updated_at": "2026-12-13T21:51:48Z"
+  },
+  {
+   "number": 232,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T21:51:42Z",
+   "merge_commit_sha": "d945e0c49fd8db7f8896e73847240914a3c9d092",
+   "updated_at": "2026-12-13T21:51:42Z"
+  },
+  {
+   "number": 230,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T21:43:15Z",
+   "merge_commit_sha": "b1c5e13e894afd9d21bb17a510e9d812484c18d7",
+   "updated_at": "2026-12-13T21:43:15Z"
+  },
+  {
+   "number": 231,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T21:40:57Z",
+   "merge_commit_sha": "5137d37702a85c781b855853f6dfb8f30cd3121c",
+   "updated_at": "2026-12-13T21:40:57Z"
+  },
+  {
+   "number": 229,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T21:38:52Z",
+   "merge_commit_sha": "6ac51a12a679d3b7c993245a1ccd5c14b6d93b63",
+   "updated_at": "2026-12-13T21:38:52Z"
+  },
+  {
+   "number": 227,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T21:33:01Z",
+   "merge_commit_sha": "27c70bb817fc9af6feec814d63069cf815cd966f",
+   "updated_at": "2026-12-13T21:33:01Z"
+  },
+  {
+   "number": 225,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T20:04:15Z",
+   "merge_commit_sha": "7aafd01b5e56b871984de6c4ad4ccc5bd227e8d5",
+   "updated_at": "2026-12-13T20:04:15Z"
+  },
+  {
+   "number": 224,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T20:04:11Z",
+   "merge_commit_sha": "8dc3ad29221c499b8f838de7c0a1b72f358f2ae9",
+   "updated_at": "2026-12-13T20:04:11Z"
+  },
+  {
+   "number": 221,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T19:22:29Z",
+   "merge_commit_sha": "0c7ad0b760f3adf4570833956183314f18ba04f7",
+   "updated_at": "2026-12-13T19:40:51Z"
+  },
+  {
+   "number": 222,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T19:19:32Z",
+   "merge_commit_sha": "53d26f638a32b2fc86f02b8ffd57fd3d62e34f7a",
+   "updated_at": "2026-12-13T19:19:32Z"
+  },
+  {
+   "number": 220,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T19:12:23Z",
+   "merge_commit_sha": "a384a169d9103dcd3a5bf915d45f2e4e19df34b3",
+   "updated_at": "2026-12-13T19:12:23Z"
+  },
+  {
+   "number": 219,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T19:12:20Z",
+   "merge_commit_sha": "a09e44ea46f985ba5f8f9bfb2382e0089905f88e",
+   "updated_at": "2026-12-13T19:12:20Z"
+  },
+  {
+   "number": 208,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T19:12:16Z",
+   "merge_commit_sha": "c262b816d081b8e43ee94772804d5860de667320",
+   "updated_at": "2026-12-13T19:12:16Z"
+  },
+  {
+   "number": 207,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T19:12:01Z",
+   "merge_commit_sha": "4da23a14a47c1bc1d3d173f2c3b1cd7172fc1ed6",
+   "updated_at": "2026-12-13T19:12:01Z"
+  },
+  {
+   "number": 209,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T19:11:57Z",
+   "merge_commit_sha": "650be596c40a7b1a6e352d1c1bf27fe07bd187ec",
+   "updated_at": "2026-12-13T19:11:57Z"
+  },
+  {
+   "number": 213,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T19:07:40Z",
+   "merge_commit_sha": "35e7e4716cc724fa6d4a84a2ff0e6946b75d3b5c",
+   "updated_at": "2026-12-13T19:07:40Z"
+  },
+  {
+   "number": 205,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T18:31:41Z",
+   "merge_commit_sha": "1e80a8a948effa73faad69f5a7289aa493cc7714",
+   "updated_at": "2026-12-13T18:31:41Z"
+  },
+  {
+   "number": 206,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T18:30:52Z",
+   "merge_commit_sha": "068e2bbcf7407add6beddffc5a6a8fa301a33c79",
+   "updated_at": "2026-12-13T18:30:52Z"
+  },
+  {
+   "number": 197,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T18:02:59Z",
+   "merge_commit_sha": "09ccf444413c94f76dc8b3547b57013b6ffac2fd",
+   "updated_at": "2026-12-13T18:02:59Z"
+  }
+ ],
+ "issues?state=open&per_page=100&page=1": [
+  {
+   "number": 344,
+   "title": "[P0] Draft check accepts crashed or timed-out verification as proof of a bug",
+   "state": "open",
+   "author_association": "OWNER",
+   "locked": false,
+   "assignees": [],
+   "labels": [],
+   "html_url": "https://github.com/serg1210/swarm/issues/344"
+  },
+  {
+   "number": 343,
+   "title": "[P1] Empty-queue draft selector spends quota on reserved and declined issues",
+   "state": "open",
+   "author_association": "OWNER",
+   "locked": false,
+   "assignees": [],
+   "labels": [],
+   "html_url": "https://github.com/serg1210/swarm/issues/343"
+  }
+ ],
+ "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=2": [
+  {
+   "number": 164,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T18:02:17Z",
+   "merge_commit_sha": "380e403313061b43d625dd7ace87b2ff4eccabfc",
+   "updated_at": "2026-12-13T18:02:18Z"
+  },
+  {
+   "number": 194,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T17:56:26Z",
+   "merge_commit_sha": "5d255c4a4fad52aa649b8b3007339a5f1e015450",
+   "updated_at": "2026-12-13T17:56:27Z"
+  },
+  {
+   "number": 195,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T17:52:14Z",
+   "merge_commit_sha": "8d331d28868d11180c9cb9fdef3a7882baded153",
+   "updated_at": "2026-12-13T17:52:14Z"
+  },
+  {
+   "number": 192,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T17:50:06Z",
+   "merge_commit_sha": "40bc2c00ab53e1a7904acd243a22ba09fdf2fe4b",
+   "updated_at": "2026-12-13T17:50:06Z"
+  },
+  {
+   "number": 193,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T02:21:01Z",
+   "merge_commit_sha": "c0f21375880d6e6f4c611684d3dec15099bb1c01",
+   "updated_at": "2026-12-13T02:21:01Z"
+  },
+  {
+   "number": 175,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T02:16:51Z",
+   "merge_commit_sha": "d8a6ab870413f611ce14246554568b66aa8c42a0",
+   "updated_at": "2026-12-13T02:16:51Z"
+  },
+  {
+   "number": 174,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T02:16:47Z",
+   "merge_commit_sha": "1cd2c55c77616585a5d5efc906c767493f1c8620",
+   "updated_at": "2026-12-13T02:16:47Z"
+  },
+  {
+   "number": 172,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T02:16:43Z",
+   "merge_commit_sha": "4174bcf0f24218ea08e8b58747e1fa88e1a527d0",
+   "updated_at": "2026-12-13T02:16:43Z"
+  },
+  {
+   "number": 179,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T02:16:39Z",
+   "merge_commit_sha": "8ae77031a379e916d8b819044121c092ae255e62",
+   "updated_at": "2026-12-13T02:16:39Z"
+  },
+  {
+   "number": 191,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T02:15:48Z",
+   "merge_commit_sha": "92a8ac695a1be83e8316d6d10e4983e273ea8110",
+   "updated_at": "2026-12-13T02:15:49Z"
+  },
+  {
+   "number": 155,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:43:38Z",
+   "merge_commit_sha": "3084fdfe9bae39b43a2d4c43ed605d4d966aecb1",
+   "updated_at": "2026-12-13T01:43:38Z"
+  },
+  {
+   "number": 181,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:42:47Z",
+   "merge_commit_sha": "7de79ff1b3489a56bfef1790ccc82145b5a07eab",
+   "updated_at": "2026-12-13T01:42:47Z"
+  },
+  {
+   "number": 146,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "15b80a1b534a5deb76b9f002c254c993cff117c1",
+   "updated_at": "2026-12-13T01:41:43Z"
+  },
+  {
+   "number": 177,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "cb0f4343127d5887bf41703477132fa6c6d90fe0",
+   "updated_at": "2026-12-13T01:41:41Z"
+  },
+  {
+   "number": 166,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-13T01:41:39Z"
+  },
+  {
+   "number": 182,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:35:13Z",
+   "merge_commit_sha": "41b1bc1f5d8168a56e84c2acdec2556c06b23ec2",
+   "updated_at": "2026-12-13T01:35:13Z"
+  },
+  {
+   "number": 180,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:25:16Z",
+   "merge_commit_sha": "dff84519b7f7cbb286bd2e75d690f396388cbab4",
+   "updated_at": "2026-12-13T01:25:16Z"
+  },
+  {
+   "number": 178,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-13T01:24:33Z"
+  },
+  {
+   "number": 145,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:19:57Z",
+   "merge_commit_sha": "93dadc467b40f4cafaa7fd0806d5b15d3869bea0",
+   "updated_at": "2026-12-13T01:19:57Z"
+  },
+  {
+   "number": 173,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:19:55Z",
+   "merge_commit_sha": "93dadc467b40f4cafaa7fd0806d5b15d3869bea0",
+   "updated_at": "2026-12-13T01:19:55Z"
+  },
+  {
+   "number": 171,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:14:32Z",
+   "merge_commit_sha": "62f89bf6753a548b126863815bda405d40735400",
+   "updated_at": "2026-12-13T01:14:33Z"
+  },
+  {
+   "number": 162,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:11:19Z",
+   "merge_commit_sha": "5011c322847331c7681bb616fc48a39ececbaaa7",
+   "updated_at": "2026-12-13T01:11:19Z"
+  },
+  {
+   "number": 176,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:08:52Z",
+   "merge_commit_sha": "9259863b70eabc813f26c8e09b3c20830d3dc34a",
+   "updated_at": "2026-12-13T01:08:52Z"
+  },
+  {
+   "number": 156,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-13T01:02:13Z"
+  },
+  {
+   "number": 170,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:02:07Z",
+   "merge_commit_sha": "c576569efb70c3ca36f05f5689d921923e1c0a6d",
+   "updated_at": "2026-12-13T01:02:07Z"
+  },
+  {
+   "number": 163,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:02:03Z",
+   "merge_commit_sha": "f692c2c77224b7cdfa1f7528cb7bc993cc1c9d3b",
+   "updated_at": "2026-12-13T01:02:03Z"
+  },
+  {
+   "number": 169,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T01:01:51Z",
+   "merge_commit_sha": "697e417b139fed7ee7dac61c8acb3e4e4af111e8",
+   "updated_at": "2026-12-13T01:01:53Z"
+  },
+  {
+   "number": 168,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T00:57:27Z",
+   "merge_commit_sha": "305ae67849aff322772748ac7d52aa6fd8737876",
+   "updated_at": "2026-12-13T00:57:29Z"
+  },
+  {
+   "number": 167,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T00:55:36Z",
+   "merge_commit_sha": "3a24c8b3b7d37327efb6893535ccc821c99071f2",
+   "updated_at": "2026-12-13T00:55:39Z"
+  },
+  {
+   "number": 165,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-13T00:54:13Z",
+   "merge_commit_sha": "7c47245b877a6c65a0e22e1e81cb20ba842a5323",
+   "updated_at": "2026-12-13T00:54:15Z"
+  },
+  {
+   "number": 150,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-13T00:44:44Z"
+  },
+  {
+   "number": 130,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "ec5f3237c98b2dff11766f61d2e10fce89177d18",
+   "updated_at": "2026-12-12T23:20:39Z"
+  },
+  {
+   "number": 143,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T23:12:00Z",
+   "merge_commit_sha": "3730b399f91a875ce0c934050a5a5890e4f8ab3a",
+   "updated_at": "2026-12-12T23:12:00Z"
+  },
+  {
+   "number": 142,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T23:11:53Z",
+   "merge_commit_sha": "c75997f7be1b4c479280d473f3f7e41d65c7217d",
+   "updated_at": "2026-12-12T23:11:53Z"
+  },
+  {
+   "number": 144,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T21:45:58Z",
+   "merge_commit_sha": "86121951cac15b8c20c6ecfb608e53a20ea32f4c",
+   "updated_at": "2026-12-12T21:45:58Z"
+  },
+  {
+   "number": 141,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T21:14:11Z",
+   "merge_commit_sha": "73afd55b072ddad0ccae74ebce9b6ad0a3f93696",
+   "updated_at": "2026-12-12T21:14:11Z"
+  },
+  {
+   "number": 138,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T21:05:14Z",
+   "merge_commit_sha": "eb2d54956a0632c28804ff4ce313a379a51ec918",
+   "updated_at": "2026-12-12T21:08:48Z"
+  },
+  {
+   "number": 139,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T21:05:29Z",
+   "merge_commit_sha": "e60ffaf8b67423edf9faf6f6b576bc642639cda1",
+   "updated_at": "2026-12-12T21:05:30Z"
+  },
+  {
+   "number": 140,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T21:05:26Z",
+   "merge_commit_sha": "ebe32f98971cbea0d099bf9123de3a7768c6adb7",
+   "updated_at": "2026-12-12T21:05:26Z"
+  },
+  {
+   "number": 132,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T20:59:25Z",
+   "merge_commit_sha": "b39adb6c12d071ed6b62cb5e75f39db330b86b28",
+   "updated_at": "2026-12-12T20:59:25Z"
+  },
+  {
+   "number": 134,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T20:59:15Z",
+   "merge_commit_sha": "11d34b3fc84ae51365ca2191eac4fbd4d2542976",
+   "updated_at": "2026-12-12T20:59:15Z"
+  },
+  {
+   "number": 136,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T20:59:05Z",
+   "merge_commit_sha": "b5c3812697c4b40724a35dddcbdbcf20c80beb1b",
+   "updated_at": "2026-12-12T20:59:06Z"
+  },
+  {
+   "number": 131,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T20:58:22Z",
+   "merge_commit_sha": "140084961986a52df9d51dc1425a03d49fc41c7c",
+   "updated_at": "2026-12-12T20:58:22Z"
+  },
+  {
+   "number": 135,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T20:58:18Z",
+   "merge_commit_sha": "7a3bdfa990f88ce77c9896ce43bc557324fbe0aa",
+   "updated_at": "2026-12-12T20:58:18Z"
+  },
+  {
+   "number": 133,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T20:49:31Z",
+   "merge_commit_sha": "78062af6c9f4ee7898a1d1726f7af42e6d3e5679",
+   "updated_at": "2026-12-12T20:49:31Z"
+  },
+  {
+   "number": 129,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T20:27:39Z",
+   "merge_commit_sha": "582d991b5c509fb1eb21cab59c7257b3ddb5c4ee",
+   "updated_at": "2026-12-12T20:27:39Z"
+  },
+  {
+   "number": 128,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T20:07:32Z",
+   "merge_commit_sha": "6f5037715e2563ac869151ccf15f77f1980e1ccc",
+   "updated_at": "2026-12-12T20:07:49Z"
+  },
+  {
+   "number": 117,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:57:04Z",
+   "merge_commit_sha": "0dfdd936e5b194a2477c20fd0011eaff97edbea8",
+   "updated_at": "2026-12-12T20:07:17Z"
+  },
+  {
+   "number": 31,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:19:50Z",
+   "merge_commit_sha": "cf7f9630021f8306a598b957b87ba171d0bedc69",
+   "updated_at": "2026-12-12T20:01:24Z"
+  },
+  {
+   "number": 15,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:19:46Z",
+   "merge_commit_sha": "22e69bf76c41fa99e8ed3c36f583d0dd32141b34",
+   "updated_at": "2026-12-12T20:01:24Z"
+  },
+  {
+   "number": 32,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:19:53Z",
+   "merge_commit_sha": "13fa3c040abc7fd37004004a0d1dfc1244cdc20e",
+   "updated_at": "2026-12-12T20:01:23Z"
+  },
+  {
+   "number": 33,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-11-18T23:38:37Z",
+   "merge_commit_sha": "ba52229ad632e47aa446128d21e218dd602a4259",
+   "updated_at": "2026-12-12T20:01:20Z"
+  },
+  {
+   "number": 34,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-11-19T19:45:21Z",
+   "merge_commit_sha": "2af30577424e39630573145eb18d99cabb3c5794",
+   "updated_at": "2026-12-12T20:01:19Z"
+  },
+  {
+   "number": 35,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:20:28Z",
+   "merge_commit_sha": "7d0e55c721ec8f6167d49387d26bc2007125f22b",
+   "updated_at": "2026-12-12T20:01:17Z"
+  },
+  {
+   "number": 36,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:19:56Z",
+   "merge_commit_sha": "bc2eb58785cd5b7c9eed9f197b71c25a398a419d",
+   "updated_at": "2026-12-12T20:01:16Z"
+  },
+  {
+   "number": 37,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:19:59Z",
+   "merge_commit_sha": "d64122e5bdd9ac8ffa0c877954707011e41e32d9",
+   "updated_at": "2026-12-12T20:01:15Z"
+  },
+  {
+   "number": 38,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:20:37Z",
+   "merge_commit_sha": "09757a944266514b6f97f2b697f9e70a60a730a8",
+   "updated_at": "2026-12-12T20:01:14Z"
+  },
+  {
+   "number": 39,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:20:03Z",
+   "merge_commit_sha": "905453327ec7fc8d4dbdb99790ccfc02e1f7f6e8",
+   "updated_at": "2026-12-12T20:01:13Z"
+  },
+  {
+   "number": 41,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:20:07Z",
+   "merge_commit_sha": "7c352f12db6aeb7dfd1184dfadb85d31a1039c6e",
+   "updated_at": "2026-12-12T20:01:10Z"
+  },
+  {
+   "number": 43,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:20:11Z",
+   "merge_commit_sha": "6cef856ac1ce6ed96bfcc022c90b1a9a88d20479",
+   "updated_at": "2026-12-12T20:00:43Z"
+  },
+  {
+   "number": 44,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:20:15Z",
+   "merge_commit_sha": "d4c5158608139f4083463294d08c7db5f5513af2",
+   "updated_at": "2026-12-12T20:00:42Z"
+  },
+  {
+   "number": 45,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T01:53:45Z",
+   "merge_commit_sha": "ae49dfe211baac6412b0d983f91534224e6728d5",
+   "updated_at": "2026-12-12T20:00:41Z"
+  },
+  {
+   "number": 46,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:25:52Z",
+   "merge_commit_sha": "06e01d2b6f73534c9c25a6734bd6439c20c19d4d",
+   "updated_at": "2026-12-12T20:00:40Z"
+  },
+  {
+   "number": 47,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:39:38Z",
+   "merge_commit_sha": "71ee78357f0b135a7ff599319d07788a9eebc0f7",
+   "updated_at": "2026-12-12T20:00:39Z"
+  },
+  {
+   "number": 48,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T02:52:57Z",
+   "merge_commit_sha": "a9be1225beda90fbca4f4ad7ac3573e144c09276",
+   "updated_at": "2026-12-12T20:00:37Z"
+  },
+  {
+   "number": 49,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T03:04:21Z",
+   "merge_commit_sha": "a8e9913ef0d9403515c555d1621f6edae99e671f",
+   "updated_at": "2026-12-12T20:00:36Z"
+  },
+  {
+   "number": 50,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T04:15:02Z",
+   "merge_commit_sha": "644a2a23b57fb0826ae75575d439d5c08ca93fe8",
+   "updated_at": "2026-12-12T20:00:35Z"
+  },
+  {
+   "number": 51,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T03:12:15Z",
+   "merge_commit_sha": "51724fc0d5ccac858cd1df7a3a89ed2f73574f43",
+   "updated_at": "2026-12-12T19:59:51Z"
+  },
+  {
+   "number": 52,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T04:14:56Z",
+   "merge_commit_sha": "5ca35872301a0091835445e29249a097e899a0d7",
+   "updated_at": "2026-12-12T19:59:49Z"
+  },
+  {
+   "number": 53,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T04:15:07Z",
+   "merge_commit_sha": "e87b3adc4c161b651317a3c8891db69e815a8cc8",
+   "updated_at": "2026-12-12T19:59:48Z"
+  },
+  {
+   "number": 54,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T04:14:49Z",
+   "merge_commit_sha": "cd407508c58eb051ef86aa5fc0e7c182bae23b9f",
+   "updated_at": "2026-12-12T19:59:46Z"
+  },
+  {
+   "number": 57,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T06:50:51Z",
+   "merge_commit_sha": "be20f989e4b194ff7740706d6caebe2f0baa362c",
+   "updated_at": "2026-12-12T19:59:45Z"
+  },
+  {
+   "number": 56,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T04:11:42Z",
+   "merge_commit_sha": "76818c571f18f3dc8703733f78a3aed1f633d2be",
+   "updated_at": "2026-12-12T19:59:45Z"
+  },
+  {
+   "number": 55,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T04:17:25Z",
+   "merge_commit_sha": "02a8b2a694ea1dfa3992ff6e2659a814feb6a4ce",
+   "updated_at": "2026-12-12T19:59:42Z"
+  },
+  {
+   "number": 62,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T06:35:41Z",
+   "merge_commit_sha": "59fe05e9fe1ba6bfb8b7cd759174e8662c18bc0b",
+   "updated_at": "2026-12-12T19:59:41Z"
+  },
+  {
+   "number": 63,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T06:51:05Z",
+   "merge_commit_sha": "78485e6cd8e3777a395012dd4fc5c6ad8f70410d",
+   "updated_at": "2026-12-12T19:59:25Z"
+  },
+  {
+   "number": 64,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T06:39:48Z",
+   "merge_commit_sha": "edd58f4827f87d0d1005a48a3a42e6ab65aac172",
+   "updated_at": "2026-12-12T19:59:24Z"
+  },
+  {
+   "number": 65,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:05:54Z",
+   "merge_commit_sha": "59634896821cfb33a9cbbada6998ebb0837ea893",
+   "updated_at": "2026-12-12T19:59:23Z"
+  },
+  {
+   "number": 66,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T06:58:08Z",
+   "merge_commit_sha": "541150da5d8d61bea9476728587d162d619af1b9",
+   "updated_at": "2026-12-12T19:59:21Z"
+  },
+  {
+   "number": 67,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T06:58:13Z",
+   "merge_commit_sha": "0c1c67d79c8e37bf5f4a010f7ec35de202311d4f",
+   "updated_at": "2026-12-12T19:59:20Z"
+  },
+  {
+   "number": 69,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:21:08Z",
+   "merge_commit_sha": "a1b97d9bed524b1be7460c84e8ba8a9ecf448bdc",
+   "updated_at": "2026-12-12T19:59:18Z"
+  },
+  {
+   "number": 73,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:21:20Z",
+   "merge_commit_sha": "76e1450ce5c87905ad3130ac9804ad8eee11f45b",
+   "updated_at": "2026-12-12T19:59:17Z"
+  },
+  {
+   "number": 74,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:17:09Z",
+   "merge_commit_sha": "1a25f0648338666129ceb3c1f54d507e8b675d44",
+   "updated_at": "2026-12-12T19:59:16Z"
+  },
+  {
+   "number": 76,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:57:56Z",
+   "merge_commit_sha": "0b4b0116844090c976db500d149b8a516499ecb4",
+   "updated_at": "2026-12-12T19:59:15Z"
+  },
+  {
+   "number": 78,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:36:18Z",
+   "merge_commit_sha": "23779df9d8c956117bc79dfc1956ef321cb546fd",
+   "updated_at": "2026-12-12T19:59:12Z"
+  },
+  {
+   "number": 80,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:40:03Z",
+   "merge_commit_sha": "ff8977c4c7845f13bd3077671923fd33d400fb22",
+   "updated_at": "2026-12-12T19:59:10Z"
+  },
+  {
+   "number": 81,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T08:03:44Z",
+   "merge_commit_sha": "af638a8c8b9df749b920719fef0a7e72143ac5fd",
+   "updated_at": "2026-12-12T19:59:09Z"
+  },
+  {
+   "number": 82,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T08:07:50Z",
+   "merge_commit_sha": "087ef4d13cf7ba67d52e06ed7e2569f76830f930",
+   "updated_at": "2026-12-12T19:59:03Z"
+  },
+  {
+   "number": 84,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T17:51:15Z",
+   "merge_commit_sha": "77a9c194dabb2a72f8b565919a180c794c096e06",
+   "updated_at": "2026-12-12T19:58:59Z"
+  },
+  {
+   "number": 85,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:01:18Z",
+   "merge_commit_sha": "33158ac86a48ee3746da9fbfa6a0f623e6c196b3",
+   "updated_at": "2026-12-12T19:58:53Z"
+  },
+  {
+   "number": 86,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:07:38Z",
+   "merge_commit_sha": "3dcb156084b4a0f14fce1cabf759ac36e6806b49",
+   "updated_at": "2026-12-12T19:58:52Z"
+  },
+  {
+   "number": 87,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:08:03Z",
+   "merge_commit_sha": "849e8b29e998645cd4961c069a82d22d301de5f1",
+   "updated_at": "2026-12-12T19:58:41Z"
+  },
+  {
+   "number": 88,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:11:11Z",
+   "merge_commit_sha": "d7997a5c1d74c78824f59cc6cb1d8bda4e54a1f7",
+   "updated_at": "2026-12-12T19:58:39Z"
+  },
+  {
+   "number": 89,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:13:32Z",
+   "merge_commit_sha": "87a5f22188456df4230f762190a54d81bfa994d5",
+   "updated_at": "2026-12-12T19:58:38Z"
+  },
+  {
+   "number": 92,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:47:06Z",
+   "merge_commit_sha": "571d970ae84f2d644f157a40e89f7fb4e08737cc",
+   "updated_at": "2026-12-12T19:58:37Z"
+  },
+  {
+   "number": 90,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:31:14Z",
+   "merge_commit_sha": "20b22af23bf9ee65a6933ccc460111c07412c22a",
+   "updated_at": "2026-12-12T19:58:36Z"
+  },
+  {
+   "number": 91,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:34:47Z",
+   "merge_commit_sha": "6e13346871c624e9db86086589d30d6fcde819ff",
+   "updated_at": "2026-12-12T19:58:34Z"
+  },
+  {
+   "number": 93,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:49:15Z",
+   "merge_commit_sha": "5206363c68b780c0089e3be43c5df781bbe8f9d0",
+   "updated_at": "2026-12-12T19:58:33Z"
+  },
+  {
+   "number": 100,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:05:29Z",
+   "merge_commit_sha": "811d061c288861251f2378c6ed8b960eb9eb2eaf",
+   "updated_at": "2026-12-12T19:58:32Z"
+  },
+  {
+   "number": 101,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T18:59:24Z",
+   "merge_commit_sha": "721664619a2c1ab66b52267e4a6a7df6c537405f",
+   "updated_at": "2026-12-12T19:58:30Z"
+  }
+ ],
+ "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=3": [
+  {
+   "number": 102,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:14:07Z",
+   "merge_commit_sha": "5570362067b4af26978db3a54075d6e73498c1d9",
+   "updated_at": "2026-12-12T19:58:29Z"
+  },
+  {
+   "number": 103,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:11:06Z",
+   "merge_commit_sha": "13fa5681cd38bba9bd4f3c4d2298ec7ba7331744",
+   "updated_at": "2026-12-12T19:58:28Z"
+  },
+  {
+   "number": 108,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:17:12Z",
+   "merge_commit_sha": "d8596892ab4bc4608c1dd7d352bb7ae26f28470e",
+   "updated_at": "2026-12-12T19:58:20Z"
+  },
+  {
+   "number": 118,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:28:16Z",
+   "merge_commit_sha": "53b235fffcba4c01776f7b1b40a1917ef955d70d",
+   "updated_at": "2026-12-12T19:58:18Z"
+  },
+  {
+   "number": 119,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:35:59Z",
+   "merge_commit_sha": "70dd9b04bed2a41aa3f8543dc2f02ff85345debf",
+   "updated_at": "2026-12-12T19:58:17Z"
+  },
+  {
+   "number": 121,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:39:23Z",
+   "merge_commit_sha": "e187725bed292bb3a9e0c6d3d0a19d73591f95a4",
+   "updated_at": "2026-12-12T19:58:16Z"
+  },
+  {
+   "number": 126,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:46:29Z",
+   "merge_commit_sha": "2cbb4c044e61023d7c076daf9107d1ccb0579ed7",
+   "updated_at": "2026-12-12T19:58:14Z"
+  },
+  {
+   "number": 125,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T19:43:43Z",
+   "merge_commit_sha": "09f0b0122e5f776d5fe66f6279344d0c9204ce0d",
+   "updated_at": "2026-12-12T19:57:47Z"
+  },
+  {
+   "number": 83,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": "421a79276fe44e8327b8eeb2210d9618406b5b78",
+   "updated_at": "2026-12-12T18:06:33Z"
+  },
+  {
+   "number": 75,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-12T08:04:08Z"
+  },
+  {
+   "number": 79,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:56:29Z",
+   "merge_commit_sha": "bf364661671301bdd40a9272eb3c8cb128071e77",
+   "updated_at": "2026-12-12T07:56:29Z"
+  },
+  {
+   "number": 77,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:35:37Z",
+   "merge_commit_sha": "62fd85489db648e29bbc33af6d005a04b7f5b1a1",
+   "updated_at": "2026-12-12T07:35:39Z"
+  },
+  {
+   "number": 68,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T07:07:04Z",
+   "merge_commit_sha": "3237f98f66d212a54a5cb09543c7e39670bee74b",
+   "updated_at": "2026-12-12T07:07:06Z"
+  },
+  {
+   "number": 61,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-12-12T04:28:07Z",
+   "merge_commit_sha": "b1e018acde80236bbe86365872e36b63b5c9538a",
+   "updated_at": "2026-12-12T04:28:09Z"
+  },
+  {
+   "number": 42,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-12T02:30:01Z"
+  },
+  {
+   "number": 40,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-12T02:29:59Z"
+  },
+  {
+   "number": 16,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": null,
+   "merge_commit_sha": null,
+   "updated_at": "2026-12-12T02:29:57Z"
+  },
+  {
+   "number": 17,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-11-18T01:08:32Z",
+   "merge_commit_sha": "ca1b52af453c1cea11f3b0659d6fe057fd62da8d",
+   "updated_at": "2026-11-18T01:08:35Z"
+  },
+  {
+   "number": 14,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-11-17T22:13:10Z",
+   "merge_commit_sha": "a242fc115abf0b07f9abb5b9e4418a3f42e27a53",
+   "updated_at": "2026-11-17T22:13:10Z"
+  },
+  {
+   "number": 13,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-11-17T21:18:23Z",
+   "merge_commit_sha": "c1fbc3604a23e0fe5f50b4dd8bebe547bfc5da48",
+   "updated_at": "2026-11-17T21:18:25Z"
+  },
+  {
+   "number": 12,
+   "base": {
+    "ref": "main"
+   },
+   "merged_at": "2026-11-17T20:36:41Z",
+   "merge_commit_sha": "49fa688c709388ff863adc9a1c90d99fd76878d6",
+   "updated_at": "2026-11-17T20:38:17Z"
+  }
+ ]
+}

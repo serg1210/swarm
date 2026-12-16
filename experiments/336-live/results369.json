@@ -1,0 +1,77 @@
+{
+  "snapshot": "2026-12-16 UTC. Reduced to affected issues, PR identity, titles and relevant references. Manual #342 reservation lines removed as a controlled counterfactual. No dispatch.",
+  "raw": {
+    "open": 15,
+    "closed": 221,
+    "before": {
+      "requests": 2,
+      "rank": [
+        344,
+        343,
+        364,
+        228,
+        321
+      ]
+    },
+    "after": {
+      "requests": 5,
+      "rank": [
+        364,
+        228,
+        321
+      ]
+    },
+    "branchFilteredLive": [
+      345
+    ]
+  },
+  "reduced": {
+    "before": [
+      344,
+      343
+    ],
+    "after": []
+  },
+  "oneParentSynthetic": [
+    {
+      "size": 221,
+      "reads": 3,
+      "held": [
+        343,
+        344
+      ]
+    },
+    {
+      "size": 1001,
+      "reads": 3,
+      "held": [
+        343,
+        344
+      ]
+    },
+    {
+      "size": 50000,
+      "reads": 3,
+      "held": [
+        343,
+        344
+      ]
+    }
+  ],
+  "instructions": {
+    "363": {
+      "pass": 5,
+      "fail": 0
+    },
+    "365": {
+      "pass": 3,
+      "fail": 2
+    },
+    "368": {
+      "pass": 2,
+      "fail": 3
+    }
+  },
+  "deliveryCredit": 0,
+  "limitations": "One-hop inheritance. Bounded reads. A snapshot cannot serialize concurrent work. Tests compare prompts, not how models follow them. Shell wrapper syntax checked, replay steps executed individually."
+}
