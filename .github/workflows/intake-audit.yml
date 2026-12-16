@@ -1,0 +1,53 @@
+name: Disposable work verification
+on:
+  push:
+    branches: [experiment/336-live-intake]
+    paths: [.github/workflows/intake-audit.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cc067fc945eaa146f6bd2a1cdd863f89752de79a
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the exact tree from the base with no write credentials
+        run: |
+          set -euo pipefail
+          git apply --index <<'PILOTPATCH'
+          diff --git a/src/receipt.mjs b/src/receipt.mjs
+          index dbc077e..86317a2 100644
+          --- a/src/receipt.mjs
+          +++ b/src/receipt.mjs
+          @@ -20,6 +20,11 @@ export const RECEIPT_VERSION = 1;
+           const publicAgent = (agent) => (agent?.model ? { ...agent, model: publicModel(String(agent.model)) } : agent);
+           
+           export function buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity, report }) {
+          +  // Unmetered work has no measurements. Zero is a measured value.
+          +  usage ??= {};
+          +  if (typeof usage !== 'object' || Array.isArray(usage)) {
+          +    throw new TypeError('Receipt usage must be an object.');
+          +  }
+             return signDoc(
+               {
+                 v: RECEIPT_VERSION,
+          PILOTPATCH
+          test "$(git write-tree)" = "2bb6f28b179e4911cfbfb902c0d12f724ada0b50"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {loadProject} from './src/project.mjs';
+          import {runVerify,checkPolicy,diffSummary} from './src/verify.mjs';
+          const p=loadProject(process.cwd(),'core'), t=p.tasks.find(t=>t.id==='issue-359');
+          const diff=await diffSummary(process.cwd(),'HEAD');
+          assert.deepEqual(checkPolicy(diff,p,t),[]);
+          const verify=await runVerify(p,t,{workDir:process.cwd(),sandbox:'cloud-vm'});
+          console.log('PROOF',JSON.stringify({tree:'2bb6f28b179e4911cfbfb902c0d12f724ada0b50',diff,verify:{...verify,results:verify.results.map(({tail,failures,...x})=>x)}}));
+          if(!verify.ok){console.log(verify.results.at(-1).tail);process.exitCode=1;}
+          NODE
