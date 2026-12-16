@@ -26,3 +26,14 @@ test('submitted activity omits unavailable measurements even after caching', () 
     assert.equal(feed.submissionDetails(cached.body, trusted), expected);
   }
 });
+
+test('recent receipts preserve unknown cost after merge without changing totals', async () => {
+  const { leaderboard } = await import('../src/ledger.mjs');
+  const row = { valid: true, kind: 'receipt', project: 'core', task: 'example',
+    signer: { id: 'worker', handle: 'example' }, agent: { runner: 'Codex' },
+    linesChanged: 5, ts: '2026-12-16T07:21:43Z' };
+  const board = leaderboard([{}, { costUsd: 0 }, { costUsd: 1.25 }].map(usage => ({ ...row, usage })));
+  assert.deepEqual(board.recent.map(r => r.costUsd), [1.25, 0, null]);
+  assert.equal(board.totals.costUsd, 1.25);
+  assert.equal(board.totals.tasks, 3);
+});

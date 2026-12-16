@@ -1403,7 +1403,7 @@ input, textarea { min-width: 0; }
         opened: `${pr} ${ref} · ${e.draft ? 'draft ' : ''}by ${esc(e.who)}`,
         submitted: `${ref} · ${pr} opened by ${esc(e.who)}${e.details ? ` <span class="muted">${esc(e.details)}</span>` : ''}`,
         reviewed: `${pr} ${ref} ${e.verdict === 'approve' ? 'approved' : e.verdict === 'reject' ? 'rejected' : 'reviewed'}${e.key ? ` by ${esc(key8(e.key))}` : ''}${e.model ? ` <span class="muted">${esc(e.model)}</span>` : ''}`,
-        merged: `${pr || `<a href="${esc(e.url)}">receipt</a>`} ${ref} merged${r ? ` <span class="muted">${esc(r.handle)}, ${plural(r.linesChanged || 0, 'line')}, ${r.costEstimated ? `~${usd(r.costUsd)} estimated` : usd(r.costUsd)}</span>` : ''}`,
+        merged: `${pr || `<a href="${esc(e.url)}">receipt</a>`} ${ref} merged${r ? ` <span class="muted">${esc(r.handle)}, ${plural(r.linesChanged || 0, 'line')}, ${r.costUsd == null ? 'cost unmetered' : r.costEstimated ? `~${usd(r.costUsd)} estimated` : usd(r.costUsd)}</span>` : ''}`,
         closed: `${pr} ${ref} closed without merging`,
       }[e.kind];
       return `<li><time datetime="${esc(e.t)}" title="${esc(new Date(e.t).toLocaleString())}">${agoIso(e.t)}</time><span class="k ${esc(e.kind)}">${esc(e.kind)}</span><span class="what">${what}</span></li>`;
