@@ -1,0 +1,51 @@
+name: Disposable work verification
+on:
+  push:
+    branches: [experiment/336-live-intake]
+    paths: [.github/workflows/intake-audit.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d24b03dcff61a129c38a434efde2360803d27dc2
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the exact tree from the base with no write credentials
+        run: |
+          set -euo pipefail
+          git apply --index <<'PILOTPATCH'
+          diff --git a/src/briefing.mjs b/src/briefing.mjs
+          index 30f3ec0..917bf35 100644
+          --- a/src/briefing.mjs
+          +++ b/src/briefing.mjs
+          @@ -179,6 +179,9 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
+           
+             const others = projects.filter((p) => !p.chosen && p.openTasks && p.canSubmit);
+             const text = [...steps];
+          +  if (Number.isSafeInteger(waiting) && waiting > 0) {
+          +    text.push(`${waiting} task${waiting === 1 ? '' : 's'} still local, awaiting GitHub`);
+          +  }
+             for (const notice of shipped) text.push(notice.text, notice.share);
+             const milestone = focus && milestones[focus.id];
+             if (milestone) {
+          PILOTPATCH
+          test "$(git write-tree)" = "628e3f46f2333ad49271fd8bd4dce8825f616b42"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {loadProject} from './src/project.mjs';
+          import {runVerify,checkPolicy,diffSummary} from './src/verify.mjs';
+          const p=loadProject(process.cwd(),'core'), t=p.tasks.find(t=>t.id==='issue-321');
+          const diff=await diffSummary(process.cwd(),'HEAD');
+          assert.deepEqual(checkPolicy(diff,p,t),[]);
+          const verify=await runVerify(p,t,{workDir:process.cwd(),sandbox:'cloud-vm'});
+          console.log('PROOF',JSON.stringify({tree:'628e3f46f2333ad49271fd8bd4dce8825f616b42',diff,verify:{...verify,results:verify.results.map(({tail,failures,...x})=>x)}}));
+          if(!verify.ok){console.log(verify.results.at(-1).tail);process.exitCode=1;}
+          NODE
