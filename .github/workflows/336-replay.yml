@@ -1,0 +1,17 @@
+name: Reproduce planning experiment
+on:
+  push:
+    branches: [experiment/336-replay-only]
+    paths: [.github/workflows/336-replay.yml]
+permissions: {}
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Run the combined local replay against pinned snapshots
+        run: |
+          set -euo pipefail
+          curl -fsSL https://codeload.github.com/serg1210/swarm/tar.gz/a4eb1f6bf48b89e1f050351cbb60db0cf832037e | tar xz --strip-components=1
+          node --version
+          bash experiments/336/replay.sh
