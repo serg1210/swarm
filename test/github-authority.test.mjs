@@ -52,7 +52,7 @@ function board() {
     if (state.lost) throw Error('lost reply');
   }
   const open = () => githubAuthority({api,repoId:123,task:'core/example',genesis,clock:()=>state.now});
-  return {state,open,...open()};
+  return {state,open,db,...open()};
 }
 const binding = grant => ({repoId:123,contract,attempt:grant.sha,epoch:grant.record.epoch});
 function candidate(grant) {
@@ -133,4 +133,22 @@ test('real Git receipt passes only on the pinned PR, head, base and contract aft
     await assert.rejects(b.gate({...event,...patch}));
   await assert.rejects(b.revoke(grant.sha));
   await assert.rejects(b.claim({...params,expected:published.sha}));
+});
+
+test('unrelated or rewritten history cannot establish grant authority',async()=>{
+  const b = board();
+  const grant = await b.claim(params);
+  const freed = await b.revoke(grant.sha);
+  const prior = b.db.get(grant.sha);
+  prior.tree.sha = 'f'.repeat(40);
+  await assert.rejects(b.read(),/tree changed/);
+  prior.tree.sha = 'a'.repeat(40);
+  const commit = b.db.get(freed.sha);
+  const record = JSON.parse(commit.message);
+  commit.message = JSON.stringify({...record,epoch:7});
+  await assert.rejects(b.read(),/invalid terminal transition/);
+  const orphan = 'f'.repeat(40);
+  commit.parents = [{sha:orphan}];
+  commit.message = JSON.stringify({...record,parent:orphan});
+  await assert.rejects(b.read(),/invalid commit/);
 });

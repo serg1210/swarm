@@ -39,25 +39,43 @@ export function githubAuthority({ api, repoId, task, genesis, clock = Date.now }
     const tip = await api('GET',root+'ref/'+ref);
     const sha = tip?.object?.sha;
     requireThat(tip?.ref === 'refs/'+ref && tip.object.type === 'commit' && hex(sha,40), 'invalid ref');
+    return history(sha, 0);
+  }
+
+  // The reader must also reject a valid-looking orphan state, a changed tree
+  // or a history rewrite that skips a required transition. Bound read costs.
+  async function history(sha, depth) {
+    requireThat(hex(sha,40) && depth <= 32, 'untrusted or excessive history');
     const commit = await api('GET',root+'commits/'+sha);
     const tree = commit?.tree?.sha;
     requireThat(commit?.sha === sha && hex(tree,40), 'invalid commit');
-    if (sha === genesis) return { sha, tree, record:{ epoch:0, phase:'free' } };
+    if (sha === genesis) return { sha, tree, transitions:0, record:{ epoch:0, phase:'free' } };
     const record = JSON.parse(commit.message);
     requireThat(record?.v === 1 && digest(record.key) === digest(key) && positive(record.epoch) &&
       ['free','claimed','published'].includes(record.phase) && commit.parents?.length === 1 &&
       record.parent === commit.parents[0].sha, 'invalid authority state');
+    const prior = await history(record.parent, depth+1);
+    requireThat(tree === prior.tree, 'authority tree changed');
+    const previous = prior.record;
+    if (record.phase === 'claimed') {
+      requireThat(previous.phase === 'free' && record.epoch === previous.epoch+1 &&
+        typeof record.nonce === 'string' && record.nonce.length === 36, 'invalid claim transition');
+    } else {
+      requireThat(previous.phase === 'claimed' && record.epoch === previous.epoch, 'invalid terminal transition');
+    }
     if (record.phase !== 'free') {
       requireThat(hex(record.base,40) && hex(record.contract,64) && positive(record.expires) &&
         typeof record.worker === 'string' && record.worker.length > 0, 'invalid grant');
     }
     if (record.phase === 'published') {
-      requireThat(record.attempt === record.parent && hex(record.proof,64), 'invalid publication');
+      requireThat(record.attempt === record.parent && hex(record.proof,64) &&
+        ['worker','base','contract','expires','nonce'].every(k => record[k] === previous[k]), 'invalid publication');
     }
-    return { sha, tree, record };
+    return { sha, tree, record, transitions:prior.transitions+1 };
   }
 
   async function append(old, next) {
+    requireThat(old.transitions < (next.phase === 'claimed' ? 31 : 32), 'checkpoint required');
     const record = { ...next, v:1, key, parent:old.sha };
     const {sha} = await api('POST',root+'commits',{
       parents:[old.sha], tree:old.tree, message:canonicalJson(record),
