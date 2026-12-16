@@ -1,0 +1,439 @@
+{
+  "audits": [
+    {
+      "job": 153105562703,
+      "selector": "dd24f605eb77771dd0a786b8a6183dbf0f045e9a",
+      "base": "609e8d3c2b3d0b118b05835772b081be91ac5cec",
+      "at": "2026-12-16T02:38:40.795Z",
+      "queue": [
+        [
+          "core/auto-presence",
+          "draft"
+        ],
+        [
+          "core/board-command",
+          "draft"
+        ],
+        [
+          "core/delivery-contract",
+          "blocked"
+        ],
+        [
+          "core/delivery-credit",
+          "blocked"
+        ],
+        [
+          "core/delivery-front",
+          "blocked"
+        ],
+        [
+          "core/delivery-proof",
+          "blocked"
+        ],
+        [
+          "core/delivery-route",
+          "blocked"
+        ],
+        [
+          "core/delivery-score",
+          "blocked"
+        ],
+        [
+          "core/ledger-terminal-text",
+          "open"
+        ],
+        [
+          "core/observability-audit",
+          "draft"
+        ],
+        [
+          "core/pace-facts-singular",
+          "claimed"
+        ],
+        [
+          "core/pages-full-read",
+          "draft"
+        ],
+        [
+          "core/plan-line",
+          "draft"
+        ],
+        [
+          "core/scout",
+          "draft"
+        ],
+        [
+          "core/status-comment",
+          "draft"
+        ],
+        [
+          "core/status-view",
+          "draft"
+        ]
+      ],
+      "read": 34,
+      "ranked": [
+        338,
+        339,
+        331,
+        332,
+        337,
+        340,
+        333,
+        120,
+        127,
+        147,
+        148,
+        149,
+        151,
+        152,
+        154,
+        228,
+        256,
+        317,
+        321
+      ],
+      "reserved": [
+        336,
+        346,
+        341,
+        345,
+        342,
+        343,
+        344,
+        329,
+        334,
+        330,
+        290
+      ]
+    },
+    {
+      "job": 153108715719,
+      "selector": "05b89178a16e28755b54c89f5e88321f780edc02",
+      "base": "609e8d3c2b3d0b118b05835772b081be91ac5cec",
+      "at": "2026-12-16T02:45:22.080Z",
+      "queue": [
+        [
+          "core/auto-presence",
+          "draft"
+        ],
+        [
+          "core/board-command",
+          "draft"
+        ],
+        [
+          "core/delivery-contract",
+          "blocked"
+        ],
+        [
+          "core/delivery-credit",
+          "blocked"
+        ],
+        [
+          "core/delivery-front",
+          "blocked"
+        ],
+        [
+          "core/delivery-proof",
+          "blocked"
+        ],
+        [
+          "core/delivery-route",
+          "blocked"
+        ],
+        [
+          "core/delivery-score",
+          "blocked"
+        ],
+        [
+          "core/ledger-terminal-text",
+          "claimed"
+        ],
+        [
+          "core/observability-audit",
+          "draft"
+        ],
+        [
+          "core/pace-facts-singular",
+          "claimed"
+        ],
+        [
+          "core/pages-full-read",
+          "draft"
+        ],
+        [
+          "core/plan-line",
+          "draft"
+        ],
+        [
+          "core/scout",
+          "draft"
+        ],
+        [
+          "core/status-comment",
+          "draft"
+        ],
+        [
+          "core/status-view",
+          "draft"
+        ]
+      ],
+      "read": 43,
+      "ranked": [
+        127,
+        147,
+        148,
+        149,
+        151,
+        152,
+        154,
+        228,
+        256,
+        317,
+        321
+      ],
+      "reserved": [
+        120,
+        215,
+        332,
+        353,
+        331,
+        337,
+        338,
+        339,
+        336,
+        334,
+        329,
+        330,
+        333,
+        340,
+        345,
+        346,
+        349,
+        342,
+        347,
+        7,
+        341,
+        343,
+        344,
+        290
+      ]
+    },
+    {
+      "job": 153110312630,
+      "selector": "7da25b4fa1e4ec6613b2cf5f879a22975809794f",
+      "base": "609e8d3c2b3d0b118b05835772b081be91ac5cec",
+      "at": "2026-12-16T02:48:49.393Z",
+      "queue": [
+        [
+          "core/auto-presence",
+          "draft"
+        ],
+        [
+          "core/board-command",
+          "draft"
+        ],
+        [
+          "core/delivery-contract",
+          "blocked"
+        ],
+        [
+          "core/delivery-credit",
+          "blocked"
+        ],
+        [
+          "core/delivery-front",
+          "blocked"
+        ],
+        [
+          "core/delivery-proof",
+          "blocked"
+        ],
+        [
+          "core/delivery-route",
+          "blocked"
+        ],
+        [
+          "core/delivery-score",
+          "blocked"
+        ],
+        [
+          "core/ledger-terminal-text",
+          "claimed"
+        ],
+        [
+          "core/observability-audit",
+          "draft"
+        ],
+        [
+          "core/pace-facts-singular",
+          "claimed"
+        ],
+        [
+          "core/pages-full-read",
+          "draft"
+        ],
+        [
+          "core/plan-line",
+          "draft"
+        ],
+        [
+          "core/scout",
+          "draft"
+        ],
+        [
+          "core/status-comment",
+          "draft"
+        ],
+        [
+          "core/status-view",
+          "draft"
+        ]
+      ],
+      "read": 45,
+      "ranked": [
+        228,
+        321
+      ],
+      "reserved": [
+        120,
+        357,
+        336,
+        348,
+        127,
+        215,
+        332,
+        353,
+        331,
+        337,
+        338,
+        339,
+        334,
+        329,
+        330,
+        333,
+        340,
+        345,
+        346,
+        349,
+        342,
+        347,
+        7,
+        341,
+        343,
+        344,
+        290
+      ]
+    }
+  ],
+  "repo": "serg1210/swarm",
+  "task": "core/ledger-terminal-text",
+  "claim": 7757239884,
+  "progress": 7757243341,
+  "signedSubmission": {
+    "pr": 356,
+    "initial": "02c6dcc6952b5d1643181e6dc871d07b3576f609",
+    "corrected": "9e4657d6d01e8c1f230458740a9d88cc5649d9f6",
+    "work": "d1c65c31236bef1ba0c54da303053d3b58b7af64",
+    "tree": "f1a6896d13305af643033e9d9f0de7271187a7bd",
+    "checks": [
+      {
+        "id": 153109361054,
+        "name": "Check semver",
+        "conclusion": "success",
+        "html_url": "https://github.com/serg1210/swarm/actions/runs/49704405750/job/153109361054"
+      },
+      {
+        "id": 153109352132,
+        "name": "Check inspector",
+        "conclusion": "success",
+        "html_url": "https://github.com/serg1210/swarm/actions/runs/49704405750/job/153109352132"
+      },
+      {
+        "id": 153109351987,
+        "name": "OSV dependency comparison / osv-scan",
+        "conclusion": "success",
+        "html_url": "https://github.com/serg1210/swarm/actions/runs/49704405952/job/153109351987"
+      },
+      {
+        "id": 153109351543,
+        "name": "verify",
+        "conclusion": "success",
+        "html_url": "https://github.com/serg1210/swarm/actions/runs/49704405789/job/153109351543"
+      },
+      {
+        "id": 153109351526,
+        "name": "Check browser",
+        "conclusion": "success",
+        "html_url": "https://github.com/serg1210/swarm/actions/runs/49704405750/job/153109351526"
+      },
+      {
+        "id": 153109351516,
+        "name": "Check osv",
+        "conclusion": "success",
+        "html_url": "https://github.com/serg1210/swarm/actions/runs/49704405750/job/153109351516"
+      },
+      {
+        "id": 153109351372,
+        "name": "Check receipts",
+        "conclusion": "success",
+        "html_url": "https://github.com/serg1210/swarm/actions/runs/49704405750/job/153109351372"
+      },
+      {
+        "id": 153109350836,
+        "name": "notify",
+        "conclusion": "success",
+        "html_url": "https://github.com/serg1210/swarm/actions/runs/49704405743/job/153109350836"
+      }
+    ]
+  },
+  "contract": {
+    "issue": 340,
+    "pr": 350,
+    "revision": "1f40fbadbe0efc1fb61d4ec7918163b73b43e7ac"
+  },
+  "verification": {
+    "tree": "f1a6896d13305af643033e9d9f0de7271187a7bd",
+    "diff": {
+      "files": [
+        {
+          "file": "src/ledger.mjs",
+          "added": 4,
+          "removed": 1,
+          "binary": false,
+          "mode": "100644"
+        },
+        {
+          "file": "test/ledger-terminal-text.test.mjs",
+          "added": 21,
+          "removed": 0,
+          "binary": false,
+          "mode": "100644"
+        }
+      ],
+      "lines": 26,
+      "bytes": 2506,
+      "opaque": false,
+      "sha256": "fae0a323ee8fc3d3c05059a268eca13284ea54d3c79dddedc8369b29081f804a"
+    },
+    "verify": {
+      "ok": true,
+      "results": [
+        {
+          "name": "unit-tests",
+          "run": "node --test test/*.test.mjs",
+          "exit": 0,
+          "ms": 31989,
+          "outputSha256": "5bdd506c3f469668942d1a548dac3094e273768b65445993609a3509e4fe98ae"
+        },
+        {
+          "name": "task-1",
+          "run": "node --test .swarm/projects/core/tasks/ledger-terminal-text.test.mjs",
+          "exit": 0,
+          "ms": 78,
+          "outputSha256": "e31f951e278a537cee64d8939e88bf9505fe2a6df625b164d3bbbb8c7a21f0a1"
+        }
+      ]
+    }
+  }
+}
