@@ -145,6 +145,21 @@ export async function loadProjectsAt(cwd, commit) {
       ensureDir(path.dirname(dest));
       fs.writeFileSync(dest, await git(cwd, ['show', `${commit}:${f}`]));
     }
+    const projects = loadProjects(tmp);
+    // Pinned session/review/CI rules must see the same accepted receipts as
+    // syncMirror at that commit. Only materialize for projects that opted in.
+    for (const p of projects.filter(p => p.retainAcceptedChecks === true)) {
+      const prefix = `.swarm/receipts/${p.id}/`;
+      const receipts = (await git(cwd, ['ls-tree', '-r', '--name-only', commit, '--', prefix])).split('\n').filter(Boolean);
+      for (const file of receipts) {
+        if (!file.startsWith(prefix) || !/^[a-z0-9][a-z0-9-]*\/[0-9a-f]{16}\.json$/.test(file.slice(prefix.length))) {
+          throw new Error(`Project ${p.id}: unexpected receipt path at pinned base`);
+        }
+        const dest = path.join(tmp, file);
+        ensureDir(path.dirname(dest));
+        fs.writeFileSync(dest, await git(cwd, ['show', `${commit}:${file}`]));
+      }
+    }
     return loadProjects(tmp);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

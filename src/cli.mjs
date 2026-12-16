@@ -1601,6 +1601,10 @@ const commands = {
       process.exitCode = 1;
       return;
     }
+    const current = (await loadProjectsAt(cwd, args.base)).find(p => p.id === check.project.id);
+    if (check.project.retainAcceptedChecks === true || current?.retainAcceptedChecks === true) {
+      throw new Error('Retained acceptance is local-Git-only until this CI can verify and bind the exact merge-queue tree.');
+    }
     ok(`Structure, signature and policy OK: ${check.project.id}/${check.task.id} by worker ${check.receipt.signer.id}`);
     // Before any of the submission's code runs: in CI it runs unsandboxed and could change what git shows.
     const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task }, lookup);

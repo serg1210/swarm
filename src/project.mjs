@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, parseFrontmatter } from './util.mjs';
 import { isoDate } from './promise.mjs';
+import { verifyDoc } from './identity.mjs';
 
 export const SWARM_DIR = '.swarm';
 
@@ -53,6 +54,13 @@ export function loadProject(root, id) {
     if (!v.name || !v.run) throw new Error(`Project ${id}: every verify step needs "name" and "run"`);
   }
   project.tasks = loadTasks(root, project);
+  // Opt-in: only maintainers' accepted, signed receipts in this checkout activate
+  // retained checks. Commands are always read from trusted task definitions.
+  if (manifest.retainAcceptedChecks !== undefined && typeof manifest.retainAcceptedChecks !== 'boolean') {
+    throw new Error(`Project ${id}: retainAcceptedChecks must be boolean`);
+  }
+  project.retainedTaskIds = manifest.retainAcceptedChecks === true ? acceptedTaskIds(root, project) : [];
+  project.completedTaskIds = manifest.retainAcceptedChecks === true ? [...completedTasks(root, id, project.tasks)] : [];
   return project;
 }
 
@@ -151,9 +159,50 @@ export function findTask(projects, ref) {
   return null;
 }
 
-/** All verify steps that apply to a task: project-wide steps, then the task's own. */
+// Receipts are authority-accepted only when loaded from the trusted branch
+// or pinned base, never the proposed contribution's checkout.
+function acceptedTaskIds(root, project) {
+  const dir = path.join(root, SWARM_DIR, 'receipts', project.id);
+  if (!fs.existsSync(dir)) return [];
+  const accepted = [];
+  for (const item of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!item.isDirectory()) throw new Error(`Project ${project.id}: unexpected receipt entry ${item.name}`);
+    const files = fs.readdirSync(path.join(dir, item.name), { withFileTypes: true }).filter(f => f.name.endsWith('.json'));
+    if (!files.length) continue;
+    if (!project.tasks.some(t => t.id === item.name)) throw new Error(`Project ${project.id}: accepted task ${item.name} is missing its definition`);
+    for (const file of files) {
+      const r = file.isFile() ? readJson(path.join(dir, item.name, file.name)) : null;
+      if (!r || r.kind !== 'receipt' || r.v !== 1 || r.project !== project.id || r.task !== item.name ||
+          file.name !== r.signer?.id + '.json' || !verifyDoc(r).ok ||
+          ![r.base, r.work, r.tree].every(s => typeof s === 'string' && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(s)) ||
+          !Array.isArray(r.verify) || r.verify.some(v => v?.exit !== 0 || typeof v.name !== 'string' || typeof v.run !== 'string')) {
+        throw new Error(`Project ${project.id}: invalid accepted receipt for ${item.name}`);
+      }
+    }
+    accepted.push(item.name);
+  }
+  return accepted;
+}
+
+/** Project checks, current task checks, and opted-in accepted task checks.
+ * Retained commands originate only from the task files, never receipt text.
+ * Exact duplicate commands/timeouts are covered once; different timeouts
+ * or commands sharing a display name remain distinct.
+ */
 export function verifySteps(project, task) {
-  return [...project.verify, ...task.verify];
+  const direct = [...project.verify, ...task.verify];
+  if (project.retainAcceptedChecks !== true) return direct;
+  const key = v => JSON.stringify([v.run, v.timeoutSec || 300]);
+  const seen = new Set(direct.map(key));
+  const retained = [];
+  for (const previous of project.tasks.filter(t => project.retainedTaskIds.includes(t.id))) {
+    for (const v of previous.verify) {
+      if (seen.has(key(v))) continue;
+      seen.add(key(v));
+      retained.push({ ...v, name: `retained:${previous.id}/${v.name}` });
+    }
+  }
+  return [...direct, ...retained];
 }
 
 /**
