@@ -25,6 +25,10 @@ const labelNames = (issue) => (issue.labels || []).map((l) => String(typeof l ==
 export function eligibleIssue(issue, { label = ISSUE_LABEL } = {}) {
   if (!issue || issue.pull_request || issue.state !== 'open') return false;
   if (!Number.isSafeInteger(issue.number) || issue.number < 1 || typeof issue.title !== 'string') return false;
+  if (!issue.title.trim() || issue.locked !== false || issue.assignee ||
+      !Array.isArray(issue.assignees) || issue.assignees.length ||
+      !Array.isArray(issue.labels) || labelNames(issue).some(name =>
+        ['', 'blocked', 'claimed', 'submitted', 'duplicate', 'invalid', 'declined', 'wontfix', 'completed'].includes(name.trim()))) return false;
   if (/^\s*\[swarm\]/i.test(issue.title)) return false;
   return TRUSTED_AUTHORS.has(issue.author_association) || labelNames(issue).includes(label.toLowerCase());
 }
@@ -39,6 +43,12 @@ export function issuePriority(issue) {
 /** Eligible issues nobody has turned into a task or a pull request yet, highest priority first, then oldest. */
 export function rankIssues(issues, { taken = [], label } = {}) {
   const skip = new Set(taken.map(Number));
+  // A duplicate across pages may have changed state. Defer both until refresh.
+  const seen = new Set();
+  for (const row of issues || []) {
+    if (seen.has(row?.number)) skip.add(row?.number);
+    seen.add(row?.number);
+  }
   return (issues || [])
     .filter((i) => eligibleIssue(i, { label }) && !skip.has(i.number))
     .sort((a, b) => issuePriority(a) - issuePriority(b) || a.number - b.number);
@@ -91,7 +101,15 @@ export function acceptDraft({ repo, project, issue, files, changed, specText, te
 
 /** A check that already passes on the code as it is proves nothing about a fix. */
 export function checkProves(verify) {
-  return Boolean(verify && !verify.ok);
+  // Only the generated node:test step should run. Treat missing evidence,
+  // crashes and mixed failures as inconclusive. TAP is diagnostic, not approval.
+  if (verify?.ok !== false || !Array.isArray(verify.results) || verify.results.length !== 1) return false;
+  const step = verify.results[0];
+  if (step?.exit !== 1 || typeof step.failures !== 'string') return false;
+  const failures = step.failures.split(/\n(?=\s*not ok \d+ )/);
+  // tapFailures caps diagnostics at ten. The next failure may be a crash.
+  return failures.length < 10 && failures.every(block =>
+    /^\s*not ok \d+ /.test(block) && /^\s+code: ['"]?ERR_ASSERTION['"]?\s*$/m.test(block));
 }
 
 /**
@@ -130,7 +148,7 @@ export async function proposeIssueTask({ repo, mirror, board, runner, project, i
 
   step('Checking that the new check fails on the code as it is');
   const verify = await runVerify({ ...project, verify: [] }, task, { workDir, sandbox: opts.sandbox });
-  if (!checkProves(verify)) return failed('its check already passes without a fix, so it proves nothing');
+  if (!checkProves(verify)) return failed('its check needs a failing assertion on the baseline; a passing or broken check proves nothing');
 
   await git(workDir, ['add', '-A']);
   await git(workDir, ['commit', '--quiet', '-m', `Swarm task from #${issue.number}: ${task.title}\n\nRefs #${issue.number}`]);
