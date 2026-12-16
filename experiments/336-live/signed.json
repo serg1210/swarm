@@ -1,0 +1,272 @@
+{
+  "submissions": [
+    {
+      "pr": 356,
+      "receipt": {
+        "v": 1,
+        "kind": "receipt",
+        "project": "core",
+        "task": "ledger-terminal-text",
+        "base": "609e8d3c2b3d0b118b05835772b081be91ac5cec",
+        "work": "d1c65c31236bef1ba0c54da303053d3b58b7af64",
+        "tree": "f1a6896d13305af643033e9d9f0de7271187a7bd",
+        "diffSha256": "fae0a323ee8fc3d3c05059a268eca13284ea54d3c79dddedc8369b29081f804a",
+        "filesChanged": 2,
+        "linesChanged": 26,
+        "agent": {
+          "runner": "Codex",
+          "model": "GPT-6"
+        },
+        "usage": {},
+        "attempts": 1,
+        "sandbox": "cloud-vm",
+        "verify": [
+          {
+            "name": "unit-tests",
+            "run": "node --test test/*.test.mjs",
+            "exit": 0,
+            "ms": 31989,
+            "outputSha256": "5bdd506c3f469668942d1a548dac3094e273768b65445993609a3509e4fe98ae"
+          },
+          {
+            "name": "task-1",
+            "run": "node --test .swarm/projects/core/tasks/ledger-terminal-text.test.mjs",
+            "exit": 0,
+            "ms": 78,
+            "outputSha256": "e31f951e278a537cee64d8939e88bf9505fe2a6df625b164d3bbbb8c7a21f0a1"
+          }
+        ],
+        "ts": "2026-12-16T02:46:12.121Z",
+        "signer": {
+          "id": "788920573c4224aa",
+          "handle": "serg1210",
+          "publicKey": "MCowBQYDK2VwAyEAPUPh3yuv6qn3x7cz8cbqbkjvjdRUGIsYvAJd+JNbFDs="
+        },
+        "sig": "p9SNPg1XJTNY7Ph72y8uFcDhvEfPLQogP3tv8Z6Yrm9j06gjgspDo+kferCLyH6Cr5XcEufY95yok4bN/yBFAA=="
+      },
+      "head": {
+        "sha": "9e4657d6d01e8c1f230458740a9d88cc5649d9f6",
+        "tree": "c3d726f6755a977ab1396a379f0d66c72ea025ba",
+        "parents": [
+          "d1c65c31236bef1ba0c54da303053d3b58b7af64"
+        ],
+        "paths": [
+          ".swarm/receipts/core/ledger-terminal-text/788920573c4224aa.json"
+        ]
+      },
+      "work": {
+        "sha": "d1c65c31236bef1ba0c54da303053d3b58b7af64",
+        "tree": "f1a6896d13305af643033e9d9f0de7271187a7bd",
+        "parents": [
+          "609e8d3c2b3d0b118b05835772b081be91ac5cec"
+        ],
+        "paths": [
+          "src/ledger.mjs",
+          "test/ledger-terminal-text.test.mjs"
+        ]
+      },
+      "files": [
+        "src/ledger.mjs",
+        "test/ledger-terminal-text.test.mjs"
+      ],
+      "checks": [
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ]
+    },
+    {
+      "pr": 365,
+      "receipt": {
+        "v": 1,
+        "kind": "receipt",
+        "project": "core",
+        "task": "issue-340",
+        "base": "c53be30cd1220878656a8805c927622011d5c9dd",
+        "work": "041cfa5c33b8c3726776a6f987da809d0baeef23",
+        "tree": "1200dd1a4e3fd623246099c018044d48f5ca03be",
+        "diffSha256": "adea62a961f1cc655b77d5b26ad3aa79dc973bb1408188518202b1168887bb60",
+        "filesChanged": 2,
+        "linesChanged": 33,
+        "agent": {
+          "runner": "Codex",
+          "model": "GPT-6"
+        },
+        "usage": {},
+        "attempts": 1,
+        "sandbox": "cloud-vm",
+        "verify": [
+          {
+            "name": "unit-tests",
+            "run": "node --test test/*.test.mjs",
+            "exit": 0,
+            "ms": 33489,
+            "outputSha256": "3346909310ba6a6ffb3f941c25b2fd7c1d7c10fc314b2e7c9cc53004cde33a5c"
+          },
+          {
+            "name": "task-1",
+            "run": "node --test .swarm/projects/core/tasks/issue-340.test.mjs",
+            "exit": 0,
+            "ms": 92,
+            "outputSha256": "edb2473c2e875b324d3fad61b2aca3fdc42d9e2a8dd1cfee1f3115e7f62c3bcd"
+          }
+        ],
+        "ts": "2026-12-16T02:57:58.956Z",
+        "signer": {
+          "id": "788920573c4224aa",
+          "handle": "serg1210",
+          "publicKey": "MCowBQYDK2VwAyEAPUPh3yuv6qn3x7cz8cbqbkjvjdRUGIsYvAJd+JNbFDs="
+        },
+        "sig": "2ll77h4nBcxD2Ge6i0xQj+DfBrxrxLZkaIrz7RaCm68CHZX1mPe287lBxdamyesryFtd515MwOASmV8XjUHaDw=="
+      },
+      "head": {
+        "sha": "b047cced975f92298cbe31c1d3902293e405b0c2",
+        "tree": "f2c3fff2bed4679b9e6f8c3217fe5d9ba1154603",
+        "parents": [
+          "041cfa5c33b8c3726776a6f987da809d0baeef23"
+        ],
+        "paths": [
+          ".swarm/receipts/core/issue-340/788920573c4224aa.json"
+        ]
+      },
+      "work": {
+        "sha": "041cfa5c33b8c3726776a6f987da809d0baeef23",
+        "tree": "1200dd1a4e3fd623246099c018044d48f5ca03be",
+        "parents": [
+          "c53be30cd1220878656a8805c927622011d5c9dd"
+        ],
+        "paths": [
+          "src/worker.mjs",
+          "test/worker-scope.test.mjs"
+        ]
+      },
+      "files": [
+        "src/worker.mjs",
+        "test/worker-scope.test.mjs"
+      ],
+      "checks": [
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ]
+      ]
+    }
+  ],
+  "overlap": {
+    "claim": "2026-12-16T02:55:46Z",
+    "progress": "2026-12-16T02:58:30Z",
+    "direct": "2026-12-16T02:57:21Z",
+    "signed": "2026-12-16T02:58:23Z"
+  },
+  "planner": "7da25b4fa1e4ec6613b2cf5f879a22975809794f",
+  "taskProposal": {
+    "n": 360,
+    "head": "063e91a2e795db0853ae07a5c4c0b46cb27d0e13",
+    "base": "main",
+    "base_sha": "609e8d3c2b3d0b118b05835772b081be91ac5cec",
+    "merged": false,
+    "mergeable": true,
+    "state": "blocked",
+    "checks": [
+      [
+        "OSV dependency comparison / osv-scan",
+        "success"
+      ],
+      [
+        "Check inspector",
+        "success"
+      ],
+      [
+        "Check osv",
+        "success"
+      ],
+      [
+        "Check semver",
+        "success"
+      ],
+      [
+        "Check receipts",
+        "success"
+      ],
+      [
+        "Check browser",
+        "success"
+      ],
+      [
+        "verify",
+        "success"
+      ],
+      [
+        "notify",
+        "success"
+      ]
+    ],
+    "statuses": [
+      [
+        "swarm-review",
+        "pending",
+        "#360 Awaiting review (0/1) - owner or independent approval needed"
+      ]
+    ]
+  },
+  "contractMerge": "c53be30cd1220878656a8805c927622011d5c9dd",
+  "featureMerge": "696b3e5bec4b80ac3bde8cfd3e7181f59b5f8d04",
+  "proofRun": 49705765197
+}
