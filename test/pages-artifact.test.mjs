@@ -22,7 +22,7 @@ test('Pages waits for stable visibility of the exact upload on the current run a
   const f = fixture(page(), page(item), page(), page(item));
   await f.run();
   assert.equal(f.calls.length, 5);
-  assert.deepEqual(f.delays, [2000, 2000, 2000, 2000]);
+  assert.deepEqual(f.delays, [2000, 8000, 2000, 8000]);
   for (const { url, opts } of f.calls) {
     assert.equal(url, 'https://api.github.com/repos/serg1210/swarm/actions/runs/49890005069/artifacts?per_page=100&name=github-pages-2');
     assert.equal(opts.redirect, 'error');
@@ -61,4 +61,11 @@ test('Pages gates deploy after upload and uses read-only Actions access', () => 
   assert.match(workflow, /upload-pages-artifact@v3\s+id: upload[\s\S]+steps\.upload\.outputs\.artifact_id[\s\S]+node scripts\/pages-artifact\.mjs\s+- id: deploy\s+uses: actions\/deploy-pages@v4/);
   assert.equal(workflow.match(/github-pages-\$\{\{ github\.run_attempt \}\}/g)?.length, 2);
   assert.doesNotMatch(workflow, /continue-on-error|actions: write/);
+});
+
+test('an immediately visible upload still gets a propagation window and a fresh ID check', async () => {
+  const f = fixture(page(item), page({ ...item, id: 43 }));
+  await assert.rejects(f.run(), /Unexpected/);
+  assert.deepEqual(f.delays, [8000]);
+  assert.equal(f.calls.length, 2);
 });
