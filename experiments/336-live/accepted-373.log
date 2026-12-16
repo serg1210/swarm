@@ -1,0 +1,9 @@
+2026-12-16T07:35:00.6954814Z {"before":{"id":"788920573c4224aa","handle":"serg1210","tasks":1,"costUsd":0,"linesChanged":26,"runners":["Codex"],"last":"2026-12-16T02:46:12.121Z"},"after":{"id":"788920573c4224aa","handle":"serg1210","tasks":2,"costUsd":0,"linesChanged":31,"runners":["Codex"],"last":"2026-12-16T07:21:01.492Z"},"invalid":0}
+2026-12-16T07:35:00.7828663Z ok 1 - unmetered work has an empty signed usage object
+2026-12-16T07:35:00.7836185Z ok 2 - measured usage survives signing and serialization intact
+2026-12-16T07:35:00.7841876Z ok 3 - reject non-object usage before returning a receipt
+2026-12-16T07:35:00.7899054Z # tests 3
+2026-12-16T07:35:00.7899982Z # pass 3
+2026-12-16T07:35:00.7901393Z # fail 0
+2026-12-16T07:35:00.7902433Z # skipped 0
+2026-12-16T07:35:00.7903253Z # duration_ms 65.029443

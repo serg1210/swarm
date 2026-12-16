@@ -1,0 +1,116 @@
+{
+  "pr": 373,
+  "head": "92d32123bda8b368bcdd907700b0033c5a0760ef",
+  "merged": true,
+  "mergedAt": "2026-12-16T07:34:06Z",
+  "merge": "6d5920f314afc60897551b8d54b7c9d545ef561c",
+  "main": "6d5920f314afc60897551b8d54b7c9d545ef561c",
+  "tree": "3cd57f2db3cd89eeb3d0f8344a3413261cce1d87",
+  "parents": [
+    "cc067fc945eaa146f6bd2a1cdd863f89752de79a",
+    "92d32123bda8b368bcdd907700b0033c5a0760ef"
+  ],
+  "files": [
+    ".swarm/receipts/core/issue-359/788920573c4224aa.json",
+    "src/receipt.mjs"
+  ],
+  "sourceClosed": "2026-12-16T07:34:07Z",
+  "sourceReason": "completed",
+  "taskClosed": "2026-12-16T07:34:24Z",
+  "taskReason": "completed",
+  "receiptMatches": true,
+  "worker": "788920573c4224aa",
+  "work": "71f094879d58175e1ad55f1ee1af1a64f4bbe64c",
+  "review": [
+    [
+      "swarm-review",
+      "success",
+      "#373 Owner-approved + agent review (2/2)"
+    ]
+  ],
+  "checks": [
+    [
+      "verify",
+      "success"
+    ],
+    [
+      "notify",
+      "success"
+    ],
+    [
+      "Check osv",
+      "success"
+    ],
+    [
+      "Check inspector",
+      "success"
+    ],
+    [
+      "Check receipts",
+      "success"
+    ],
+    [
+      "Check browser",
+      "success"
+    ],
+    [
+      "Check semver",
+      "success"
+    ],
+    [
+      "OSV dependency comparison / osv-scan",
+      "success"
+    ],
+    [
+      "verify",
+      "success"
+    ],
+    [
+      "notify",
+      "success"
+    ]
+  ],
+  "sourceCreated": "2026-12-16T02:49:45Z",
+  "contractCreated": "2026-12-16T02:52:54Z",
+  "contractMerged": "2026-12-16T07:18:11Z",
+  "published": "2026-12-16T07:18:23Z",
+  "claimed": "2026-12-16T07:18:42Z",
+  "submitted": "2026-12-16T07:21:43Z",
+  "issueToMergeSec": 17061,
+  "publishedToMergeSec": 943,
+  "costUsd": null,
+  "tokens": null,
+  "actions": {
+    "sandbox": 49744928931,
+    "verify": 49744929056,
+    "replay": 49745040771,
+    "pages": 49744929215,
+    "sync": 49744928950
+  },
+  "sandbox": [
+    {
+      "id": 153242151756,
+      "name": "macos",
+      "conclusion": "success"
+    },
+    {
+      "id": 153242152288,
+      "name": "linux",
+      "conclusion": "success"
+    }
+  ],
+  "dashboard": {
+    "before": {
+      "done": 72,
+      "merged": 61,
+      "handleTasks": 68,
+      "handleLines": 6111
+    },
+    "after": {
+      "done": 73,
+      "merged": 62,
+      "handleTasks": 69,
+      "handleLines": 6116
+    }
+  }
+}
