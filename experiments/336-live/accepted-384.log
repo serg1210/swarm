@@ -1,0 +1,15 @@
+2026-12-16T19:34:35.1768389Z {"before":{"id":"788920573c4224aa","handle":"serg1210","tasks":2,"costUsd":0,"linesChanged":31,"runners":["Codex"],"last":"2026-12-16T07:21:01.492Z"},"after":{"id":"788920573c4224aa","handle":"serg1210","tasks":3,"costUsd":0,"linesChanged":34,"runners":["Codex"],"last":"2026-12-16T19:29:41.746Z"},"invalid":0}
+2026-12-16T19:34:35.2590718Z ok 1 - separate local work from submitted pull requests
+2026-12-16T19:34:35.2599691Z ok 2 - retain a local warning with no quota and when work is available or blocked
+2026-12-16T19:34:35.2604434Z ok 3 - no false warning for absent, zero or invalid counts
+2026-12-16T19:34:35.2651099Z # tests 3
+2026-12-16T19:34:35.2652369Z # pass 3
+2026-12-16T19:34:35.2652788Z # fail 0
+2026-12-16T19:34:35.2653653Z # skipped 0
+2026-12-16T19:34:35.3693102Z ok 1 - separate local work from submitted pull requests
+2026-12-16T19:34:35.3701101Z ok 2 - retain a local warning with no quota and when work is available or blocked
+2026-12-16T19:34:35.3705332Z ok 3 - no false warning for absent, zero or invalid counts
+2026-12-16T19:34:49.7315422Z # tests 84
+2026-12-16T19:34:49.7315882Z # pass 84
+2026-12-16T19:34:49.7316104Z # fail 0
+2026-12-16T19:34:49.7316573Z # skipped 0
