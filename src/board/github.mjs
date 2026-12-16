@@ -340,8 +340,10 @@ export class GitHubBoard {
     if (source.repo !== this.repo.toLowerCase()) return null;
     const pulls = await this.#pages(this.repoPath + '/pulls?state=open&per_page=100&sort=created&direction=asc');
     for (const pr of pulls) {
-      if (pr.state === 'closed' || TITLE.test(pr.title)) continue;
-      const text = pr.title + '\n' + (pr.body || '');
+      if (pr.state === 'closed' || TITLE.exec(pr.title)?.slice(1).join('/') === task.ref) continue;
+      // Body mentions alone are not evidence of competing implementation.
+      const body = (pr.body || '').split('\n').filter(line => /^\s*(?:refs?|fix(?:es|ed)?|clos(?:e[sd]?)|resolv(?:e[sd]?))\b/i.test(line));
+      const text = [pr.title, ...body].join('\n');
       const refs = /(?:^|[\s([<{:,])(?:(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)|(?:([\w.-]+\/[\w.-]+)?#))([1-9]\d*)\b/gi;
       for (const [, urlRepo, shortRepo, number] of text.matchAll(refs)) {
         const repo = (urlRepo || shortRepo || source.repo).toLowerCase();
@@ -424,8 +426,13 @@ export class GitHubBoard {
   }
 
   async submit({ workDir, branch, claim, project, task, receipt, summary, approvalsNeeded }) {
-    const overlap = await this.#directOverlap(task);
-    if (overlap) throw Error('Reconcile direct PR #' + overlap.pull + ' for source issue #' + overlap.issue + ' before submission.');
+    try {
+      const overlap = await this.#directOverlap(task);
+      if (overlap) throw Error('Reconcile PR #' + overlap.pull + ' for source issue #' + overlap.issue + ' before submission.');
+    } catch (cause) {
+      throw Object.assign(new Error('Cannot clear source issue for submission. ' + cause.message, { cause }),
+        { code: 'SWARM_DIRECT_OVERLAP' });
+    }
     const { remote, owner } = await this.#pushRemote(workDir);
     await git(workDir, ['push', '--quiet', '--force', remote, `${branch}:refs/heads/${branch}`]);
     const body = [

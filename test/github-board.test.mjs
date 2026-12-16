@@ -378,7 +378,7 @@ test('direct PR #363 appearing after claim holds publication without releasing t
 test('check direct PR links before claiming, scoped to open work and this repository', async () => {
   const linked = {...task,sourceIssue:'https://github.com/o/r/issues/340'};
   for (const [body, expected, state = 'open'] of [
-    ['Refs #340.',false],['Fixes O/R#340',false],['See https://github.com/o/r/issues/340#issuecomment-12',false],
+    ['Refs #340.',false],['Fixes O/R#340',false],['Closes https://github.com/o/r/issues/340#issuecomment-12',false],['See #340 for context',true],
     ['other/r#340',true],['https://github.com/other/r/issues/340',true],
     ['Refs #3400',true],['Refs #340',true,'closed'],['Unrelated',true],
   ]) {
@@ -388,4 +388,14 @@ test('check direct PR links before claiming, scoped to open work and this reposi
     assert.equal(Boolean(claim),expected,body);
     if (!expected) assert.equal(hub.gh.comments.get(1).length,0);
   }
+});
+
+test('other task referencing same issue and incomplete reads prevent auto replay', async () => {
+  const hub = fakeGitHub(), board = hub.as(identity('worker'), 'OWNER', true);
+  const linked = { ...task, sourceIssue: 'https://github.com/o/r/issues/340' };
+  hub.gh.pulls.push({ number: 365, state: 'open', title: '[swarm] core/x: change', body: 'Closes #340' });
+  hub.gh.pulls.push({number: 364, state: 'open', title: '[swarm] core/other: change', body: 'Resolves #340'});
+  await assert.rejects(board.submit({project,task:linked}), { code: 'SWARM_DIRECT_OVERLAP', message: /#364/ });
+  board.api = async () => { throw Error('missing page'); };
+  await assert.rejects(board.submit({project,task:linked}), { code: 'SWARM_DIRECT_OVERLAP', message: /missing page/ });
 });

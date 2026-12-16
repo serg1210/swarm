@@ -361,7 +361,8 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       report('held');
       hold({ repoSpec: repo.github || repo.url, taskRef: task.ref, workDir, branch, claim, receipt, summary: body, approvalsNeeded, runner: runner.name, usage, error: err });
       record({ repo: repo.slug, task: task.ref, status: 'held', usage, runner: runner.name, ...(opts.boost ? { boost: true } : {}) });
-      warn(`Work kept: ${c.bold(task.ref)} is verified but could not be submitted now (${String(err.message).trim().split('\n')[0]}). Swarm submits it on the next run.`);
+      if (err?.code === 'SWARM_DIRECT_OVERLAP') warn('Reconciliation required. Verified work kept without automatic submission.');
+      else warn(`Work kept: ${c.bold(task.ref)} is verified but could not be submitted now (${String(err.message).trim().split('\n')[0]}). Swarm submits it on the next run.`);
       return { status: 'held', usage, rateLimit, receipt };
     }
     report('submitted', { pr: sub.id });
