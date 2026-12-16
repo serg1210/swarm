@@ -1,0 +1,37 @@
+{
+  "tree": "0d6b7f382fb548845e8fe1a327b49edb49507a1d",
+  "diff": {
+    "files": [
+      {
+        "file": "src/board/github.mjs",
+        "added": 4,
+        "removed": 1,
+        "binary": false,
+        "mode": "100644"
+      }
+    ],
+    "lines": 5,
+    "bytes": 1080,
+    "opaque": false,
+    "sha256": "99f012d7604dc1dede662b5355b909d96e7df6d379a9b1c54201b57d10976cc8"
+  },
+  "verify": {
+    "ok": true,
+    "results": [
+      {
+        "name": "unit-tests",
+        "run": "node --test test/*.test.mjs",
+        "exit": 0,
+        "ms": 38980,
+        "outputSha256": "09dfd6060e01065917f531596ceca1f24fa04adba77cd50c86ea44cc7566bc8f"
+      },
+      {
+        "name": "task-1",
+        "run": "node --test .swarm/projects/core/tasks/issue-383.test.mjs",
+        "exit": 0,
+        "ms": 128,
+        "outputSha256": "65134c0d8f2b4ddb21cbf47ab83a760a3294785c9b144c4238876f232ef51002"
+      }
+    ]
+  }
+}

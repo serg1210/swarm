@@ -1,0 +1,47 @@
+TAP version 13
+# Subtest: retained maintainer task closes without claiming a merged volunteer submission
+not ok 1 - retained maintainer task closes without claiming a merged volunteer submission
+  ---
+  duration_ms: 3.862625
+  location: '.swarm/projects/core/tasks/issue-383.test.mjs:42:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+    +   'Done: a verified submission for this task was merged.'
+    -   'Done: a maintainer completed this task.'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'Done: a maintainer completed this task.'
+  actual:
+    0: 'Done: a verified submission for this task was merged.'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://.swarm/projects/core/tasks/issue-383.test.mjs:46:10)
+    async Test.run (node:internal/test_runner/test:980:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: accepted worker task retains the verified submission message and credit
+ok 2 - accepted worker task retains the verified submission message and credit
+  ---
+  duration_ms: 45.961791
+  ...
+# Subtest: a blocked task without a retained check stays open
+ok 3 - a blocked task without a retained check stays open
+  ---
+  duration_ms: 2.436125
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 2
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 124.205375

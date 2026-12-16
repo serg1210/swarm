@@ -1,0 +1,368 @@
+{
+  "main": "50122431b1738222b77cf0831bd5f137b90f7fcd",
+  "candidate": "58279617fbbfce0fa1f9090bf4c52661c5c399d0",
+  "prs": [
+    {
+      "number": 386,
+      "title": "Avoid repeating unchanged issues after a planner abstains",
+      "body": "Closes #385. Refs #336. Apply a bounded local hold only when a successful planning attempt produced no files. Preserve task priority for other eligible sources. The original live snapshot chose #331 on consecutive runs. The test runner returned no output and selected #331, then #366, then #381 over separate launches. No extra work slots, new permission or GitHub state. 66 local checks passed.",
+      "head": {
+        "ref": "fix/385-abstention-hold",
+        "sha": "58279617fbbfce0fa1f9090bf4c52661c5c399d0",
+        "repo": {
+          "full_name": "serg1210/swarm"
+        }
+      }
+    },
+    {
+      "number": 354,
+      "title": "Require explicit work intent, inspect runtime and park repeated local assertions",
+      "body": "#337 #338 #339 #336",
+      "head": {
+        "ref": "fix/336-runtime-consent-and-retry",
+        "sha": "adec4541acf552e4fa7927b996b3be0e8aacea50",
+        "repo": {
+          "full_name": "serg1210/swarm"
+        }
+      }
+    },
+    {
+      "number": 352,
+      "title": "Prototype a serialized GitHub grant and submission gate",
+      "body": "#334 #329 #330",
+      "head": {
+        "ref": "experiment/334-github-authority",
+        "sha": "22c3ca421363c34c58bf7bc91d35d401c190214e",
+        "repo": {
+          "full_name": "serg1210/swarm"
+        }
+      }
+    },
+    {
+      "number": 351,
+      "title": "Validate integrated compiler regressions and compare one vs two GitBoard clients",
+      "body": "#332 #333 #330",
+      "head": {
+        "ref": "experiment/332-integrated-compiler-gate",
+        "sha": "43a12d73d681adbbb1af1fb66871ba66ef3c828c",
+        "repo": {
+          "full_name": "serg1210/swarm"
+        }
+      }
+    },
+    {
+      "number": 335,
+      "title": "Prevent stale Git-board grants from publishing submissions",
+      "body": "#329 #334 #330 #329 #334 #330 #381 #355 #367 #330",
+      "head": {
+        "ref": "fix/329-atomic-git-claim-publication",
+        "sha": "101011e78851adefc1a2562916caaef09d0c757e",
+        "repo": {
+          "full_name": "serg1210/swarm"
+        }
+      }
+    }
+  ],
+  "issues": [
+    {
+      "number": 385,
+      "id": 7061247891,
+      "state": "open",
+      "title": "[P1] Empty-queue planning can spend quota repeatedly on the same unchanged issue after abstention",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/385",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 383,
+      "id": 7061020590,
+      "state": "open",
+      "title": "[P2] Task sync describes maintainer completion as a merged worker submission",
+      "body": "Observed on [the #361 closure comment](https://github.com/serg1210/swarm/issues/361#issuecomment-7782969960) after #363 merged at d24b03dcff61a129c38a434efde2360803d27dc2. The core/issue-340 task was delivered directly by a maintainer with its pinned test retained. Neither #365 nor #368 merged. There is no worker receipt for this task.\n\nThe GitHub board sync path in src/board/github.mjs posts the same verified-submission message for every finished task. The completed task set intentionally includes maintainer completions as well as receipts.\n\n## Acceptance\n\n- Use an accurate completion message for a blocked task with deliveredBy set to maintainer and the retained test. The message must not imply a volunteer submission was accepted.\n- Preserve the existing verified-submission wording for a task completed through an accepted worker receipt.\n- Keep the same close behavior, claim state and credit. A second sync must not duplicate the closure.\n- Exercise both paths with the existing fake GitHub board and completedTasks. No production writes are needed for these checks.\n\nRelated to #336. This is a task log accuracy defect. The observed ledger had zero worker receipts for core/issue-340.",
+      "html_url": "https://github.com/serg1210/swarm/issues/383",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 381,
+      "id": 7061007070,
+      "state": "open",
+      "title": "[P2] Local Git board merge requires an ambient Git identity even after verification and review succeed",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/381",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 366,
+      "id": 7042558428,
+      "state": "open",
+      "title": "[P1] Direct work and signed claims can overlap on the same underlying source issue",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/366",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 339,
+      "id": 7039604516,
+      "state": "open",
+      "title": "[P0] Plugin release 0.6.3 can ignore task prerequisites implemented on main",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/339",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 338,
+      "id": 7039603389,
+      "state": "open",
+      "title": "[P0] Keep plugin update/version requests separate from donation and prove effective runtime",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/338",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 337,
+      "id": 7039602019,
+      "state": "open",
+      "title": "[P1] Stop repeatedly retrying unchanged verification failures; diagnose and recover",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/337",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 336,
+      "id": 7039592672,
+      "state": "open",
+      "title": "[P0] Close the empty-queue loop: convert eligible GitHub issues into verified Swarm tasks",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/336",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 334,
+      "id": 7039569541,
+      "state": "open",
+      "title": "[P0] Implement a serialized GitHub grant/publication authority for protocol conformance",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/334",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 333,
+      "id": 7039524206,
+      "state": "open",
+      "title": "[P2] Benchmark Swarm efficiency and scale against a single-agent control",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/333",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 332,
+      "id": 7039522886,
+      "state": "open",
+      "title": "[P1] Enforce integrated milestone regression and release evidence across agent contributions",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/332",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 331,
+      "id": 7039521988,
+      "state": "open",
+      "title": "[P1] Verify production sandbox and native independent reviewer during protocol pilot",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/331",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 330,
+      "id": 7039521124,
+      "state": "open",
+      "title": "[P0] Run the compiler protocol pilot through real GitHub and live dashboard",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/330",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 329,
+      "id": 7039520122,
+      "state": "open",
+      "title": "[P0] Protocol conformance: revoked claim can still publish a submission",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/329",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 317,
+      "id": 6993281766,
+      "state": "open",
+      "title": "[Project] serg1210/swarm-e2e-demo",
+      "body": "<!-- swarm-project:v1 1495871232 serg1210/swarm-e2e-demo -->",
+      "html_url": "https://github.com/serg1210/swarm/issues/317",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 256,
+      "id": 6988486212,
+      "state": "open",
+      "title": "[gtm] Build email flows and connection to exa",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/256",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 228,
+      "id": 6987042259,
+      "state": "open",
+      "title": "Launch dogfood: problems found contributing through the site, ranked",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/228",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 154,
+      "id": 6972333738,
+      "state": "open",
+      "title": "Keep enough verified starter tasks available for public launch",
+      "body": "## Swarm tasks",
+      "html_url": "https://github.com/serg1210/swarm/issues/154",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 152,
+      "id": 6972332782,
+      "state": "open",
+      "title": "Make Contribute start one verified task in one click after setup",
+      "body": "## Swarm tasks",
+      "html_url": "https://github.com/serg1210/swarm/issues/152",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 151,
+      "id": 6972318057,
+      "state": "open",
+      "title": "Route contributions and credit to the selected external repository",
+      "body": "## Swarm tasks",
+      "html_url": "https://github.com/serg1210/swarm/issues/151",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 149,
+      "id": 6972316905,
+      "state": "open",
+      "title": "Publish approved registry entries on the Swarm website",
+      "body": "## Swarm tasks",
+      "html_url": "https://github.com/serg1210/swarm/issues/149",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 148,
+      "id": 6972316399,
+      "state": "open",
+      "title": "Persist project proposals and show their status across browsers",
+      "body": "## Swarm tasks",
+      "html_url": "https://github.com/serg1210/swarm/issues/148",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 147,
+      "id": 6972311020,
+      "state": "open",
+      "title": "Submit a public project from the website without a terminal",
+      "body": "## Swarm tasks",
+      "html_url": "https://github.com/serg1210/swarm/issues/147",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 127,
+      "id": 6970228764,
+      "state": "open",
+      "title": "Try Swarm on one real fix — five volunteers and one reviewer wanted",
+      "body": "## Join in a comment",
+      "html_url": "https://github.com/serg1210/swarm/issues/127",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    },
+    {
+      "number": 120,
+      "id": 6969925062,
+      "state": "open",
+      "title": "Live agent check-ins for work outside the Swarm task queue",
+      "body": "",
+      "html_url": "https://github.com/serg1210/swarm/issues/120",
+      "locked": false,
+      "assignees": [],
+      "labels": [],
+      "author_association": "OWNER"
+    }
+  ]
+}

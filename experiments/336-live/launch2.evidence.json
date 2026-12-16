@@ -1,0 +1,72 @@
+{
+  "started": "2026-12-16T19:42:02Z",
+  "finished": "2026-12-16T19:42:05Z",
+  "main": "50122431b1738222b77cf0831bd5f137b90f7fcd",
+  "tree": "8cf33ec485cec066dc2612e7e5da2c13ddd2ffbb",
+  "candidate": "58279617fbbfce0fa1f9090bf4c52661c5c399d0",
+  "open": [
+    [
+      386,
+      "58279617fbbfce0fa1f9090bf4c52661c5c399d0"
+    ],
+    [
+      354,
+      "adec4541acf552e4fa7927b996b3be0e8aacea50"
+    ],
+    [
+      352,
+      "22c3ca421363c34c58bf7bc91d35d401c190214e"
+    ],
+    [
+      351,
+      "43a12d73d681adbbb1af1fb66871ba66ef3c828c"
+    ],
+    [
+      335,
+      "101011e78851adefc1a2562916caaef09d0c757e"
+    ]
+  ],
+  "issues": 25,
+  "launch": "launch2",
+  "startedAt": "2026-12-16T19:42:30.248Z",
+  "calls": [
+    "issues?state=open&per_page=100&sort=created&direction=asc",
+    "pulls?state=closed&per_page=100&sort=updated&direction=desc",
+    "pulls?state=open&per_page=100&sort=created&direction=asc",
+    "issues?state=open&per_page=100&page=1",
+    "pulls?state=open&per_page=100&page=1",
+    "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=1",
+    "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=2",
+    "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=3",
+    "issues?state=open&per_page=100&page=1",
+    "pulls?state=open&per_page=100&page=1",
+    "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=1",
+    "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=2",
+    "pulls?state=closed&per_page=100&sort=updated&direction=desc&page=3",
+    "commits/main"
+  ],
+  "modelUsage": null,
+  "runnerCalls": 1,
+  "published": false,
+  "openTasks": 0,
+  "issue": 383,
+  "issueId": 7061020590,
+  "selectionMs": 122.90816599999997,
+  "decision": {
+    "number": 383,
+    "action": "draft",
+    "reason": "Concrete one-file fix. Baseline failed only the maintainer message assertion. Worker and incomplete-task controls passed."
+  },
+  "recheckedAt": "2026-12-16T19:42:36Z",
+  "fileDigests": {
+    ".swarm/projects/core/tasks/issue-383.md": "f752667815ff441b9630a4b20ed5051b5abeb0ef258b3d034e948c2457f3abcc",
+    ".swarm/projects/core/tasks/issue-383.test.mjs": "26f46d1014d6813d33667be8709a7ac405549e945e2167b42cc7904b1c08d367"
+  },
+  "finishedAt": "2026-12-16T19:42:39.918Z",
+  "elapsedMs": 9671.010958,
+  "outcome": {
+    "status": "proposed",
+    "where": "local handoff only",
+    "usage": null
+  }
+}
