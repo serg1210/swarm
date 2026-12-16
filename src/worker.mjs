@@ -74,26 +74,26 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
     mode === 'connector'
       ? '- Read and change files only through the swarm_list, swarm_read, swarm_search, swarm_write, swarm_edit and swarm_delete tools. Do not run commands and do not use any other file or shell tool on this repository.'
       : mode === 'shell'
-        ? `- The repository is checked out at ${workDir}. Read and change files only inside that directory. Do not commit, push, switch branches or touch its .git directory: Swarm does that.${cloud ? ' You may run the verify steps yourself in that directory to check your work.' : " Do not run the project's code yourself: the finish step runs the checks in a sandbox."}`
+        ? `- The repository is checked out at ${workDir}. Read and change files only inside that directory. Do not commit, push, switch branches or touch its .git directory: Swarm does that.${cloud ? ' You may run the verify steps yourself in that directory to check your work.' : " Do not run the project's code yourself: the finish step runs the checks."}`
         : agentShell
-          ? "- Use your shell only to read and edit files in the current directory. It has no network, and you must not use web search. Do not run the project's code or its tests, and do not commit: Swarm runs the checks and commits. Read the code carefully instead of guessing."
+          ? "- Use your shell only to read and edit files in the current directory. Do not use the network or web search. Do not run the project's code or its tests, and do not commit: Swarm runs the checks and commits. Read the code carefully instead of guessing."
           : '- You cannot run commands. Read the code carefully instead of guessing.',
-    '- When you finish, an automated verifier runs these steps in a sandbox with no network access:',
+    '- When you finish, an automated verifier runs these steps:',
     ...steps.map((s) => `    - ${s.name}: ${s.run}`),
-    '  If a step fails you get its output and one more attempt.',
+    '  If a check fails, consult the host for remaining attempts. Retry only when authorized and address the failure first.',
     '- On GitHub, the Swarm host checks for a Swarm protocol reference and adds one to the claim if missing. The host handles progress. Never post a second signal or edit guidance outside your task.',
     ...(mode === 'connector' ? ['- While actively editing, call swarm_pulse for this session once per minute. Stop on finish or abandonment.']
       : mode === 'shell' ? [`- While actively editing, run the Swarm CLI once per minute with task pulse --session ${session}. Stop on finish or abandonment.`] : []),
     '- Before you write, read the README and any SWARM.md, AGENTS.md or CLAUDE.md, and look for code that already does part of this task. Reuse it rather than adding a second copy.',
     '- Keep the change small and focused on the task. Follow the style of the surrounding code.',
-    '- Add or update tests when you change behaviour.',
+    '- Protected paths override allowed paths. Both take precedence over general advice. Add or update tests only in allowed, unprotected files. If no test file is writable, use the existing checks and report any test coverage gap.',
     `- ${dependencyRule(task)}`,
     ...activeRules(project).map((r) => `- ${r}`),
     mode === 'connector' ? '- If the task cannot be done as written, call swarm_abandon and explain why.' : mode === 'shell' ? `- If the task cannot be done as written, run the Swarm CLI with: task abandon --session ${session} --reason "<why>".` : '- If the task cannot be done as written, change nothing and explain why.',
     mode === 'connector'
-      ? '- When you are done, call swarm_finish with a short summary of what you changed and why. It becomes the pull request description. If it reports a failure, fix the problem and call it again.'
+      ? '- When you are done, call swarm_finish with a short summary of what you changed and why. It becomes the pull request description.'
       : mode === 'shell'
-        ? `- When you are done, run the Swarm CLI with: task finish --session ${session} --summary "<what you changed and why>". The summary becomes the pull request description. If it reports a failure, fix the problem and run it again.`
+        ? `- When you are done, run the Swarm CLI with: task finish --session ${session} --summary "<what you changed and why>". The summary becomes the pull request description.`
         : '- End with a short summary of what you changed and why. It becomes the pull request description.',
     '- End that summary with a "## Approach" section: which libraries, APIs and patterns you used, why they fit this repository, and what you tested.',
   ];
