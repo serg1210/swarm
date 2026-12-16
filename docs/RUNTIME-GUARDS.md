@@ -1,6 +1,6 @@
 # Runtime guard experiments
 
-Based on 609e8d3c2b3d0b118b05835772b081be91ac5cec. No shipped snapshot was updated.
+Based on 609e8d3c2b3d0b118b05835772b081be91ac5cec. The PR includes a generated review candidate only. No release or host installation was performed. Bump release versions and rebuild against the reviewed integration commit before shipping.
 
 ## Reproduce
 
@@ -14,7 +14,7 @@ In a nested local test environment, the connector suite used the repository's ne
 
 ## Dependency selection (#339)
 
-The probe loads each bundle's actual project loader and selector with an explicit B task depending on A. It creates a fixture receipt and removes it. The tracked 0.6.3 copy reported open/open/open. The disposable build passed build-plugin --check and reported blocked/open/blocked. Both report 0.6.3. Version alone cannot distinguish them. Run the probe with --require-tracked when cutting a reviewed release. This test covers local selection only. It does not verify the receipt signature or gate legacy clients at the authority.
+The probe loads each bundle's actual project loader and selector with an explicit B task depending on A. It creates a fixture receipt and removes it. The original tracked 0.6.3 copy at 609e8d3 reported open/open/open. The disposable build passed build-plugin --check and reported blocked/open/blocked. The protected Inspector check caught differing connector schemas, so this PR now includes the candidate snapshot. Both launchers passed the same schemas and the same blocked/open/blocked probe locally. Both report 0.6.3. Version alone cannot distinguish them. Run the probe with --require-tracked when cutting a reviewed release. This test covers local selection only. It does not verify the receipt signature or gate legacy clients at the authority.
 
 ## Host contract (#338)
 

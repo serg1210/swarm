@@ -7,25 +7,62 @@
 //     other than the one who submitted it. The number is the project's quorum, or more when
 //     the change touches paths the project put in a higher tier (see quorum.mjs);
 //   - no such worker's latest review is a rejection.
+// A project can name low-risk paths where a small change needs no approval ("review": { "auto" },
+// see quorum.mjs). The other conditions hold for it unchanged.
 // An agent can run this on a schedule (`swarm maintain`); it cannot approve its own worker's work,
 // unless the project sets "review": { "ownerMayApprove": true } and the worker merging is the
 // one who submitted it. Merging needs push access, so in practice that is a maintainer.
 //
+// After the merge, when the submission was built on an older base than the branch it lands on,
+// its checks run again on the merged branch: two changes can each pass alone and break together.
+// A failure comes back as `regression`, and `swarm maintain` stops that pass.
+//
 // A rejected submission can never be merged, and while it stays open it holds its task. The
 // maintainer's pass therefore withdraws it (withdrawIfRejected), which opens the task again.
-import { step, ok, fail, log, c, removeTree } from './util.mjs';
-import { describeFailure } from './verify.mjs';
+import { step, ok, warn, fail, log, c, removeTree } from './util.mjs';
+import { git, describeFailure, runVerify } from './verify.mjs';
+import { makeWorkDir, syncMirror, loadProjectsAt } from './repo.mjs';
 import { verifyDoc } from './identity.mjs';
 import { reverify, tallyReviews } from './review.mjs';
-import { requiredQuorum, maxRejections, ownerMayApprove } from './quorum.mjs';
+import { requiredQuorum, reviewableLines, maxRejections, ownerMayApprove } from './quorum.mjs';
 
 /** The submitter's own review counts only for a maintainer merging their own work in a project that allows it. */
 const selfCounts = (ctx, receipt, project) => ownerMayApprove(project) && receipt?.signer?.id === ctx.identity?.id;
+
+/**
+ * How many approvals a verified submission needs: the larger of what the project asked for at the
+ * submission's base and what it asks for on the branch as last fetched. A submitter picks the
+ * base, so an old commit must not bring back a rule the project has since tightened, least of
+ * all "no review". `auto: false` rules out a merge with no review whatever the manifests say.
+ */
+async function approvalsNeeded(ctx, r, { auto = true } = {}) {
+  const files = r.diff.files.map((f) => f.file);
+  const at = (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
+  const now = (await loadProjectsAt(ctx.mirror.dir, at)).find((p) => p.id === r.project.id);
+  // A project that is gone from the branch has no say now, and nothing merges unreviewed for it.
+  if (!now) return requiredQuorum(r.project, files);
+  // One unread merge for a task at most: once the branch holds a receipt for it, the next one is read.
+  const delivered = await git(ctx.mirror.dir, ['ls-tree', '-r', '--name-only', at, '--', `.swarm/receipts/${r.project.id}/${r.task.id}/`]).then((out) => Boolean(out.trim()), () => true);
+  // Nor for a task the maintainers have since withdrawn, held back or delivered themselves.
+  const offered = now.tasks.some((t) => t.id === r.task.id && t.status === 'ready');
+  const lines = auto && offered && !delivered ? reviewableLines(r.diff) : Infinity;
+  return Math.max(requiredQuorum(r.project, files, lines), requiredQuorum(now, files, lines));
+}
+
+/** True for a submission the project merges without review. The maintainer's pass then spends none on it first. */
+export async function needsNoReview(ctx, sub) {
+  const head = await ctx.board.fetchSubmission(sub);
+  await git(ctx.mirror.dir, ['fetch', '--quiet', 'origin', ctx.mirror.branch]);
+  const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox: 'none', runChecks: false });
+  return r.ok && (await approvalsNeeded(ctx, r)) === 0;
+}
 
 /** Returns { merged: true } or { merged: false, reason, waiting }, with `rejected` and the receipt when a review blocks it. */
 export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = false, runChecks = true }) {
   const head = await ctx.board.fetchSubmission(sub);
   if (head !== sub.head) return { merged: false, waiting: true, reason: 'The submission changed. It needs a fresh review.' };
+  // reverify measures the change from origin/<branch>; an earlier API merge in this pass left it stale.
+  await git(ctx.mirror.dir, ['fetch', '--quiet', 'origin', ctx.mirror.branch]);
   if (runChecks) step(`Re-verifying ${sub.taskRef} (${sub.id}) in ${sandbox} sandbox`);
   const r = await reverify({ repo: ctx.repo, mirror: ctx.mirror, head, sandbox, runChecks });
   if (r.workDir) removeTree(r.workDir);
@@ -37,7 +74,8 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
   const rejection = tally.rejections ? { rejected: true, receipt: r.receipt, project: r.project } : {};
   if (!r.ok) return { merged: false, ...rejection, reason: `Submission is not valid:\n${r.problems.map((p) => `- ${p}`).join('\n')}` };
   if (!r.verify.ok) return { merged: false, ...rejection, reason: `Verification failed:\n${describeFailure(r.verify)}` };
-  const need = requiredQuorum(r.project, r.diff.files.map((f) => f.file));
+  // No review is needed only for a change whose checks this pass has just run itself.
+  const need = await approvalsNeeded(ctx, r, { auto: runChecks });
   log(c.dim(`  reviews: ${tally.approvals} approve, ${tally.rejections} reject; needs ${need}`));
   if (tally.rejections && !force) return { merged: false, ...rejection, reason: 'A reviewer rejected this submission. Read the review, then use --force if you disagree.' };
   if (tally.approvals < need && !force) {
@@ -45,10 +83,34 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
     return { merged: false, waiting: true, reason: `Needs ${need} independent approval(s); has ${tally.approvals}. ${who}` };
   }
   if (dryRun) return { merged: false, waiting: true, reason: 'Ready to merge (dry run, nothing merged).' };
+  // Read just before merging: a GitHub API merge (ours or anyone's) does not update the mirror.
+  await git(ctx.mirror.dir, ['fetch', '--quiet', 'origin', ctx.mirror.branch]);
+  const tip = (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
   const merged = await ctx.board.merge(sub);
   if (merged.merged === false) return merged;
   ok(`Merged ${sub.taskRef} → ${merged.where}`);
-  return { merged: true };
+  if (r.base === tip) return { merged: true }; // the merged tree is the one just verified
+  // The merge stands either way; a check that cannot run is no proof of a regression.
+  const regression = await verifyMerged(ctx, r, sandbox).catch((e) => (warn(`Could not check ${ctx.mirror.branch} after the merge: ${e.message.split('\n')[0]}`), null));
+  if (regression) fail(`${sub.taskRef} was verified on an older base, and its checks fail on ${ctx.mirror.branch} after the merge:\n${regression}`);
+  return regression ? { merged: true, regression } : { merged: true };
+}
+
+/** Run the merged task's checks on the branch as it is now. Returns the failure text, or null. */
+export async function verifyMerged(ctx, r, sandbox) {
+  Object.assign(ctx.mirror, await syncMirror(ctx.repo));
+  // The checks as the branch states them now: the submission's base may name a step since renamed.
+  const project = ctx.mirror.projects.find((p) => p.id === r.project.id);
+  const task = project?.tasks.find((t) => t.id === r.task.id);
+  if (!task) return null; // the task is gone from the branch, so it has no checks to fail
+  step(`Checking ${ctx.mirror.branch} after the merge`);
+  const workDir = await makeWorkDir(ctx.repo, ctx.mirror, { name: `merged-${project.id}-${task.id}`, commit: ctx.mirror.base });
+  try {
+    const v = await runVerify(project, task, { workDir, sandbox, onStep: (s) => step(`  ${s.name}: ${c.dim(s.run)}`) });
+    return v.ok ? null : describeFailure(v);
+  } finally {
+    removeTree(workDir);
+  }
 }
 
 /**
@@ -66,9 +128,12 @@ export async function withdrawIfRejected(ctx, sub, { receipt, project }) {
   const reviews = await ctx.board.reviews(sub, { trustedOnly: true });
   const tally = tallyReviews(reviews, receipt, { allowSelf: selfCounts(ctx, receipt, project) });
   if (!tally.rejections) return { withdrawn: false };
-  // The latest trusted rejection's notes travel with the task, so the next worker learns why.
-  const reason = reviews.filter((r) => r.kind === 'review' && r.verdict === 'reject' && r.work === receipt.work && typeof r.notes === 'string' && verifyDoc(r).ok)
-    .sort((a, b) => String(a.ts).localeCompare(String(b.ts))).at(-1)?.notes;
+  // The latest trusted rejection travels with the task, so the next worker learns why: the quotes
+  // that were checked against the change when the reviewer recorded any (review.mjs), else its notes
+  // (a rejection by the automated checks, or a review from an older Swarm).
+  const last = reviews.filter((r) => r.kind === 'review' && r.verdict === 'reject' && r.work === receipt.work && typeof r.notes === 'string' && verifyDoc(r).ok)
+    .sort((a, b) => String(a.ts).localeCompare(String(b.ts))).at(-1);
+  const reason = Array.isArray(last?.evidence) ? last.evidence.filter((l) => typeof l === 'string').join('\n') : last?.notes;
   // The worker and the commit come from the signed receipt, not from what the submission says about itself.
   const out = await ctx.board.withdraw(sub, { worker: receipt.signer.id, work: receipt.work, reason });
   if (!out) return { withdrawn: false };

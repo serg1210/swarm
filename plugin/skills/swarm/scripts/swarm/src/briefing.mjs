@@ -55,11 +55,11 @@ function quotaView({ rateLimit, decision, reserve, cloud, now, allowance }) {
   const go = decision?.go ?? true;
   // Stopped by the pace of the volunteer's own use rather than by the flat reserve.
   const paced = !go && Boolean(decision?.paced);
-  const headline = go ? `${main.leftPct}% left ${label}. Swarm uses ${main.swarmCanUsePct}%.` : paced ? `${main.usedPct}% used. You will likely need the rest.` : `Reserve reached: ${main.usedPct}% used. Nothing spent.`;
-  // The leftover that lapses first is the one worth naming: its size and when it expires.
-  const soonest = [fiveHour, weekly].filter((w) => w?.resetsAt).sort((a, b) => new Date(a.resetsAt) - new Date(b.resetsAt))[0] || main;
   // When the reserve stops a run, name the window that reached it, not the one with room left.
   const full = [fiveHour, weekly].find((w) => w && w.leftPct <= reservePct) || main;
+  const headline = go ? `${main.leftPct}% left ${label}. Swarm uses ${main.swarmCanUsePct}%.` : paced ? `${main.usedPct}% used. You will likely need the rest.` : `Reserve reached: ${full.usedPct}% used. Nothing spent.`;
+  // The leftover that lapses first is the one worth naming: its size and when it expires.
+  const soonest = [fiveHour, weekly].filter((w) => w?.resetsAt).sort((a, b) => new Date(a.resetsAt) - new Date(b.resetsAt))[0] || main;
   const line = !go
     ? paced
       ? `Quota: ${main.usedPct}% used, keeping the rest`
