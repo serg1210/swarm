@@ -1,0 +1,17 @@
+2026-12-16T07:22:09.2540977Z test "$(git rev-parse 'HEAD^{tree}')" = b5cd447cc0020dbc6135d99250724bfdf1608a5e
+2026-12-16T07:22:09.3248107Z b5cd447cc0020dbc6135d99250724bfdf1608a5e
+2026-12-16T07:22:49.7095108Z ok 607 - the Codex profile reads and writes only the clone and its temp directory # SKIP codex not installed
+2026-12-16T07:22:49.7100148Z ok 610 - with TMPDIR unset, the user's own temp folder on macOS is still closed # SKIP macOS only
+2026-12-16T07:22:49.7101879Z ok 611 - the Codex agent's shell gets no proxy, key, secret or token variable # SKIP no nested codex sandbox here
+2026-12-16T07:22:49.7392091Z # tests 826
+2026-12-16T07:22:49.7392194Z # pass 823
+2026-12-16T07:22:49.7392241Z # fail 0
+2026-12-16T07:22:49.7392343Z # skipped 3
+2026-12-16T07:22:49.7392457Z # duration_ms 40214.54471
+2026-12-16T07:22:49.7824300Z # known drift, not run: core/docs-adopting: docs/ADOPTING.md grew to 2727 words with owner-added sections; the test allows 400 to 1200
+2026-12-16T07:22:49.7824920Z # known drift, not run: core/docs-connector: docs/CONNECTOR.md grew to 1027 words with owner-added tools and invite flow; the test allows 300 to 900
+2026-12-16T07:22:54.8566282Z # tests 269
+2026-12-16T07:22:54.8566603Z # pass 269
+2026-12-16T07:22:54.8566765Z # fail 0
+2026-12-16T07:22:54.8567103Z # skipped 0
+2026-12-16T07:22:54.8567448Z # duration_ms 5030.606925

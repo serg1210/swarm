@@ -1,0 +1,171 @@
+{
+  "comments": [
+    {
+      "id": 7762566429,
+      "body": "Claimed by Swarm worker `788920573c4224aa` (serg1210). The claim lapses after 90 minutes.\n\n<!-- swarm:claim eyJraW5kIjoiY2xhaW0iLCJ0YXNrIjoiY29yZS9pc3N1ZS0zNTkiLCJ0cyI6IjIwMjYtMTItMTZUMDc6MTg6MzcuODI0WiIsInNpZ25lciI6eyJpZCI6Ijc4ODkyMDU3M2M0MjI0YWEiLCJoYW5kbGUiOiJzZXJnMTIxMCIsInB1YmxpY0tleSI6Ik1Db3dCUVlESzJWd0F5RUFQVVBoM3l1djZxbjN4N2N6OGNicWJranZqZFJVR0lzWXZBSmQrSk5iRkRzPSJ9LCJzaWciOiJtNU1hcXQyTjlYNytjTjFIOWNoY3hpQkF6R3p1QzgrS2VkZGhrQnpVWGgwbmxsSUZHMjZ1ZHZ1YWZoTUQzMmc4UHNnWUV2c1JkQkJsdkUwd3RmbFJCdz09In0= -->",
+      "created_at": "2026-12-16T07:18:42Z",
+      "updated_at": "2026-12-16T07:18:42Z"
+    },
+    {
+      "id": 7762570075,
+      "body": "Swarm worker `788920573c4224aa`: Pull request #373 opened (step 6 of 6)\n\n<!-- swarm:progress eyJraW5kIjoicHJvZ3Jlc3MiLCJ0YXNrIjoiY29yZS9pc3N1ZS0zNTkiLCJjbGFpbUlkIjo3NzYyNTY2NDI5LCJhZ2VudCI6IkNvZGV4IiwicGhhc2UiOiJzdWJtaXR0ZWQiLCJzdGF0dXMiOiJQdWxsIHJlcXVlc3QgIzM3MyBvcGVuZWQiLCJzdGVwIjo2LCJ0b3RhbCI6NiwidHMiOiIyMDI2LTEyLTE2VDA3OjIxOjQ3LjY3N1oiLCJzaWduZXIiOnsiaWQiOiI3ODg5MjA1NzNjNDIyNGFhIiwiaGFuZGxlIjoic2VyZzEyMTAiLCJwdWJsaWNLZXkiOiJNQ293QlFZREsyVndBeUVBUFVQaDN5dXY2cW4zeDdjejhjYnFia2p2amRSVUdJc1l2QUpkK0pOYkZEcz0ifSwic2lnIjoiNndKV3E5bmtKM2NrZzZoQTZKeE84MmNJU0RNa2tFS0ZUZFhjQzhwMWFPaVptMFRIOHBwWkFwY2diVXRhUUUrOVRvVDNqeXlKcFczeFl5SngramVvQmc9PSJ9 -->",
+      "created_at": "2026-12-16T07:18:52Z",
+      "updated_at": "2026-12-16T07:21:51Z"
+    }
+  ],
+  "events": {
+    "359": {
+      "number": 359,
+      "created": "2026-12-16T02:49:45Z",
+      "closed": null,
+      "state": "open"
+    },
+    "360": {
+      "number": 360,
+      "created": "2026-12-16T02:52:54Z",
+      "closed": "2026-12-16T07:18:11Z",
+      "state": "closed"
+    },
+    "370": {
+      "number": 370,
+      "created": "2026-12-16T07:18:23Z",
+      "closed": null,
+      "state": "open"
+    },
+    "373": {
+      "number": 373,
+      "created": "2026-12-16T07:21:43Z",
+      "closed": null,
+      "state": "open"
+    }
+  },
+  "receipt": {
+    "v": 1,
+    "kind": "receipt",
+    "project": "core",
+    "task": "issue-359",
+    "base": "cc067fc945eaa146f6bd2a1cdd863f89752de79a",
+    "work": "71f094879d58175e1ad55f1ee1af1a64f4bbe64c",
+    "tree": "2bb6f28b179e4911cfbfb902c0d12f724ada0b50",
+    "diffSha256": "f0cebb4c09dfe00249f5e043b289311752364d97fc3e6fa40a2f32beec97a687",
+    "filesChanged": 1,
+    "linesChanged": 5,
+    "agent": {
+      "runner": "Codex",
+      "model": "GPT-6"
+    },
+    "usage": {},
+    "attempts": 1,
+    "sandbox": "cloud-vm",
+    "verify": [
+      {
+        "name": "unit-tests",
+        "run": "node --test test/*.test.mjs",
+        "exit": 0,
+        "ms": 33877,
+        "outputSha256": "e6101c7d67cbf95d5e25dddf974bc53d0520175200e4904a2ce70341a25f803f"
+      },
+      {
+        "name": "task-1",
+        "run": "node --test .swarm/projects/core/tasks/issue-359.test.mjs",
+        "exit": 0,
+        "ms": 89,
+        "outputSha256": "5b8294be5b3a5cc4bc69ac69d4a8b037c468b46d951f45cf9bcee559a7e207c6"
+      }
+    ],
+    "ts": "2026-12-16T07:21:01.492Z",
+    "signer": {
+      "id": "788920573c4224aa",
+      "handle": "serg1210",
+      "publicKey": "MCowBQYDK2VwAyEAPUPh3yuv6qn3x7cz8cbqbkjvjdRUGIsYvAJd+JNbFDs="
+    },
+    "sig": "pFwoZARoPlzEuRNYAFZfiO11534UgQbwX08c5qPROIFbuu3EjGoN1a4/FcoCW/DyI6eWrNAA9fO3OyXU4VInAw=="
+  },
+  "proof": {
+    "tree": "2bb6f28b179e4911cfbfb902c0d12f724ada0b50",
+    "diff": {
+      "files": [
+        {
+          "file": "src/receipt.mjs",
+          "added": 5,
+          "removed": 0,
+          "binary": false,
+          "mode": "100644"
+        }
+      ],
+      "lines": 5,
+      "bytes": 687,
+      "opaque": false,
+      "sha256": "f0cebb4c09dfe00249f5e043b289311752364d97fc3e6fa40a2f32beec97a687"
+    },
+    "verify": {
+      "ok": true,
+      "results": [
+        {
+          "name": "unit-tests",
+          "run": "node --test test/*.test.mjs",
+          "exit": 0,
+          "ms": 33877,
+          "outputSha256": "e6101c7d67cbf95d5e25dddf974bc53d0520175200e4904a2ce70341a25f803f"
+        },
+        {
+          "name": "task-1",
+          "run": "node --test .swarm/projects/core/tasks/issue-359.test.mjs",
+          "exit": 0,
+          "ms": 89,
+          "outputSha256": "5b8294be5b3a5cc4bc69ac69d4a8b037c468b46d951f45cf9bcee559a7e207c6"
+        }
+      ]
+    }
+  },
+  "head": {
+    "sha": "92d32123bda8b368bcdd907700b0033c5a0760ef",
+    "tree": "3cd57f2db3cd89eeb3d0f8344a3413261cce1d87",
+    "parent": "71f094879d58175e1ad55f1ee1af1a64f4bbe64c",
+    "paths": [
+      ".swarm/receipts/core/issue-359/788920573c4224aa.json"
+    ]
+  },
+  "work": {
+    "sha": "71f094879d58175e1ad55f1ee1af1a64f4bbe64c",
+    "tree": "2bb6f28b179e4911cfbfb902c0d12f724ada0b50",
+    "parent": "cc067fc945eaa146f6bd2a1cdd863f89752de79a",
+    "paths": [
+      "src/receipt.mjs"
+    ]
+  },
+  "checks": [
+    [
+      "Check osv",
+      "success"
+    ],
+    [
+      "Check inspector",
+      "success"
+    ],
+    [
+      "Check receipts",
+      "success"
+    ],
+    [
+      "Check browser",
+      "success"
+    ],
+    [
+      "Check semver",
+      "success"
+    ],
+    [
+      "OSV dependency comparison / osv-scan",
+      "success"
+    ],
+    [
+      "verify",
+      "success"
+    ],
+    [
+      "notify",
+      "success"
+    ]
+  ]
+}
