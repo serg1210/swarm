@@ -4,6 +4,7 @@ import { starterCandidates } from './starter-replenish.mjs';
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { issueSource } from './import-issue.mjs';
 import { parseFrontmatter } from './util.mjs';
 import { previewCommand } from './first.mjs';
 import { starterTasks } from './pilot.mjs';
@@ -31,12 +32,18 @@ export async function sourceIssues({ board, mirror }) {
   for (const project of mirror.projects) {
     for (const task of project.tasks) {
       const { meta } = parseFrontmatter(readFileSync(path.join(mirror.dir, task.file), 'utf8'));
-      const source = String(meta.sourceIssue || '').toLowerCase();
-      if (source.startsWith('https://github.com/' + board.repo.toLowerCase() + '/issues/')) taken.push(Number(source.split('/').pop()));
+      if (!Object.hasOwn(meta, 'sourceIssue')) continue;
+      if (typeof meta.sourceIssue !== 'string') throw Error('Invalid task source');
+      const source = issueSource(meta.sourceIssue);
+      // A rename needs repository identity resolution before we can draft again.
+      if (source.repo !== board.repo.toLowerCase()) throw Error('Unresolved task source');
+      taken.push(source.number);
     }
   }
   for (const pr of pulls) {
-    for (const m of (pr.title + ' ' + pr.body).matchAll(/(?:#|\/issues\/)(\d+)\b/g)) taken.push(Number(m[1]));
+    if (!Number.isSafeInteger(pr?.number) || pr.number < 1 || typeof pr.title !== 'string' ||
+        (pr.body !== null && typeof pr.body !== 'string')) throw Error('Invalid PR snapshot');
+    for (const m of (pr.title + ' ' + (pr.body ?? '')).matchAll(/(?:#|\/issues\/)(\d+)\b/g)) taken.push(Number(m[1]));
   }
   return { issues, taken };
 }
