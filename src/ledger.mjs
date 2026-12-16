@@ -77,6 +77,9 @@ export function leaderboard(receipts) {
   };
 }
 
+// Only sanitize untrusted fields at the terminal boundary. Preserve signed data and host colors.
+const terminalField = value => String(value).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ');
+
 export function renderLeaderboard(board) {
   const lines = [
     `${c.bold('Swarm ledger')}: ${board.totals.tasks} verified task(s) from ${board.totals.workers} worker(s), ${fmtUsd(board.totals.costUsd)} API-equivalent quota donated`,
@@ -84,7 +87,7 @@ export function renderLeaderboard(board) {
   ];
   if (!board.workers.length) lines.push(c.dim('  No merged receipts yet.'));
   board.workers.forEach((w, i) => {
-    lines.push(`  ${String(i + 1).padStart(2)}. ${w.handle.padEnd(18)} ${c.dim(w.id)}  ${String(w.tasks).padStart(3)} task(s)  ${fmtUsd(w.costUsd).padStart(8)}  ${c.dim(w.runners.join(','))}`);
+    lines.push(`  ${String(i + 1).padStart(2)}. ${terminalField(w.handle).padEnd(18)} ${c.dim(w.id)}  ${String(w.tasks).padStart(3)} task(s)  ${fmtUsd(w.costUsd).padStart(8)}  ${c.dim(w.runners.map(terminalField).join(','))}`);
   });
   return lines.join('\n');
 }
