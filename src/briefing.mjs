@@ -179,6 +179,9 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
 
   const others = projects.filter((p) => !p.chosen && p.openTasks && p.canSubmit);
   const text = [...steps];
+  if (Number.isSafeInteger(waiting) && waiting > 0) {
+    text.push(`${waiting} task${waiting === 1 ? '' : 's'} still local, awaiting GitHub`);
+  }
   for (const notice of shipped) text.push(notice.text, notice.share);
   const milestone = focus && milestones[focus.id];
   if (milestone) {
