@@ -1,0 +1,8 @@
+2026-12-15T23:53:21.5560263Z not ok 380 - tracked text files contain no literal format characters
+2026-12-15T23:53:21.5563660Z     +   'test/issue-tasks.test.mjs'
+2026-12-15T23:53:21.5566076Z     0: 'test/issue-tasks.test.mjs'
+2026-12-15T23:55:31.2721787Z ✓ Project verify steps passed
+2026-12-15T23:55:37.0336941Z # tests 263
+2026-12-15T23:55:37.0337276Z # pass 263
+2026-12-15T23:55:37.0337437Z # fail 0
+2026-12-15T23:55:37.0337774Z # skipped 0

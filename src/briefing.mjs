@@ -223,7 +223,7 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
     text,
   };
   // What to offer once the run is over, so it never ends at a dead end.
-  const input = next && boostInputs[next.project];
+  const input = withWork && boostInputs[withWork.id];
   const boostEffects = {};
   if (input?.usdPerUnit > 0) {
     // Keep work in progress in the forecast, but never sell an unavailable task.

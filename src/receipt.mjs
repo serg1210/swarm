@@ -20,6 +20,11 @@ export const RECEIPT_VERSION = 1;
 const publicAgent = (agent) => (agent?.model ? { ...agent, model: publicModel(String(agent.model)) } : agent);
 
 export function buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity, report }) {
+  // Unmetered work has no measurements. Zero is a measured value.
+  usage ??= {};
+  if (typeof usage !== 'object' || Array.isArray(usage)) {
+    throw new TypeError('Receipt usage must be an object.');
+  }
   return signDoc(
     {
       v: RECEIPT_VERSION,

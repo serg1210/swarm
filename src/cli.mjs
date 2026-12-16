@@ -17,7 +17,7 @@ import { workOn, openTasks, atClaimQuota } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
-import { proposeIssueTask, rankIssues } from './issue-tasks.mjs';
+import { proposeIssueTask, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
 import { supply, sourceIssues } from './refill-queue.mjs';
 import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
@@ -458,7 +458,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
       // A chosen project with nothing open: the issue a run would draft a task from (issue-tasks.mjs).
       for (const target of list.filter((t) => t.repo === spec)) {
         const project = soleProject(mirror, target);
-        if (!project || rows.some((r) => r.project.id === project.id && r.state === 'open')) continue;
+        if (!canDraft(project, rows, claims, mirror.dir)) continue;
         const issue = await issueForDraft({ board, mirror }, target).catch(() => null);
         if (issue) drafts[`${spec}#${project.id}`] = { number: issue.number, title: issue.title, url: issue.html_url };
       }
@@ -520,7 +520,8 @@ async function issueForDraft(here, target) {
   const project = soleProject(here.mirror, target);
   if (!here.board.proposeTask || !project) return null; // issues live on GitHub only
   const { issues, taken } = await sourceIssues(here).catch(() => ({ issues: [], taken: [] }));
-  return rankIssues(issues, { taken, projectId: project.id, projectIds: here.mirror.projects.map(p => p.id) })[0] || null;
+  return rankIssues(issues, { taken, projectId: project.id, projectIds: here.mirror.projects.map(p => p.id) })
+    .find(issue => draftSlotAvailable(here.mirror.dir, project, issue.number)) || null;
 }
 
 /** With an empty queue, draft a task from an issue and open it for a maintainer. Null when there is none. */
@@ -1253,7 +1254,9 @@ const commands = {
         const candidates = rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, here.mirror.dir) && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
           // Nothing queued: draft one task from an issue a maintainer stands behind, once per repository.
-          const drafted = !args.task && !args['dry-run'] && !tried.has(`${target.repo}#issues`) ? (tried.add(`${target.repo}#issues`), await draftFromIssue(here, runner, target, args)) : null;
+          const mayPlan = !args.task && !args['dry-run'] && !tried.has(`${target.repo}#issues`)
+            && canDraft(soleProject(here.mirror, target), rows, claims, here.mirror.dir);
+          const drafted = mayPlan ? (tried.add(`${target.repo}#issues`), await draftFromIssue(here, runner, target, args)) : null;
           if (drafted) {
             outcomes.push({ task: drafted.ref, ...runResult(drafted.setupError ? 'setup' : drafted.status === 'proposed' ? 'proposed' : 'undrafted', drafted.where) });
             total.costUsd += drafted.usage?.costUsd || 0;

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-issue-flow-'));
 process.env.SWARM_HOME = path.join(home, 'swarm');
-const { proposeIssueTask, draftFiles } = await import('../src/issue-tasks.mjs');
+const { proposeIssueTask, draftFiles, canDraft, draftSlotAvailable } = await import('../src/issue-tasks.mjs');
 const { countOutcome, sessionCounts } = await import('../src/run-result.mjs');
 const { loadProject } = await import('../src/project.mjs');
 
@@ -23,7 +23,7 @@ function upstream() {
   git(src, 'init', '-q');
   git(src, 'add', '-A');
   git(src, 'commit', '-qm', 'base');
-  return { repo: { slug: path.basename(src), url: src }, mirror: { dir: src, base: sh(src, 'git', 'rev-parse', 'HEAD').stdout.trim() } };
+  return { repo: { slug: path.basename(src), url: src }, mirror: { dir: src, branch: 'main', projects: [loadProject(src, 'core')], base: sh(src, 'git', 'rev-parse', 'HEAD').stdout.trim() } };
 }
 
 const spec = { title: 'Add numbers', outcome: 'add() returns the sum', goal: 'Make add() add.', acceptance: ['add(2, 3) is 5'], paths: ['src/add.mjs'] };
@@ -45,11 +45,20 @@ function board(base) {
     calls.push({ task, changed: sh(workDir, 'git', 'diff', '--name-only', `${base}..HEAD`).stdout.trim().split('\n').sort(), message: sh(workDir, 'git', 'log', '-1', '--format=%B').stdout, clean: sh(workDir, 'git', 'status', '--porcelain').stdout });
     return { id: 5, where: 'https://github.com/acme/tools/pull/5' };
   };
-  return { calls, repo: 'acme/tools', proposeTask };
+  return {
+    calls, repo: 'acme/tools', repoPath: 'repos/acme/tools', proposeTask,
+    async api(method, url) {
+      assert.equal(method, 'GET');
+      if (url.includes('/issues?')) return [issue];
+      if (url.includes('/pulls?')) return [];
+      if (url.endsWith('/commits/main')) return { sha: base };
+      throw Error('Unexpected URL ' + url);
+    },
+  };
 }
 
 const files = draftFiles('core', 7);
-const issue = { number: 7, title: 'add() subtracts', body: 'Please fix add.', html_url: 'https://github.com/acme/tools/issues/7' };
+const issue = { number: 7, state: 'open', locked: false, assignees: [], labels: [], author_association: 'OWNER', title: 'add() subtracts', body: 'Please fix add.', html_url: 'https://github.com/acme/tools/issues/7' };
 const opts = { sandbox: 'none', budgetUsd: 1, timeoutMinutes: 1 };
 const writeDraft = (test, extra = () => {}) => agent((cwd) => {
   fs.mkdirSync(path.join(cwd, path.dirname(files.test)), { recursive: true });
@@ -104,4 +113,74 @@ test('preview, proposal and held work consume slots without submission credit', 
     countOutcome(total, status);
   }
   assert.deepEqual(total, { used: 6, proposed: 1, previews: 1, submitted: 1, failed: 2, held: 1 });
+});
+
+test('do not publish when the source changes, is reserved, or the base moves while drafting', async () => {
+  const { repo, mirror } = upstream();
+  for (const change of ['body', 'reserved', 'base', 'unavailable']) {
+    const b = board(mirror.base);
+    const api = b.api;
+    b.api = async (method, url) => {
+      if (change === 'unavailable') throw Error('unavailable');
+      if (change === 'body' && url.includes('/issues?')) return [{ ...issue, body: 'Changed outcome' }];
+      if (change === 'base' && url.endsWith('/commits/main')) return { sha: 'a'.repeat(40) };
+      if (change === 'reserved' && url.includes('/pulls?')) {
+        return [{ number: 42, title: 'Fix #7', body: null, head: { repo: { full_name: 'fork/tools' } } }];
+      }
+      return api(method, url);
+    };
+    const result = await proposeIssueTask({ repo, mirror, board: b, runner: writeDraft(failing), project: mirror.projects[0], issue, opts });
+    assert.equal(result.status, 'failed', change);
+    assert.equal(b.calls.length, 0, change);
+  }
+});
+
+test('changes produced by a failing check are never included in a task proposal', async () => {
+  const { repo, mirror } = upstream();
+  const b = board(mirror.base);
+  const runner = writeDraft("import fs from 'node:fs'; fs.writeFileSync('generated.txt', 'output');\n" + failing);
+  const result = await proposeIssueTask({ repo, mirror, board: b, runner, project: mirror.projects[0], issue, opts });
+  assert.equal(result.status, 'failed');
+  assert.equal(b.calls.length, 0);
+});
+
+test('an exhausted claim allowance or a filtered open task is not an empty queue', () => {
+  const { mirror } = upstream();
+  const project = { id: 'core', limits: { claimsPerWorker: 1 }, tasks: [{ ref: 'core/x', id: 'x' }] };
+  const claims = new Map([['core/x', [{ mine: true }]]]);
+  assert.equal(canDraft(project, [], claims, mirror.dir), false);
+  assert.equal(canDraft(project, [{ project, state: 'open' }], new Map(), mirror.dir), false);
+  assert.equal(canDraft(project, [], new Map(), mirror.dir), true);
+});
+
+test('a blocked task or existing check without a source issue cannot be replaced by a draft', async () => {
+  for (const file of [files.task, files.test, files.task.replace('issue-7.md', 'alias.md')]) {
+    const { repo, mirror } = upstream();
+    const data = file === files.test ? '// protected check' : '---\nid: issue-7\ntitle: Existing contract\nstatus: blocked\n---\nKeep this work.\n';
+    fs.writeFileSync(path.join(mirror.dir, file), data);
+    git(mirror.dir, 'add', '-A');
+    git(mirror.dir, 'commit', '-qm', 'pre-existing task files');
+    mirror.base = sh(mirror.dir, 'git', 'rev-parse', 'HEAD').stdout.trim();
+    const project = loadProject(mirror.dir, 'core');
+    mirror.projects = [project];
+    assert.equal(draftSlotAvailable(mirror.dir, project, 7), false);
+    assert.equal(draftSlotAvailable(mirror.dir, project, 8), true);
+    const b = board(mirror.base);
+    const result = await proposeIssueTask({ repo, mirror, board: b, runner: agent(() => assert.fail('spent quota')), project, issue, opts });
+    assert.equal(result.status, 'failed');
+    assert.equal(b.calls.length, 0);
+  }
+});
+
+test('a second planner cannot update an existing task proposal branch', async () => {
+  const { pushDraftBranch } = await import('../src/board/github.mjs');
+  const { mirror } = upstream();
+  const remote = path.join(mirror.dir, '..', 'drafts.git');
+  const branch = 'swarm-task/core/issue-7';
+  git(mirror.dir, 'init', '-q', '--bare', remote);
+  git(mirror.dir, 'checkout', '-qb', branch);
+  await pushDraftBranch(mirror.dir, remote, branch);
+  git(mirror.dir, 'commit', '--allow-empty', '-qm', 'different proposal');
+  await assert.rejects(pushDraftBranch(mirror.dir, remote, branch));
+  assert.equal(sh(remote, 'git', 'rev-parse', branch).stdout.trim(), mirror.base);
 });

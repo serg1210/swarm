@@ -161,3 +161,16 @@ test('route actual project requests before spending the planner budget', () => {
   assert.ok(eligibleIssue(issue(21,{title:'[projector] fix rendering'})));
   assert.ok(eligibleIssue(issue(22,{body:'## Swarm tasks',labels:['swarm-ok']})));
 });
+
+test('drafting with a milestone forecast does not try to boost an absent task', () => {
+  const briefing = buildBriefing({
+    decision: { go: true },
+    registry: [{ repo: 'acme/tools', project: 'core', name: 'Acme core' }],
+    chosen: ['acme/tools#core'],
+    tasksByRepo: { 'acme/tools': [] },
+    drafts: { 'acme/tools#core': { number: 321, title: 'Show local work' } },
+    boostInputs: { 'acme/tools#core': { usdPerUnit: 1, tasks: [] } },
+  });
+  assert.equal(briefing.next.issue, 321);
+  assert.equal(briefing.boostEffects, undefined);
+});

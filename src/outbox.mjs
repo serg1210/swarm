@@ -32,6 +32,7 @@ export function hold({ repoSpec, taskRef, workDir, branch, claim, receipt, summa
     usage,
     heldAt: new Date().toISOString(),
     tries: 0,
+    ...(error?.code === 'SWARM_DIRECT_OVERLAP' && { reconcile: true }),
     lastError: firstLine(error),
   };
   ensureDir(dir());
@@ -63,6 +64,13 @@ export async function flushOutbox({ identity, now = Date.now() } = {}) {
   const out = { submitted: [], waiting: 0, dropped: 0 };
   for (const entry of held()) {
     try {
+      // An overlapping PR disappearing is not authorization to replay a claim.
+      // Keep this work for inspection, even beyond the transient retry window.
+      if (entry.reconcile) {
+        warn('Reconciliation required for ' + entry.taskRef + '. Automatic submission disabled.');
+        out.waiting++;
+        continue;
+      }
       if (!fs.existsSync(entry.workDir) || now - new Date(entry.heldAt).getTime() > MAX_AGE_MS) {
         drop(entry);
         out.dropped++;
@@ -93,6 +101,7 @@ export async function flushOutbox({ identity, now = Date.now() } = {}) {
       drop(entry);
       out.submitted.push({ task: entry.taskRef, where: sub.where });
     } catch (err) {
+      if (err?.code === 'SWARM_DIRECT_OVERLAP') entry.reconcile = true;
       writeJson(fileOf(entry.id), { ...entry, tries: (entry.tries || 0) + 1, lastError: firstLine(err) });
       warn(`Earlier work on ${entry.taskRef} is still waiting to be submitted: ${firstLine(err)}`);
       out.waiting++;

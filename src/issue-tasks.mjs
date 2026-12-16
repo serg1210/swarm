@@ -6,6 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { presenceThread } from './import-issue.mjs';
+import { sourceIssues } from './refill-queue.mjs';
+import { atClaimQuota } from './worker.mjs';
 import { issueDraft } from './issue-draft.mjs';
 import { loadProject, SWARM_DIR } from './project.mjs';
 import { makeWorkDir } from './repo.mjs';
@@ -70,10 +72,39 @@ export function rankIssues(issues, { taken = [], ...options } = {}) {
     .sort((a, b) => issuePriority(a) - issuePriority(b) || a.number - b.number);
 }
 
+// An empty candidate list can also mean all open tasks have been tried or the
+// worker has reached the claim cap. Neither should trigger a planning run.
+export function canDraft(project, rows, claims, mirrorDir) {
+  return Boolean(project) && !rows.some(r => r.project.id === project.id && r.state === 'open')
+    && !atClaimQuota(project, claims, mirrorDir);
+}
+
+// Re-read reservations and eligibility after the agent and checks finish.
+// An unstable snapshot defers this proposal until a new run. This is a
+// preflight, not an atomic grant spanning separate GitHub repositories.
+async function currentDraft({ board, mirror, project, issue }) {
+  const { issues, taken } = await sourceIssues({ board, mirror });
+  const ranked = rankIssues(issues, { taken, projectId: project.id, projectIds: mirror.projects.map(p => p.id) });
+  const source = ranked.find(row => row.number === issue.number);
+  if (!source || source.title !== issue.title || source.body !== issue.body ||
+      source.html_url !== issue.html_url || source.html_url?.toLowerCase() !== 'https://github.com/' + board.repo.toLowerCase() + '/issues/' + issue.number) return false;
+  const head = await board.api('GET', board.repoPath + '/commits/' + encodeURIComponent(mirror.branch));
+  return head?.sha === mirror.base;
+}
+
 /** Where the drafting agent writes. Nothing else may change. */
 export function draftFiles(projectId, number) {
   const id = `issue-${number}`;
   return { id, spec: SPEC_FILE, test: path.posix.join(SWARM_DIR, 'projects', projectId, 'tasks', `${id}.test.mjs`), task: path.posix.join(SWARM_DIR, 'projects', projectId, 'tasks', `${id}.md`) };
+}
+
+// Native or blocked tasks may occupy the proposed id without a sourceIssue.
+// Also protect existing checks and files whose frontmatter names a different id.
+export function draftSlotAvailable(dir, project, number) {
+  const files = draftFiles(project.id, number);
+  return !project.tasks.some(task => task.id === files.id) &&
+    [files.task, files.test, files.spec].every(file =>
+      !fs.lstatSync(path.join(dir, file), { throwIfNoEntry: false }));
 }
 
 export function draftPrompt({ project, issue, files }) {
@@ -134,6 +165,9 @@ export function checkProves(verify) {
  * enters the queue, and its normal claim, only after the pull request merges.
  */
 export async function proposeIssueTask({ repo, mirror, board, runner, project, issue, opts }) {
+  if (!draftSlotAvailable(mirror.dir, project, issue.number)) {
+    return { status: 'failed', reason: 'the proposed task id or a draft file is already in use' };
+  }
   const files = draftFiles(project.id, issue.number);
   const branch = `swarm-task/${project.id}/${files.id}`;
   const workDir = await makeWorkDir(repo, mirror, { name: `${project.id}-${files.id}-draft`, commit: mirror.base, branch });
@@ -149,7 +183,9 @@ export async function proposeIssueTask({ repo, mirror, board, runner, project, i
   if (!res.ok) return { ...failed(`the agent stopped (${res.error})`), ...(res.started === false ? { setupError: res.error } : {}) };
 
   await git(workDir, ['add', '-A']);
-  const changed = (await diffSummary(workDir, mirror.base)).files.map((f) => f.file);
+  const diff = await diffSummary(workDir, mirror.base);
+  if (diff.files.some(f => f.mode !== '100644')) return failed('draft outputs must be regular files');
+  const changed = diff.files.map(f => f.file);
   if (!changed.length) return failed('the agent judged the issue not a concrete, testable change');
   let draft;
   try {
@@ -160,6 +196,8 @@ export async function proposeIssueTask({ repo, mirror, board, runner, project, i
   }
   fs.rmSync(path.join(workDir, files.spec));
   fs.writeFileSync(path.join(workDir, files.task), draft.markdown);
+  await git(workDir, ['add', '-A']);
+  const tree = await git(workDir, ['write-tree']);
   const task = loadProject(workDir, project.id).tasks.find((t) => t.id === files.id);
 
   step('Checking that the new check fails on the code as it is');
@@ -167,6 +205,10 @@ export async function proposeIssueTask({ repo, mirror, board, runner, project, i
   if (!checkProves(verify)) return failed('its check needs a failing assertion on the baseline; a passing or broken check proves nothing');
 
   await git(workDir, ['add', '-A']);
+  if (await git(workDir, ['write-tree']) !== tree) return failed('the verification changed the proposed files');
+  if (!await currentDraft({ board, mirror, project, issue }).catch(() => false)) {
+    return failed('the source issue, reservations or base changed or could not be confirmed');
+  }
   await git(workDir, ['commit', '--quiet', '-m', `Swarm task from #${issue.number}: ${task.title}\n\nRefs #${issue.number}`]);
   const pr = await board.proposeTask({ workDir, branch, issue, task });
   ok(`Task drafted from #${issue.number} → ${pr.where}. A maintainer merges it to release it to volunteers.`);
