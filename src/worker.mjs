@@ -2,7 +2,7 @@
 // in the sandbox, sign a receipt, submit.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree } from './util.mjs';
+import { SWARM_HOME, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree, matchesAny } from './util.mjs';
 import { completedTasks, protectedGlobs, verifySteps, receiptPath, projectContext, activeRules, waitsOn } from './project.mjs';
 import { payload, next } from './dispatch.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
@@ -56,9 +56,24 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
   return report;
 }
 
-export function buildPrompt({ project, task, feedback, hints, mode = 'cli', workDir, session, agentShell = false, state = feedback ? 'fix' : 'write' }) {
+// A path or glob that can name tests: a test directory, a *.test.* / *.spec.* file, or the whole repository.
+const TEST_PATH = /(?:^|\/)(?:tests?|__tests__|specs?)(?:\/|$)|\.(?:test|spec)\.|^\*\*?$/;
+
+export function buildPrompt({ project, task, feedback, hints, mode = 'cli', workDir, session, agentShell = false, state = feedback ? 'fix' : 'write', attemptsLeft }) {
   const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
   const steps = verifySteps(project, task);
+  const never = protectedGlobs(project);
+  // Allowed test paths the protected list does not take back. The host enforces both lists;
+  // this only keeps the advice about tests from contradicting them.
+  const tests = task.paths.filter((p) => TEST_PATH.test(p) && !matchesAny(p, never));
+  // The CLI loop knows its budget. A session's finish step reports what is left itself.
+  const retry = mode !== 'cli'
+    ? `  If a step fails, ${mode === 'connector' ? 'swarm_finish' : 'task finish'} returns its output and tells you how many attempts are left.`
+    : !Number.isInteger(attemptsLeft)
+      ? '  If a step fails, the host decides whether you get its output and another try: it tracks the remaining attempts.'
+      : attemptsLeft > 0
+        ? `  If a step fails you get its output and can try again. Attempts left after this one: ${attemptsLeft}.`
+        : '  This is the last attempt: if a step fails, there are no attempts left.';
   const lines = [
     'You are a volunteer coding agent contributing to an open-source project through Swarm.',
     'A maintainer wrote the task below. Complete it in the repository in the current directory.',
@@ -70,30 +85,33 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
     '',
     '# Rules',
     `- You may create or change only files matching: ${task.paths.join(', ')}`,
-    `- Never change: ${protectedGlobs(project).join(', ')}`,
+    `- Never change: ${never.join(', ')}`,
+    '- The "Never change" list overrides the allowed files and any general advice below, including advice about tests.',
     mode === 'connector'
       ? '- Read and change files only through the swarm_list, swarm_read, swarm_search, swarm_write, swarm_edit and swarm_delete tools. Do not run commands and do not use any other file or shell tool on this repository.'
       : mode === 'shell'
-        ? `- The repository is checked out at ${workDir}. Read and change files only inside that directory. Do not commit, push, switch branches or touch its .git directory: Swarm does that.${cloud ? ' You may run the verify steps yourself in that directory to check your work.' : " Do not run the project's code yourself: the finish step runs the checks in a sandbox."}`
+        ? `- The repository is checked out at ${workDir}. Read and change files only inside that directory. Do not commit, push, switch branches or touch its .git directory: Swarm does that.${cloud ? ' You may run the verify steps yourself in that directory to check your work.' : " Do not run the project's code yourself: the finish step runs the checks."}`
         : agentShell
           ? "- Use your shell only to read and edit files in the current directory. It has no network, and you must not use web search. Do not run the project's code or its tests, and do not commit: Swarm runs the checks and commits. Read the code carefully instead of guessing."
           : '- You cannot run commands. Read the code carefully instead of guessing.',
-    '- When you finish, an automated verifier runs these steps in a sandbox with no network access:',
+    '- When you finish, an automated verifier runs these steps:',
     ...steps.map((s) => `    - ${s.name}: ${s.run}`),
-    '  If a step fails you get its output and one more attempt.',
+    retry,
     '- On GitHub, the Swarm host checks for a Swarm protocol reference and adds one to the claim if missing. The host handles progress. Never post a second signal or edit guidance outside your task.',
     ...(mode === 'connector' ? ['- While actively editing, call swarm_pulse for this session once per minute. Stop on finish or abandonment.']
       : mode === 'shell' ? [`- While actively editing, run the Swarm CLI once per minute with task pulse --session ${session}. Stop on finish or abandonment.`] : []),
     '- Before you write, read the README and any SWARM.md, AGENTS.md or CLAUDE.md, and look for code that already does part of this task. Reuse it rather than adding a second copy.',
     '- Keep the change small and focused on the task. Follow the style of the surrounding code.',
-    '- Add or update tests when you change behaviour.',
+    tests.length
+      ? `- Add or update tests when you change behaviour, but only in test files your allowed paths permit: ${tests.join(', ')}. If a test you need falls outside them, leave it and report the gap in your summary.`
+      : '- Test edits are not permitted in this task: no test file is within your allowed paths, or tests are protected. Do not add or change tests. Rely on the existing checks and report any missing test coverage in your summary.',
     `- ${dependencyRule(task)}`,
     ...activeRules(project).map((r) => `- ${r}`),
     mode === 'connector' ? '- If the task cannot be done as written, call swarm_abandon and explain why.' : mode === 'shell' ? `- If the task cannot be done as written, run the Swarm CLI with: task abandon --session ${session} --reason "<why>".` : '- If the task cannot be done as written, change nothing and explain why.',
     mode === 'connector'
-      ? '- When you are done, call swarm_finish with a short summary of what you changed and why. It becomes the pull request description. If it reports a failure, fix the problem and call it again.'
+      ? '- When you are done, call swarm_finish with a short summary of what you changed and why. It becomes the pull request description. If it reports a failure with attempts left, fix the problem and call swarm_finish again. If it says no attempts are left, stop: the task was released.'
       : mode === 'shell'
-        ? `- When you are done, run the Swarm CLI with: task finish --session ${session} --summary "<what you changed and why>". The summary becomes the pull request description. If it reports a failure, fix the problem and run it again.`
+        ? `- When you are done, run the Swarm CLI with: task finish --session ${session} --summary "<what you changed and why>". The summary becomes the pull request description. If it reports a failure with attempts left, fix the problem and run task finish again. If it says no attempts are left, stop: the task was released.`
         : '- End with a short summary of what you changed and why. It becomes the pull request description.',
     '- End that summary with a "## Approach" section: which libraries, APIs and patterns you used, why they fit this repository, and what you tested.',
   ];
@@ -246,7 +264,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       step(`Agent ${c.bold(runner.name)} working (attempt ${attempts}/${opts.attempts}, budget ${fmtUsd(opts.budgetUsd)})`);
       report('writing', { attempt: attempts });
       const started = Date.now();
-      prompt = buildPrompt({ project, task, feedback, hints, agentShell: Boolean(runner.hasShell), state });
+      prompt = buildPrompt({ project, task, feedback, hints, agentShell: Boolean(runner.hasShell), state, attemptsLeft: opts.attempts - attempts });
       const res = await runner.runAgent({
         cwd: workDir,
         prompt,
