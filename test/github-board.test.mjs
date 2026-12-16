@@ -356,3 +356,36 @@ test('an old task gets its missing protocol link in the signed claim, once and w
   await linked.as(worker, 'NONE', false).claim({ project, task });
   assert.ok(!linked.gh.comments.get(1)[0].body.includes(protocolUrl));
 });
+
+test('direct PR #363 appearing after claim holds publication without releasing the signed claim', async () => {
+  const hub = fakeGitHub(), board = hub.as(identity('worker'), 'OWNER', true);
+  const linked = { ...task, sourceIssue: 'https://github.com/O/R/issues/340/' };
+  const claim = await board.claim({ project, task: linked });
+  assert.ok(claim);
+  const comments = hub.gh.comments.get(claim.issue.number);
+  const before = comments.length;
+  hub.gh.pulls.push({number:363, state:'open', title:'Render actual scoped task contract and retry budgets (#340)', body:null});
+  const api = board.api;
+  board.api = async (method, endpoint, ...args) => {
+    assert.equal(method,'GET');
+    assert.match(endpoint,/\/pulls\?state=open/);
+    return api(method,endpoint,...args);
+  };
+  await assert.rejects(board.submit({claim,project,task:linked}), /#363.*#340/);
+  assert.equal(comments.length,before);
+});
+
+test('check direct PR links before claiming, scoped to open work and this repository', async () => {
+  const linked = {...task,sourceIssue:'https://github.com/o/r/issues/340'};
+  for (const [body, expected, state = 'open'] of [
+    ['Refs #340.',false],['Fixes O/R#340',false],['See https://github.com/o/r/issues/340#issuecomment-12',false],
+    ['other/r#340',true],['https://github.com/other/r/issues/340',true],
+    ['Refs #3400',true],['Refs #340',true,'closed'],['Unrelated',true],
+  ]) {
+    const hub = fakeGitHub(), board = hub.as(identity('worker'),'OWNER',true);
+    hub.gh.pulls.push({number:363,state,title:'A direct change',body});
+    const claim = await board.claim({project,task:linked});
+    assert.equal(Boolean(claim),expected,body);
+    if (!expected) assert.equal(hub.gh.comments.get(1).length,0);
+  }
+});
