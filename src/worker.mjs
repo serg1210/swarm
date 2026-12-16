@@ -68,7 +68,7 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
         : 'The host selects the verification environment; do not assume OS isolation or network restrictions.';
   const remaining = Number.isSafeInteger(attemptsLeft) && attemptsLeft > 0
     ? `  Attempts remaining, including this one: ${attemptsLeft}. A failed check returns feedback; retry only if the host allows another attempt.`
-    : '  A failed check returns feedback. The host reports whether another attempt is available.';
+    : '  A failed check returns feedback. Check remaining attempts before retrying. The host reports whether another attempt is available.';
   const steps = verifySteps(project, task);
   const lines = [
     'You are a volunteer coding agent contributing to an open-source project through Swarm.',
