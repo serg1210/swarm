@@ -1,0 +1,53 @@
+name: Disposable work verification
+on:
+  push:
+    branches: [experiment/336-live-intake]
+    paths: [.github/workflows/intake-audit.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: af6b7ba27193f6c4f10416fce20a44b4f02c4965
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the exact tree from the base with no write credentials
+        run: |
+          set -euo pipefail
+          git apply --index <<'PILOTPATCH'
+          diff --git a/src/board/github.mjs b/src/board/github.mjs
+          index 1f6eb47..3831484 100644
+          --- a/src/board/github.mjs
+          +++ b/src/board/github.mjs
+          @@ -725,7 +725,10 @@ export class GitHubBoard {
+                     const created = await this.api('POST', `${this.repoPath}/issues`, { title: `[swarm] ${task.ref}: ${task.title}`, body });
+                     result.opened.push({ ref: task.ref, url: created.html_url });
+                   } else if (issue && finished) {
+          -          await this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body: 'Done: a verified submission for this task was merged.' });
+          +          const body = task.status === 'blocked' && task.deliveredBy === 'maintainer'
+          +            ? 'Done: a maintainer completed this task.'
+          +            : 'Done: a verified submission for this task was merged.';
+          +          await this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body });
+                     await this.api('PATCH', `${this.repoPath}/issues/${issue.number}`, { state: 'closed' });
+                     result.closed.push({ ref: task.ref, url: issue.url });
+                   }
+          PILOTPATCH
+          test "$(git write-tree)" = "0d6b7f382fb548845e8fe1a327b49edb49507a1d"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {loadProject} from './src/project.mjs';
+          import {runVerify,checkPolicy,diffSummary} from './src/verify.mjs';
+          const p=loadProject(process.cwd(),'core'), t=p.tasks.find(t=>t.id==='issue-383');
+          const diff=await diffSummary(process.cwd(),'HEAD');
+          assert.deepEqual(checkPolicy(diff,p,t),[]);
+          const verify=await runVerify(p,t,{workDir:process.cwd(),sandbox:'cloud-vm'});
+          console.log('PROOF',JSON.stringify({tree:'0d6b7f382fb548845e8fe1a327b49edb49507a1d',diff,verify:{...verify,results:verify.results.map(({tail,failures,...x})=>x)}}));
+          if(!verify.ok){console.log(verify.results.at(-1).tail);process.exitCode=1;}
+          NODE
