@@ -42,6 +42,21 @@ async function trial(Board, i, candidate) {
     if (candidate) {
       assert.equal(stale,0);
       assert.equal(failure,'ClaimLostError');
+      // A fence that refuses everyone is not a fix. Replay valid work twice
+      // through the replacement worker, then try to acquire it again.
+      const branchB = b.branchFor(task), cwd = b.mirror.dir;
+      git(cwd,'fetch','-q',workDir,branch);
+      git(cwd,'checkout','-qb',branchB,'FETCH_HEAD');
+      execFileSync(process.execPath,['--test'],{cwd});
+      const request = {workDir:cwd,branch:branchB,claim:replacement,task};
+      await b.submit(request);
+      const restarted = new Board({mirror:{dir:cwd},identity:b.identity});
+      await restarted.submit(request);
+      const submissions = await restarted.submissions();
+      assert.equal(submissions.length,1);
+      assert.equal(submissions[0].head,git(cwd,'rev-parse','HEAD'));
+      assert.equal(await a.claim({project,task}),null);
+      console.log(JSON.stringify({i,restartReplay:true,submissions:submissions.length,reclaim:false}));
     }
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 }

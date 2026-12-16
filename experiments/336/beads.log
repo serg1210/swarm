@@ -32,3 +32,11 @@
 2026-12-15T23:54:45.9429700Z race 8 zero_exits=2 observed_owner=second matches=1 ns=433402655
 2026-12-15T23:54:46.5095337Z race 9 zero_exits=2 observed_owner=second matches=1 ns=422556198
 2026-12-15T23:54:47.0978127Z race 10 zero_exits=2 observed_owner=first matches=1 ns=441507149
+
+# job 153021420822
+2026-12-15T23:58:27.6541394Z # {"selected":[339,344,343,900],"queryMs":89.27476000000001}
+2026-12-15T23:58:27.6606668Z ok 1 - only explicitly eligible work in reviewed dependency order
+2026-12-15T23:58:27.6607571Z   duration_ms: 2017.198836
+2026-12-15T23:58:27.6609474Z ok 2 - unknown state, transfer, cycle, duplicate, stale snapshot and ambiguous links fail closed
+2026-12-15T23:58:27.6610281Z   duration_ms: 0.672151
+2026-12-15T23:58:27.6708258Z # duration_ms 2102.010686
