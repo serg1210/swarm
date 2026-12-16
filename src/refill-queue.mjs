@@ -95,6 +95,30 @@ async function mergedChildren(board, pulls) {
   return children;
 }
 
+// A title link, a standalone reference list or an explicit work directive
+// reserves work. Narrative examples in the body do not. Carry a directive
+// only across a list of links, never across intervening prose (#387).
+function reserveLinkedWork(pr, repo, taken) {
+  const links = /(^|[\s([<{:,])(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)([1-9]\d*)\b(?:#issuecomment-\d+)?/gi;
+  const directive = /\b(?:refs?|fix(?:es|ed)?|close[sd]?|resolve[sd]?|implement(?:s|ed)?|address(?:es|ed)?|source issue|task(?: for| from| log)?)(?:\s+issues?)?(?:\s*:)?\s*[(\[<]*$/i;
+  function scan(text, title = false) {
+    // Inspect the whole line so "#123 was an example" is not a list.
+    const remainder = text.replace(links, '$1').replace(/\band\b/gi, '');
+    const standalone = /^[\s,;.:()\[\]<>*&+-]*$/.test(remainder);
+    let end = 0, linked = false;
+    for (const match of text.matchAll(links)) {
+      const [, separator, urlRepo, shortRepo, number] = match;
+      const before = text.slice(end, match.index) + separator;
+      linked = title || standalone || directive.test(before) || /^\s*also\s+$/i.test(before)
+        || (linked && /^[\s,;)\]>]*(?:(?:and|&)\s+)?[(\[<]*$/i.test(before));
+      if (linked && (urlRepo || shortRepo || repo).toLowerCase() === repo.toLowerCase()) taken.push(Number(number));
+      end = match.index + match[0].length;
+    }
+  }
+  scan(pr.title, true);
+  for (const line of (pr.body ?? '').split(/\r?\n/)) scan(line);
+}
+
 export async function sourceIssues({ board, mirror }) {
   const [issues, pulls] = await Promise.all([list(board, 'issues'), list(board, 'pulls')]);
   const taken = board.repo.toLowerCase() === presenceThread.repo ? [presenceThread.number] : [];
@@ -112,10 +136,7 @@ export async function sourceIssues({ board, mirror }) {
   for (const pr of [...pulls, ...await mergedChildren(board, pulls)]) {
     if (!Number.isSafeInteger(pr?.number) || pr.number < 1 || typeof pr.title !== 'string' ||
         (pr.body !== null && typeof pr.body !== 'string')) throw Error('Invalid PR snapshot');
-    const links = /(?:^|[\s([<{:,])(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)([1-9]\d*)\b/gi;
-    for (const [, urlRepo, shortRepo, number] of (pr.title + ' ' + (pr.body ?? '')).matchAll(links)) {
-      if ((urlRepo || shortRepo || board.repo).toLowerCase() === board.repo.toLowerCase()) taken.push(Number(number));
-    }
+    reserveLinkedWork(pr, board.repo, taken);
   }
   return { issues, taken };
 }
