@@ -1,0 +1,41 @@
+name: Live intake audit
+on:
+  push:
+    branches: [experiment/336-live-intake]
+    paths: [.github/workflows/intake-audit.yml]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Load pinned inventory and selector candidate
+        run: |
+          set -euo pipefail
+          curl -fsSL https://codeload.github.com/serg1210/swarm/tar.gz/dd24f605eb77771dd0a786b8a6183dbf0f045e9a | tar xz --strip-components=1
+      - name: Read the real queue and reconcile reservations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { GitHubBoard } from './src/board/github.mjs';
+          import { loadProjects } from './src/project.mjs';
+          import { openTasks } from './src/worker.mjs';
+          import { sourceIssues } from './src/refill-queue.mjs';
+          import { rankIssues } from './src/issue-tasks.mjs';
+          import assert from 'node:assert/strict';
+          const repo='serg1210/swarm', mirror={dir:process.cwd(),projects:loadProjects(process.cwd())};
+          const board=new GitHubBoard({repo,mirror});
+          const info=await board.api('GET',board.repoPath);
+          assert.equal(info.id,1461940868);
+          const base=(await board.api('GET',board.repoPath+'/commits/main')).sha;
+          assert.equal(base,'609e8d3c2b3d0b118b05835772b081be91ac5cec');
+          const claims=await board.claims();
+          const queue=openTasks(mirror.projects,mirror.dir,claims,{projectId:'core',unpublished:board.unpublished,rejected:board.rejected});
+          const {issues,taken}=await sourceIssues({board,mirror});
+          const ranked=rankIssues(issues,{taken}).map(x=>x.number);
+          console.log('AUDIT',JSON.stringify({base,at:new Date(),queue:queue.filter(x=>x.state!=='done').map(x=>[x.task.ref,x.state]),read:issues.length,ranked,reserved:[...new Set(taken)]}));
+          NODE
