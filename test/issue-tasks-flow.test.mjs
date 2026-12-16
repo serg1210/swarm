@@ -184,3 +184,70 @@ test('a second planner cannot update an existing task proposal branch', async ()
   await assert.rejects(pushDraftBranch(mirror.dir, remote, branch));
   assert.equal(sh(remote, 'git', 'rev-parse', branch).stdout.trim(), mirror.base);
 });
+
+test('no-output planning defers only this unchanged issue across selections and restarts', async () => {
+  const { issueForDraft } = await import('../src/cli.mjs');
+  const { draftHeld } = await import('../src/draft-holds.mjs');
+  const { repo, mirror } = upstream();
+  const b = board(mirror.base);
+  const source = { ...issue, id: 401 };
+  const later = { ...issue, id: 402, number: 8, html_url: 'https://github.com/acme/tools/issues/8' };
+  b.api = async (_, url) => url.includes('/issues?') ? [source, later] : [];
+  const context = { repo, mirror, board: b, project: mirror.projects[0], issue: source, opts };
+  const select = () => issueForDraft(context, { project: 'core' });
+  assert.equal((await select()).number, 7);
+  let calls = 0;
+  const runner = agent(() => calls++);
+  const result = await proposeIssueTask({ ...context, runner });
+  assert.match(result.reason, /deferred locally/);
+  assert.equal(result.usage.costUsd, 0.1);
+  assert.equal((await select()).number, 8);
+  await proposeIssueTask({ ...context, runner });
+  assert.equal(calls, 1);
+  assert.equal(b.calls.length, 0);
+  assert.ok(draftHeld(context));
+  assert.ok(!draftHeld(context, Date.now() + 3600001));
+  const child = sh(process.cwd(), process.execPath, '--input-type=module', '-e',
+    "import { draftHeld } from '" + new URL('../src/draft-holds.mjs', import.meta.url).href +
+    "'; process.exit(draftHeld(" + JSON.stringify({ board: { repo: b.repo }, mirror: { base: mirror.base }, project: { id: 'core' }, issue: source }) + ") ? 0 : 1)");
+  assert.equal(child.status, 0, child.stderr);
+  for (const change of [{ title: 'changed' }, { body: 'changed' }, { id: 403 }, { id: undefined }]) {
+    assert.ok(!draftHeld({ ...context, issue: { ...source, ...change } }));
+  }
+  assert.ok(!draftHeld({ ...context, mirror: { ...mirror, base: 'a'.repeat(40) } }));
+  assert.ok(!draftHeld({ ...context, project: { id: 'other' } }));
+  assert.ok(!draftHeld({ ...context, board: { repo: 'new/tools' }, issue: { ...source, html_url: 'https://github.com/new/tools/issues/7' } }));
+});
+
+test('errors and verification failures never create a planning hold', async () => {
+  const { draftHeld } = await import('../src/draft-holds.mjs');
+  const { repo, mirror } = upstream();
+  const context = { repo, mirror, board: board(mirror.base), project: mirror.projects[0], issue: { ...issue, id: 500 }, opts };
+  const error = fields => ({ runAgent: async () => fields });
+  for (const runner of [
+    error({ ok: false, started: false, error: 'login' }),
+    error({ ok: false, timedOut: true, error: 'timeout' }),
+    error({ ok: false, started: true, error: 'runtime' }),
+    writeDraft(passing),
+    writeDraft("throw new Error('broken check')"),
+    agent(cwd => fs.writeFileSync(path.join(cwd, files.spec), '{}')),
+  ]) {
+    const result = await proposeIssueTask({ ...context, runner });
+    assert.equal(result.status, 'failed');
+    assert.equal(draftHeld(context), false);
+  }
+  assert.equal(context.board.calls.length, 0);
+});
+
+test('the local abstention cache is bounded and contains no issue text', async () => {
+  const { holdDraft } = await import('../src/draft-holds.mjs');
+  for (let id = 1; id <= 130; id++) {
+    assert.ok(holdDraft({ board: { repo: 'acme/tools' }, mirror: { base: 'a'.repeat(40) }, project: { id: 'core' }, issue: { ...issue, id } }));
+  }
+  const dir = path.join(process.env.SWARM_HOME, 'draft-holds');
+  assert.equal(fs.readdirSync(dir).length, 128);
+  for (const name of fs.readdirSync(dir)) {
+    assert.match(name, /^[a-f0-9]{64}$/);
+    assert.equal(fs.statSync(path.join(dir, name)).size, 0);
+  }
+});

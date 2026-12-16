@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { presenceThread } from './import-issue.mjs';
+import { draftHeld, holdDraft } from './draft-holds.mjs';
 import { sourceIssues } from './refill-queue.mjs';
 import { atClaimQuota } from './worker.mjs';
 import { issueDraft } from './issue-draft.mjs';
@@ -165,6 +166,8 @@ export function checkProves(verify) {
  * enters the queue, and its normal claim, only after the pull request merges.
  */
 export async function proposeIssueTask({ repo, mirror, board, runner, project, issue, opts }) {
+  const context = { board, mirror, project, issue };
+  if (draftHeld(context)) return { status: 'failed', reason: 'unchanged issue recently produced no draft' };
   if (!draftSlotAvailable(mirror.dir, project, issue.number)) {
     return { status: 'failed', reason: 'the proposed task id or a draft file is already in use' };
   }
@@ -186,7 +189,10 @@ export async function proposeIssueTask({ repo, mirror, board, runner, project, i
   const diff = await diffSummary(workDir, mirror.base);
   if (diff.files.some(f => f.mode !== '100644')) return failed('draft outputs must be regular files');
   const changed = diff.files.map(f => f.file);
-  if (!changed.length) return failed('the agent judged the issue not a concrete, testable change');
+  if (!changed.length) {
+    const held = res.ok === true && res.started !== false && !res.error && !res.timedOut && holdDraft(context);
+    return failed('the agent produced no draft' + (held ? ' (deferred locally for one hour unless the issue or base changes)' : ''));
+  }
   let draft;
   try {
     const read = (f) => fs.readFileSync(path.join(workDir, f), 'utf8');
