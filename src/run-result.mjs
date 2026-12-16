@@ -10,11 +10,29 @@ const messages = {
   blocked: 'Swarm could not submit from this device. No task started.',
   empty: 'No matching task is available.',
   regression: 'A merged change broke the checks on the default branch. No task started.',
+  undrafted: 'No open task, and no task could be drafted from an issue. Nothing submitted.',
   interrupted: 'The run ended without a confirmed result.',
 };
 
 export function runResult(status, where) {
-  const pullRequest = status === 'submitted' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(where) ? where : null;
-  const report = status === 'submitted' ? pullRequest || 'Submitted for review.' : messages[status] || messages.interrupted;
+  const pullRequest = (status === 'submitted' || status === 'proposed') && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(where) ? where : null;
+  // proposed: a task drafted from an issue, waiting for a maintainer to merge it (issue-tasks.mjs).
+  const report = status === 'submitted' ? pullRequest || 'Submitted for review.'
+    : status === 'proposed' ? `Task drafted from an issue, waiting for a maintainer: ${pullRequest || 'pull request opened'}`
+    : messages[status] || messages.interrupted;
   return { status, report, pullRequest };
+}
+
+// Attempts use a task slot even when the work is a proposal or a local preview.
+// Losing a claim starts no agent and leaves that slot available.
+export function sessionCounts() {
+  return { used: 0, submitted: 0, proposed: 0, previews: 0, held: 0, failed: 0 };
+}
+
+export function countOutcome(total, status) {
+  if (status === 'dry-run') total.previews++;
+  else if (status === 'submitted' || status === 'proposed' || status === 'held') total[status]++;
+  else if (status === 'failed' || status === 'undrafted' || status === 'setup') total.failed++;
+  else return;
+  total.used++;
 }

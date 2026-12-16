@@ -31,6 +31,20 @@ test('use the Codex bucket and honor account refusals even with low utilization'
   assert.equal(accountQuota({ rateLimits: { ...lite, primary: { ...lite.primary, resetsAt: 0 } } }), null);
 });
 
+// Restore only the keys this fixture changes. Replacing process.env with a plain
+// object can leave native executable lookup using the previous PATH on Linux.
+function useStubEnv(t, root) {
+  const before = { CODEX_HOME: process.env.CODEX_HOME, PATH: process.env.PATH };
+  t.after(() => {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  process.env.CODEX_HOME = root;
+  process.env.PATH = root;
+}
+
 function stub(t, body) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'limits-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -47,10 +61,7 @@ echo "$two" >> "$CODEX_HOME/log"
 echo "$three" >> "$CODEX_HOME/log"
 echo '${JSON.stringify({ id: 2, result: account })}'
 `);
-  const before = { ...process.env };
-  t.after(() => { process.env = before; });
-  process.env.CODEX_HOME = root;
-  process.env.PATH = root;
+  useStubEnv(t, root);
   assert.equal(await probeQuota(), null);
   const log = path.join(root, 'log');
   assert.equal(fs.existsSync(log), false);
@@ -70,10 +81,7 @@ test('a fresh local allowance cannot mask a denial on the active account', async
 read -r two; read -r three
 echo '${JSON.stringify({ id: 2, result: { ...account, ordinaryUsageAllowed: false } })}'
 `);
-  const before = { ...process.env };
-  t.after(() => { process.env = before; });
-  process.env.CODEX_HOME = root;
-  process.env.PATH = root;
+  useStubEnv(t, root);
   fs.mkdirSync(path.join(root, 'sessions'));
   fs.writeFileSync(path.join(root, 'sessions/rollout-local.jsonl'), JSON.stringify({
     timestamp: new Date().toISOString(), type: 'token_count',
@@ -82,6 +90,10 @@ echo '${JSON.stringify({ id: 2, result: { ...account, ordinaryUsageAllowed: fals
   }));
   assert.equal((await probeQuota()).weeklyOnly, true);
   assert.equal((await probeQuota({ guided: true })).status, 'rejected');
+  // A failed active-account probe must not fall back to the fresh allowance.
+  fs.unlinkSync(path.join(root, 'codex'));
+  assert.equal(await probeQuota({ guided: true }), null);
+  assert.equal((await probeQuota()).weeklyOnly, true);
 });
 
 test('missing, unresponsive, malformed and failed servers stop safely', async t => {

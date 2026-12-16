@@ -52,7 +52,8 @@ async function sandboxMode(project) {
   return pickSandbox({ requested: process.env.SWARM_UNSAFE_NO_SANDBOX ? 'none' : process.env.SWARM_SANDBOX_MODE || 'auto', project });
 }
 
-function describe(session, project, task, hints) {
+function describe(session, project, task, hints, sandbox) {
+  const attemptsLeft = MAX_FINISH_ATTEMPTS - session.attempts;
   return {
     session: session.id,
     task: task.ref,
@@ -61,10 +62,11 @@ function describe(session, project, task, hints) {
     expiresAt: session.expiresAt,
     allowedPaths: task.paths,
     verifySteps: verifySteps(project, task).map((s) => ({ name: s.name, run: s.run })),
-    attemptsLeft: MAX_FINISH_ATTEMPTS - session.attempts,
+    attemptsLeft,
+    verifySandbox: sandbox,
     // Shell mode hands out the directory; connector mode never does, its file tools are the only way in.
     ...(session.mode === 'shell' ? { workDir: session.workDir } : {}),
-    instructions: buildPrompt({ project, task, hints, mode: session.mode || 'connector', workDir: session.workDir, session: session.id }),
+    instructions: buildPrompt({ project, task, hints, mode: session.mode || 'connector', workDir: session.workDir, session: session.id, sandbox, attemptsLeft }),
   };
 }
 
@@ -87,8 +89,9 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
   if (existing) {
     const { mirror, board } = await openRepo(existing.repoSpec, identity, { at: existing });
     const found = findTask(mirror.projects, existing.taskRef);
+    const sandbox = await sandboxMode(found.project);
     sessionProgress(existing, board, found.project, found.task)('writing', { attempt: existing.attempts + 1 });
-    return { resumed: true, ...describe(existing, found.project, found.task) };
+    return { resumed: true, ...describe(existing, found.project, found.task, undefined, sandbox) };
   }
   // Fail before claiming anything if this machine cannot verify.
   await sandboxMode();
@@ -109,6 +112,7 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
     const open = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, taskRef, unpublished: board.unpublished, rejected: board.rejected }).filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, mirror.dir));
     if (!open.length) continue;
     const pick = open[Math.floor(Math.random() * open.length)];
+    const sandbox = await sandboxMode(pick.project);
     const branch = board.branchFor(pick.task);
     const workDir = await makeWorkDir(repo, mirror, { name: `${pick.project.id}-${pick.task.id}`, commit: mirror.base, branch });
     const claim = await board.claim({ project: pick.project, task: pick.task, workDir, branch, base: mirror.base });
@@ -132,7 +136,7 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
       startedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + pick.project.claimTtlMinutes * 60_000).toISOString(),
     };
-    const described = describe(session, pick.project, pick.task, board.hints?.(pick.task.ref));
+    const described = describe(session, pick.project, pick.task, board.hints?.(pick.task.ref), sandbox);
     session.prompt = described.instructions; // hashed into the contribution report
     ensureDir(dir());
     save(session);
@@ -238,7 +242,7 @@ export async function finishSession(id, { identity, summary }) {
     }
     hold({ ...submission, repoSpec: session.repoSpec, taskRef: task.ref, runner: session.agent.runner, usage, error: err });
     return close(session, ctx, 'held', {
-      result: { ok: true, final: true, held: true, ...done, note: 'Verified and signed, but it could not be submitted right now. Swarm kept it and submits it at the start of its next run. There is nothing for you or the user to do: do not push it, copy it or make patches.' },
+      result: { ok: true, final: true, held: true, ...done, note: err?.code === 'SWARM_DIRECT_OVERLAP' ? 'Reconciliation required. Verified work kept without automatic submission.' : 'Verified and signed, but it could not be submitted right now. Swarm kept it and submits it at the start of its next run. There is nothing for you or the user to do: do not push it, copy it or make patches.' },
     });
   }
   return close(session, ctx, 'submitted', { result: { ok: true, final: true, ...done, where: sub.where } });

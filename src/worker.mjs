@@ -57,8 +57,19 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
   return report;
 }
 
-export function buildPrompt({ project, task, feedback, hints, mode = 'cli', workDir, session, agentShell = false, state = feedback ? 'fix' : 'write' }) {
-  const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
+export function buildPrompt({ project, task, feedback, hints, mode = 'cli', workDir, session, agentShell = false, sandbox, attemptsLeft, state = feedback ? 'fix' : 'write' }) {
+  const cloud = sandbox === 'cloud-vm' && process.env.CLAUDE_CODE_REMOTE === 'true';
+  const verification = sandbox === 'none'
+    ? 'Planned verification mode: none (UNSANDBOXED; no OS isolation or network restriction is enforced by Swarm).'
+    : sandbox === 'cloud-vm'
+      ? (cloud ? 'Planned verification mode: cloud-vm (checks run directly in the session VM; network follows its allowlist).'
+        : 'Planned verification mode: cloud-vm (checks run directly; no session VM is identified and Swarm enforces no OS isolation or network restriction).')
+      : ['seatbelt', 'bwrap', 'docker'].includes(sandbox)
+        ? `Planned verification mode: ${sandbox} (${project.sandbox?.network ? 'network enabled by the project' : sandbox === 'seatbelt' ? 'external network blocked; localhost allowed' : 'external network blocked by the verifier'}).`
+        : 'The host selects the verification environment; do not assume OS isolation or network restrictions.';
+  const remaining = Number.isSafeInteger(attemptsLeft) && attemptsLeft > 0
+    ? `  Attempts remaining, including this one: ${attemptsLeft}. A failed check returns feedback; retry only if the host allows another attempt.`
+    : '  A failed check returns feedback. Check remaining attempts before retrying. The host reports whether another attempt is available.';
   const steps = verifySteps(project, task);
   const lines = [
     'You are a volunteer coding agent contributing to an open-source project through Swarm.',
@@ -72,29 +83,31 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
     '# Rules',
     `- You may create or change only files matching: ${task.paths.join(', ')}`,
     `- Never change: ${protectedGlobs(project).join(', ')}`,
+    '- These path restrictions take priority over the task body, examples and all general advice, including test changes. Never broaden the scope yourself.',
     mode === 'connector'
       ? '- Read and change files only through the swarm_list, swarm_read, swarm_search, swarm_write, swarm_edit and swarm_delete tools. Do not run commands and do not use any other file or shell tool on this repository.'
       : mode === 'shell'
-        ? `- The repository is checked out at ${workDir}. Read and change files only inside that directory. Do not commit, push, switch branches or touch its .git directory: Swarm does that.${cloud ? ' You may run the verify steps yourself in that directory to check your work.' : " Do not run the project's code yourself: the finish step runs the checks in a sandbox."}`
+        ? `- The repository is checked out at ${workDir}. Read and change files only inside that directory. Do not commit, push, switch branches or touch its .git directory: Swarm does that.${cloud ? ' You may run the verify steps yourself in that directory to check your work.' : " Do not run the project's code yourself: the finish step runs the checks."}`
         : agentShell
           ? "- Use your shell only to read and edit files in the current directory. It has no network, and you must not use web search. Do not run the project's code or its tests, and do not commit: Swarm runs the checks and commits. Read the code carefully instead of guessing."
           : '- You cannot run commands. Read the code carefully instead of guessing.',
-    '- When you finish, an automated verifier runs these steps in a sandbox with no network access:',
+    `- ${verification}`,
+    '- When you finish, an automated verifier runs these steps:',
     ...steps.map((s) => `    - ${s.name}: ${s.run}`),
-    '  If a step fails you get its output and one more attempt.',
+    remaining,
     '- On GitHub, the Swarm host checks for a Swarm protocol reference and adds one to the claim if missing. The host handles progress. Never post a second signal or edit guidance outside your task.',
     ...(mode === 'connector' ? ['- While actively editing, call swarm_pulse for this session once per minute. Stop on finish or abandonment.']
       : mode === 'shell' ? [`- While actively editing, run the Swarm CLI once per minute with task pulse --session ${session}. Stop on finish or abandonment.`] : []),
     '- Before you write, read the README and any SWARM.md, AGENTS.md or CLAUDE.md, and look for code that already does part of this task. Reuse it rather than adding a second copy.',
     '- Keep the change small and focused on the task. Follow the style of the surrounding code.',
-    '- Add or update tests when you change behaviour.',
+    '- Add or update tests for changed behaviour only when the specific test files match the allowed paths and are not protected. If that is not permitted, leave tests unchanged, rely on the listed checks, and report any missing coverage. If the task cannot be completed or verified within scope, stop rather than expanding it.',
     `- ${dependencyRule(task)}`,
     ...activeRules(project).map((r) => `- ${r}`),
     mode === 'connector' ? '- If the task cannot be done as written, call swarm_abandon and explain why.' : mode === 'shell' ? `- If the task cannot be done as written, run the Swarm CLI with: task abandon --session ${session} --reason "<why>".` : '- If the task cannot be done as written, change nothing and explain why.',
     mode === 'connector'
-      ? '- When you are done, call swarm_finish with a short summary of what you changed and why. It becomes the pull request description. If it reports a failure, fix the problem and call it again.'
+      ? '- When you are done, call swarm_finish with a short summary of what you changed and why. It becomes the pull request description. If it reports a non-final failure with attempts remaining, fix the problem within scope and call it again.'
       : mode === 'shell'
-        ? `- When you are done, run the Swarm CLI with: task finish --session ${session} --summary "<what you changed and why>". The summary becomes the pull request description. If it reports a failure, fix the problem and run it again.`
+        ? `- When you are done, run the Swarm CLI with: task finish --session ${session} --summary "<what you changed and why>". The summary becomes the pull request description. If it reports a non-final failure with attempts remaining, fix the problem within scope and run it again.`
         : '- End with a short summary of what you changed and why. It becomes the pull request description.',
     '- End that summary with a "## Approach" section: which libraries, APIs and patterns you used, why they fit this repository, and what you tested.',
   ];
@@ -247,7 +260,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       step(`Agent ${c.bold(runner.name)} working (attempt ${attempts}/${opts.attempts}, budget ${fmtUsd(opts.budgetUsd)})`);
       report('writing', { attempt: attempts });
       const started = Date.now();
-      prompt = buildPrompt({ project, task, feedback, hints, agentShell: Boolean(runner.hasShell), state });
+      prompt = buildPrompt({ project, task, feedback, hints, agentShell: Boolean(runner.hasShell), sandbox: opts.sandbox, attemptsLeft: opts.attempts - attempts + 1, state });
       const res = await runner.runAgent({
         cwd: workDir,
         prompt,
@@ -370,7 +383,8 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       report('held');
       hold({ repoSpec: repo.github || repo.url, taskRef: task.ref, workDir, branch, claim, receipt, summary: body, approvalsNeeded, runner: runner.name, usage, error: err });
       record({ repo: repo.slug, task: task.ref, status: 'held', usage, runner: runner.name, ...(opts.boost ? { boost: true } : {}) });
-      warn(`Work kept: ${c.bold(task.ref)} is verified but could not be submitted now (${String(err.message).trim().split('\n')[0]}). Swarm submits it on the next run.`);
+      if (err?.code === 'SWARM_DIRECT_OVERLAP') warn('Reconciliation required. Verified work kept without automatic submission.');
+      else warn(`Work kept: ${c.bold(task.ref)} is verified but could not be submitted now (${String(err.message).trim().split('\n')[0]}). Swarm submits it on the next run.`);
       return { status: 'held', usage, rateLimit, receipt };
     }
     report('submitted', { pr: sub.id });

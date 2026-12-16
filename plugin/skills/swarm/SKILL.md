@@ -68,6 +68,9 @@ Use the first that applies:
 3. Pass the repository and project from `next.project` (split at #) and the full `next.task`
    to every call. Respect an explicitly requested task. If a claim is lost, refresh the
    briefing once. Never switch projects silently.
+4. When `next.draft` is true the queue is empty and the run drafts a task from GitHub issue
+   `next.issue` instead. It opens a task pull request for a maintainer and fixes nothing.
+   Pass no task. Report the task pull request as waiting for a maintainer, not as a fix.
 
 ## Show the project inside the conversation
 

@@ -133,6 +133,13 @@ test('connector mode: confined file tools, verifier feedback, signed submission'
   const begun = await c.call('swarm_begin', { repo: remote, task: 'demo/one', agent: 'test-host', model: 'none' });
   assert.equal(begun.task, 'demo/one', JSON.stringify(begun));
   assert.match(begun.instructions, /swarm_finish/);
+  assert.equal(begun.attemptsLeft, 3);
+  assert.match(begun.instructions, /Attempts remaining, including this one: 3/);
+  assert.match(begun.instructions, /only when the specific test files match the allowed paths and are not protected/);
+  if (nested) {
+    assert.equal(begun.verifySandbox, 'none');
+    assert.match(begun.instructions, /UNSANDBOXED/);
+  }
   const s = begun.session;
   assert.equal(refs('refs/swarm/claims').length, 1);
 
@@ -157,6 +164,10 @@ test('connector mode: confined file tools, verifier feedback, signed submission'
   assert.equal(bad.failedStep, 'check');
   assert.equal(bad.attemptsLeft, 2);
   assert.deepEqual(refs('refs/heads/swarm'), []);
+  const resumed = await c.call('swarm_begin', { repo: remote, task: 'demo/one', agent: 'test-host' });
+  assert.equal(resumed.session, s);
+  assert.equal(resumed.attemptsLeft, 2);
+  assert.match(resumed.instructions, /Attempts remaining, including this one: 2/);
 
   // Fix it with an exact-text edit; ambiguous edits are refused.
   assert.match((await c.call('swarm_edit', { session: s, path: 'src/one.mjs', old_text: 'nope', new_text: 'x' })).error, /not found/);
@@ -259,6 +270,9 @@ test('shell mode: an agent with its own tools edits the clone, Swarm verifies an
   assert.ok(fs.existsSync(path.join(begun.json.workDir, 'src/index.mjs')));
   assert.match(begun.json.instructions, /task finish --session/);
   assert.match(begun.json.instructions, /You may run the verify steps yourself/);
+  assert.equal(begun.json.verifySandbox, 'cloud-vm');
+  assert.match(begun.json.instructions, /network follows its allowlist/);
+  assert.match(begun.json.instructions, /Attempts remaining, including this one: 3/);
 
   // An agent that commits on its own, even on another branch, gets a recoverable failure naming
   // the way back, and following it word for word keeps the change.

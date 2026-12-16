@@ -163,3 +163,30 @@ test('a held session cannot publish after the authority reassigns its grant', t 
   assert.equal(git(remote, 'rev-parse', 'refs/swarm/claims/pilot/one'), ref);
   assert.equal(fs.readdirSync(path.join(root, 'first', 'outbox')).length, 0);
 });
+
+test('an explicit replication allowance permits distinct workers up to the configured cap', async t => {
+  const { a, b, worker, grant } = setup(t);
+  const first = await grant(a);
+  await a.board.submit({ ...a, claim: first });
+  assert.equal(await grant(b), null);
+  const replicated = { ...project, replication: 2 };
+  const acquire = w => w.board.claim({ project: replicated, task });
+  assert.equal(await acquire(a), null);
+  const second = await acquire(b);
+  assert.ok(second);
+  await b.board.submit({ ...b, claim: second });
+  const third = worker('cccccccc33333333', 'third');
+  assert.equal(await acquire(third), null);
+  assert.equal((await a.board.submissions()).length, 2);
+});
+
+test('an unavailable submission recheck releases only the just-created grant', async t => {
+  const { a, grant, refs, claimRef } = setup(t);
+  let checks = 0;
+  a.board.submissions = async () => {
+    if (++checks === 2) throw Error('submission read unavailable');
+    return [];
+  };
+  await assert.rejects(grant(a), /submission read unavailable/);
+  assert.equal(refs(claimRef), '');
+});

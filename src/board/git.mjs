@@ -77,17 +77,27 @@ export class GitBoard {
     const sha = await this.#docCommit({ task: task.ref, worker: this.identity.id, exp, attempt: randomUUID() });
     const existing = (await this.#readDocs(CLAIMS)).find((d) => d.ref === ref);
     if (existing && new Date(existing.doc.exp) > new Date()) return null;
-    if ((await this.submissions()).some(s => s.taskRef === task.ref)) return null;
+    // Respect an explicit replication allowance while preventing the same
+    // worker from spending another attempt on its own pending submission.
+    const full = async () => {
+      const pending = (await this.submissions()).filter(s => s.taskRef === task.ref);
+      const limit = Number.isSafeInteger(project.replication) && project.replication > 0 ? project.replication : 1;
+      return pending.some(s => s.mine) || pending.length >= limit;
+    };
+    if (await full()) return null;
     // Empty expected value means "the ref must not exist"; otherwise swap out the expired claim.
     const lease = `--force-with-lease=${ref}:${existing ? existing.sha : ''}`;
     const res = await run('git', ['push', '--quiet', lease, 'origin', `${sha}:${ref}`], { cwd: this.mirror.dir });
     if (res.code !== 0) return null;
     // A submission can arrive after the initial queue snapshot, but before this grant.
-    if ((await this.submissions()).some(s => s.taskRef === task.ref)) {
+    try {
+      if (!(await full())) return { ref, sha };
+    } catch (error) {
       await this.release({ ref, sha });
-      return null;
+      throw error;
     }
-    return { ref, sha };
+    await this.release({ ref, sha });
+    return null;
   }
 
   async release(handle) {
@@ -172,7 +182,7 @@ export class GitBoard {
   /** Make the submission's commits available in the mirror; returns the head sha. */
   async fetchSubmission(sub) {
     await git(this.mirror.dir, ['fetch', '--quiet', 'origin', `refs/heads/${sub.id}`]);
-    return sub.head;
+    return (await git(this.mirror.dir, ['rev-parse', 'FETCH_HEAD'])).trim();
   }
 
   async postReview(sub, review) {
@@ -220,12 +230,41 @@ export class GitBoard {
     if (refs.length) await git(this.mirror.dir, ['push', '--quiet', 'origin', ...refs.map((r) => `:${r}`)]);
   }
 
-  async merge(sub) {
+  async merge(sub, { expectedBase, expectedTree } = {}) {
     const dir = this.mirror.dir;
     const branch = this.mirror.branch;
     await git(dir, ['fetch', '--quiet', 'origin', branch, `refs/heads/${sub.id}`]);
+    if (expectedBase && (await git(dir, ['rev-parse', `origin/${branch}`])).trim() !== expectedBase) {
+      return { merged: false, waiting: true, reason: 'The default branch changed after integrated verification.' };
+    }
     await git(dir, ['checkout', '--quiet', '--detach', `origin/${branch}`]);
-    await git(dir, ['merge', '--quiet', '--no-ff', '-m', `Merge swarm submission ${sub.id}`, sub.head]);
+    // The mirror is separate from the worker checkout. Supply only missing
+    // identity fields for this merge, leaving normal Git overrides intact.
+    const defaults = [];
+    for (const [key, value] of [['user.name', 'Swarm worker'], ['user.email', 'swarm-worker@users.noreply.github.com']]) {
+      const configured = await run('git', ['config', '--get', key], { cwd: dir });
+      if (configured.code === 1) defaults.push('-c', key + '=' + value);
+    }
+    await git(dir, [...defaults, 'merge', '--quiet', '--no-ff', '-m', `Merge swarm submission ${sub.id}`, sub.head]);
+    if (expectedTree && (await git(dir, ['rev-parse', 'HEAD^{tree}'])).trim() !== expectedTree) {
+      return { merged: false, waiting: true, reason: 'The merge tree differs from the verified integrated tree.' };
+    }
+    // A normal fast-forward is not a compare-and-swap if an administrator
+    // rewinds the branch between fetch and push; pin the exact base explicitly.
+    if (expectedBase) {
+      // Publish and remove only the *exact* verified submission atomically.
+      // Never blindly delete reviews/rejections after publication: a concurrent
+      // writer may have replaced them. Receipts, not these refs, close the task.
+      try {
+        await git(dir, ['push', '--quiet', '--atomic',
+          `--force-with-lease=refs/heads/${branch}:${expectedBase}`,
+          `--force-with-lease=refs/heads/${sub.id}:${sub.head}`,
+          'origin', `HEAD:refs/heads/${branch}`, `:refs/heads/${sub.id}`]);
+      } catch {
+        return { merged: false, waiting: true, reason: 'Could not publish the verified tree against the expected base and submission; reverify.' };
+      }
+      return { where: branch };
+    }
     await git(dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`]);
     // Leave no refs behind: the work is in the default branch now, the receipt is the record.
     const stale = [...(await this.#submissionRefs(sub)), ...(await this.#rejectionRefs(sub.taskRef)).map((r) => `:${r}`)];
