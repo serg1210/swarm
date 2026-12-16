@@ -4,7 +4,7 @@ import { starterCandidates } from './starter-replenish.mjs';
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { issueSource } from './import-issue.mjs';
+import { issueSource, presenceThread } from './import-issue.mjs';
 import { parseFrontmatter } from './util.mjs';
 import { previewCommand } from './first.mjs';
 import { starterTasks } from './pilot.mjs';
@@ -28,7 +28,7 @@ async function list(board, endpoint) {
 
 export async function sourceIssues({ board, mirror }) {
   const [issues, pulls] = await Promise.all([list(board, 'issues'), list(board, 'pulls')]);
-  const taken = [];
+  const taken = board.repo.toLowerCase() === presenceThread.repo ? [presenceThread.number] : [];
   for (const project of mirror.projects) {
     for (const task of project.tasks) {
       const { meta } = parseFrontmatter(readFileSync(path.join(mirror.dir, task.file), 'utf8'));

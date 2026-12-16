@@ -5,6 +5,7 @@
 // the agent that later solves the task can never edit the check it is judged by.
 import fs from 'node:fs';
 import path from 'node:path';
+import { presenceThread } from './import-issue.mjs';
 import { issueDraft } from './issue-draft.mjs';
 import { loadProject, SWARM_DIR } from './project.mjs';
 import { makeWorkDir } from './repo.mjs';
@@ -25,6 +26,9 @@ const labelNames = (issue) => (issue.labels || []).map((l) => String(typeof l ==
 export function eligibleIssue(issue, { label = ISSUE_LABEL } = {}) {
   if (!issue || issue.pull_request || issue.state !== 'open') return false;
   if (!Number.isSafeInteger(issue.number) || issue.number < 1 || typeof issue.title !== 'string') return false;
+  if (issue.number === presenceThread.number && typeof issue.html_url === 'string' &&
+      issue.html_url.toLowerCase().replace(/\/$/, '') ===
+        'https://github.com/' + presenceThread.repo + '/issues/' + presenceThread.number) return false;
   if (!issue.title.trim() || issue.locked !== false || issue.assignee ||
       !Array.isArray(issue.assignees) || issue.assignees.length ||
       !Array.isArray(issue.labels) || labelNames(issue).some(name =>

@@ -41,3 +41,20 @@ test('issue discovery holds canonical reservations and rejects incomplete snapsh
     'https://github.com/old/app/issues/7','https://github.com/team/app/issues/9007199254740992'])
     await assert.rejects(probe(source));
 });
+
+test('only the Swarm presence thread is held out of issue discovery', async () => {
+  const { sourceIssues } = await import('../src/refill-queue.mjs');
+  const { rankIssues } = await import('../src/issue-tasks.mjs');
+  for (const repo of ['Serg1210/Swarm', 'another/app']) {
+    const issues = [120, 121].map(number => ({number, title:'[P0] renamed issue', state:'open',
+      html_url:'https://github.com/'+repo+'/issues/'+number,
+      author_association:'OWNER', labels:[], locked:false, assignees:[]}));
+    const board = {repo,repoPath:'/repos/'+repo,api:async (_,url) => url.includes('/pulls?') ? [] : issues};
+    const result = await sourceIssues({board,mirror:{projects:[]}});
+    const expected = repo === 'another/app' ? [120,121] : [121];
+    assert.deepEqual(rankIssues(result.issues, {taken:result.taken}).map(i => i.number), expected);
+    assert.deepEqual(rankIssues(issues).map(i => i.number), expected);
+    assert.deepEqual(rankIssues(issues.map(({html_url,...row}) => row),
+      {taken:result.taken}).map(i => i.number), expected);
+  }
+});
