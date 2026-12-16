@@ -1,0 +1,954 @@
+{
+  "project": "serg1210/swarm",
+  "start": "6d5920f314afc60897551b8d54b7c9d545ef561c",
+  "final": "af79b7a92ac44b8cc3ad46dd8a317b641a5d7fbf",
+  "openBefore": {
+    "issues": 34,
+    "pulls": 17
+  },
+  "openAtObservation": {
+    "issues": 25,
+    "priorityZero": 9,
+    "pulls": [
+      352,
+      354
+    ],
+    "bothDrafts": true
+  },
+  "gates": [
+    {
+      "pr": 375,
+      "head": "ef6f50bfb65e3cea744c7341cc0ad9a5ee9cf527",
+      "merge": "fb75e7fe3bd1da508e5232090ebb09f7605499ac",
+      "checks": [
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#375 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 367,
+      "head": "e4906e3d2565bf8f6bbc3209e3b7aef3454fde75",
+      "merge": "566398da3d0d69ee97c9721ff6f3d7fe8bab377d",
+      "checks": [
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#367 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 362,
+      "head": "4a3025d44d1d7615164bd8ec6609b8bed1247ee3",
+      "merge": "161cf5a762db01d9d33607477bb988255f2cc7e3",
+      "checks": [
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#362 Owner-approved (1/1)"
+        ]
+      ]
+    },
+    {
+      "pr": 347,
+      "head": "a4eb1f6bf48b89e1f050351cbb60db0cf832037e",
+      "merge": "d78a043c4c2a0934a52fe2667155ec9b35cddf7a",
+      "checks": [
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#347 Owner-approved (1/1)"
+        ]
+      ]
+    },
+    {
+      "pr": 376,
+      "head": "26987376df74e7ba1623599d9339f0ec61d8b1cd",
+      "merge": "cf722f4be981d6ed7f6f7642f328ba57e68704cd",
+      "checks": [
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#376 Owner-approved (1/1)"
+        ]
+      ]
+    },
+    {
+      "pr": 363,
+      "head": "32754106696bfe934fb04b59d2fa44cf43370827",
+      "merge": "d24b03dcff61a129c38a434efde2360803d27dc2",
+      "checks": [
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#363 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 384,
+      "head": "a9c885646e22b4c86438a1a517b322a60a87c6fe",
+      "merge": "b005d7a63f64107df37b8ed8cbcdc670b59c546c",
+      "checks": [
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#384 Owner-approved (1/1)"
+        ]
+      ]
+    },
+    {
+      "pr": 372,
+      "head": "e7d737679c377ef04c13dc2ba588372b4179d0be",
+      "merge": "3d617f5ab9bec8e51e8999f9c8c71ac0269fb548",
+      "checks": [
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#372 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 355,
+      "head": "72ee249a8a4f8a432ba62ff5a699d62e2437fbd5",
+      "merge": "50122431b1738222b77cf0831bd5f137b90f7fcd",
+      "checks": [
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#355 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 388,
+      "head": "030d757859c71037b9696af2b9ce1b3e8bd95393",
+      "merge": "af6b7ba27193f6c4f10416fce20a44b4f02c4965",
+      "checks": [
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#388 Owner-approved (1/1)"
+        ]
+      ]
+    },
+    {
+      "pr": 392,
+      "head": "0349c8c9d0006c6876fd14f40de07464bdca0c99",
+      "merge": "ff7f5f4e2da33f8a1b232957835a061133c73b0f",
+      "checks": [
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#392 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 335,
+      "head": "101011e78851adefc1a2562916caaef09d0c757e",
+      "merge": "b0d4f4e75fbfc3c7f4435de6472fdee00f9ea84e",
+      "checks": [
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#335 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 351,
+      "head": "43a12d73d681adbbb1af1fb66871ba66ef3c828c",
+      "merge": "ee61a707a427d726a8183629acb2d1078c2380ec",
+      "checks": [
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#351 Owner-approved (1/1)"
+        ]
+      ]
+    },
+    {
+      "pr": 386,
+      "head": "58279617fbbfce0fa1f9090bf4c52661c5c399d0",
+      "merge": "01dcb3f25bb8fc63c537094a09e9f9ba4edcb194",
+      "checks": [
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#386 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 395,
+      "head": "4c7afd4825962443f0af7778474d46a7fbcd4aec",
+      "merge": "5076a081acfccb1d7d5406b1c0900fd3698a826f",
+      "checks": [
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#395 Owner-approved (1/1)"
+        ]
+      ]
+    },
+    {
+      "pr": 396,
+      "head": "0b710360f5eb64f5ab7845fbc063f4e610fdb4d2",
+      "merge": "80472a5ef667d89089f55f8cd09ab816816bba0c",
+      "checks": [
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#396 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    },
+    {
+      "pr": 397,
+      "head": "5adee8b01e7350d3944e7e79cea0b101d2756e25",
+      "merge": "af79b7a92ac44b8cc3ad46dd8a317b641a5d7fbf",
+      "checks": [
+        [
+          "OSV dependency comparison / osv-scan",
+          "success"
+        ],
+        [
+          "Check inspector",
+          "success"
+        ],
+        [
+          "Check browser",
+          "success"
+        ],
+        [
+          "Check semver",
+          "success"
+        ],
+        [
+          "Check receipts",
+          "success"
+        ],
+        [
+          "verify",
+          "success"
+        ],
+        [
+          "Check osv",
+          "success"
+        ],
+        [
+          "notify",
+          "success"
+        ]
+      ],
+      "review": [
+        [
+          "swarm-review",
+          "success",
+          "#397 Owner-approved + agent review (2/2)"
+        ]
+      ]
+    }
+  ],
+  "includedByAncestry": [
+    341,
+    342,
+    348,
+    358,
+    369
+  ],
+  "superseded": [
+    368
+  ],
+  "signedDeliveries": [
+    {
+      "issue": 321,
+      "contract": 376,
+      "log": 379,
+      "solution": 384,
+      "publicationToMergeSeconds": 467,
+      "lines": 3
+    },
+    {
+      "issue": 383,
+      "contract": 388,
+      "log": 390,
+      "solution": 392,
+      "publicationToMergeSeconds": 302,
+      "lines": 5
+    }
+  ],
+  "combinedRegression": {
+    "revision": "5076a081acfccb1d7d5406b1c0900fd3698a826f",
+    "passed": 104,
+    "failed": 0,
+    "run": 49890023855
+  },
+  "dashboard": {
+    "done": 76,
+    "total": 76,
+    "maintainer": 12,
+    "merged": 64,
+    "visibleReceiptEntries": [
+      "core/issue-321 merged serg1210, 3 lines, cost unmetered",
+      "core/issue-383 merged serg1210, 5 lines, cost unmetered"
+    ]
+  },
+  "firstFix": {
+    "pr": 396,
+    "success": 49891023563,
+    "followingFailure": 49891067739,
+    "job": 153751918348,
+    "reason": "REST observed artifact 17043351258 twice after 2.45s, deploy-pages still could not see it. The success recorded in release-396.json did not cover this later refresh."
+  },
+  "followup": {
+    "pr": 397,
+    "issue": 394,
+    "change": "Wait eight seconds after first exact match before confirmation, keep bounded reads and one deployment attempt.",
+    "review": "64 read availability patterns across three actual artifacts, 192 cases passed.",
+    "limitation": "The REST and deployment metadata views can still differ past this delay. Two observed deployments cannot establish a service guarantee."
+  },
+  "revised": [
+    {
+      "run": 49892107354,
+      "job": 153755558290,
+      "result": "success",
+      "lines": [
+        "2026-12-16T20:03:51.7611637Z Artifact github-pages-1 has been successfully uploaded! Final size is 199644 bytes. Artifact ID is 17043706865",
+        "2026-12-16T20:04:00.2988326Z Confirmed github-pages-1 upload 17043706865 after 2 reads.",
+        "2026-12-16T20:04:06.4491781Z Reported success!"
+      ]
+    },
+    {
+      "run": 49892168790,
+      "job": 153755772674,
+      "result": "success",
+      "lines": [
+        "2026-12-16T20:04:25.4530599Z Artifact github-pages-1 has been successfully uploaded! Final size is 199593 bytes. Artifact ID is 17042433289",
+        "2026-12-16T20:04:36.5602745Z Confirmed github-pages-1 upload 17042433289 after 3 reads.",
+        "2026-12-16T20:04:43.3013199Z Reported success!"
+      ]
+    }
+  ],
+  "postMerge": {
+    "verification": 49892107300,
+    "integrations": 49892107269,
+    "review": 49892155757
+  },
+  "matchedLivePairs": 0,
+  "costUsd": null,
+  "limitations": [
+    "The coordinator relayed GitHub data and publication via the connector. No unattended installed runtime test or cross-account race.",
+    "The two signed deliveries are distinct from the total number of pull requests integrated. No live comparative performance claim.",
+    "Grant serialization (#334) and independent native sandbox review (#331) remain prerequisites for the compiler pilot (#330)."
+  ]
+}
