@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "issue-340",
+  "base": "c53be30cd1220878656a8805c927622011d5c9dd",
+  "work": "041cfa5c33b8c3726776a6f987da809d0baeef23",
+  "tree": "1200dd1a4e3fd623246099c018044d48f5ca03be",
+  "diffSha256": "adea62a961f1cc655b77d5b26ad3aa79dc973bb1408188518202b1168887bb60",
+  "filesChanged": 2,
+  "linesChanged": 33,
+  "agent": {
+    "runner": "Codex",
+    "model": "GPT-6"
+  },
+  "usage": {},
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 33489,
+      "outputSha256": "3346909310ba6a6ffb3f941c25b2fd7c1d7c10fc314b2e7c9cc53004cde33a5c"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/issue-340.test.mjs",
+      "exit": 0,
+      "ms": 92,
+      "outputSha256": "edb2473c2e875b324d3fad61b2aca3fdc42d9e2a8dd1cfee1f3115e7f62c3bcd"
+    }
+  ],
+  "ts": "2026-12-16T02:57:58.956Z",
+  "signer": {
+    "id": "788920573c4224aa",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAPUPh3yuv6qn3x7cz8cbqbkjvjdRUGIsYvAJd+JNbFDs="
+  },
+  "sig": "2ll77h4nBcxD2Ge6i0xQj+DfBrxrxLZkaIrz7RaCm68CHZX1mPe287lBxdamyesryFtd515MwOASmV8XjUHaDw=="
+}
