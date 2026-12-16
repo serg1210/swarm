@@ -20,9 +20,10 @@
 // A rejected submission can never be merged, and while it stays open it holds its task. The
 // maintainer's pass therefore withdraws it (withdrawIfRejected), which opens the task again.
 import { step, ok, warn, fail, log, c, removeTree } from './util.mjs';
-import { git, describeFailure, runVerify } from './verify.mjs';
+import { git, describeFailure, runVerify, checkPolicy, diffSummary, practiceReport } from './verify.mjs';
 import { makeWorkDir, syncMirror, loadProjectsAt } from './repo.mjs';
 import { verifyDoc } from './identity.mjs';
+import { receiptPath, waitsOn } from './project.mjs';
 import { reverify, tallyReviews } from './review.mjs';
 import { requiredQuorum, reviewableLines, maxRejections, ownerMayApprove } from './quorum.mjs';
 
@@ -35,9 +36,9 @@ const selfCounts = (ctx, receipt, project) => ownerMayApprove(project) && receip
  * base, so an old commit must not bring back a rule the project has since tightened, least of
  * all "no review". `auto: false` rules out a merge with no review whatever the manifests say.
  */
-async function approvalsNeeded(ctx, r, { auto = true } = {}) {
+async function approvalsNeeded(ctx, r, { auto = true, at: pinnedTip } = {}) {
   const files = r.diff.files.map((f) => f.file);
-  const at = (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
+  const at = pinnedTip || (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
   const now = (await loadProjectsAt(ctx.mirror.dir, at)).find((p) => p.id === r.project.id);
   // A project that is gone from the branch has no say now, and nothing merges unreviewed for it.
   if (!now) return requiredQuorum(r.project, files);
@@ -82,18 +83,74 @@ export async function mergeIfReady(ctx, sub, { sandbox, force = false, dryRun = 
     const who = !sub.mine ? 'Another worker has to run `swarm review` or `swarm maintain`.' : ownerMayApprove(r.project) ? 'This is your own submission: your own review counts here, and the rest has to come from other workers.' : 'This is your own submission, so the approval has to come from another worker.';
     return { merged: false, waiting: true, reason: `Needs ${need} independent approval(s); has ${tally.approvals}. ${who}` };
   }
-  if (dryRun) return { merged: false, waiting: true, reason: 'Ready to merge (dry run, nothing merged).' };
   // Read just before merging: a GitHub API merge (ours or anyone's) does not update the mirror.
   await git(ctx.mirror.dir, ['fetch', '--quiet', 'origin', ctx.mirror.branch]);
   const tip = (await git(ctx.mirror.dir, ['rev-parse', `origin/${ctx.mirror.branch}`])).trim();
-  const merged = await ctx.board.merge(sub);
+  const now = (await loadProjectsAt(ctx.mirror.dir, tip)).find(p => p.id === r.project.id);
+  let integrated;
+  if (r.project.retainAcceptedChecks === true || now?.retainAcceptedChecks === true) {
+    // GitHub's REST merge pins only the PR head. It cannot compare-and-swap
+    // the verified base tree here. Until a required merge-queue check can
+    // enforce that guarantee, opt-in projects fail closed on that adapter.
+    if (ctx.repo.kind !== 'git') return { merged: false, waiting: true, reason: 'Retained acceptance needs an exact-tree merge gate; this adapter does not provide one.' };
+    const currentTask = now?.tasks.find(t => t.id === r.task.id);
+    if (!currentTask || currentTask.status !== 'ready' || now.retainAcceptedChecks !== true || now.completedTaskIds.includes(currentTask.id) || waitsOn(currentTask, new Set(now.completedTaskIds))) return { merged: false, waiting: true, reason: 'Retained acceptance task is no longer open under the current contract.' };
+    const currentPolicy = checkPolicy(r.diff, now, currentTask);
+    if (currentPolicy.length) return { merged: false, reason: `Current task policy rejected the submission:\n${currentPolicy.join('\n')}` };
+    const currentNeed = await approvalsNeeded(ctx, r, { auto: runChecks, at: tip });
+    const latestTally = async () => tallyReviews(await ctx.board.reviews(sub), r.receipt, {
+      allowSelf: selfCounts(ctx, r.receipt, r.project) && selfCounts(ctx, r.receipt, now)
+    });
+    const currentTally = await latestTally();
+    if (currentTally.rejections) return { merged: false, reason: 'A current reviewer rejected the submission.' };
+    if (currentTally.approvals < currentNeed) return { merged: false, waiting: true, reason: `Current default branch needs ${currentNeed} independent approval(s); has ${currentTally.approvals}.` };
+    integrated = await verifyIntegrated(ctx, sub, r, now, currentTask, tip, sandbox);
+    if (!integrated.ok) return { merged: false, reason: integrated.reason };
+    const afterChecks = await latestTally();
+    if (afterChecks.rejections || afterChecks.approvals < currentNeed) return { merged: false, waiting: true, reason: 'Review quorum changed during integrated verification.' };
+  }
+  if (dryRun) return { merged: false, waiting: true, reason: 'Ready to merge (dry run, nothing merged).' };
+  const merged = await ctx.board.merge(sub, integrated ? { expectedBase: tip, expectedTree: integrated.tree } : undefined);
   if (merged.merged === false) return merged;
   ok(`Merged ${sub.taskRef} → ${merged.where}`);
-  if (r.base === tip) return { merged: true }; // the merged tree is the one just verified
+  if (integrated || r.base === tip) return { merged: true }; // the merged tree is the one just verified
   // The merge stands either way; a check that cannot run is no proof of a regression.
   const regression = await verifyMerged(ctx, r, sandbox).catch((e) => (warn(`Could not check ${ctx.mirror.branch} after the merge: ${e.message.split('\n')[0]}`), null));
   if (regression) fail(`${sub.taskRef} was verified on an older base, and its checks fail on ${ctx.mirror.branch} after the merge:\n${regression}`);
   return regression ? { merged: true, regression } : { merged: true };
+}
+
+/** Verify the proposed integrated tree, before publishing the default branch.
+ * The local adapter compares both base and tree before pushing.
+ */
+async function verifyIntegrated(ctx, sub, r, project, task, tip, sandbox) {
+  const dir = await makeWorkDir(ctx.repo, ctx.mirror, { name: `integrated-${project.id}-${task.id}`, commit: tip });
+  try {
+    try {
+      await git(dir, ['merge', '--quiet', '--no-ff', '-m', 'Verify integrated candidate', sub.head]);
+    } catch {
+      return { ok: false, reason: 'Integrated candidate conflicts with the current default branch.' };
+    }
+    const tree = (await git(dir, ['rev-parse', 'HEAD^{tree}'])).trim();
+    const diff = await diffSummary(dir, tip, 'HEAD');
+    const receiptFile = receiptPath(r.receipt.project, r.receipt.task, r.receipt.signer.id);
+    const files = diff.files.filter(f => f.file !== receiptFile);
+    const policy = checkPolicy({ ...diff, files, lines: files.reduce((n, f) => n + f.added + f.removed, 0) }, project, task);
+    if (policy.length) return { ok: false, reason: `Integrated candidate violates current task policy:\n${policy.join('\n')}` };
+    const practices = await practiceReport(dir, { base: tip, work: 'HEAD', task });
+    const problems = practices.findings.filter(f => f.level === 'fail');
+    if (problems.length) return { ok: false, reason: `Integrated candidate violates current dependency policy:\n${problems.map(f => f.message).join('\n')}` };
+    step('Checking integrated candidate before publishing');
+    const v = await runVerify(project, task, { workDir: dir, sandbox, onStep: s => step(`  ${s.name}: ${c.dim(s.run)}`) });
+    if (!v.ok) return { ok: false, reason: `Integrated acceptance failed:\n${describeFailure(v)}` };
+    // A verifier must not modify tracked inputs and then certify a different tree.
+    const changed = await git(dir, ['status', '--porcelain', '--untracked-files=no']);
+    if (changed.trim()) return { ok: false, reason: 'Integrated checks changed tracked files.' };
+    if ((await git(dir, ['rev-parse', 'HEAD^{tree}'])).trim() !== tree) return { ok: false, reason: 'Integrated checks changed the verified commit.' };
+    return { ok: true, tree };
+  } finally {
+    removeTree(dir);
+  }
 }
 
 /** Run the merged task's checks on the branch as it is now. Returns the failure text, or null. */

@@ -128,7 +128,7 @@ export class GitBoard {
   /** Make the submission's commits available in the mirror; returns the head sha. */
   async fetchSubmission(sub) {
     await git(this.mirror.dir, ['fetch', '--quiet', 'origin', `refs/heads/${sub.id}`]);
-    return sub.head;
+    return (await git(this.mirror.dir, ['rev-parse', 'FETCH_HEAD'])).trim();
   }
 
   async postReview(sub, review) {
@@ -176,12 +176,34 @@ export class GitBoard {
     if (refs.length) await git(this.mirror.dir, ['push', '--quiet', 'origin', ...refs.map((r) => `:${r}`)]);
   }
 
-  async merge(sub) {
+  async merge(sub, { expectedBase, expectedTree } = {}) {
     const dir = this.mirror.dir;
     const branch = this.mirror.branch;
     await git(dir, ['fetch', '--quiet', 'origin', branch, `refs/heads/${sub.id}`]);
+    if (expectedBase && (await git(dir, ['rev-parse', `origin/${branch}`])).trim() !== expectedBase) {
+      return { merged: false, waiting: true, reason: 'The default branch changed after integrated verification.' };
+    }
     await git(dir, ['checkout', '--quiet', '--detach', `origin/${branch}`]);
     await git(dir, ['merge', '--quiet', '--no-ff', '-m', `Merge swarm submission ${sub.id}`, sub.head]);
+    if (expectedTree && (await git(dir, ['rev-parse', 'HEAD^{tree}'])).trim() !== expectedTree) {
+      return { merged: false, waiting: true, reason: 'The merge tree differs from the verified integrated tree.' };
+    }
+    // A normal fast-forward is not a compare-and-swap if an administrator
+    // rewinds the branch between fetch and push; pin the exact base explicitly.
+    if (expectedBase) {
+      // Publish and remove only the *exact* verified submission atomically.
+      // Never blindly delete reviews/rejections after publication: a concurrent
+      // writer may have replaced them. Receipts, not these refs, close the task.
+      try {
+        await git(dir, ['push', '--quiet', '--atomic',
+          `--force-with-lease=refs/heads/${branch}:${expectedBase}`,
+          `--force-with-lease=refs/heads/${sub.id}:${sub.head}`,
+          'origin', `HEAD:refs/heads/${branch}`, `:refs/heads/${sub.id}`]);
+      } catch {
+        return { merged: false, waiting: true, reason: 'Could not publish the verified tree against the expected base and submission; reverify.' };
+      }
+      return { where: branch };
+    }
     await git(dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`]);
     // Leave no refs behind: the work is in the default branch now, the receipt is the record.
     const stale = [...(await this.#submissionRefs(sub)), ...(await this.#rejectionRefs(sub.taskRef)).map((r) => `:${r}`)];

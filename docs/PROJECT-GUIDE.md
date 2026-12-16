@@ -278,3 +278,32 @@ After the evaluator runs all three scenarios, add `delivery.verification` with t
 For **beta**, define the user journeys and supported environments that must work, and list known limitations. For **parity**, freeze a reference version and a matrix of observable behaviors, fixtures, tolerances, results and explicit exceptions. A new promise gets a new milestone. Neither stage follows from a percentage of lines written.
 
 Close the loop with contributors. Show the merged change, the released build and what a user can now do. Have a fresh worker extend the public interface without the original conversation. Record whether the owner selects another issue. That is practical evidence that the project can keep growing.
+
+### Opt-in retained acceptance checks (local Git board)
+
+A project whose task checks describe durable behavior can set
+`"retainAcceptedChecks": true` in its project manifest. The verified receipts
+already accepted on the pinned default-branch base activate each completed
+task's current, maintainer-authored verification commands for later tasks.
+Commands embedded in receipt text are never executed. The host deduplicates
+retained commands when their command and timeout match an existing check.
+Keep accepted task definitions and their test files protected; a missing
+definition or invalid receipt fails closed. This does not turn coverage into
+a proof of correctness, and a project with transient migration checks should
+not enable it until those checks are made durable.
+
+For opted-in local Git boards, merge additionally verifies the combined
+candidate against the latest default-branch contract and accepted checks
+before publishing it. Publication checks the expected base and exact tree;
+a stale base, conflict or failed check leaves main unchanged. The GitHub
+REST merge adapter does not enforce an atomic expected base/tree transition,
+so opted-in CLI merges wait and the Swarm PR CI path refuses head-only
+certification. A required GitHub merge-queue integration check is separate
+work; this does not itself configure GitHub branch protection. Retention
+uses signed receipts on the trusted default branch, not maintainer-only
+completion flags; maintainer edits to task definitions remain trusted.
+The guarantee is for the opting-in project, not unrelated projects with
+overlapping paths; use disjoint project scopes. The branch transaction pins
+the submission and default branch, not concurrent review-ref changes. Reviews
+are rechecked immediately before publication but not atomically locked. This feature is not a
+milestone release certificate.
