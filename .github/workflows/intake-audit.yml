@@ -1,41 +1,87 @@
-name: Live intake audit
+name: Disposable work verification
 on:
   push:
     branches: [experiment/336-live-intake]
     paths: [.github/workflows/intake-audit.yml]
 permissions:
   contents: read
-  issues: read
-  pull-requests: read
 jobs:
-  inspect:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - name: Load pinned inventory and selector candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: 609e8d3c2b3d0b118b05835772b081be91ac5cec
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the exact tree from the base with no write credentials
         run: |
           set -euo pipefail
-          curl -fsSL https://codeload.github.com/serg1210/swarm/tar.gz/dd24f605eb77771dd0a786b8a6183dbf0f045e9a | tar xz --strip-components=1
-      - name: Read the real queue and reconcile reservations
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
+          git apply --index <<'PILOTPATCH'
+          diff --git a/src/ledger.mjs b/src/ledger.mjs
+          index c733d12..019c1d3 100644
+          --- a/src/ledger.mjs
+          +++ b/src/ledger.mjs
+          @@ -77,6 +77,9 @@ export function leaderboard(receipts) {
+             };
+           }
+           
+          +// Only sanitize untrusted fields at the terminal boundary. Preserve signed data and host colors.
+          +const terminalField = value => String(value).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ');
+          +
+           export function renderLeaderboard(board) {
+             const lines = [
+               `${c.bold('Swarm ledger')}: ${board.totals.tasks} verified task(s) from ${board.totals.workers} worker(s), ${fmtUsd(board.totals.costUsd)} API-equivalent quota donated`,
+          @@ -84,7 +87,7 @@ export function renderLeaderboard(board) {
+             ];
+             if (!board.workers.length) lines.push(c.dim('  No merged receipts yet.'));
+             board.workers.forEach((w, i) => {
+          -    lines.push(`  ${String(i + 1).padStart(2)}. ${w.handle.padEnd(18)} ${c.dim(w.id)}  ${String(w.tasks).padStart(3)} task(s)  ${fmtUsd(w.costUsd).padStart(8)}  ${c.dim(w.runners.join(','))}`);
+          +    lines.push(`  ${String(i + 1).padStart(2)}. ${terminalField(w.handle).padEnd(18)} ${c.dim(w.id)}  ${String(w.tasks).padStart(3)} task(s)  ${fmtUsd(w.costUsd).padStart(8)}  ${c.dim(w.runners.map(terminalField).join(','))}`);
+             });
+             return lines.join('\n');
+           }
+          diff --git a/test/ledger-terminal-text.test.mjs b/test/ledger-terminal-text.test.mjs
+          new file mode 100644
+          index 0000000..2ce4bb6
+          --- /dev/null
+          +++ b/test/ledger-terminal-text.test.mjs
+          @@ -0,0 +1,21 @@
+          +import test from 'node:test';
+          +import assert from 'node:assert/strict';
+          +import { leaderboard, renderLeaderboard } from '../src/ledger.mjs';
+          +
+          +test('only rendered worker fields lose controls, format characters and line separators', () => {
+          +  const handle = 'Zoë\u001b\r\n\u202e\u2028猫';
+          +  const runner = 'co\u009b\u2066\u2029dex';
+          +  const board = leaderboard([{valid:true, kind:'receipt', project:'core', task:'one',
+          +    ts:'2026-01-01T00:00:00Z', signer:{id:'abcd1234',handle}, agent:{runner}}]);
+          +  const before = structuredClone(board);
+          +  const safe = structuredClone(board);
+          +  safe.workers[0].handle = 'Zoë     猫';
+          +  safe.workers[0].runners = ['co   dex'];
+          +  const rendered = renderLeaderboard(board);
+          +  assert.equal(rendered, renderLeaderboard(safe));
+          +  assert.ok(rendered.includes('Zoë     猫'.padEnd(18)));
+          +  assert.ok(rendered.includes('co   dex'));
+          +  assert.deepEqual(structuredClone(board), before);
+          +  assert.equal(board.workers[0].handle, handle);
+          +  assert.deepEqual(board.workers[0].runners, [runner]);
+          +});
+          PILOTPATCH
+          test "$(git write-tree)" = "f1a6896d13305af643033e9d9f0de7271187a7bd"
           node --input-type=module <<'NODE'
-          import { GitHubBoard } from './src/board/github.mjs';
-          import { loadProjects } from './src/project.mjs';
-          import { openTasks } from './src/worker.mjs';
-          import { sourceIssues } from './src/refill-queue.mjs';
-          import { rankIssues } from './src/issue-tasks.mjs';
           import assert from 'node:assert/strict';
-          const repo='serg1210/swarm', mirror={dir:process.cwd(),projects:loadProjects(process.cwd())};
-          const board=new GitHubBoard({repo,mirror});
-          const info=await board.api('GET',board.repoPath);
-          assert.equal(info.id,1461940868);
-          const base=(await board.api('GET',board.repoPath+'/commits/main')).sha;
-          assert.equal(base,'609e8d3c2b3d0b118b05835772b081be91ac5cec');
-          const claims=await board.claims();
-          const queue=openTasks(mirror.projects,mirror.dir,claims,{projectId:'core',unpublished:board.unpublished,rejected:board.rejected});
-          const {issues,taken}=await sourceIssues({board,mirror});
-          const ranked=rankIssues(issues,{taken}).map(x=>x.number);
-          console.log('AUDIT',JSON.stringify({base,at:new Date(),queue:queue.filter(x=>x.state!=='done').map(x=>[x.task.ref,x.state]),read:issues.length,ranked,reserved:[...new Set(taken)]}));
+          import {loadProject} from './src/project.mjs';
+          import {runVerify,checkPolicy,diffSummary} from './src/verify.mjs';
+          const p=loadProject(process.cwd(),'core'), t=p.tasks.find(t=>t.id==='ledger-terminal-text');
+          const diff=await diffSummary(process.cwd(),'HEAD');
+          assert.deepEqual(checkPolicy(diff,p,t),[]);
+          const verify=await runVerify(p,t,{workDir:process.cwd(),sandbox:'cloud-vm'});
+          console.log('PROOF',JSON.stringify({tree:'f1a6896d13305af643033e9d9f0de7271187a7bd',diff,verify:{...verify,results:verify.results.map(({tail,failures,...x})=>x)}}));
+          if(!verify.ok){console.log(verify.results.at(-1).tail);process.exitCode=1;}
           NODE
