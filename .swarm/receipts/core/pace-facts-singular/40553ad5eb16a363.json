@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pace-facts-singular",
+  "base": "609e8d3c2b3d0b118b05835772b081be91ac5cec",
+  "work": "0c895be0c2af2296c65f6d98fba37a14365350d5",
+  "tree": "27048fda4cca3f8f069f1cdbda7df4e10169c73f",
+  "diffSha256": "591324d386d8879a499f85599d22470cf39d3de4b816b6c985fed48552efc8e6",
+  "filesChanged": 3,
+  "linesChanged": 56,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-fable-5-2",
+    "version": "2.1.347"
+  },
+  "usage": {
+    "inputTokens": 158193,
+    "outputTokens": 6518,
+    "costUsd": 0.7458640000000001,
+    "turns": 25,
+    "durationMs": 60828
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 90392,
+      "outputSha256": "2a658377313c983ca245f9a0222d1f03b65023646bb09d865c9b142a19adcb35"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pace-facts-singular.test.mjs",
+      "exit": 0,
+      "ms": 103,
+      "outputSha256": "7f6ba5745d0ba806555ddc145cddade58a42e2d1e832778bf1ab4690e3a5ab99"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-fable-5-2",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.347",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 3,
+      "Grep": 8,
+      "Read": 9,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 7,
+      "mcpServers": 0
+    },
+    "promptSha256": "94880beafc041cf030ab20774306bd7f2d83681b9e1ff7f392e7b7bff55afa18",
+    "approach": "- **Pattern:** an inline `count === 1 ? '' : 's'` ternary inside the template literal. The same file already does this for the effort line (`hour${hours === 1 ? '' : 's'}`), so no helper or dependency was added.\n- **Cache-busting hash:** `test/site-modules.test.mjs` requires each import-map entry to equal the first 12 hex characters of the module's SHA-256. With no way to run commands, I took the value from the expected side of the failed assertion and did not touch `project-list.mjs` afterwards, so it still matches.\n- **Tests:** written with `node:test` and `node:assert/strict`, calling the exported `projectLayers` with `{ active: 'Overview' }`. Cases:\n  - singular: 1 agent, 1 hour\n  - plural: 2 and 11 agents; 1.5, 0.5 and 0 hours\n  - show conditions: `agentsToday: 0` hides the agent line, `leadHours: null` hides the claim-to-merge line\n  - unchanged output: the Pace, Quota and Best hour lines, and the pace strip with and without pace data\n- **Not run:** nothing was executed in this session; the change was checked by reading the code against the tests."
+  },
+  "ts": "2026-12-15T23:22:19.899Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "qz5AlxD1VyaEU1cTQ2lrbV9zaa2SdIt0kWZUf2YCRrY+D5W4L5aYln95AzK4FOEy+/uqBeH+LaAMu2wK7qLHDg=="
+}
