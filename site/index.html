@@ -894,7 +894,7 @@ input, textarea { min-width: 0; }
   "imports": {
     "./activity-budget.mjs": "./activity-budget.mjs?v=3e84b6d3e0b2",
     "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
-    "./activity.mjs": "./activity.mjs?v=1193187d52bf",
+    "./activity.mjs": "./activity.mjs?v=c4bc646bc68e",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
     "./cards.mjs": "./cards.mjs?v=58d9ebbb4467",
     "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
@@ -965,7 +965,7 @@ input, textarea { min-width: 0; }
   import { impactSummary } from './impact.mjs';
   import { forecast } from './forecast.mjs';
   import { pace, ago } from './pace.mjs';
-  import { feeds, freshFor, accept, readActivity, pageForReuse, retryAt, freshness, openPulls } from './activity.mjs';
+  import { feeds, freshFor, accept, readActivity, pageForReuse, retryAt, freshness, openPulls, submissionDetails } from './activity.mjs';
   import { liveFeed, workingNow, activeClaims, taskActivity, checkIns, otherPulls } from './live.mjs';
 
   const REPO = 'serg1210/swarm';
@@ -1019,7 +1019,6 @@ input, textarea { min-width: 0; }
   // to the pace only once it is merged or its author already has standing in the repository;
   // and no run counts for more than Swarm's default cap on one run.
   const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR']);
-  const RUN_CAP = 3;
   const str = (v) => typeof v === 'string' && v.length > 0 && v.length < 200;
 
   /** Everything the page shows, derived from the snapshot plus whatever GitHub returned last. */
@@ -1034,10 +1033,9 @@ input, textarea { min-width: 0; }
       if (!m || (scope === REPO && p.base?.ref && p.base.ref !== 'main')) return null;
       const body = p.body || '';
       const counts = Boolean(p.merged_at) || TRUSTED.has(p.author_association) || known.has(key8(m[3]));
-      const cost = Math.min(Number((/API-equivalent cost \$(\d+(?:\.\d+)?)/.exec(body) || [])[1]) || 0, RUN_CAP);
       return {
         n: p.number, draft: p.draft, project: m[1], ref: m[1] + '/' + m[2], key: m[3], who: p.user.login, url: p.html_url, created: p.created_at, merged: p.merged_at, closed: p.closed_at,
-        cost: counts ? cost : 0, lines: Number((/(\d+) line\(s\) changed/.exec(body) || [])[1] || 0),
+        details: submissionDetails(body, counts),
       };
     }).filter(Boolean);
 
@@ -1061,7 +1059,7 @@ input, textarea { min-width: 0; }
       }
     }
     for (const p of pulls) {
-      events.push({ t: p.created, kind: 'submitted', ref: p.ref, key: p.key, pr: p.n, who: p.who, url: p.url, cost: p.cost, lines: p.lines });
+      events.push({ t: p.created, kind: 'submitted', ref: p.ref, key: p.key, pr: p.n, who: p.who, url: p.url, details: p.details });
       if (p.merged) events.push({ t: p.merged, kind: 'merged', ref: p.ref, pr: p.n, url: p.url, receipt: receipts.get(p.ref) });
       else if (p.closed) events.push({ t: p.closed, kind: 'closed', ref: p.ref, pr: p.n, url: p.url });
     }
@@ -1403,9 +1401,9 @@ input, textarea { min-width: 0; }
         claimed: `<a href="${esc(e.url)}">${ref}</a> claimed by ${esc(e.who)} <span class="muted">${esc(key8(e.key))}</span>`,
         released: `<a href="${esc(e.url)}">${ref}</a> given back by ${esc(e.who)}${e.step ? `: did not get past ${esc(e.step)}` : ''}`,
         opened: `${pr} ${ref} · ${e.draft ? 'draft ' : ''}by ${esc(e.who)}`,
-        submitted: `${ref} · ${pr} opened by ${esc(e.who)} <span class="muted">${plural(e.lines || 0, 'line')}, ${usd(e.cost)}</span>`,
+        submitted: `${ref} · ${pr} opened by ${esc(e.who)}${e.details ? ` <span class="muted">${esc(e.details)}</span>` : ''}`,
         reviewed: `${pr} ${ref} ${e.verdict === 'approve' ? 'approved' : e.verdict === 'reject' ? 'rejected' : 'reviewed'}${e.key ? ` by ${esc(key8(e.key))}` : ''}${e.model ? ` <span class="muted">${esc(e.model)}</span>` : ''}`,
-        merged: `${pr || `<a href="${esc(e.url)}">receipt</a>`} ${ref} merged${r ? ` <span class="muted">${esc(r.handle)}, ${plural(r.linesChanged || 0, 'line')}, ${r.costEstimated ? `~${usd(r.costUsd)} estimated` : usd(r.costUsd)}</span>` : ''}`,
+        merged: `${pr || `<a href="${esc(e.url)}">receipt</a>`} ${ref} merged${r ? ` <span class="muted">${esc(r.handle)}, ${plural(r.linesChanged || 0, 'line')}, ${r.costUsd == null ? 'cost unmetered' : r.costEstimated ? `~${usd(r.costUsd)} estimated` : usd(r.costUsd)}</span>` : ''}`,
         closed: `${pr} ${ref} closed without merging`,
       }[e.kind];
       return `<li><time datetime="${esc(e.t)}" title="${esc(new Date(e.t).toLocaleString())}">${agoIso(e.t)}</time><span class="k ${esc(e.kind)}">${esc(e.kind)}</span><span class="what">${what}</span></li>`;

@@ -670,6 +670,7 @@ export class GitHubBoard {
  * leaves it out of the measured pace.
  */
 export function costText(usage) {
-  const usd = (Number(usage?.costUsd) || 0).toFixed(2);
+  if (!Number.isFinite(usage?.costUsd)) return 'cost unmetered';
+  const usd = usage.costUsd.toFixed(2);
   return usage?.costEstimated ? `API-equivalent cost ~$${usd} (estimated)` : `API-equivalent cost $${usd}`;
 }

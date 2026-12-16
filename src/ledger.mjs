@@ -73,7 +73,7 @@ export function leaderboard(receipts) {
     recent: valid
       .slice(-20)
       .reverse()
-      .map((r) => ({ task: `${r.project}/${r.task}`, worker: r.signer.id, handle: r.signer.handle, runner: r.agent?.runner, model: r.agent?.model && publicModel(String(r.agent.model)), costUsd: r.usage?.costUsd || 0, ...(r.usage?.costEstimated ? { costEstimated: true } : {}), tokens: tokens(r), linesChanged: r.linesChanged || 0, ts: r.ts })),
+      .map((r) => ({ task: `${r.project}/${r.task}`, worker: r.signer.id, handle: r.signer.handle, runner: r.agent?.runner, model: r.agent?.model && publicModel(String(r.agent.model)), costUsd: r.usage?.costUsd ?? null, ...(r.usage?.costEstimated ? { costEstimated: true } : {}), tokens: tokens(r), linesChanged: r.linesChanged || 0, ts: r.ts })),
   };
 }
 
