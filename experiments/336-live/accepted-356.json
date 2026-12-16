@@ -1,0 +1,46 @@
+{
+  "n": 356,
+  "t": 215,
+  "merged": true,
+  "merged_at": "2026-12-16T03:03:26Z",
+  "merged_by": "serg1210",
+  "sha": "c61abceb7488bd8fb128e6a81e190a09c4067dc5",
+  "main": "c61abceb7488bd8fb128e6a81e190a09c4067dc5",
+  "closed": "2026-12-16T03:03:46Z",
+  "match": true,
+  "head": "9e4657d6d01e8c1f230458740a9d88cc5649d9f6",
+  "work": "d1c65c31236bef1ba0c54da303053d3b58b7af64",
+  "tree": "956a754cf4dbbe38e06a109e96e52f51dc8b74b7",
+  "sync": 49706731073,
+  "verification": 49706730971,
+  "ledger": {
+    "task": "ledger-terminal-text",
+    "valid": true,
+    "credit": {
+      "id": "788920573c4224aa",
+      "handle": "serg1210",
+      "tasks": 1,
+      "costUsd": 0,
+      "linesChanged": 26,
+      "runners": [
+        "Codex"
+      ],
+      "last": "2026-12-16T02:46:12.121Z"
+    },
+    "totals": {
+      "tasks": 69,
+      "workers": 5,
+      "costUsd": 20.22,
+      "invalidReceipts": 0
+    }
+  },
+  "dashboard": {
+    "coreComplete": 72,
+    "coreTotal": 73,
+    "corePRsMerged": 61,
+    "maintainer": 11,
+    "remainingPR": 365,
+    "alsoMerged": 328
+  },
+  "measurement": "No cost or token measurements. Ledger zero is the default for missing data."
+}
