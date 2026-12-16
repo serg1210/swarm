@@ -725,7 +725,10 @@ export class GitHubBoard {
           const created = await this.api('POST', `${this.repoPath}/issues`, { title: `[swarm] ${task.ref}: ${task.title}`, body });
           result.opened.push({ ref: task.ref, url: created.html_url });
         } else if (issue && finished) {
-          await this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body: 'Done: a verified submission for this task was merged.' });
+          const body = task.status === 'blocked' && task.deliveredBy === 'maintainer'
+            ? 'Done: a maintainer completed this task.'
+            : 'Done: a verified submission for this task was merged.';
+          await this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body });
           await this.api('PATCH', `${this.repoPath}/issues/${issue.number}`, { state: 'closed' });
           result.closed.push({ ref: task.ref, url: issue.url });
         }
