@@ -1769,7 +1769,12 @@ const commands = {
     log(HELP);
   },
 
-  async version() {
+  async version(args) {
+    if (args.json) {
+      const { runtimeReport } = await import('./runtime-report.mjs');
+      log(JSON.stringify(runtimeReport('cli')));
+      return;
+    }
     log(PKG.version);
   },
 };
@@ -1779,6 +1784,10 @@ export async function main(argv) {
   const name = args.help ? 'help' : args._.shift() || 'help';
   // With --json, stdout carries the JSON document and nothing else.
   if (args.json) setProgressSink((line) => process.stderr.write(line + '\n'));
+  if (['version', 'update', 'auto-update'].includes(process.env.SWARM_REQUEST_INTENT) &&
+      !['version', 'help', 'mcp'].includes(name)) {
+    throw new Error('Runtime inspection only. No work started.');
+  }
   const cmd = commands[name];
   if (!cmd) {
     fail(`Unknown command "${name}".`);

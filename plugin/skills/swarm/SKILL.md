@@ -1,10 +1,23 @@
 ---
 name: swarm
-description: Spend leftover Claude quota on an open-source project the user chose. Use when the user asks to set up Swarm, choose a project to donate quota to, donate leftover quota, do a Swarm task, review or merge Swarm submissions, maintain a Swarm project, show the Swarm project board, stats, progress or milestones, put a fixed amount on a project or feature now (boost), or when a scheduled Swarm run starts.
+description: Spend leftover Claude quota on an open-source project the user chose. Use when the user asks to check the Swarm version, update Swarm, set up Swarm, choose a project to donate quota to, donate leftover quota, do a Swarm task, review or merge Swarm submissions, maintain a Swarm project, show the Swarm project board, stats, progress or milestones, put a fixed amount on a project or feature now (boost), or when a scheduled Swarm run starts.
 ---
 
 Swarm is three steps: the user installs this plugin, chooses a project, and their leftover quota
 is spent doing tasks that project's maintainers wrote. This skill covers the second and third.
+
+## Check intent first
+
+For version, update, or auto-update requests, call only `swarm_version` or
+`SWARM version --json`. Report observed versions separately. A staged CLI
+does not update a desktop plugin. If this tool is unavailable or the host cannot
+update and confirm the requested personal installation, report the blocker.
+Never publish to an organization instead. Stop before briefing or work.
+
+Start work only for explicit authorization. Supply `intent: "donate"` on
+`swarm_begin` and `swarm_donate`, or `intent: "scheduled-donation"` for an
+already authorized schedule (also set `unattended: true` on scheduled donations).
+Use `intent: "review"` for review and `intent: "maintain"` for maintenance.
 
 ## The promise: after choosing a project, the user is never bothered
 
