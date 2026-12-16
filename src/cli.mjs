@@ -17,6 +17,7 @@ import { workOn, openTasks, atClaimQuota } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
+import { draftHeld } from './draft-holds.mjs';
 import { proposeIssueTask, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
 import { supply, sourceIssues } from './refill-queue.mjs';
 import { buildCatalog } from './publish-catalog.mjs';
@@ -516,12 +517,12 @@ export async function gatherProject({ repo, project, task, run, cwd }) {
 const soleProject = (mirror, target) => (target.project ? mirror.projects.find((p) => p.id === target.project) : mirror.projects.length === 1 ? mirror.projects[0] : null);
 
 /** The highest-priority issue a task could be drafted from in this repository, or null. */
-async function issueForDraft(here, target) {
+export async function issueForDraft(here, target) {
   const project = soleProject(here.mirror, target);
   if (!here.board.proposeTask || !project) return null; // issues live on GitHub only
   const { issues, taken } = await sourceIssues(here).catch(() => ({ issues: [], taken: [] }));
   return rankIssues(issues, { taken, projectId: project.id, projectIds: here.mirror.projects.map(p => p.id) })
-    .find(issue => draftSlotAvailable(here.mirror.dir, project, issue.number)) || null;
+    .find(issue => !draftHeld({ ...here, project, issue }) && draftSlotAvailable(here.mirror.dir, project, issue.number)) || null;
 }
 
 /** With an empty queue, draft a task from an issue and open it for a maintainer. Null when there is none. */
