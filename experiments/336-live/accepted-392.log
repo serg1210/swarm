@@ -1,0 +1,15 @@
+2026-12-16T19:53:45.2837090Z {"before":{"id":"788920573c4224aa","handle":"serg1210","tasks":3,"costUsd":0,"linesChanged":34,"runners":["Codex"],"last":"2026-12-16T19:29:41.746Z"},"after":{"id":"788920573c4224aa","handle":"serg1210","tasks":4,"costUsd":0,"linesChanged":39,"runners":["Codex"],"last":"2026-12-16T19:47:33.460Z"},"invalid":0}
+2026-12-16T19:53:45.4156453Z ok 1 - retained maintainer task closes without claiming a merged volunteer submission
+2026-12-16T19:53:45.4162039Z ok 2 - accepted worker task retains the verified submission message and credit
+2026-12-16T19:53:45.4163984Z ok 3 - a blocked task without a retained check stays open
+2026-12-16T19:53:45.4253974Z # tests 3
+2026-12-16T19:53:45.4254443Z # pass 3
+2026-12-16T19:53:45.4254648Z # fail 0
+2026-12-16T19:53:45.4256213Z # skipped 0
+2026-12-16T19:53:45.6277118Z ok 13 - retained maintainer task closes without claiming a merged volunteer submission
+2026-12-16T19:53:45.6286571Z ok 14 - accepted worker task retains the verified submission message and credit
+2026-12-16T19:53:45.6294437Z ok 15 - a blocked task without a retained check stays open
+2026-12-16T19:54:01.0822800Z # tests 104
+2026-12-16T19:54:01.0823018Z # pass 104
+2026-12-16T19:54:01.0823123Z # fail 0
+2026-12-16T19:54:01.0823336Z # skipped 0
