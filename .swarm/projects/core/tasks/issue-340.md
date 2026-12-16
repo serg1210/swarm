@@ -1,7 +1,8 @@
 ---
 title: "Respect task permissions and retry limits in worker instructions"
 outcome: "Agents can follow the generated prompt without touching protected tests or assuming extra retries"
-status: "ready"
+status: "blocked"
+deliveredBy: "maintainer"
 size: "S"
 sourceIssue: "https://github.com/serg1210/swarm/issues/340"
 paths: ["src/worker.mjs","test/worker-scope.test.mjs"]
