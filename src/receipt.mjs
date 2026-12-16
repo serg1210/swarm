@@ -19,7 +19,7 @@ export const RECEIPT_VERSION = 1;
 // A cloud model id (an AWS ARN) carries the account number; a public receipt keeps only the model's name.
 const publicAgent = (agent) => (agent?.model ? { ...agent, model: publicModel(String(agent.model)) } : agent);
 
-export function buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity, report }) {
+export function buildReceipt({ project, task, base, work, tree, diff, agent, usage, verify, sandbox, attempts, identity, report, authority }) {
   return signDoc(
     {
       v: RECEIPT_VERSION,
@@ -35,6 +35,7 @@ export function buildReceipt({ project, task, base, work, tree, diff, agent, usa
       agent: publicAgent(agent),
       usage,
       attempts,
+      ...(authority ? { authority } : {}), // optional pinned grant for GitHub publication
       sandbox,
       verify: verify.results.map(({ name, run, exit, ms, outputSha256 }) => ({ name, run, exit, ms, outputSha256 })),
       ...(report ? { report } : {}), // the contribution report (src/report.mjs), signed with the rest
