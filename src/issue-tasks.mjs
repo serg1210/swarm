@@ -23,7 +23,7 @@ const SPEC_FILE = '.swarm-issue-task.json';
 const labelNames = (issue) => (issue.labels || []).map((l) => String(typeof l === 'string' ? l : l?.name || '').toLowerCase());
 
 /** An open issue (not a pull request, not a Swarm task log) that a maintainer filed or labelled. */
-export function eligibleIssue(issue, { label = ISSUE_LABEL } = {}) {
+export function eligibleIssue(issue, { label = ISSUE_LABEL, projectId, projectIds = [] } = {}) {
   if (!issue || issue.pull_request || issue.state !== 'open') return false;
   if (!Number.isSafeInteger(issue.number) || issue.number < 1 || typeof issue.title !== 'string') return false;
   if (issue.number === presenceThread.number && typeof issue.html_url === 'string' &&
@@ -34,7 +34,19 @@ export function eligibleIssue(issue, { label = ISSUE_LABEL } = {}) {
       !Array.isArray(issue.labels) || labelNames(issue).some(name =>
         ['', 'blocked', 'claimed', 'submitted', 'duplicate', 'invalid', 'declined', 'wontfix', 'completed'].includes(name.trim()))) return false;
   if (/^\s*\[swarm\]/i.test(issue.title)) return false;
-  return TRUSTED_AUTHORS.has(issue.author_association) || labelNames(issue).includes(label.toLowerCase());
+  const approved = labelNames(issue).includes(label.toLowerCase());
+  const body = typeof issue.body === 'string' ? issue.body : '';
+  // Project submissions use their own intake. A maintainer label cannot redirect
+  // an explicitly addressed request into a different project's working tree.
+  if (/^\s*\[project\]/i.test(issue.title) || /<!--\s*swarm-project:/i.test(body)) return false;
+  const tags = issue.title.match(/^\s*(?:\[[\w-]+\]\s*)+/)?.[0] || '';
+  for (const [, tag] of tags.matchAll(/\[([\w-]+)\]/g)) {
+    if (projectId && projectIds.includes(tag.toLowerCase()) && tag.toLowerCase() !== projectId) return false;
+  }
+  // Recruitment and previously decomposed release trackers require explicit re-triage.
+  if (!approved && (/^##\s+Swarm tasks\s*$/im.test(body) ||
+      (/^##\s+Join in a comment\s*$/im.test(body) && /volunteers?|reviewers?/i.test(issue.title)))) return false;
+  return TRUSTED_AUTHORS.has(issue.author_association) || approved;
 }
 
 /** 0 for P0, 1 for P1 and so on, from a "[P1]" title prefix or a "P1" / "priority: P1" label; 9 for none. */
@@ -45,7 +57,7 @@ export function issuePriority(issue) {
 }
 
 /** Eligible issues nobody has turned into a task or a pull request yet, highest priority first, then oldest. */
-export function rankIssues(issues, { taken = [], label } = {}) {
+export function rankIssues(issues, { taken = [], ...options } = {}) {
   const skip = new Set(taken.map(Number));
   // A duplicate across pages may have changed state. Defer both until refresh.
   const seen = new Set();
@@ -54,7 +66,7 @@ export function rankIssues(issues, { taken = [], label } = {}) {
     seen.add(row?.number);
   }
   return (issues || [])
-    .filter((i) => eligibleIssue(i, { label }) && !skip.has(i.number))
+    .filter((i) => eligibleIssue(i, options) && !skip.has(i.number))
     .sort((a, b) => issuePriority(a) - issuePriority(b) || a.number - b.number);
 }
 

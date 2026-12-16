@@ -143,3 +143,21 @@ test('a failed process is insufficient evidence for drafting', () => {
   assert.ok(!check(1, 'SyntaxError'));
   assert.ok(!check(1, failures + "\nnot ok 2 - crashed\n  code: 'ERR_TEST_FAILURE'"));
 });
+
+test('route actual project requests before spending the planner budget', () => {
+  const options = {projectId:'core', projectIds:['core','gtm']};
+  const rows = [
+    issue(127, {title:'Try Swarm — five volunteers and one reviewer wanted', body:'## Join in a comment'}),
+    issue(147, {body:'## Swarm tasks\n[task](.swarm/projects/core/tasks/task.md)'}),
+    issue(256, {title:'[gtm] Build email flows'}),
+    issue(257, {title:'[P0] [gtm] Fix analytics',labels:['swarm-ok']}),
+    issue(317, {title:'[Project] owner/name', body:'<!-- swarm-project:v1 123 owner/name -->'}),
+    issue(321, {title:'[core] Prevent lost submissions'}),
+    issue(341, {title:'[P1] Repair the planner'}),
+  ];
+  assert.deepEqual(rankIssues(rows, options).map(i=>i.number), [341,321]);
+  assert.deepEqual(rankIssues(rows, {...options,projectId:'gtm'}).map(i=>i.number), [257,341,256]);
+  assert.ok(!eligibleIssue(issue(20,{title:'[Project] a/b', labels:['swarm-ok']})));
+  assert.ok(eligibleIssue(issue(21,{title:'[projector] fix rendering'})));
+  assert.ok(eligibleIssue(issue(22,{body:'## Swarm tasks',labels:['swarm-ok']})));
+});

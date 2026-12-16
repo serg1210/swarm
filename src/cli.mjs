@@ -517,9 +517,10 @@ const soleProject = (mirror, target) => (target.project ? mirror.projects.find((
 
 /** The highest-priority issue a task could be drafted from in this repository, or null. */
 async function issueForDraft(here, target) {
-  if (!here.board.proposeTask || !soleProject(here.mirror, target)) return null; // issues live on GitHub only
+  const project = soleProject(here.mirror, target);
+  if (!here.board.proposeTask || !project) return null; // issues live on GitHub only
   const { issues, taken } = await sourceIssues(here).catch(() => ({ issues: [], taken: [] }));
-  return rankIssues(issues, { taken })[0] || null;
+  return rankIssues(issues, { taken, projectId: project.id, projectIds: here.mirror.projects.map(p => p.id) })[0] || null;
 }
 
 /** With an empty queue, draft a task from an issue and open it for a maintainer. Null when there is none. */
