@@ -12,7 +12,7 @@ import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
 import { projectHtml } from './project-app.mjs';
-import { runResult } from './run-result.mjs';
+import { runResult, sessionCounts, countOutcome } from './run-result.mjs';
 import { workOn, openTasks, atClaimQuota } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
@@ -1195,14 +1195,14 @@ const commands = {
     let idle = 'empty';
 
     const maxTasks = Number(args['max-tasks'] ?? 1);
-    const total = { submitted: 0, failed: 0, held: 0, reviewed: 0, costUsd: 0 };
+    const total = { ...sessionCounts(), reviewed: 0, costUsd: 0 };
     const tried = new Set(); // a task is tried once per run: a second try would fail the same way
     // Spread work over the chosen projects: start somewhere random, then go round.
     const list = targets(args, ctx.config);
     const start = Math.floor(Math.random() * list.length);
     let stop = false;
     const broken = new Set(); // repositories whose branch a merge broke in this run: no more merges or work there
-    for (let i = 0; i < list.length && !stop && total.submitted + total.failed + total.held < maxTasks; i++) {
+    for (let i = 0; i < list.length && !stop && total.used < maxTasks; i++) {
       const target = list[(start + i) % list.length];
       if (broken.has(target.repo)) continue;
       const here = i === 0 && list.length === 1 ? ctx : await context(args, { repoSpec: target.repo });
@@ -1244,7 +1244,7 @@ const commands = {
         }
       }
       let first = true;
-      while (total.submitted + total.failed + total.held < maxTasks) {
+      while (total.used < maxTasks) {
         // Tasks merged while this run worked are seen: sync again before every task but the first.
         if (!first) Object.assign(here.mirror, await syncMirror(here.repo).catch(() => ({}))); // a failed sync keeps the last view
         first = false;
@@ -1257,12 +1257,11 @@ const commands = {
           if (drafted) {
             outcomes.push({ task: drafted.ref, ...runResult(drafted.setupError ? 'setup' : drafted.status === 'proposed' ? 'proposed' : 'undrafted', drafted.where) });
             total.costUsd += drafted.usage?.costUsd || 0;
-            if (drafted.status === 'proposed') total.submitted++;
-            else total.failed++;
+            countOutcome(total, outcomes.at(-1).status);
             if (drafted.setupError) stop = true;
             break;
           }
-          warn(args.task ? (total.submitted + total.failed + total.held ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
+          warn(args.task ? (total.used ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
           break;
         }
         // Prefer the current release, features in progress and smaller tasks.
@@ -1277,9 +1276,7 @@ const commands = {
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
         outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
         total.costUsd += res.usage?.costUsd || 0;
-        if (res.status === 'submitted' || res.status === 'dry-run') total.submitted++;
-        else if (res.status === 'held') total.held++;
-        else if (res.status === 'failed') total.failed++;
+        countOutcome(total, outcomes.at(-1).status);
         if (res.setupError) {
           warn(`Stopping: the agent did not start on this machine (${res.setupError}). No other task is tried.`);
           stop = true;
@@ -1299,7 +1296,7 @@ const commands = {
         }
       }
     }
-    log(`\n${c.bold('Session')}: ${total.reviewed ? `${total.reviewed} reviewed, ` : ''}${total.submitted} submitted, ${total.held ? `${total.held} kept for the next run, ` : ''}${total.failed} failed, ${fmtUsd(total.costUsd)} API-equivalent quota used.`);
+    log(`\n${c.bold('Session')}: ${total.reviewed ? `${total.reviewed} reviewed, ` : ''}${total.submitted} submitted, ${total.proposed ? `${total.proposed} proposed, ` : ''}${total.previews ? `${total.previews} dry run${total.previews === 1 ? '' : 's'}, ` : ''}${total.held ? `${total.held} kept for the next run, ` : ''}${total.failed} failed, ${fmtUsd(total.costUsd)} API-equivalent quota used.`);
     const last = outcomes.at(-1) || runResult(idle);
     return { ...last, outcomes, earlierWorkSubmitted: earlier.map(s => runResult('submitted', s.where).pullRequest).filter(Boolean) };
   },
@@ -1393,7 +1390,7 @@ const commands = {
       total.runs++;
       total.spent += res.usage?.costUsd || 0;
       if (res.status === 'submitted' || res.status === 'dry-run' || res.status === 'held') {
-        total.submitted += res.status === 'held' ? 0 : 1;
+        if (res.status === 'submitted') total.submitted++;
         total.failedInARow = 0;
       } else total.failedInARow++;
       if (planStopped(res.rateLimit)) {

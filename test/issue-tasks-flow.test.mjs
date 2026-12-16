@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-issue-flow-'));
 process.env.SWARM_HOME = path.join(home, 'swarm');
 const { proposeIssueTask, draftFiles } = await import('../src/issue-tasks.mjs');
+const { countOutcome, sessionCounts } = await import('../src/run-result.mjs');
 const { loadProject } = await import('../src/project.mjs');
 
 const sh = (cwd, cmd, ...args) => spawnSync(cmd, args, { cwd, encoding: 'utf8' });
@@ -65,6 +66,9 @@ test('an issue becomes a task pull request whose check fails on the current code
   const project = loadProject(mirror.dir, 'core');
   const res = await proposeIssueTask({ repo, mirror, board: b, runner: writeDraft(failing), project, issue, opts });
   assert.equal(res.status, 'proposed');
+  const total = sessionCounts();
+  countOutcome(total, res.status);
+  assert.deepEqual(total, { used: 1, proposed: 1, previews: 0, submitted: 0, failed: 0, held: 0 });
   assert.equal(res.where, 'https://github.com/acme/tools/pull/5');
   assert.equal(b.calls.length, 1);
   const { task, changed, message, clean } = b.calls[0];
@@ -92,4 +96,12 @@ test('a drafting agent that also edits the code is not proposed', async () => {
   assert.equal(res.status, 'failed');
   assert.match(res.reason, /other than the task and its check: src\/add\.mjs/);
   assert.equal(b.calls.length, 0);
+});
+
+test('preview, proposal and held work consume slots without submission credit', () => {
+  const total = sessionCounts();
+  for (const status of ['dry-run', 'proposed', 'held', 'submitted', 'failed', 'undrafted', 'lost-claim']) {
+    countOutcome(total, status);
+  }
+  assert.deepEqual(total, { used: 6, proposed: 1, previews: 1, submitted: 1, failed: 2, held: 1 });
 });

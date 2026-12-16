@@ -22,3 +22,17 @@ export function runResult(status, where) {
     : messages[status] || messages.interrupted;
   return { status, report, pullRequest };
 }
+
+// Attempts use a task slot even when the work is a proposal or a local preview.
+// Losing a claim starts no agent and leaves that slot available.
+export function sessionCounts() {
+  return { used: 0, submitted: 0, proposed: 0, previews: 0, held: 0, failed: 0 };
+}
+
+export function countOutcome(total, status) {
+  if (status === 'dry-run') total.previews++;
+  else if (status === 'submitted' || status === 'proposed' || status === 'held') total[status]++;
+  else if (status === 'failed' || status === 'undrafted' || status === 'setup') total.failed++;
+  else return;
+  total.used++;
+}
