@@ -73,8 +73,10 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
     const opts = { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 };
     let res = await runSandboxed(asTap(s.run), opts);
     // A reporter this code cannot see (a shell variable, an image's NODE_OPTIONS) clashes with the
-    // added one. Asking for TAP must never fail a check, so the declared command decides.
-    if (res.code !== 0 && asTap(s.run) !== s.run && REPORTER_CLASH.test(res.stderr)) res = await runSandboxed(s.run, opts);
+    // added one, and Node stops before running a test. Only then does the declared command decide:
+    // a run that printed anything or ran out of time gets no second try, whatever its stderr says.
+    const refused = res.code !== 0 && !res.timedOut && !res.stdout.trim() && REPORTER_CLASH.test(res.stderr);
+    if (refused && asTap(s.run) !== s.run) res = await runSandboxed(s.run, opts);
     const output = `${res.stdout}\n${res.stderr}`;
     results.push({
       name: s.name,

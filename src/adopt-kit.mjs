@@ -167,7 +167,7 @@ export async function openSetupPull({ repo, repositoryId, base, branch, title, b
         throw new Error('Could not open the pull request (' + error.message + '), or confirm that none was opened. Check ' +
           repo + ' for a ' + branch + ' branch before retrying.', { cause: error });
       }
-      const mine = open.find(pull => pull?.head?.ref === branch && typeof pull.html_url === 'string');
+      const mine = open.find(pull => pull?.head?.sha === made.sha && typeof pull.html_url === 'string'); // the commit made above
       if (mine) return mine.html_url;
     }
     await api('DELETE', at + '/git/refs/heads/' + branch).catch(() => {}); // the branch made above, so a retry starts clean
