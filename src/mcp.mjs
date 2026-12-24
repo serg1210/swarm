@@ -18,7 +18,7 @@ import { SWARM_HOME, ensureDir, readJson, writeJson, run, which, setLogSink, tai
 import { loadIdentity, createIdentity } from './identity.mjs';
 import { resolveRepo } from './repo.mjs';
 import { pickSandbox } from './sandbox.mjs';
-import { detectRunners, getRunner, agentNames } from './runners/index.mjs';
+import { runnerLogins, splitLogins, signInHint, getRunner, agentNames } from './runners/index.mjs';
 import { openRepo } from './open.mjs';
 import { openTasks } from './worker.mjs';
 import { projectHtml } from './project-app.mjs';
@@ -251,7 +251,8 @@ export const TOOLS = [
     readOnly: true,
     async run(a) {
       const id = await identity();
-      const runners = await detectRunners();
+      // A signed-out CLI is installed but starts no agent: it is named apart, with its fix.
+      const { usable: runners, signedOut } = splitLogins(await runnerLogins());
       let sandbox;
       try {
         sandbox = await pickSandbox({ requested: process.env.SWARM_UNSAFE_NO_SANDBOX ? 'none' : 'auto' });
@@ -275,6 +276,7 @@ export const TOOLS = [
         worker: { id: id.id, handle: id.handle },
         chosenProjects: list.map((t) => (t.project ? `${t.repo}#${t.project}` : t.repo)),
         agentCLIs: runners,
+        ...(signedOut.length ? { signedOut } : {}),
         recommendedMode: runners.length ? 'delegate (swarm_donate)' : 'connector (swarm_begin)',
         sandbox,
         githubLogin: gh,
@@ -427,7 +429,8 @@ export const TOOLS = [
     async run(a) {
       const args = donateArgs(a);
       await identity();
-      if (!(await detectRunners()).length && !a.runner) throw new Error(`No agent CLI (${agentNames.join(', ')}) found on this machine. Use swarm_begin instead: you do the task yourself through the swarm_* file tools.`);
+      const logins = splitLogins(await runnerLogins());
+      if (!logins.usable.length && !a.runner) throw new Error(`No agent CLI (${agentNames.join(', ')}) is installed and signed in on this machine. Use swarm_begin instead: you do the task yourself through the swarm_* file tools.${signInHint(logins.signedOut)}`);
       const picks = targets({ repo: a.repo, project: a.project }, loadConfig());
       const scope = args[0] === 'run' && picks.length === 1 && a.task && (a.max_tasks ?? 1) === 1 ? { ...picks[0], task: a.task } : null;
       return startJob('donate', args, { scope, unattended: a.unattended === true });
@@ -439,7 +442,8 @@ export const TOOLS = [
     inputSchema: S({ task: str('Review this task\'s submission, as project/task or the pull request number.'), repo: REPO, model: str('Model name passed to the agent CLI.'), dry_run: { type: 'boolean' } }),
     async run(a) {
       await identity();
-      if (!(await detectRunners()).length) throw new Error(`Reviewing needs an agent CLI (${agentNames.join(', ')}) on this machine.`);
+      const logins = splitLogins(await runnerLogins());
+      if (!logins.usable.length) throw new Error(`Reviewing needs an agent CLI (${agentNames.join(', ')}), installed and signed in, on this machine.${signInHint(logins.signedOut)}`);
       return startJob('review', ['review', ...runArgs(a)]);
     },
   },
@@ -449,7 +453,8 @@ export const TOOLS = [
     inputSchema: S({ repo: REPO, model: str('Model name passed to the agent CLI.'), dry_run: { type: 'boolean', description: 'Review nothing and merge nothing; just report.' } }),
     async run(a) {
       await identity();
-      if (!(await detectRunners()).length) throw new Error(`Maintaining needs an agent CLI (${agentNames.join(', ')}) on this machine.`);
+      const logins = splitLogins(await runnerLogins());
+      if (!logins.usable.length) throw new Error(`Maintaining needs an agent CLI (${agentNames.join(', ')}), installed and signed in, on this machine.${signInHint(logins.signedOut)}`);
       return startJob('maintain', ['maintain', ...runArgs(a)]);
     },
   },

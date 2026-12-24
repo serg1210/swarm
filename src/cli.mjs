@@ -7,7 +7,7 @@ import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
 import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
-import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
+import { getRunner, runnerLogins, splitLogins, loginChecks, signInHint, agentNames, guidedNames } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
@@ -146,7 +146,7 @@ ${c.bold('Maintainer')}
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
   --project <id>                     only tasks from this project
-  --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: first one installed)
+  --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: the first one installed and signed in)
   --model <name>                     model passed to the agent CLI
   --tier <small|standard|frontier>   how capable your model is, for run and boost: small gets size S tasks and
                                      skips the review a run does first, standard gets S and M, frontier
@@ -267,13 +267,18 @@ async function runOptions(args, config, project, task) {
  * Capabilities decide, not names: a runner held from guided starts is refused there, and one whose
  * quota Swarm can neither read nor stop at a dollar amount never runs unattended.
  */
-async function pickRunner(args, config, use = 'unattended') {
-  const name = args.runner || config.runner || (await detectRunners())[0];
+export async function pickRunner(args, config, use = 'unattended') {
+  // With no runner named, the first installed CLI that can work: one that is signed out is passed over.
+  const { usable, signedOut } = args.runner || config.runner ? { usable: [], signedOut: [] } : splitLogins(await runnerLogins());
+  const name = args.runner || config.runner || usable[0];
+  if (!name && signedOut.length) throw new Error(`${signedOut.map((s) => s.name).join(' and ')} cannot start: signed out. Run: ${signedOut[0].fix}`);
   if (!name) throw new Error(`No agent CLI found. Install one of ${agentNames.join(', ')} and sign in.`);
   const runner = getRunner(name);
-  if (use === 'guided' && runner.guided === false) throw new Error(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.`);
+  // When the CLI that would have run is signed out, the one taken in its place may not fit: say so.
+  const hint = signInHint(signedOut);
+  if (use === 'guided' && runner.guided === false) throw new Error(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.${hint}`);
   if (use === 'unattended' && runner.quota === 'none') {
-    if (!runner.stopsAtBudget) throw new Error(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.`);
+    if (!runner.stopsAtBudget) throw new Error(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.${hint}`);
     warn(`Swarm can't read ${name}'s quota, so it does not check it. Your provider bills each attempt, and Swarm stops each one at the --budget-usd cap.`);
   }
   return runner;
@@ -402,7 +407,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
   let rateLimit = null;
   // A cloud session has no quota windows to read, and asking would itself spend quota there.
   if (probeQuota && !cloud) {
-    const name = args.runner || config.runner || (await detectRunners())[0];
+    const name = args.runner || config.runner || splitLogins(await runnerLogins()).usable[0];
     if (name) rateLimit = await getRunner(name).probeQuota().catch(() => null);
   }
   const decision = rateLimit ? quotaDecision(rateLimit, { reserve, pace: paceOn(args, config) }) : null;
@@ -940,8 +945,8 @@ const commands = {
       const auth = gh ? await run('gh', ['auth', 'status']) : { code: 1 };
       check(gh && auth.code === 0, 'gh logged in', 'needed for GitHub-hosted projects');
     }
-    const found = await detectRunners();
-    check(found.length > 0, `agent CLI: ${found.join(', ') || 'none'}`, `${agentNames.join(', ')}, signed in with your own plan or key`);
+    // Installed is not enough: a signed-out CLI starts no agent. Asking costs no request.
+    for (const c of loginChecks(await runnerLogins())) check(c.ok, c.label, c.detail);
     try {
       const mode = await pickSandbox({});
       // A cloud session's VM is the sandbox: there is nothing inside it to isolate from, so the

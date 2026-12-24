@@ -141,7 +141,9 @@ Pick the first way that this session supports.
 1. Call `swarm_status`. Stop and report in one line if `sandbox` starts with "unavailable" or
    `canSubmit.ok` is false. The briefing above has already settled whether there is quota to
    spend. Never paste diagnostics or transcript paths into a run report.
-2. If `agentCLIs` is not empty, call `swarm_donate` with the project, task and `max_tasks: 1`.
+2. A CLI under `signedOut` is installed but starts no agent until the user runs its `fix`. On an
+   interactive run say so in one line. On a scheduled run say nothing and carry on.
+   If `agentCLIs` is not empty, call `swarm_donate` with the project, task and `max_tasks: 1`.
    Set `unattended: true` on scheduled runs. Follow **Show the project** for interactive work,
    then poll `swarm_job` about every 30 seconds until finished. After 40 minutes report that
    the run is still in progress, without implying submission or failure.
