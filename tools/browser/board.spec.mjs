@@ -76,9 +76,9 @@ test('recommendation, Contribute and runner keep the same preview', async ({ pag
   await expect(page.getByText('How this is calculated')).toHaveCount(0);
   await expect(page.locator('#signals')).toBeVisible();
   await page.locator('#project-rows ' + start).click();
-  await expect(page.locator('#cmd')).toContainText('--task ' + second + ' --runner claude');
+  await expect(page.locator('#cmd')).toContainText('connect --runner claude');
   await page.locator('#runner').selectOption('codex');
-  await expect(page.locator('#cmd')).toContainText('--task ' + second + ' --runner codex');
+  await expect(page.locator('#cmd')).toContainText('connect --runner codex');
   await expect(page.locator('#preview-request')).toContainText('--task ' + second);
   expect(board.launches).toEqual([]);
 });
@@ -98,6 +98,20 @@ test('a missing deep link never silently substitutes an available task', async (
   await expect(page.locator('#dock')).toContainText('no longer open');
   await expect(page.locator('#cmd, #work')).toHaveCount(0);
   expect(board.launches).toEqual([]);
+});
+
+test('a connected computer starts the task chosen on the page and stays paired', async ({ page, board }) => {
+  await board.open('?runner=codex#device=53001.' + 'b'.repeat(64));
+  expect(new URL(page.url()).hash).toBe('');
+  await page.locator('#project-rows ' + start).click();
+  await expect(page.locator('#runner')).toHaveValue('codex');
+  await page.locator('#work').evaluate(b => { b.click(); b.click(); });
+  await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref: second, runner: 'codex' }]);
+  // A reload keeps the pairing for this tab, so the next task needs no new terminal command.
+  await page.reload();
+  await page.locator('#project-rows ' + start).click();
+  await expect(page.locator('#work')).toBeEnabled();
 });
 
 test('paired consent starts once and waits for GitHub evidence', async ({ page, board }) => {
@@ -120,7 +134,7 @@ test('missing vendor assets preserve preview and literal search', async ({ page,
   await expect(page.locator('#task-tip')).toHaveAttribute('data-positioner', 'fallback');
   await page.keyboard.press('Escape');
   await page.locator('#project-rows ' + start).click();
-  await expect(page.locator('#cmd')).toContainText('--task ' + second);
+  await expect(page.locator('#preview-request')).toContainText('--task ' + second);
   expect(board.launches).toEqual([]);
 });
 
@@ -169,7 +183,7 @@ test('Copy and Contribute use the same task without starting a run', async ({ pa
   await expect(page.locator('#ai-status')).toContainText('Copied');
   expect(await page.evaluate(() => window.lastCopy)).toContain('--task ' + second);
   await page.locator('#project-rows ' + start).click();
-  await expect(page.locator('#cmd')).toContainText('--task ' + second);
+  await expect(page.locator('#preview-request')).toContainText('--task ' + second);
   expect(board.launches).toEqual([]);
 });
 
@@ -258,7 +272,7 @@ for (const size of [62, 1200]) {
     await page.keyboard.press('End');
     await expect(page.locator('#piece-title')).toHaveText('Item ' + (size - 2));
     await page.locator('#task-tip [data-task]').click();
-    await expect(page.locator('#cmd')).toContainText('--task core/item-' + (size - 2));
+    await expect(page.locator('#preview-request')).toContainText('--task core/item-' + (size - 2));
     expect(board.launches).toEqual([]);
   });
 }
@@ -275,7 +289,7 @@ test('inline project cards filter with the row and open the exact chosen task', 
   await expect(drawer).toBeHidden();
   await page.locator('#project-search').clear();
   await drawer.locator('[data-view-task="core/third"]').click();
-  await expect(page.locator('#cmd')).toContainText('--task core/third');
+  await expect(page.locator('#preview-request')).toContainText('--task core/third');
   expect(board.launches).toEqual([]);
 });
 
