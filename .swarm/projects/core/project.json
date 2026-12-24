@@ -46,6 +46,8 @@
           "src/review.mjs",
           "src/merge.mjs",
           "src/quorum.mjs",
+          "src/review-policy.mjs",
+          "src/review-status.mjs",
           "src/project.mjs",
           "src/repo.mjs",
           "src/open.mjs",

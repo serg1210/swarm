@@ -30,6 +30,7 @@ import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, needsNoReview, withdrawIfRejected } from './merge.mjs';
 import { recheck } from './recover.mjs';
 import { ownerMayApprove } from './quorum.mjs';
+import { reviewStatus } from './review-status.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
@@ -140,6 +141,7 @@ ${c.bold('Maintainer')}
   swarm digest [--out <file>]                    Markdown digest of the last 24 hours: merges, versions, who
   swarm practices --base <sha> [--head <sha>] [--json]   check a signed submission against npm
   swarm ci --base <sha> [--registry public|off]  verify a PR, optionally checking public npm metadata
+  swarm review-status targets | <pr number>      publish the swarm-review status from a default-branch checkout (CI)
 
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
@@ -1661,6 +1663,11 @@ const commands = {
     }
     const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task }, fetchRegistry);
     printPractices(check.task.ref, findings, args.json);
+  },
+
+  // Run by the swarm-review workflow in a checkout of the default branch, never of a pull request.
+  async 'review-status'(args) {
+    await reviewStatus(args._[0], path.resolve(args.cwd || '.'));
   },
 
   async ci(args) {
