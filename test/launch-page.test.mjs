@@ -601,6 +601,31 @@ test('older project proposals remain discoverable after the first 300 open Swarm
   assert.equal(tab.get('community-more').hidden,true);
 });
 
+test('a connected computer starts each chosen task with one click and stays paired', async () => {
+  const data = base();
+  data.projects[0].tasks.push({ ref: 'core/next', state: 'open', title: 'Next', size: 'S' });
+  const launches = [];
+  const tab = await client(data, async (url, opts) => {
+    if (url !== 'http://127.0.0.1:53001/start') return response([]);
+    launches.push(JSON.parse(opts.body));
+    return response({ login: 'helper' }, 202);
+  }, { url: home + '?runner=codex#device=53001.' + 'b'.repeat(64) });
+  assert.equal(tab.location.href, home + '?runner=codex'); // the private part never stays in the address
+  for (const ref of ['core/fix', 'core/next']) {
+    Object.assign(tab.S, { selected: 'serg1210/swarm#core', pickedRef: ref, layer: 'Contribute', pending: null });
+    tab.render();
+    assert.match(tab.get('dock').innerHTML, /id="work"/);
+    await Promise.all([tab.work(), tab.work()]);
+    await settle();
+  }
+  assert.deepEqual(launches, ['core/fix', 'core/next'].map(ref => ({ repo: 'serg1210/swarm', ref, runner: 'codex' })));
+  // Another runner was never checked on this computer, so it gets setup instead of a start button.
+  Object.assign(tab.S, { runner: 'claude', pickedRef: 'core/fix', pending: null });
+  tab.render();
+  assert.doesNotMatch(tab.get('dock').innerHTML, /id="work"/);
+  assert.match(tab.get('dock').innerHTML, /connect --runner claude/);
+});
+
 test('paired external previews, claims and fork PRs stay separate from the same local task and PR number', async () => {
   const repo = 'org/app', ref = 'core/fix', local = 'serg1210/swarm';
   const data = base();
@@ -642,7 +667,7 @@ test('paired external previews, claims and fork PRs stay separate from the same 
     const tab = await open(query, runner);
     assert.equal(tab.S.selected, repo + '#core');
     assert.match(tab.get('first-task').innerHTML, /first --repo org\/app --task core\/fix/);
-    assert.ok(tab.get('dock').innerHTML.includes('connect --repo org/app --task core/fix --runner ' + runner));
+    assert.ok(tab.get('dock').innerHTML.includes('connect --runner ' + runner));
     await Promise.all([tab.work(), tab.work()]);
     await settle();
     assert.deepEqual(launches.splice(0), [{ repo, ref, runner }]);

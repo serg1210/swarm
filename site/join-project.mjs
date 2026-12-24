@@ -8,9 +8,10 @@ export async function contribute(saved, rows, authorized, launch) {
   return launch({ ...target, authorized });
 }
 
-// A short-lived, one-task pairing supplied by the local CLI, never a URL from the page.
+// A pairing supplied by the local CLI, never a URL from the page: #pair is short-lived and covers
+// one task, #device lasts while `swarm connect --runner` keeps running and covers any listed task.
 export function pairedLauncher(fragment, request, accepted, gone = () => {}) {
-  const match = /^#pair=(\d{4,5})\.([a-f0-9]{64})$/.exec(fragment);
+  const match = /^#(?:pair|device)=(\d{4,5})\.([a-f0-9]{64})$/.exec(fragment);
   if (!match || Number(match[1]) > 65535 || Number(match[1]) < 1024) return null;
   return makeLauncher(async choice => {
     let r;
@@ -37,19 +38,26 @@ export function pairedLauncher(fragment, request, accepted, gone = () => {}) {
 
 const PAIR_KEY = 'serg1210/swarm/pair/v1';
 const PAIR_MS = 600000; // the CLI's pairing lifetime; the link was printed before this page saw it
+const DEVICE_MS = 8 * 3600000; // how long `swarm connect --runner` listens without a task
+const isDevice = hash => hash.startsWith('#device=');
+const paired = (hash, search, at) => isDevice(hash)
+  ? { hash, until: at + DEVICE_MS, device: true, runner: new URLSearchParams(search).get('runner') }
+  : { hash, until: at + PAIR_MS };
 
 // Keep an unused pairing for this tab only, so a reload of the same task link does not lose it.
+// A device pairing follows the tab to any task.
 export function pairFragment(store, hash, search, now) {
-  if (typeof hash === 'string' && hash.startsWith('#pair=')) {
+  if (typeof hash === 'string' && /^#(?:pair|device)=/.test(hash)) {
     try { store.setItem(PAIR_KEY, JSON.stringify({ hash, search, at: now })); } catch {}
-    return { hash, until: now + PAIR_MS };
+    return paired(hash, search, now);
   }
   try {
     const saved = JSON.parse(store.getItem(PAIR_KEY));
     if (!saved) return null;
-    const live = typeof saved.hash === 'string' && Number.isSafeInteger(saved.at) && saved.at <= now && now < saved.at + PAIR_MS;
+    const live = typeof saved.hash === 'string' && Number.isSafeInteger(saved.at) && saved.at <= now &&
+      now < saved.at + (isDevice(saved.hash) ? DEVICE_MS : PAIR_MS);
     if (!live) store.removeItem(PAIR_KEY);
-    else if (saved.search === search) return { hash: saved.hash, until: saved.at + PAIR_MS };
+    else if (isDevice(saved.hash) || saved.search === search) return paired(saved.hash, saved.search, saved.at);
   } catch {}
   return null;
 }

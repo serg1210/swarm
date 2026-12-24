@@ -40,6 +40,25 @@ resyncs and stops if any of them changed, the task is taken, the quota check fai
 the sandbox is missing or GitHub access fails. Otherwise it makes one normal attempt
 with the usual verification, signing and review.
 
+## One click from the project page
+
+Run this once on the computer that has your AI and the GitHub CLI signed in.
+Use `codex` or `opencode` in place of `claude` as needed.
+
+```sh
+npx github:serg1210/swarm connect --runner claude
+```
+
+Open the private link it prints, in a browser on the same computer. While the
+terminal stays open, for up to 8 hours, every open task on the page shows
+**Agree and start this task**. Each click starts one attempt. A click while a run
+is still going is refused, so try again when the terminal says it is ready. Before each start your computer checks that the
+project is still listed, the task is still open and your quota allows it.
+The page remembers the pairing in that browser tab only, for the runner you named.
+Anyone who can open the link on this computer can start tasks, so keep it private.
+Ctrl+C disconnects. To pair for a single task with a terminal preview first, add
+`--repo owner/name --task project/task`; that link works once, for 10 minutes.
+
 Swarm checks sign-in before pairing and again at start. It checks Codex limits
 both times. It checks recent local limits and asks the Codex CLI for current
 account limits without starting a turn. A refusal from either stops the start.

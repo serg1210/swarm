@@ -22,7 +22,7 @@ import { proposeIssueTask, rankIssues, canDraft, draftSlotAvailable } from './is
 import { supply, sourceIssues } from './refill-queue.mjs';
 import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
-import { pairTask } from './connect.mjs';
+import { pairTask, pairDevice } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
 import { pickTask, checkTier } from './pick.mjs';
 import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, medianUnitCost, parseBoostAmount } from './boost.mjs';
@@ -50,7 +50,7 @@ import { deliveredNotices } from './ship-notice.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 import { previewAdoption, renderAdoption } from './adopt.mjs';
-import { adoptionKit } from './adopt-kit.mjs';
+import { adoptionKit, setupPull, openSetupPull } from './adopt-kit.mjs';
 import { roadmap, milestoneLine, versionFocus } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
@@ -64,13 +64,14 @@ import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
   swarm supply [--json]
-  swarm connect --repo owner/name --task project/task --runner ${guidedNames.join('|')}
+  swarm connect --runner ${guidedNames.join('|')}      pair this computer with the project page: any open task then starts with one click
+  swarm connect --repo owner/name --task project/task --runner <name>   pair for one task only
   swarm first [--repo <repo>] [--project <id>] [--task <project/task>] [--runner <name>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -110,6 +111,8 @@ ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
   swarm adopt <owner/name|https://github.com/owner/name> [--json]
                                                  preview issues and checks before setting up a public project
+  swarm adopt <repo> --open-pr                   open a draft setup pull request in your repository:
+                                                 the project file, draft tasks from those issues and a checklist
   swarm adopt <repo> --plan FILE --json          print proposed setup files and a PR checklist
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
@@ -794,25 +797,41 @@ const commands = {
 
   async connect(args) {
     const { repo, task, runner } = args;
-    const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
-    if (!entry || !guidedNames.includes(runner)) {
-      throw Error('Choose a listed project, a task and an installed runner from the project page.');
+    const listed = catalogEntries(registryFile());
+    const entryFor = (repo, task) => validTask(task) && listed.find(e => e.repo === repo && e.project === task.split('/')[0]);
+    const device = repo === undefined && task === undefined;
+    if (!guidedNames.includes(runner) || (!device && !entryFor(repo, task))) {
+      throw Error(runner ? 'Choose a listed project, a task and an installed runner from the project page.'
+        : 'Use swarm connect --runner ' + guidedNames.join('|') + ' [--repo owner/name --task project/task]');
     }
     await guidedPreflight(getRunner(runner), loadConfig(), { connecting: true });
-    const { mirror, board, available } = await inspectBoard(repo);
-    const checkTarget = async () => {
-      const meta = await board.api('GET', board.repoPath);
-      if (!currentRepository(entry, meta)) throw Error('The listed repository changed or is unavailable. Check the project page again.');
+    if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
+    const checkTarget = async (board, repo, ref) => {
+      if (!currentRepository(entryFor(repo, ref), await board.api('GET', board.repoPath))) {
+        throw Error('The listed repository changed or is unavailable. Check the project page again.');
+      }
     };
-    await checkTarget();
+    if (device) {
+      const login = await new GitHubBoard({ repo: listed[0].repo }).login();
+      const pair = await pairDevice({ runner, login, listed: c => Boolean(entryFor(c.repo.toLowerCase(), c.ref)) }, async choice => {
+        step('Starting ' + choice.ref + ' in ' + choice.repo);
+        const repo = choice.repo.toLowerCase();
+        const { mirror, board } = await inspectBoard(repo);
+        await checkTarget(board, repo, choice.ref);
+        await commands.first({ _: [], repo, task: choice.ref, runner, start: mirror.base });
+        log('Ready for the next task. Ctrl+C disconnects this computer.');
+      });
+      log('Open this private link on this computer. Do not share it. Keep this terminal open: for 8 hours, any open task on the page starts with one click. Ctrl+C disconnects.');
+      return log(pair.url);
+    }
+    const { mirror, board, available } = await inspectBoard(repo);
+    await checkTarget(board, repo, task);
     const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
     if (preview.start) preview.start += ' --runner ' + runner;
     log(renderFirst(preview));
     if (!preview.task) return;
-    if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
-    const login = await board.login();
-    const pair = await pairTask({ repo, ref: task, runner, login }, async () => {
-      await checkTarget();
+    const pair = await pairTask({ repo, ref: task, runner, login: await board.login() }, async () => {
+      await checkTarget(board, repo, task);
       await commands.first({ _: [], repo, task, runner, start: preview.base });
     });
     log('Open this private link on this computer within 10 minutes. Do not share it. Ctrl+C cancels pairing.');
@@ -1045,9 +1064,9 @@ const commands = {
 
   async adopt(args) {
     const setup = args.plan !== undefined;
-    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan'].includes(k)) ||
-        (setup && (!args.json || !args.plan || args.plan.startsWith('--')))) {
-      throw new Error('Use swarm adopt <repo> [--json] or swarm adopt <repo> --plan FILE --json');
+    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan', 'open-pr'].includes(k)) ||
+        (setup && (!args.json || !args.plan || args.plan.startsWith('--') || args['open-pr']))) {
+      throw new Error('Use swarm adopt <repo> [--json], swarm adopt <repo> --open-pr or swarm adopt <repo> --plan FILE --json');
     }
     let plan;
     if (setup) {
@@ -1058,6 +1077,14 @@ const commands = {
     }
     const preview = await previewAdoption(args._[0]);
     if (setup) return log(JSON.stringify(adoptionKit(preview, plan), null, 2));
+    if (args['open-pr']) {
+      const api = (...call) => new GitHubBoard({ repo: preview.repo }).api(...call);
+      const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha);
+      const url = await openSetupPull(kit, api);
+      if (args.json) return log(JSON.stringify({ url, files: Object.keys(kit.files) }, null, 2));
+      ok('Draft setup pull request opened: ' + url);
+      return log('It adds ' + Object.keys(kit.files).length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
+    }
     log(args.json ? JSON.stringify(preview, null, 2) : renderAdoption(preview));
   },
 

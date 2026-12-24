@@ -395,7 +395,7 @@ function join(p, picked, runner, paired, result) {
     const fallback = reviewLink(p, true) || '<a href="' + base + '/blob/main/docs/ADOPTING.md">Add a task</a>';
     return '<p class="pad">No open task right now. ' + fallback + ' or find a small bug, missing test or refactor to suggest.</p>';
   }
-  const command = `npx github:${repo} connect --repo ${destination} --task ${next.ref} --runner ${runner}`;
+  const command = `npx github:${repo} connect --runner ${runner}`;
   const address = new URL(taskLink(destination, next.ref), 'https://serg1210.github.io/swarm/');
   if (runner !== 'claude') address.searchParams.set('runner', runner);
   const link = address.href;
@@ -405,7 +405,7 @@ function join(p, picked, runner, paired, result) {
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
     ${paired && p.availabilityKnown === false ? '<p class="small">Your computer checks availability before starting.</p>' : ''}
     <details${paired ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>
-      <p class="small">Sign in to GitHub CLI and your AI on a computer. Run this in Terminal, review the preview and open the private link it prints within 10 minutes. Allow local network access if prompted.</p>
+      <p class="small">Sign in to GitHub CLI and your AI on a computer. Run this once in Terminal and open the private link it prints. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if prompted.</p>
       <div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn copy" type="button" data-copy="cmd">Copy</button></div>
       <div class="ov-actions"><button type="button" class="btn quiet sm" data-copy="preview-request">Copy AI preview request</button>
         <button type="button" class="btn quiet sm" data-copy="desktop-link">Copy desktop link</button>
