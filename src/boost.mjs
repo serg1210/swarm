@@ -93,6 +93,7 @@ export function parseBoostUsd(value) {
   if (!Number.isFinite(n) || n <= 0) throw new RangeError(`--usd needs an amount in dollars above zero, for example --usd 5${value === undefined ? '' : ` (got "${value}")`}.`);
   if (n < BOOST_MIN_USD) throw new RangeError(`--usd needs at least $${BOOST_MIN_USD.toFixed(2)}, the least one run starts with (got "${value}").`);
   if (n > BOOST_MAX_USD) throw new RangeError(`A boost with an amount spends at most $${BOOST_MAX_USD} at a time; ask for $${BOOST_MAX_USD} or less, or use --unlimited to run until your plan stops it.`);
+  if (/\.\d{3}/.test(String(value))) throw new RangeError('--usd must use dollars and cents (at most two decimal places).');
   return n;
 }
 
