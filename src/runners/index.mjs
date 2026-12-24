@@ -53,11 +53,12 @@ export function splitLogins(logins) {
 /** One sentence naming each signed-out CLI and its fix, to end an error with; empty when there is none. */
 export const signInHint = (signedOut) => signedOut.map((s) => ` ${s.name} is signed out: run ${s.fix}.`).join('');
 
-/** Doctor's lines about the agent CLIs. A signed-out one is a problem only when nothing else can do the work. */
+/**
+ * Doctor's lines about the agent CLIs. A signed-out one fails the check only when nothing else can
+ * do the work; otherwise it is named, with its fix, beside the ones that can.
+ */
 export function loginChecks(logins) {
   const { usable, signedOut } = splitLogins(logins);
-  return [
-    ...(usable.length || !signedOut.length ? [{ ok: usable.length > 0, problem: !usable.length, label: `agent CLI: ${usable.join(', ') || 'none'}`, detail: `${agentNames.join(', ')}, signed in with your own plan or key` }] : []),
-    ...signedOut.map((s) => ({ ok: false, problem: !usable.length, label: `agent CLI: ${s.name} is signed out`, detail: `run: ${s.fix}` })),
-  ];
+  if (!usable.length && signedOut.length) return signedOut.map((s) => ({ ok: false, label: `agent CLI: ${s.name} is signed out`, detail: `run: ${s.fix}` }));
+  return [{ ok: usable.length > 0, label: `agent CLI: ${usable.join(', ') || 'none'}`, detail: signInHint(signedOut).trim() || `${agentNames.join(', ')}, signed in with your own plan or key` }];
 }

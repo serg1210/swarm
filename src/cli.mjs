@@ -944,7 +944,7 @@ const commands = {
       check(gh && auth.code === 0, 'gh logged in', 'needed for GitHub-hosted projects');
     }
     // Installed is not enough: a signed-out CLI starts no agent. Asking costs no request.
-    for (const c of loginChecks(await runnerLogins())) (c.problem ? check : line)(c.ok, c.label, c.detail);
+    for (const c of loginChecks(await runnerLogins())) check(c.ok, c.label, c.detail);
     try {
       const mode = await pickSandbox({});
       // A cloud session's VM is the sandbox: there is nothing inside it to isolate from, so the

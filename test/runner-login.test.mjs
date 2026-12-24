@@ -48,11 +48,10 @@ test('a CLI is signed out only when it says so; anything else leaves it usable',
     assert.equal(await claude.loggedIn(env({ FAKE_CLAUDE: 'out', [key]: '1' })), null, key);
   }
   assert.equal(await codex.loggedIn(env({ FAKE_CODEX: 'out', OPENAI_API_KEY: 'k' })), null);
-  // So does a provider of the volunteer's own: `codex login status` knows only the ChatGPT login.
-  const own = path.join(tmp, 'codex-home');
-  fs.mkdirSync(own);
-  fs.writeFileSync(path.join(own, 'config.toml'), 'model = "x"\nmodel_provider = "mine"\n');
-  assert.equal(await codex.loggedIn(env({ FAKE_CODEX: 'out', CODEX_HOME: own })), null);
+  assert.equal(await codex.loggedIn(env({ FAKE_CODEX: 'out', CODEX_API_KEY: 'k' })), null);
+  // A cloud session is never called signed out: its login may not be visible to a child process.
+  assert.equal(await claude.loggedIn(env({ FAKE_CLAUDE: 'out', CLAUDE_CODE_REMOTE: 'true' })), null);
+  assert.equal(await claude.loggedIn(env({ FAKE_CLAUDE: 'out', CLAUDE_CODE_REMOTE: 'false' })), false);
 });
 
 test('signed-out CLIs are named with their fix, and only they are held back', () => {
@@ -65,12 +64,11 @@ test('signed-out CLIs are named with their fix, and only they are held back', ()
 
 test('doctor fails over a signed-out CLI only when nothing else can do the work', () => {
   const out = { name: 'claude', loggedIn: false, fix: 'claude auth login' };
-  const line = { ok: false, label: 'agent CLI: claude is signed out', detail: 'run: claude auth login' };
-  const [usable, named] = loginChecks([out, { name: 'codex', loggedIn: true }]);
-  assert.deepEqual([usable.ok, usable.problem, usable.label], [true, false, 'agent CLI: codex']);
-  assert.deepEqual(named, { ...line, problem: false });
-  assert.deepEqual(loginChecks([out]), [{ ...line, problem: true }]);
-  assert.deepEqual(loginChecks([]).map((c) => [c.ok, c.problem, c.label]), [[false, true, 'agent CLI: none']]);
+  // Something else can run: one passing line, which still names the sign-in.
+  assert.deepEqual(loginChecks([out, { name: 'codex', loggedIn: true }]), [{ ok: true, label: 'agent CLI: codex', detail: 'claude is signed out: run claude auth login.' }]);
+  assert.deepEqual(loginChecks([out]), [{ ok: false, label: 'agent CLI: claude is signed out', detail: 'run: claude auth login' }]);
+  assert.deepEqual(loginChecks([]).map((c) => [c.ok, c.label]), [[false, 'agent CLI: none']]);
+  assert.match(loginChecks([{ name: 'codex', loggedIn: null }])[0].detail, /signed in with your own plan or key$/);
 });
 
 // From here the process itself sees the stubs and the system directories (where `which` lives and no
@@ -111,15 +109,19 @@ test('a stand-in that cannot do the job still names the sign-in that would', asy
 
 test('doctor names a signed-out CLI and the command that fixes it', () => {
   // git and the shell from the system directories; the stubs come first, and no real agent CLI lives there.
-  const doctor = (claudeSays, codexSays) => {
+  // CODEX_HOME and HOME are empty, so nothing of the developer's own setup is read.
+  const doctor = (claudeSays, codexSays, extra = {}) => {
     const r = spawnSync(process.execPath, [BIN, 'doctor', '--json', '--repo', path.join(tmp, 'missing.git')], {
-      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: tmp, SWARM_HOME: fs.mkdtempSync(path.join(tmp, 'home-')), FAKE_CLAUDE: claudeSays, FAKE_CODEX: codexSays }, encoding: 'utf8',
+      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: tmp, SWARM_HOME: fs.mkdtempSync(path.join(tmp, 'home-')), FAKE_CLAUDE: claudeSays, FAKE_CODEX: codexSays, ...extra }, encoding: 'utf8',
     });
-    return JSON.parse(r.stdout).checks.filter((c) => c.label.startsWith('agent CLI'));
+    return JSON.parse(r.stdout).checks.filter((c) => c.label.startsWith('agent CLI')).map((c) => [c.ok, c.label, c.detail]);
   };
-  assert.deepEqual(doctor('out', 'in').map((c) => [c.ok, c.label, c.detail.replace(/^claude, .*/, '')]), [[true, 'agent CLI: codex', ''], [false, 'agent CLI: claude is signed out', 'run: claude auth login']]);
-  assert.deepEqual(doctor('out', 'out').map((c) => [c.ok, c.label, c.detail]), [[false, 'agent CLI: claude is signed out', 'run: claude auth login'], [false, 'agent CLI: codex is signed out', 'run: codex login']]);
-  assert.deepEqual(doctor('in', 'in').map((c) => [c.ok, c.label]), [[true, 'agent CLI: claude, codex']]);
+  // No line fails while something can run: a host told to stop at a failing line carries on.
+  assert.deepEqual(doctor('out', 'in'), [[true, 'agent CLI: codex', 'claude is signed out: run claude auth login.']]);
+  assert.deepEqual(doctor('out', 'out'), [[false, 'agent CLI: claude is signed out', 'run: claude auth login'], [false, 'agent CLI: codex is signed out', 'run: codex login']]);
+  assert.deepEqual(doctor('in', 'in').map(([ok, label]) => [ok, label]), [[true, 'agent CLI: claude, codex']]);
+  // In a cloud session the CLI is not started and its answer is not taken.
+  assert.deepEqual(doctor('out', 'out', { CLAUDE_CODE_REMOTE: 'true' }).map(([ok, label]) => [ok, label]), [[true, 'agent CLI: claude']]);
 });
 
 test('the connector offers only CLIs that can work, and names the others with their fix', () => {
