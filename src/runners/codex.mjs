@@ -269,12 +269,23 @@ export async function runAgent({ cwd, prompt, model, timeoutMs, readOnly }) {
   return { ...parsed, version, runner: name };
 }
 
-function readConfig() {
+function readConfig(env = process.env) {
   try {
-    return fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml'), 'utf8');
+    return fs.readFileSync(path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml'), 'utf8');
   } catch {
     return '';
   }
+}
+
+export const loginCommand = 'codex login';
+
+/** Whether the CLI is signed in: true, false, or null when that cannot be told. Costs no request. */
+export async function loggedIn(env = process.env) {
+  // A key, or a provider of the volunteer's own in config.toml, works whatever the login says.
+  if (env.OPENAI_API_KEY || env.CODEX_API_KEY || /^\s*model_provider\s*=/m.test(readConfig(env))) return null;
+  const res = await run('codex', ['login', 'status'], { env, timeoutMs: 15_000 });
+  const said = res.stdout + res.stderr;
+  return /\bnot logged in\b/i.test(said) ? false : /\blogged in\b/i.test(said) ? true : null;
 }
 
 export async function probeQuota({ guided = false, checkLocal } = {}) {
