@@ -4,6 +4,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson } from '../src/util.mjs';
 import { signDoc, verifyDoc, fingerprint } from '../src/identity.mjs';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { checkPolicy, describeFailure, tapFailures, asTap, runVerify } from '../src/verify.mjs';
@@ -396,8 +397,8 @@ test('a failed step names its failing tests however the step starts node --test,
   const refusal = "TypeError [ERR_INVALID_ARG_VALUE]: The argument '--test-reporter' must match";
   file('once.mjs', "import fs from 'node:fs';\ntest('fails once', () => { if (fs.existsSync('ran')) return;\n" +
     "  fs.writeFileSync('ran', ''); process.stderr.write(" + JSON.stringify(refusal + '\n') + "); assert.fail('first run'); });");
-  // (the experimental spelling, which Node 22 knows too; an older Node has no such mode to test)
-  if (process.allowedNodeEnvironmentFlags.has('--experimental-test-isolation')) {
+  // (the experimental spelling, which Node 22 knows too; a Node that refuses it has no such mode to test)
+  if (spawnSync('node', ['--experimental-test-isolation=none', '-e', '0']).status === 0) {
     const once = await verify('node --test --experimental-test-isolation=none once.mjs');
     assert.equal(once.exit, 1);
     assert.match(once.failures, /^not ok 1 - fails once/);
