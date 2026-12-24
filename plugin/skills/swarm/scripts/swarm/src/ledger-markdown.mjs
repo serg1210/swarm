@@ -3,8 +3,9 @@ import { fmtUsd } from './util.mjs';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-// A handle is user-chosen text: keep it on one line and inside its table cell.
-const cell = (s) => String(s).replace(/\s+/g, ' ').replace(/\|/g, '\\|');
+// A handle is user-chosen text: keep it on one line and inside its table cell,
+// and backslash-escape Markdown so it renders as typed rather than as links or emphasis.
+const cell = (s) => String(s).replace(/\s+/g, ' ').replace(/[\\`*_[\]<>|]/g, '\\$&');
 
 export function ledgerMarkdown(board) {
   if (!board.workers.length) return 'No merged receipts yet.\n';

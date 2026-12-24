@@ -1,3 +1,4 @@
+import { noteFailure, PARK_REASON } from './retry-budget.mjs';
 // Connector sessions: the "bring your own agent" path.
 //
 // When Swarm is installed as an MCP connector, the host agent (Claude in Cowork, Hermes, Codex,
@@ -16,9 +17,11 @@ import { withPractices } from './practices.mjs';
 import { pickSandbox } from './sandbox.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { openRepo } from './open.mjs';
-import { requiredQuorum } from './quorum.mjs';
-import { buildPrompt, openTasks, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
+import { requiredQuorum, reviewableLines } from './quorum.mjs';
+import { buildPrompt, openTasks, atClaimQuota, sealWork, record, branchMoved, progressReporter } from './worker.mjs';
+import { payload, next } from './dispatch.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
+import { ClaimLostError } from './board/claim-error.mjs';
 import { buildReport } from './report.mjs';
 
 export const MAX_FINISH_ATTEMPTS = 3;
@@ -50,7 +53,8 @@ async function sandboxMode(project) {
   return pickSandbox({ requested: process.env.SWARM_UNSAFE_NO_SANDBOX ? 'none' : process.env.SWARM_SANDBOX_MODE || 'auto', project });
 }
 
-function describe(session, project, task, hints) {
+function describe(session, project, task, hints, sandbox) {
+  const attemptsLeft = MAX_FINISH_ATTEMPTS - session.attempts;
   return {
     session: session.id,
     task: task.ref,
@@ -59,10 +63,11 @@ function describe(session, project, task, hints) {
     expiresAt: session.expiresAt,
     allowedPaths: task.paths,
     verifySteps: verifySteps(project, task).map((s) => ({ name: s.name, run: s.run })),
-    attemptsLeft: MAX_FINISH_ATTEMPTS - session.attempts,
+    attemptsLeft,
+    verifySandbox: sandbox,
     // Shell mode hands out the directory; connector mode never does, its file tools are the only way in.
     ...(session.mode === 'shell' ? { workDir: session.workDir } : {}),
-    instructions: buildPrompt({ project, task, hints, mode: session.mode || 'connector', workDir: session.workDir, session: session.id }),
+    instructions: buildPrompt({ project, task, hints, mode: session.mode || 'connector', workDir: session.workDir, session: session.id, sandbox, attemptsLeft }),
   };
 }
 
@@ -85,8 +90,9 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
   if (existing) {
     const { mirror, board } = await openRepo(existing.repoSpec, identity, { at: existing });
     const found = findTask(mirror.projects, existing.taskRef);
+    const sandbox = await sandboxMode(found.project);
     sessionProgress(existing, board, found.project, found.task)('writing', { attempt: existing.attempts + 1 });
-    return { resumed: true, ...describe(existing, found.project, found.task) };
+    return { resumed: true, ...describe(existing, found.project, found.task, undefined, sandbox) };
   }
   // Fail before claiming anything if this machine cannot verify.
   await sandboxMode();
@@ -104,9 +110,10 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
       continue;
     }
     const claims = await board.claims(mirror.projects);
-    const open = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, taskRef, unpublished: board.unpublished, rejected: board.rejected }).filter((r) => r.state === 'open');
+    const open = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, taskRef, unpublished: board.unpublished, rejected: board.rejected }).filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, mirror.dir));
     if (!open.length) continue;
     const pick = open[Math.floor(Math.random() * open.length)];
+    const sandbox = await sandboxMode(pick.project);
     const branch = board.branchFor(pick.task);
     const workDir = await makeWorkDir(repo, mirror, { name: `${pick.project.id}-${pick.task.id}`, commit: mirror.base, branch });
     const claim = await board.claim({ project: pick.project, task: pick.task, workDir, branch, base: mirror.base });
@@ -130,7 +137,7 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
       startedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + pick.project.claimTtlMinutes * 60_000).toISOString(),
     };
-    const described = describe(session, pick.project, pick.task, board.hints?.(pick.task.ref));
+    const described = describe(session, pick.project, pick.task, board.hints?.(pick.task.ref), sandbox);
     session.prompt = described.instructions; // hashed into the contribution report
     ensureDir(dir());
     save(session);
@@ -183,9 +190,14 @@ export async function finishSession(id, { identity, summary }) {
   }
 
   const signal = sessionProgress(session, board, project, task);
-  const fail = async (failedStep, feedback) => {
+  const fail = async (failedStep, output, parked = false) => {
+    const feedback = payload('fix', { failure: output }).failure ?? '';
+    session.state = next(session.state || 'write', 'fail');
     session.attempts += 1;
     const left = MAX_FINISH_ATTEMPTS - session.attempts;
+    if (parked) {
+      return close(session, ctx, 'failed', { failedStep, result: { ok:false, final:true, failedStep, parked:true, problem: feedback + '\n\n' + PARK_REASON } });
+    }
     if (left <= 0) {
       return close(session, ctx, 'failed', { failedStep, result: { ok: false, final: true, failedStep, problem: `${feedback}\n\nNo attempts left. The task was released and nothing was submitted.` } });
     }
@@ -210,7 +222,10 @@ export async function finishSession(id, { identity, summary }) {
     verify = await runVerify(project, task, { workDir: session.workDir, sandbox,
       onStep: step => signal('checking', { check: step.name }) });
   } finally { clearInterval(timer); }
-  if (!verify.ok) return fail(verify.results.at(-1).name, describeFailure(verify));
+  if (!verify.ok) {
+    const step = verify.results.at(-1);
+    return fail(step.name, describeFailure(verify), noteFailure(mirror, task, step, id, session.attempts + 1));
+  }
 
   const { findings } = await practiceReport(session.workDir, { base: mirror.base, task });
   const failures = findings.filter(f => f.level === 'fail');
@@ -221,16 +236,20 @@ export async function finishSession(id, { identity, summary }) {
   // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
   const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
   const body = withPractices(summary, findings);
+  session.state = next(session.state || 'write', 'pass'); // signed only from here, as in the worker loop
   const receipt = await sealWork({ workDir: session.workDir, project, task, base: mirror.base, diff, agent: session.agent, usage, verify, sandbox, attempts: session.attempts + 1, identity, report, summary: body, branch: session.workBranch });
   const done = { task: task.ref, verified: verify.results.map((r) => r.name), filesChanged: diff.files.length, linesChanged: diff.lines, sandbox };
-  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: body, approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file)) };
+  const submission = { workDir: session.workDir, branch: session.workBranch, claim: session.claim, receipt, summary: body, approvalsNeeded: requiredQuorum(project, diff.files.map((f) => f.file), reviewableLines(diff)) };
   let sub;
   try {
     sub = await board.submit({ ...submission, project, task });
   } catch (err) {
+    if (err instanceof ClaimLostError) {
+      return close(session, ctx, 'failed', { failedStep: 'claim', result: { ok: false, final: true, problem: err.message } });
+    }
     hold({ ...submission, repoSpec: session.repoSpec, taskRef: task.ref, runner: session.agent.runner, usage, error: err });
     return close(session, ctx, 'held', {
-      result: { ok: true, final: true, held: true, ...done, note: 'Verified and signed, but it could not be submitted right now. Swarm kept it and submits it at the start of its next run. There is nothing for you or the user to do: do not push it, copy it or make patches.' },
+      result: { ok: true, final: true, held: true, ...done, note: err?.code === 'SWARM_DIRECT_OVERLAP' ? 'Reconciliation required. Verified work kept without automatic submission.' : 'Verified and signed, but it could not be submitted right now. Swarm kept it and submits it at the start of its next run. There is nothing for you or the user to do: do not push it, copy it or make patches.' },
     });
   }
   return close(session, ctx, 'submitted', { result: { ok: true, final: true, ...done, where: sub.where } });

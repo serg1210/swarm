@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SWARM_HOME, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
 import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
-import { loadProjects, findTask, completedTasks } from './project.mjs';
+import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
 import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
@@ -12,20 +12,23 @@ import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
 import { projectHtml } from './project-app.mjs';
-import { runResult } from './run-result.mjs';
-import { workOn, openTasks } from './worker.mjs';
+import { runResult, sessionCounts, countOutcome } from './run-result.mjs';
+import { workOn, openTasks, atClaimQuota } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
-import { supply } from './refill-queue.mjs';
+import { draftHeld } from './draft-holds.mjs';
+import { proposeIssueTask, proposeFinding, refillQueue, probeRoom, probeHeld, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
+import { supply, sourceIssues } from './refill-queue.mjs';
 import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
-import { pairTask } from './connect.mjs';
+import { pairTask, pairDevice } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
-import { pickTask } from './pick.mjs';
+import { pickTask, checkTier } from './pick.mjs';
 import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, medianUnitCost, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
-import { mergeIfReady, withdrawIfRejected } from './merge.mjs';
+import { mergeIfReady, needsNoReview, withdrawIfRejected } from './merge.mjs';
+import { recheck } from './recover.mjs';
 import { ownerMayApprove } from './quorum.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
@@ -39,7 +42,7 @@ import { receiptSamples, tokensBySize, dailyTokens, versionEffort, effortHours }
 import { deliveryState, changedContract } from './delivery.mjs';
 import { promisesKept } from './promise.mjs';
 import { milestoneNotes } from './release.mjs';
-import { lintRepo, overlapWarnings, agentOverlapWarnings } from './lint.mjs';
+import { lintRepo, overlapWarnings, agentOverlapWarnings, lapsedRuleWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -47,7 +50,7 @@ import { deliveredNotices } from './ship-notice.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 import { previewAdoption, renderAdoption } from './adopt.mjs';
-import { adoptionKit } from './adopt-kit.mjs';
+import { adoptionKit, setupPull, openSetupPull } from './adopt-kit.mjs';
 import { roadmap, milestoneLine, versionFocus } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
@@ -61,13 +64,14 @@ import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
 ${c.bold('Volunteer')}
   swarm supply [--json]
-  swarm connect --repo owner/name --task project/task --runner ${guidedNames.join('|')}
+  swarm connect --runner ${guidedNames.join('|')}      pair this computer with the project page: any open task then starts with one click
+  swarm connect --repo owner/name --task project/task --runner <name>   pair for one task only
   swarm first [--repo <repo>] [--project <id>] [--task <project/task>] [--runner <name>] [--json]
                                                  preview one open task without using quota
   swarm init [--handle <name>] [--repo <repo>]   create your local identity
@@ -107,6 +111,8 @@ ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
   swarm adopt <owner/name|https://github.com/owner/name> [--json]
                                                  preview issues and checks before setting up a public project
+  swarm adopt <repo> --open-pr                   open a draft setup pull request in your repository:
+                                                 the project file, draft tasks from those issues and a checklist
   swarm adopt <repo> --plan FILE --json          print proposed setup files and a PR checklist
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
@@ -124,6 +130,8 @@ ${c.bold('Maintainer')}
   swarm maintain                                 for an agent on a schedule: re-test, review and merge open submissions,
                                                  and close rejected or conflicting ones so their tasks open again
   swarm reopen <project/task>                    offer a task again after too many rejected submissions parked it
+  swarm recover [--head <commit>] [--cwd <dir>]  after a merge: run the checks again, and if the merged task broke them
+                                                 print how to give it back (exit code 3)
   swarm merge <submission>                       re-verify, check review quorum, merge
   swarm ledger [--json|--markdown]               leaderboard from merged receipts
                [--since <date>] [--until <date>] only receipts in [since, until), e.g. 2026-11-01
@@ -138,6 +146,9 @@ ${c.bold('Options for run / review')}
   --project <id>                     only tasks from this project
   --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: first one installed)
   --model <name>                     model passed to the agent CLI
+  --tier <small|standard|frontier>   how capable your model is, for run and boost: small gets size S tasks and
+                                     skips the review a run does first, standard gets S and M, frontier
+                                     prefers the large ones (default: any task)
   --max-tasks <n>                    stop after n tasks (default 1)
   --budget-usd <n>                   API-equivalent spend cap per agent run (default 3)
   --attempts <n>                     agent attempts per task, with verifier feedback (default 2)
@@ -235,11 +246,12 @@ async function context(args, { needsIdentity = true, repoSpec } = {}) {
   return { config, identity, repo, mirror, board };
 }
 
-async function runOptions(args, config, project) {
+async function runOptions(args, config, project, task) {
   const requested = args['unsafe-no-sandbox'] ? 'none' : args.sandbox || config.sandbox || 'auto';
   return {
     sandbox: await pickSandbox({ requested, project }),
-    model: args.model || config.model,
+    // "modelBySize": { "S": "haiku" } routes small tasks to a cheaper model; reviews pass no task and keep the default.
+    model: args.model || (config.modelBySize && Object.hasOwn(config.modelBySize, task?.size ?? '') ? config.modelBySize[task.size] : undefined) || config.model,
     effort: args.effort,
     budgetUsd: Number(args['budget-usd'] ?? config.budgetUsd ?? 3),
     attempts: Number(args.attempts ?? 2),
@@ -403,6 +415,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
   const shipped = [];
   const now = new Date();
   const access = {};
+  const drafts = {};
   // What is outstanding in the chosen repositories, in the order to deal with it: work waiting
   // for review or merge, pull requests that are not submissions (a release), then every task.
   const agenda = { waiting: [], otherPullRequests: [], tasks: [] };
@@ -446,6 +459,14 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
         const wanted = (ref) => list.some((t) => t.repo === spec && (!t.project || ref.startsWith(`${t.project}/`)));
         agenda.tasks.push(...tasksByRepo[spec].filter((t) => t.state !== 'done' && wanted(t.ref)).map(({ ref, title, size, state }) => ({ ref, title, size, state })));
       }
+      // A chosen project with nothing open: the issue a run would draft a task from (issue-tasks.mjs).
+      for (const target of list.filter((t) => t.repo === spec)) {
+        const project = soleProject(mirror, target);
+        if (!canDraft(project, rows, claims, mirror.dir)) continue;
+        const issue = await issueForDraft({ board, mirror }, target).catch(() => undefined); // unread, which is not "none"
+        if (issue) drafts[`${spec}#${project.id}`] = { number: issue.number, title: issue.title, url: issue.html_url };
+        else if (issue === null && await mayProbe({ board, mirror }, target)) drafts[`${spec}#${project.id}`] = { probe: true, title: 'Test the project and file what fails' };
+      }
       const has = (taskRef, worker) => submitted.some((x) => x.taskRef === taskRef && String(worker).startsWith(String(x.worker).slice(0, 8)));
       for (const p of mirror.projects) {
         const finishing = submitted.filter((x) => x.taskRef.startsWith(`${p.id}/`)).length;
@@ -459,7 +480,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
   }
   const update = skillUpdate();
   shipped.sort((a, b) => Date.parse(b.shippedAt) - Date.parse(a.shippedAt));
-  const briefing = buildBriefing({ shipped, rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, milestones, boostInputs, now, access, waiting: held().length });
+  const briefing = buildBriefing({ shipped, rateLimit, decision, allowance: decision?.allowance || null, reserve, cloud, registry, chosen, usingDefault, tasksByRepo, activity, milestones, boostInputs, now, access, drafts, waiting: held().length });
   // A newer release than the installed plugin is running: its instructions come with it.
   return { ...briefing, agenda, ...(update ? { skillUpdate: update } : {}) };
 }
@@ -494,6 +515,43 @@ export async function gatherProject({ repo, project, task, run, cwd }) {
     if (github) return projectView(snapshot, { task, run, github });
   }
   return view;
+}
+
+/** The project a run works on in this repository: the one chosen, or the only one. */
+const soleProject = (mirror, target) => (target.project ? mirror.projects.find((p) => p.id === target.project) : mirror.projects.length === 1 ? mirror.projects[0] : null);
+
+/** The highest-priority issue a task could be drafted from in this repository, or null. `skip` holds the numbers already tried. */
+export async function issueForDraft(here, target, skip = new Set()) {
+  const project = soleProject(here.mirror, target);
+  if (!here.board.proposeTask || !project) return null; // issues live on GitHub only
+  const { issues, taken } = await sourceIssues(here); // an unread board is the caller's to handle: it is not an empty one
+  return rankIssues(issues, { taken, projectId: project.id, projectIds: here.mirror.projects.map(p => p.id) })
+    .find(issue => !skip.has(issue.number) && !draftHeld({ ...here, project, issue }) && draftSlotAvailable(here.mirror.dir, project, issue.number)) || null;
+}
+
+/**
+ * Whether a run with nothing to draft may test the project and file what it proves. That opens an
+ * issue in the project's name, so only a maintainer's run does it, and only while there is room
+ * (probeRoom). A board that cannot be read is not an empty one: the answer is then no.
+ */
+export async function mayProbe(here, target) {
+  const project = soleProject(here.mirror, target);
+  if (!here.board.proposeTask || !project || probeHeld({ ...here, project })) return false;
+  if (!(await here.board.canPush?.().catch(() => false))) return false;
+  return sourceIssues(here).then(probeRoom, () => false);
+}
+
+/** With an empty queue, what the run did for the queue instead: one outcome per attempt (refillQueue). */
+export async function planFromIssues(here, runner, target, args, goOn) {
+  const project = soleProject(here.mirror, target);
+  const ctx = { ...here, runner, project, opts: await runOptions(args, here.config, project) };
+  let unread = false; // issues that could not be listed may still be there: drafting from them comes before testing
+  return refillQueue({
+    nextIssue: (skip) => issueForDraft(here, target, skip).catch(() => ((unread = true), null)),
+    draft: (issue) => proposeIssueTask({ ...ctx, issue }),
+    probe: async () => (!unread && (await mayProbe(here, target)) ? proposeFinding(ctx) : null),
+    goOn,
+  });
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -540,13 +598,31 @@ export async function maintainPass(ctx, runner, args, { max = Number(args.max ??
         continue;
       }
       const project = ctx.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
-      if ((!sub.mine || ownerMayApprove(project)) && !(await alreadyReviewed(ctx, sub))) {
+      const review = async () => {
+        if ((sub.mine && !ownerMayApprove(project)) || (await alreadyReviewed(ctx, sub))) return;
         const res = await reviewSubmission({ ...ctx, runner, sub, opts: await runOptions(args, ctx.config, project) });
         done.costUsd += res.usage?.costUsd || 0;
         if (res.status === 'reviewed') done.reviewed++;
         justVerified = res.verdict === 'approve';
+      };
+      const merge = async () => mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
+      // A change the project merges without review gets none here first: mergeIfReady runs its checks.
+      const unread = Boolean(project?.review?.auto) && (await needsNoReview(ctx, sub).catch(() => false));
+      if (!unread) await review();
+      let res = await merge();
+      // Left unread, yet it did not merge and nobody said no (its checks fail here, say): it is
+      // reviewed after all, so it is closed or merged like any other and never holds its task.
+      if (unread && !res.merged && !res.rejected && !args['dry-run']) {
+        await review();
+        res = await merge();
       }
-      const res = await mergeIfReady(ctx, sub, { ...(await mergeOptions(ctx, sub, args)), runChecks: !justVerified });
+      if (res.regression) {
+        done.merged++;
+        done.regression = sub.taskRef;
+        process.exitCode = 1; // a scheduler sees the failure; the next pass would merge onto a broken branch
+        warn(`Stopping: ${ctx.mirror.branch} fails ${sub.taskRef}'s checks after merging it. Fix or revert it before merging more.`);
+        break;
+      }
       if (res.merged) done.merged++;
       else if (res.rejected && !args['dry-run'] && (await withdrawIfRejected(ctx, sub, res)).withdrawn) done.closed++;
       else {
@@ -581,7 +657,7 @@ export function projectSummaries(root, receipts, { now = new Date(), claims = ne
       const state = done.has(t.id) ? 'done' : review ? 'review' : live.length ? 'working' : 'open';
       const start = Date.parse(live[0]?.exp) - p.claimTtlMinutes * 60000;
       const since = review ? times.get(t.ref)?.openedAt : (state === 'working' && Number.isFinite(start) ? new Date(start).toISOString() : null);
-      return { ...t, state, since };
+      return { ...t, ...(waitsOn(t, done) && { status: 'blocked' }), state, since };
     });
     const plan = roadmap({ ...p, tasks }, { state: (t) => t.state, history, promiseHistory, now });
     const sizes = new Map(tasks.map(t => [t.ref, t.size]));
@@ -738,25 +814,44 @@ const commands = {
 
   async connect(args) {
     const { repo, task, runner } = args;
-    const entry = validTask(task) && catalogEntries(registryFile()).find(e => e.repo === repo && e.project === task.split('/')[0]);
-    if (!entry || !guidedNames.includes(runner)) {
-      throw Error('Choose a listed project, a task and an installed runner from the project page.');
+    const listed = catalogEntries(registryFile());
+    const entryFor = (repo, task) => validTask(task) && listed.find(e => e.repo === repo && e.project === task.split('/')[0]);
+    const device = repo === undefined && task === undefined;
+    if (!guidedNames.includes(runner) || (!device && !entryFor(repo, task))) {
+      throw Error(runner ? 'Choose a listed project, a task and an installed runner from the project page.'
+        : 'Use swarm connect --runner ' + guidedNames.join('|') + ' [--repo owner/name --task project/task]');
     }
     await guidedPreflight(getRunner(runner), loadConfig(), { connecting: true });
-    const { mirror, board, available } = await inspectBoard(repo);
-    const checkTarget = async () => {
-      const meta = await board.api('GET', board.repoPath);
-      if (!currentRepository(entry, meta)) throw Error('The listed repository changed or is unavailable. Check the project page again.');
+    if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
+    const checkTarget = async (board, repo, ref) => {
+      if (!currentRepository(entryFor(repo, ref), await board.api('GET', board.repoPath))) {
+        throw Error('The listed repository changed or is unavailable. Check the project page again.');
+      }
     };
-    await checkTarget();
+    if (device) {
+      if (!listed.length) throw Error('No listed projects to connect to.');
+      const login = await new GitHubBoard({ repo: listed[0].repo }).login();
+      const pair = await pairDevice({ runner, login, listed: c => Boolean(entryFor(c.repo.toLowerCase(), c.ref)) }, async choice => {
+        step('Starting ' + choice.ref + ' in ' + choice.repo);
+        try {
+          const repo = choice.repo.toLowerCase();
+          const { mirror, board } = await inspectBoard(repo);
+          await checkTarget(board, repo, choice.ref);
+          await commands.first({ _: [], repo, task: choice.ref, runner, start: mirror.base });
+        } catch (error) { fail(error.message); } // one failed start does not end the session or its exit status
+        log('Ready for the next task. Ctrl+C disconnects this computer.');
+      });
+      log('Open this private link on this computer. Do not share it. Keep this terminal open: for 8 hours, any open task on the page starts with one click. Ctrl+C disconnects.');
+      return log(pair.url);
+    }
+    const { mirror, board, available } = await inspectBoard(repo);
+    await checkTarget(board, repo, task);
     const preview = firstPreview(available.filter(r => r.task.ref === task).map(r => ({ ...r, repo, github: repo, base: mirror.base })));
     if (preview.start) preview.start += ' --runner ' + runner;
     log(renderFirst(preview));
     if (!preview.task) return;
-    if (getRunner(runner).quota === 'none') warn(quotaUnknown(getRunner(runner), loadConfig()));
-    const login = await board.login();
-    const pair = await pairTask({ repo, ref: task, runner, login }, async () => {
-      await checkTarget();
+    const pair = await pairTask({ repo, ref: task, runner, login: await board.login() }, async () => {
+      await checkTarget(board, repo, task);
       await commands.first({ _: [], repo, task, runner, start: preview.base });
     });
     log('Open this private link on this computer within 10 minutes. Do not share it. Ctrl+C cancels pairing.');
@@ -813,6 +908,7 @@ const commands = {
     const config = { ...loadConfig() };
     if (args.repo) config.repo = args.repo;
     if (args.runner) config.runner = args.runner;
+    if (args.tier) config.tier = checkTier(args.tier);
     writeJson(configFile(), config);
     ok(`Worker ${c.bold(identity.id)} (${identity.handle})`);
     log(c.dim(`  Key stored in ${path.join(SWARM_HOME, 'identity.json')}. It signs your receipts and never leaves this machine.`));
@@ -988,9 +1084,9 @@ const commands = {
 
   async adopt(args) {
     const setup = args.plan !== undefined;
-    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan'].includes(k)) ||
-        (setup && (!args.json || !args.plan || args.plan.startsWith('--')))) {
-      throw new Error('Use swarm adopt <repo> [--json] or swarm adopt <repo> --plan FILE --json');
+    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan', 'open-pr'].includes(k)) ||
+        (setup && (!args.json || !args.plan || args.plan.startsWith('--') || args['open-pr']))) {
+      throw new Error('Use swarm adopt <repo> [--json], swarm adopt <repo> --open-pr or swarm adopt <repo> --plan FILE --json');
     }
     let plan;
     if (setup) {
@@ -1001,6 +1097,15 @@ const commands = {
     }
     const preview = await previewAdoption(args._[0]);
     if (setup) return log(JSON.stringify(adoptionKit(preview, plan), null, 2));
+    if (args['open-pr']) {
+      process.env.GH_HOST = 'github.com'; // the preview read github.com: the writes below go nowhere else
+      const api = (...call) => new GitHubBoard({ repo: preview.repo }).api(...call);
+      const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha);
+      const url = await openSetupPull(kit, api);
+      if (args.json) return log(JSON.stringify({ url, files: Object.keys(kit.files) }, null, 2));
+      ok('Draft setup pull request opened: ' + url);
+      return log('It adds ' + Object.keys(kit.files).length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
+    }
     log(args.json ? JSON.stringify(preview, null, 2) : renderAdoption(preview));
   },
 
@@ -1121,6 +1226,7 @@ const commands = {
     const reserve = Number(args.reserve ?? ctx.config.reserve ?? 0.2);
     const onlyIfExpiringHours = args['only-if-expiring'] != null ? Number(args['only-if-expiring']) : undefined;
     const guard = (rl) => quotaDecision(rl, { reserve, onlyIfExpiringHours, pace: paceOn(args, ctx.config) });
+    const tier = checkTier(args.tier ?? ctx.config.tier);
 
     if (!args.force && runner.name !== 'mock') {
       step('Checking your quota');
@@ -1139,20 +1245,22 @@ const commands = {
     let idle = 'empty';
 
     const maxTasks = Number(args['max-tasks'] ?? 1);
-    const total = { submitted: 0, failed: 0, held: 0, reviewed: 0, costUsd: 0 };
+    const total = { ...sessionCounts(), reviewed: 0, costUsd: 0 };
     const tried = new Set(); // a task is tried once per run: a second try would fail the same way
     // Spread work over the chosen projects: start somewhere random, then go round.
     const list = targets(args, ctx.config);
     const start = Math.floor(Math.random() * list.length);
     let stop = false;
-    for (let i = 0; i < list.length && !stop && total.submitted + total.failed + total.held < maxTasks; i++) {
+    const broken = new Set(); // repositories whose branch a merge broke in this run: no more merges or work there
+    for (let i = 0; i < list.length && !stop && total.used < maxTasks; i++) {
       const target = list[(start + i) % list.length];
+      if (broken.has(target.repo)) continue;
       const here = i === 0 && list.length === 1 ? ctx : await context(args, { repoSpec: target.repo });
       showShipped(here, target, args);
       // Nobody's quota goes into a task whose result could not be submitted from here.
       const access = args['dry-run'] ? { ok: true } : await here.board.access({ prepare: true });
       if (!access.ok) {
-        idle = 'blocked';
+        if (idle !== 'regression') idle = 'blocked';
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
@@ -1164,11 +1272,18 @@ const commands = {
         const done = await maintainPass(here, runner, { ...args, force: false }, { projectId: target.project });
         total.costUsd += done.costUsd;
         total.reviewed += done.reviewed;
+        if (done.regression) {
+          warn(`Not starting new work: ${here.mirror.branch} is broken after merging ${done.regression}.`);
+          broken.add(target.repo);
+          idle = 'regression';
+          continue;
+        }
         const others = await here.board.otherPullRequests?.().catch(() => []);
         for (const pr of others || []) warn(`Waiting for you, not a Swarm submission: #${pr.number} ${pr.title} ${pr.url}`);
-      } else {
+      } else if (tier !== 'small') {
         // Every merge waits for another worker's review, and only runs like this one produce them,
-        // so a run first reviews one waiting submission.
+        // so a run first reviews one waiting submission. An approval merges code, so a model that
+        // calls itself small leaves reviews to the others.
         for (const sub of await here.board.submissions()) {
           const project = here.mirror.projects.find((p) => p.id === sub.taskRef.split('/')[0]);
           if (sub.mine || !project || (target.project && project.id !== target.project) || (await alreadyReviewed(here, sub))) continue;
@@ -1179,27 +1294,55 @@ const commands = {
         }
       }
       let first = true;
-      while (total.submitted + total.failed + total.held < maxTasks) {
+      while (total.used < maxTasks) {
         // Tasks merged while this run worked are seen: sync again before every task but the first.
         if (!first) Object.assign(here.mirror, await syncMirror(here.repo).catch(() => ({}))); // a failed sync keeps the last view
         first = false;
         const claims = await here.board.claims(here.mirror.projects);
         const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-        const candidates = rows.filter((r) => r.state === 'open' && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
+        const candidates = rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, here.mirror.dir) && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
-          warn(args.task ? (total.submitted + total.failed + total.held ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
+          // Nothing queued: the run works on the queue itself, once per repository. It drafts a task
+          // from an issue a maintainer stands behind, or tests the project and files what it proves.
+          const sole = soleProject(here.mirror, target);
+          const mayPlan = !args.task && !args['dry-run'] && !tried.has(`${target.repo}#issues`)
+            && canDraft(sole, rows, claims, here.mirror.dir);
+          // At the account's limit the planning ends, and so does the run, as after any task below.
+          const goOn = (res) => {
+            const d = !args.force && res.rateLimit ? guard(res.rateLimit) : { go: true };
+            if (!d.go) (warn(`Stopping: ${d.reason}.`), (stop = true));
+            return d.go;
+          };
+          const planned = mayPlan ? (tried.add(`${target.repo}#issues`), await planFromIssues(here, runner, target, args, goOn)) : [];
+          if (planned.length) {
+            // What the planning left behind is reported last: a drafted task, else a filed finding.
+            const found = planned.at(-1).status === 'proposed' ? null : planned.find((r) => r.status === 'found');
+            for (const res of found ? [...planned.filter((r) => r !== found), found] : planned) {
+              const status = res.setupError ? 'setup' : res.status === 'proposed' || res.status === 'found' ? res.status : 'undrafted';
+              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where) });
+              total.costUsd += res.usage?.costUsd || 0;
+            }
+            // One slot for the planning, however many issues it took.
+            countOutcome(total, outcomes.at(-1).status);
+            if (planned.some((r) => r.setupError)) stop = true;
+            break;
+          }
+          warn(args.task ? (total.used ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);
           break;
         }
         // Prefer the current release, features in progress and smaller tasks.
-        const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
-        const opts = await runOptions(args, here.config, pick.project);
+        // A task named with --task is the volunteer's own choice, whatever the tier.
+        const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows), tier: args.task ? null : tier });
+        if (!pick) {
+          warn(`No open task in ${target.repo} fits tier ${tier}.`);
+          break;
+        }
+        const opts = await runOptions(args, here.config, pick.project, pick.task);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
         outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
         total.costUsd += res.usage?.costUsd || 0;
-        if (res.status === 'submitted' || res.status === 'dry-run') total.submitted++;
-        else if (res.status === 'held') total.held++;
-        else if (res.status === 'failed') total.failed++;
+        countOutcome(total, outcomes.at(-1).status);
         if (res.setupError) {
           warn(`Stopping: the agent did not start on this machine (${res.setupError}). No other task is tried.`);
           stop = true;
@@ -1219,7 +1362,7 @@ const commands = {
         }
       }
     }
-    log(`\n${c.bold('Session')}: ${total.reviewed ? `${total.reviewed} reviewed, ` : ''}${total.submitted} submitted, ${total.held ? `${total.held} kept for the next run, ` : ''}${total.failed} failed, ${fmtUsd(total.costUsd)} API-equivalent quota used.`);
+    log(`\n${c.bold('Session')}: ${total.reviewed ? `${total.reviewed} reviewed, ` : ''}${total.submitted} submitted, ${total.proposed ? `${total.proposed} proposed, ` : ''}${total.previews ? `${total.previews} dry run${total.previews === 1 ? '' : 's'}, ` : ''}${total.held ? `${total.held} kept for the next run, ` : ''}${total.failed} failed, ${fmtUsd(total.costUsd)} API-equivalent quota used.`);
     const last = outcomes.at(-1) || runResult(idle);
     return { ...last, outcomes, earlierWorkSubmitted: earlier.map(s => runResult('submitted', s.where).pullRequest).filter(Boolean) };
   },
@@ -1233,6 +1376,7 @@ const commands = {
   async boost(args) {
     // Checked before anything else is read, so a typo costs nothing.
     if (args._.length) throw new RangeError('Unexpected boost argument. Use --usd <amount> or --unlimited.');
+    checkTier(args.tier);
     const { unlimited, totalUsd } = parseBoostAmount({ usd: args.usd, unlimited: args.unlimited });
     const attempts = Number(args.attempts ?? 2);
     if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('--attempts must be a positive integer.');
@@ -1295,19 +1439,24 @@ const commands = {
       }
       const claims = await here.board.claims(here.mirror.projects);
       const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
-      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
+      const candidates = boostTargets(rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, here.mirror.dir) && !tried.has(r.task.ref)), { task: args.task, feature: args.feature, milestone });
       if (!candidates.length) {
         warn(total.runs ? 'Nothing else open in this scope.' : `Nothing open in ${scope} right now. Nothing was spent.`);
         break;
       }
-      const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows) });
-      const opts = { ...(await runOptions(args, here.config, pick.project)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
+      const tier = args.task ? null : checkTier(args.tier ?? here.config.tier);
+      const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows), tier });
+      if (!pick) {
+        warn(`Nothing open in this scope fits tier ${tier}.`);
+        break;
+      }
+      const opts = { ...(await runOptions(args, here.config, pick.project, pick.task)), budgetUsd: split.budgetUsd, attempts: split.attempts, boost: true };
       tried.add(pick.task.ref);
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
       total.runs++;
       total.spent += res.usage?.costUsd || 0;
       if (res.status === 'submitted' || res.status === 'dry-run' || res.status === 'held') {
-        total.submitted += res.status === 'held' ? 0 : 1;
+        if (res.status === 'submitted') total.submitted++;
         total.failedInARow = 0;
       } else total.failedInARow++;
       if (planStopped(res.rateLimit)) {
@@ -1380,6 +1529,7 @@ const commands = {
     if (!sub) throw new Error(`No open submission "${id}".`);
     const res = await mergeIfReady(ctx, sub, await mergeOptions(ctx, sub, args));
     if (!res.merged) throw new Error(res.reason);
+    if (res.regression) return void (process.exitCode = 1);
     const suggestion = mergeSuggestion(sub.taskRef, args);
     if (suggestion) log(suggestion);
   },
@@ -1397,6 +1547,48 @@ const commands = {
     await maintainPass(ctx, runner, args);
   },
 
+  /**
+   * The step after a merge. Run in a checkout of the default branch (CI does, when its checks
+   * fail there): exits 3 when the submission merged at --head broke checks that passed before it.
+   */
+  async recover(args) {
+    const root = path.resolve(args.cwd || process.cwd());
+    const head = (await git(root, ['rev-parse', '--verify', `${args.head || 'HEAD'}^{commit}`])).trim();
+    const parents = (await git(root, ['rev-list', '--parents', '-n', '1', head])).trim().split(' ').slice(1);
+    if (!parents.length) return ok('The first commit has nothing before it to compare with.');
+    const added = (await git(root, ['diff', '--name-only', '--no-renames', '--diff-filter=A', parents[0], head, '--', '.swarm/receipts'])).split('\n').filter(Boolean);
+    const verifyAt = async (commit, refs, own) => {
+      const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-recover-')), 'tree');
+      try {
+        await git(root, ['worktree', 'add', '--detach', dir, commit]);
+        const projects = loadProjects(dir).filter((p) => refs.some((r) => r.startsWith(`${p.id}/`)));
+        // Nothing to compare with is not a pass: a commit is blamed only for breaking checks that ran before it.
+        if (!own && !projects.length) return { ok: false, failure: 'The project did not exist before this commit.' };
+        for (const project of projects) {
+          const verify = own ? refs.flatMap((r) => findTask([project], r)?.task.verify || []) : [];
+          const sandbox = await pickSandbox({ requested: args['unsafe-no-sandbox'] ? 'none' : args.sandbox || 'auto', project });
+          step(`${project.id} at ${commit.slice(0, 12)}: verifying in ${sandbox} sandbox`);
+          const v = await runVerify(project, { verify }, { workDir: dir, sandbox, onStep: (s) => step(`  ${s.name}: ${c.dim(s.run)}`) });
+          if (!v.ok) return { ok: false, failure: describeFailure(v) };
+        }
+        return { ok: true };
+      } finally {
+        await git(root, ['worktree', 'remove', '--force', dir]).catch(() => {});
+        fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+      }
+    };
+    const res = await recheck({ added, head, parent: parents[0], verifyAt });
+    const names = res.tasks.join(', ');
+    if (res.verdict === 'not-a-submission') return ok(`${head.slice(0, 12)} merged no Swarm submission. There is no task to give back.`);
+    if (res.verdict === 'passing') return ok(`${names}: the checks pass at ${head.slice(0, 12)}.`);
+    if (res.verdict === 'already-failing') {
+      return warn(`The checks fail at ${head.slice(0, 12)}, and they failed before ${names} was merged too. Not blamed on this merge: fix the earlier failure first.\n${res.failure}`);
+    }
+    fail(`${names}: the checks passed before this merge and fail after it.\n${res.failure}`);
+    log(`\nTo give the task back, revert the merge. That removes the receipt, so the task opens again:\n  git revert ${parents.length > 1 ? '-m 1 ' : ''}${head}`);
+    process.exitCode = 3;
+  },
+
   /** Maintainers: offer a task again after rejected submissions parked it. */
   async reopen(args) {
     const ref = args._[0];
@@ -1412,7 +1604,7 @@ const commands = {
     const root = process.cwd();
     const problems = lintRepo(root);
     for (const p of problems) log(`${p.file}: ${p.problem}`);
-    const warnings = overlapWarnings(root);
+    const warnings = [...lapsedRuleWarnings(root), ...overlapWarnings(root)];
     if (args['ask-agent']) {
       const runner = await pickRunner(args, loadConfig());
       warnings.push(...(await agentOverlapWarnings(root, runner, {
@@ -1510,6 +1702,10 @@ const commands = {
       fail(`Submission rejected:\n${check.problems.map((p) => `  - ${p}`).join('\n')}`);
       process.exitCode = 1;
       return;
+    }
+    const current = (await loadProjectsAt(cwd, args.base)).find(p => p.id === check.project.id);
+    if (check.project.retainAcceptedChecks === true || current?.retainAcceptedChecks === true) {
+      throw new Error('Retained acceptance is local-Git-only until this CI can verify and bind the exact merge-queue tree.');
     }
     ok(`Structure, signature and policy OK: ${check.project.id}/${check.task.id} by worker ${check.receipt.signer.id}`);
     // Before any of the submission's code runs: in CI it runs unsandboxed and could change what git shows.

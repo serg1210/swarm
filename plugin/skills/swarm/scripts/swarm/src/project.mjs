@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, parseFrontmatter } from './util.mjs';
+import { isoDate } from './promise.mjs';
+import { verifyDoc } from './identity.mjs';
 
 export const SWARM_DIR = '.swarm';
 
@@ -52,7 +54,29 @@ export function loadProject(root, id) {
     if (!v.name || !v.run) throw new Error(`Project ${id}: every verify step needs "name" and "run"`);
   }
   project.tasks = loadTasks(root, project);
+  // Opt-in: only maintainers' accepted, signed receipts in this checkout activate
+  // retained checks. Commands are always read from trusted task definitions.
+  if (manifest.retainAcceptedChecks !== undefined && typeof manifest.retainAcceptedChecks !== 'boolean') {
+    throw new Error(`Project ${id}: retainAcceptedChecks must be boolean`);
+  }
+  project.retainedTaskIds = manifest.retainAcceptedChecks === true ? acceptedTaskIds(root, project) : [];
+  project.completedTaskIds = manifest.retainAcceptedChecks === true ? [...completedTasks(root, id, project.tasks)] : [];
   return project;
+}
+
+// Project rules: "rules": [{ "rule": "...", "owner": "@login", "until": "2027-03-01" }]. A rulebook
+// only grows, so each rule needs a named owner and a sunset date, and a project keeps at most
+// MAX_RULES: adding one means retiring or renewing another. Expired rules drop out by themselves.
+export const MAX_RULES = 10;
+export const MAX_RULE_DAYS = 180;
+
+/** The rules still in force today, as the prompts show them. Lint reports the ones left out. */
+export function activeRules(project, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  return (Array.isArray(project?.rules) ? project.rules : [])
+    .filter((r) => typeof r?.rule === 'string' && r.rule.trim() && typeof r.owner === 'string' && r.owner.trim() && isoDate(r.until) && r.until.length === 10 && r.until >= today)
+    .slice(0, MAX_RULES)
+    .map((r) => r.rule.trim().replace(/\s+/g, ' ').slice(0, 200));
 }
 
 /** A task can advertise a response target. It grants no review or approval rights. */
@@ -90,10 +114,13 @@ function loadTasks(root, project) {
         ...(meta.deliveredBy === 'maintainer' && { deliveredBy: 'maintainer' }),
         size: meta.size || 'M',
         paths: meta.paths || project.paths,
+        ...(typeof meta.sourceIssue === 'string' && { sourceIssue: meta.sourceIssue }),
         verify: (meta.verify || []).map((v, i) => (typeof v === 'string' ? { name: `task-${i + 1}`, run: v } : v)),
         outcome: typeof meta.outcome === 'string' && meta.outcome.trim() ? meta.outcome.trim() : null,
         feature: typeof meta.feature === 'string' && meta.feature.trim() ? meta.feature.trim() : null,
         ...reviewTarget(meta),
+        // Tasks that must be merged first: until then this one is not offered (openTasks in worker.mjs).
+        after: (Array.isArray(meta.after) ? meta.after : meta.after === undefined ? [] : [meta.after]).map(String),
         // New dependencies the task allows: true for any, else a list of package names (none by default).
         dependencies: meta.dependencies === true ? true : Array.isArray(meta.dependencies) ? meta.dependencies.filter((d) => typeof d === 'string') : [],
         body,
@@ -101,6 +128,9 @@ function loadTasks(root, project) {
       };
     });
 }
+
+/** True while a task named in `after` has not merged: `done` is the set of the project's finished task ids. */
+export const waitsOn = (task, done) => (task.after || []).some((id) => !done?.has(id));
 
 /** Maintainer work closes the queue without manufacturing a signed receipt or volunteer credit. */
 export function completedTasks(root, projectId, tasks) {
@@ -130,9 +160,50 @@ export function findTask(projects, ref) {
   return null;
 }
 
-/** All verify steps that apply to a task: project-wide steps, then the task's own. */
+// Receipts are authority-accepted only when loaded from the trusted branch
+// or pinned base, never the proposed contribution's checkout.
+function acceptedTaskIds(root, project) {
+  const dir = path.join(root, SWARM_DIR, 'receipts', project.id);
+  if (!fs.existsSync(dir)) return [];
+  const accepted = [];
+  for (const item of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!item.isDirectory()) throw new Error(`Project ${project.id}: unexpected receipt entry ${item.name}`);
+    const files = fs.readdirSync(path.join(dir, item.name), { withFileTypes: true }).filter(f => f.name.endsWith('.json'));
+    if (!files.length) continue;
+    if (!project.tasks.some(t => t.id === item.name)) throw new Error(`Project ${project.id}: accepted task ${item.name} is missing its definition`);
+    for (const file of files) {
+      const r = file.isFile() ? readJson(path.join(dir, item.name, file.name)) : null;
+      if (!r || r.kind !== 'receipt' || r.v !== 1 || r.project !== project.id || r.task !== item.name ||
+          file.name !== r.signer?.id + '.json' || !verifyDoc(r).ok ||
+          ![r.base, r.work, r.tree].every(s => typeof s === 'string' && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(s)) ||
+          !Array.isArray(r.verify) || r.verify.some(v => v?.exit !== 0 || typeof v.name !== 'string' || typeof v.run !== 'string')) {
+        throw new Error(`Project ${project.id}: invalid accepted receipt for ${item.name}`);
+      }
+    }
+    accepted.push(item.name);
+  }
+  return accepted;
+}
+
+/** Project checks, current task checks, and opted-in accepted task checks.
+ * Retained commands originate only from the task files, never receipt text.
+ * Exact duplicate commands/timeouts are covered once; different timeouts
+ * or commands sharing a display name remain distinct.
+ */
 export function verifySteps(project, task) {
-  return [...project.verify, ...task.verify];
+  const direct = [...project.verify, ...task.verify];
+  if (project.retainAcceptedChecks !== true) return direct;
+  const key = v => JSON.stringify([v.run, v.timeoutSec || 300]);
+  const seen = new Set(direct.map(key));
+  const retained = [];
+  for (const previous of project.tasks.filter(t => project.retainedTaskIds.includes(t.id))) {
+    for (const v of previous.verify) {
+      if (seen.has(key(v))) continue;
+      seen.add(key(v));
+      retained.push({ ...v, name: `retained:${previous.id}/${v.name}` });
+    }
+  }
+  return [...direct, ...retained];
 }
 
 /**

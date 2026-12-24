@@ -25,6 +25,8 @@
 import { hasProtocolReference, protocolUrl, startHere, guideBody, guideMarker, guideTitle } from '../protocol.mjs';
 import { must, run } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
+import { issueSource } from '../import-issue.mjs';
+import { waitsOn } from '../project.mjs';
 import { git } from '../verify.mjs';
 import { reportMarkdown } from '../report.mjs';
 import { REVIEW_MARK, REVIEW_SECTION, reviewDocument } from './review-comment.mjs';
@@ -39,6 +41,19 @@ const trustedGuide = row => !row.pull_request && isTrusted(row) &&
 const MARK = /<!-- swarm:(claim|release|reject|reopen|progress) ([A-Za-z0-9+/=]+) -->/;
 const WORKER_MARK = /<!-- swarm:worker ([0-9a-f]{16}) -->/;
 const encode = (doc) => Buffer.from(JSON.stringify(doc)).toString('base64');
+
+/** The task's source issue when it is an issue of this repository, else null. */
+export function sourceIssueOf(task, repo) {
+  const url = typeof task?.sourceIssue === 'string' ? task.sourceIssue : '';
+  return url.toLowerCase().startsWith(`https://github.com/${String(repo).toLowerCase()}/issues/`) && /\/issues\/[1-9]\d*$/.test(url) ? url : null;
+}
+
+// The issue branch is shared by all planners pushing to the same repository.
+// An empty expected value requires the ref to be absent, even for fast forwards.
+export async function pushDraftBranch(workDir, remote, branch) {
+  const ref = 'refs/heads/' + branch;
+  await git(workDir, ['push', '--quiet', '--force-with-lease=' + ref + ':', remote, branch + ':' + ref]);
+}
 
 /** Parse a claim or release marker out of a comment body. Returns a verified doc or null. */
 export function parseMarker(body, taskRef) {
@@ -84,7 +99,8 @@ export function resolveClaims(comments, { taskRef, ttlMinutes, now = Date.now(),
       if (steps.has(doc.failedStep)) failures[doc.failedStep] = (failures[doc.failedStep] || 0) + 1;
     } else if (doc.kind === 'reject' && c.trusted) {
       if (typeof doc.work === 'string') rejected.add(doc.work);
-      if (typeof doc.reason === 'string' && doc.reason.trim()) reason = doc.reason.trim().slice(0, REASON_MAX);
+      // The latest rejection's reason or none: an older attempt's reason says nothing about this one.
+      reason = typeof doc.reason === 'string' && doc.reason.trim() ? doc.reason.trim().slice(0, REASON_MAX) : null;
       // A worker's claim is not released when it submits, so it would otherwise hold the task
       // until it lapsed, long after the submission it stood for was closed.
       live = live.filter((x) => x.worker !== doc.worker);
@@ -329,7 +345,31 @@ export class GitHubBoard {
     return this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body });
   }
 
+  // A direct PR can appear after a worker checked in. Re-read all open pages
+  // before publishing. This advisory check cannot serialize GitHub writes.
+  async #directOverlap(task) {
+    if (!task.sourceIssue) return null;
+    const source = issueSource(task.sourceIssue);
+    if (source.repo !== this.repo.toLowerCase()) return null;
+    const pulls = await this.#pages(this.repoPath + '/pulls?state=open&per_page=100&sort=created&direction=asc');
+    for (const pr of pulls) {
+      if (pr.state === 'closed' || TITLE.exec(pr.title)?.slice(1).join('/') === task.ref) continue;
+      // Body mentions alone are not evidence of competing implementation.
+      const links = (pr.body || '').matchAll(/\b(?:refs?|fix(?:es|ed)?|close[sd]?|resolve[sd]?)\s*:?\s+(\S+)/gi);
+      const text = [pr.title, ...Array.from(links, m => m[1])].join('\n');
+      const refs = /(?:^|[\s([<{:,])(?:(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)|(?:([\w.-]+\/[\w.-]+)?#))([1-9]\d*)\b/gi;
+      for (const [, urlRepo, shortRepo, number] of text.matchAll(refs)) {
+        const repo = (urlRepo || shortRepo || source.repo).toLowerCase();
+        if (repo === source.repo && Number(number) === source.number) {
+          return { pull: pr.number, issue: source.number };
+        }
+      }
+    }
+    return null;
+  }
+
   async claim({ project, task }) {
+    if (await this.#directOverlap(task)) return null;
     const issue = this.issues.get(task.ref) || (await this.#taskIssues()).get(task.ref);
     if (!issue) return null;
     const handle = { issue, task: task.ref };
@@ -399,6 +439,13 @@ export class GitHubBoard {
   }
 
   async submit({ workDir, branch, claim, project, task, receipt, summary, approvalsNeeded }) {
+    try {
+      const overlap = await this.#directOverlap(task);
+      if (overlap) throw Error('Reconcile PR #' + overlap.pull + ' for source issue #' + overlap.issue + ' before submission.');
+    } catch (cause) {
+      throw Object.assign(new Error('Cannot clear source issue for submission. ' + cause.message, { cause }),
+        { code: 'SWARM_DIRECT_OVERLAP' });
+    }
     const { remote, owner } = await this.#pushRemote(workDir);
     await git(workDir, ['push', '--quiet', '--force', remote, `${branch}:refs/heads/${branch}`]);
     const body = [
@@ -417,11 +464,38 @@ export class GitHubBoard {
       '',
       // "Contribution report": what produced the change, as signed in the receipt.
       ...(receipt.report ? [...reportMarkdown(receipt.report, { attempts: receipt.attempts }), ''] : []),
-      `Merging needs ${approvalsNeeded ?? project.review.quorum} approval(s) from other workers' agents (\`swarm review\` or \`swarm maintain\`).`,
+      approvalsNeeded === 0
+        ? 'This project merges a small change to these paths without review, once the checks pass again on the maintainer\'s machine (`swarm maintain`).'
+        : `Merging needs ${approvalsNeeded ?? project.review.quorum} approval(s) from other workers' agents (\`swarm review\` or \`swarm maintain\`).`,
+      '',
+      `<!-- swarm:worker ${this.identity.id} -->`,
+      // A task drafted from an issue (issue-tasks.mjs) closes that issue when its fix merges.
+      ...(sourceIssueOf(task, this.repo) ? ['', `Closes ${sourceIssueOf(task, this.repo)}`] : []),
+    ].join('\n');
+    const pr = await this.api('POST', `${this.repoPath}/pulls`, { title: `[swarm] ${task.ref}: ${task.title}`, head: `${owner}:${branch}`, base: this.mirror.branch, body });
+    return { id: pr.number, where: pr.html_url };
+  }
+
+  /**
+   * Open a task drafted from an issue as a pull request. Its title is not a submission's, so no
+   * worker reviews or merges it: it waits for a maintainer, like any change to task files.
+   */
+  async proposeTask({ workDir, branch, issue, task }) {
+    const { remote, owner } = await this.#pushRemote(workDir);
+    await pushDraftBranch(workDir, remote, branch);
+    const body = [
+      `Swarm drafted this task from #${issue.number} because the queue was empty. Nothing has been fixed yet.`,
+      '',
+      `- Task \`${task.ref}\`: **${task.title}**`,
+      `- Its check (\`${task.verify.map((v) => v.run).join('`, `')}\`) fails on the current code, as it should before a fix.`,
+      '',
+      'Merging releases the task to volunteers. From then on the task and its check are protected, so the agent that fixes it cannot change what it is judged by. Edit or close this pull request if the task is wrong.',
+      '',
+      `Refs #${issue.number}`,
       '',
       `<!-- swarm:worker ${this.identity.id} -->`,
     ].join('\n');
-    const pr = await this.api('POST', `${this.repoPath}/pulls`, { title: `[swarm] ${task.ref}: ${task.title}`, head: `${owner}:${branch}`, base: this.mirror.branch, body });
+    const pr = await this.api('POST', `${this.repoPath}/pulls`, { title: `Swarm task for #${issue.number}: ${task.title}`, head: `${owner}:${branch}`, base: this.mirror.branch, body });
     return { id: pr.number, where: pr.html_url };
   }
 
@@ -462,7 +536,8 @@ export class GitHubBoard {
 
   /** Signed reviews posted on a submission. `trustedOnly` keeps those posted by someone with push access. */
   async reviews(sub, { trustedOnly = false } = {}) {
-    const comments = await this.api('GET', `${this.repoPath}/issues/${sub.id}/comments?per_page=100`);
+    // Every page: one page would let a long thread hide the review that says no.
+    const comments = await this.#pages(`${this.repoPath}/issues/${sub.id}/comments?per_page=100`);
     const docs = [];
     for (const c of comments) {
       if ((trustedOnly && !isTrusted(c)) || c.created_at !== c.updated_at) continue;
@@ -606,7 +681,7 @@ export class GitHubBoard {
   async sync(projects, done, { publishGuide = false } = {}) {
     const issues = await this.#taskIssues();
     const result = { opened: [], closed: [] };
-    const ready = projects.flatMap(p => p.tasks.filter(t => t.status === 'ready' && !done.get(p.id)?.has(t.id)).map(t => [p, t]));
+    const ready = projects.flatMap(p => p.tasks.filter(t => t.status === 'ready' && !done.get(p.id)?.has(t.id) && !waitsOn(t, done.get(p.id))).map(t => [p, t]));
     if (publishGuide && ready.length && !this.guidePublished && !await hasProtocolReference(this.mirror)) {
       // Validate every target before creating a repository-wide issue.
       for (const [project, task] of ready) {
@@ -627,7 +702,7 @@ export class GitHubBoard {
       for (const task of project.tasks) {
         const issue = issues.get(task.ref);
         const finished = done.get(project.id)?.has(task.id);
-        if (!issue && !finished && task.status === 'ready') {
+        if (!issue && !finished && task.status === 'ready' && !waitsOn(task, done.get(project.id))) {
           if (task.ref !== project.id + '/' + task.id) throw new Error('Invalid task reference for the log.');
           const preview = previewCommand(validateRepo(this.repo), task.ref);
           const body = [
@@ -650,7 +725,10 @@ export class GitHubBoard {
           const created = await this.api('POST', `${this.repoPath}/issues`, { title: `[swarm] ${task.ref}: ${task.title}`, body });
           result.opened.push({ ref: task.ref, url: created.html_url });
         } else if (issue && finished) {
-          await this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body: 'Done: a verified submission for this task was merged.' });
+          const body = task.status === 'blocked' && task.deliveredBy === 'maintainer'
+            ? 'Done: a maintainer completed this task.'
+            : 'Done: a verified submission for this task was merged.';
+          await this.api('POST', `${this.repoPath}/issues/${issue.number}/comments`, { body });
           await this.api('PATCH', `${this.repoPath}/issues/${issue.number}`, { state: 'closed' });
           result.closed.push({ ref: task.ref, url: issue.url });
         }
@@ -665,6 +743,7 @@ export class GitHubBoard {
  * leaves it out of the measured pace.
  */
 export function costText(usage) {
-  const usd = (Number(usage?.costUsd) || 0).toFixed(2);
+  if (!Number.isFinite(usage?.costUsd)) return 'cost unmetered';
+  const usd = usage.costUsd.toFixed(2);
   return usage?.costEstimated ? `API-equivalent cost ~$${usd} (estimated)` : `API-equivalent cost $${usd}`;
 }

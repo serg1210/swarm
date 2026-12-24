@@ -4,7 +4,7 @@ function requireText(value, field) {
   if (typeof value !== 'string' || !value.trim()) throw new TypeError(field + ' must be nonblank text');
 }
 
-function metadata(value, field) {
+export function metadata(value, field) {
   requireText(value, field);
   if (value.length > 120 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)) {
     throw new Error(field + ' must be one line of at most 120 characters without controls');
@@ -14,7 +14,7 @@ function metadata(value, field) {
 
 // Bidi overrides, isolates, zero-width marks and other controls can make the text
 // an agent follows differ from what a reviewer sees. `allowed` is removed first.
-function rejectHidden(value, field, allowed = /(?!)/g) {
+export function rejectHidden(value, field, allowed = /(?!)/g) {
   if (/[\p{Cc}\p{Cf}]/u.test(value.replace(allowed, ''))) {
     throw new Error(field + ' must not contain control or format characters');
   }
@@ -39,8 +39,9 @@ function editableFiles(paths) {
 
 // Only the coordinates come from discovery. The maintainer supplies all task text
 // and the offline test. The caller decides whether to save the proposed files.
-export function issueDraft({ repo, issue, title, outcome, goal, acceptance, paths, testSource }) {
+export function issueDraft({ repo, issue, title, outcome, goal, acceptance, paths, testSource, taskProject = 'core', ready = false }) {
   validateRepo(repo);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(taskProject)) throw new Error('Expected a lowercase project id');
   if (!Number.isSafeInteger(issue) || issue < 1) throw new RangeError('Expected a positive issue number');
   requireText(goal, 'goal');
   rejectHidden(goal, 'goal', /\r\n|\n|\t/g);
@@ -57,8 +58,8 @@ export function issueDraft({ repo, issue, title, outcome, goal, acceptance, path
   const sourceIssue = 'https://github.com/' + repo + '/issues/' + issue;
   const meta = {
     title: metadata(title, 'title'), outcome: metadata(outcome, 'outcome'),
-    status: 'draft', size: 'S', sourceIssue, paths: editableFiles(paths),
-    verify: ['node --test .swarm/projects/core/tasks/' + id + '.test.mjs'],
+    status: ready === true ? 'ready' : 'draft', size: 'S', sourceIssue, paths: editableFiles(paths),
+    verify: ['node --test .swarm/projects/' + taskProject + '/tasks/' + id + '.test.mjs'],
   };
   const fields = Object.entries(meta).map(([key, value]) => key + ': ' + JSON.stringify(value));
   const markdown = [

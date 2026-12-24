@@ -1,3 +1,4 @@
+import { bindBase } from './retry-budget.mjs';
 // Local mirror of a project repository, kept under ~/.swarm/repos. The mirror's working tree
 // always sits at the remote default branch, so the tasks and manifests read from it are the
 // maintainers' merged versions.
@@ -34,6 +35,8 @@ export async function defaultBranch(cwd) {
   const out = await must('git', ['ls-remote', '--symref', 'origin', 'HEAD'], { cwd });
   const m = /ref: refs\/heads\/(\S+)\s+HEAD/.exec(out);
   if (!m) throw new Error('Could not determine the default branch of the remote (is the repository empty?)');
+  // The name is passed to git as an argument in several places, and git reads a leading "-" as an option.
+  if (m[1].startsWith('-')) throw new Error(`The remote's default branch has a name Swarm does not accept: ${m[1]}`);
   return m[1];
 }
 
@@ -59,7 +62,7 @@ export async function syncMirror(repo) {
       // Staging is best effort; the run goes on with the version it has.
     }
   }
-  return { dir, branch, base, projects: loadProjects(dir) };
+  return { dir, branch, base, projects: bindBase(loadProjects(dir), base) };
 }
 
 const STALE_MS = 7 * 24 * 3_600_000;
@@ -142,6 +145,21 @@ export async function loadProjectsAt(cwd, commit) {
       const dest = path.join(tmp, f);
       ensureDir(path.dirname(dest));
       fs.writeFileSync(dest, await git(cwd, ['show', `${commit}:${f}`]));
+    }
+    const projects = loadProjects(tmp);
+    // Pinned session/review/CI rules must see the same accepted receipts as
+    // syncMirror at that commit. Only materialize for projects that opted in.
+    for (const p of projects.filter(p => p.retainAcceptedChecks === true)) {
+      const prefix = `.swarm/receipts/${p.id}/`;
+      const receipts = (await git(cwd, ['ls-tree', '-r', '--name-only', commit, '--', prefix])).split('\n').filter(Boolean);
+      for (const file of receipts) {
+        if (!file.startsWith(prefix) || !/^[a-z0-9][a-z0-9-]*\/[0-9a-f]{16}\.json$/.test(file.slice(prefix.length))) {
+          throw new Error(`Project ${p.id}: unexpected receipt path at pinned base`);
+        }
+        const dest = path.join(tmp, file);
+        ensureDir(path.dirname(dest));
+        fs.writeFileSync(dest, await git(cwd, ['show', `${commit}:${file}`]));
+      }
     }
     return loadProjects(tmp);
   } finally {

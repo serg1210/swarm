@@ -10,6 +10,8 @@ import { SWARM_HOME, ensureDir, readJson, writeJson, ok, warn, removeTree } from
 import { findTask, completedTasks } from './project.mjs';
 import { openRepo } from './open.mjs';
 import { record } from './worker.mjs';
+import { ClaimLostError } from './board/claim-error.mjs';
+import { git } from './verify.mjs';
 
 const MAX_AGE_MS = 7 * 24 * 3_600_000;
 const dir = () => path.join(SWARM_HOME, 'outbox');
@@ -32,6 +34,7 @@ export function hold({ repoSpec, taskRef, workDir, branch, claim, receipt, summa
     usage,
     heldAt: new Date().toISOString(),
     tries: 0,
+    ...(error?.code === 'SWARM_DIRECT_OVERLAP' && { reconcile: true }),
     lastError: firstLine(error),
   };
   ensureDir(dir());
@@ -63,6 +66,13 @@ export async function flushOutbox({ identity, now = Date.now() } = {}) {
   const out = { submitted: [], waiting: 0, dropped: 0 };
   for (const entry of held()) {
     try {
+      // An overlapping PR disappearing is not authorization to replay a claim.
+      // Keep this work for inspection, even beyond the transient retry window.
+      if (entry.reconcile) {
+        warn('Reconciliation required for ' + entry.taskRef + '. Automatic submission disabled.');
+        out.waiting++;
+        continue;
+      }
       if (!fs.existsSync(entry.workDir) || now - new Date(entry.heldAt).getTime() > MAX_AGE_MS) {
         drop(entry);
         out.dropped++;
@@ -72,7 +82,13 @@ export async function flushOutbox({ identity, now = Date.now() } = {}) {
       const found = findTask(mirror.projects, entry.taskRef);
       const finished = found && completedTasks(mirror.dir, found.project.id).has(found.task.id);
       const others = found ? ((await board.claims(mirror.projects)).get(entry.taskRef) || []).filter((c) => c.submitted) : [];
-      const mine = others.find((c) => String(identity.id).startsWith(String(c.worker).slice(0, 8)));
+      let mine;
+      if (board.kind === 'git') {
+        const head = (await git(entry.workDir, ['rev-parse', `${entry.branch}^{commit}`])).trim();
+        mine = (await board.submissions()).find(s => s.taskRef === entry.taskRef && s.id === entry.branch && s.mine && s.head === head);
+      } else {
+        mine = others.find((c) => String(identity.id).startsWith(String(c.worker).slice(0, 8)));
+      }
       if (mine) {
         // The push went through last time and only the answer was lost.
         record({ repo: repo.slug, task: entry.taskRef, status: 'submitted', usage: entry.usage, runner: entry.runner });
@@ -93,6 +109,13 @@ export async function flushOutbox({ identity, now = Date.now() } = {}) {
       drop(entry);
       out.submitted.push({ task: entry.taskRef, where: sub.where });
     } catch (err) {
+      if (err instanceof ClaimLostError) {
+        drop(entry);
+        out.dropped++;
+        warn(`Earlier work on ${entry.taskRef} lost its claim and was not submitted.`);
+        continue;
+      }
+      if (err?.code === 'SWARM_DIRECT_OVERLAP') entry.reconcile = true;
       writeJson(fileOf(entry.id), { ...entry, tries: (entry.tries || 0) + 1, lastError: firstLine(err) });
       warn(`Earlier work on ${entry.taskRef} is still waiting to be submitted: ${firstLine(err)}`);
       out.waiting++;
