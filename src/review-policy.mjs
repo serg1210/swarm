@@ -1,18 +1,30 @@
 // Runs only from the trusted default branch. PR content is data, never imported or executed.
-import { reviewDocument } from '../src/board/review-comment.mjs';
-import { verifyDoc } from '../src/identity.mjs';
-import { ownerAgentReview, ownerMayApprove, requiredQuorum } from '../src/quorum.mjs';
+import { reviewDocument } from './board/review-comment.mjs';
+import { verifyDoc } from './identity.mjs';
+import { ownerAgentReview, ownerMayApprove, requiredQuorum } from './quorum.mjs';
+import { matchesAny } from './util.mjs';
 
-export function policyFor(files, { core, gtm }) {
+/** `projects` is every manifest in the trusted checkout, by project id. */
+export function policyFor(files, projects) {
   if (!files.length) throw new Error('No changed files');
   const paths = files.flatMap(f => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])]);
   if (paths.some(p => typeof p !== 'string' || !p || /[\r\n\u2028\u2029]/u.test(p))) throw new Error('Invalid path');
   // A release also ships a copy of the CLI. Apply the same tiers to that copy.
   const all = paths.map(p => p.replace(/^plugin\/skills\/swarm\/scripts\/swarm\//, ''));
-  const projects = new Set(all.map(p => p.startsWith('gtm/') || p.startsWith('.swarm/receipts/gtm/') ? gtm : core));
-  const need = Math.max(...Array.from(projects, p => requiredQuorum(p, all)));
+  const ids = Object.keys(projects);
+  // A file is judged by the projects whose paths or receipts it is under. A file under none of them
+  // (CI, the root manifest) is judged by `core`, the project `swarm adopt` creates, or by every
+  // project where there is no core: the strictest reading.
+  const rest = Object.hasOwn(projects, 'core') ? ['core'] : ids;
+  const judges = (p) => {
+    const receipts = /^\.swarm\/receipts\/([^/]+)\//.exec(p)?.[1];
+    const own = receipts !== undefined && Object.hasOwn(projects, receipts) ? [receipts] : ids.filter(id => matchesAny(p, projects[id].paths ?? ['**']));
+    return own.length ? own : rest;
+  };
+  const judging = [...new Set(all.flatMap(judges))].map(id => projects[id]);
+  const need = Math.max(...judging.map(p => requiredQuorum(p, all)));
   if (!Number.isSafeInteger(need) || need < 1) throw new Error('Invalid quorum');
-  return { need, allowOwner: [...projects].every(ownerMayApprove), ownerAgent: [...projects].every(ownerAgentReview) };
+  return { need, allowOwner: judging.every(ownerMayApprove), ownerAgent: judging.every(ownerAgentReview) };
 }
 
 function valid(doc) {

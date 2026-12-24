@@ -1,12 +1,19 @@
 // Read-only access to PRs, plus permission to publish one status on the actual PR head.
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 import { decide, policyFor, receiptFor } from './review-policy.mjs';
 
 const context = 'swarm-review';
 const shaPattern = /^[0-9a-f]{40}$/;
 const json = file => JSON.parse(fs.readFileSync(file, 'utf8'));
-const project = id => json(new URL('../.swarm/projects/' + id + '/project.json', import.meta.url));
+const GUIDE = 'https://github.com/serg1210/swarm/blob/main/docs/REVIEW.md';
+// Every project manifest in the trusted checkout, by id. Only their paths and review rules are read.
+function manifests(root) {
+  const dir = path.join(root, '.swarm', 'projects');
+  const ids = fs.readdirSync(dir).filter(id => fs.existsSync(path.join(dir, id, 'project.json')));
+  return Object.fromEntries(ids.map(id => [id, json(path.join(dir, id, 'project.json'))]));
+}
+const gated = pr => typeof pr.base?.ref === 'string' && pr.base.ref === pr.base.repo?.default_branch;
 
 async function api(route, body) {
   const url = 'https://api.github.com/repos/' + process.env.GITHUB_REPOSITORY + '/' + route;
@@ -37,7 +44,7 @@ export async function targets(event, request) {
   if (event.pull_request) return [event.pull_request.number];
   const run = event.workflow_run;
   if (run?.pull_requests?.length) return run.pull_requests.map(p => p.number);
-  const open = await list(request, 'pulls?state=open&base=main');
+  const open = (await list(request, 'pulls?state=open')).filter(gated);
   // A fork's run lists no PRs, and a fork can rename its run's event. Refresh only the PR at
   // that head, so fork runs cannot make every run re-check every PR and use up the API quota.
   // Dispatch and pushes to main arrive as their own events, not as workflow_run.
@@ -57,11 +64,11 @@ async function readReceipt(pr, files, request) {
   return receiptFor(pr.head.sha, commit, blob);
 }
 
-async function evaluate(pr, request) {
+async function evaluate(pr, request, root) {
   const path = 'pulls/' + pr.number;
   const files = await list(request, path + '/files');
   if (files.length !== pr.changed_files) throw new Error('Incomplete changed-file list');
-  const policy = policyFor(files, { core: project('core'), gtm: project('gtm') });
+  const policy = policyFor(files, manifests(root));
   const receipt = await readReceipt(pr, files, request);
   const reviews = await list(request, path + '/reviews');
   const comments = await list(request, 'issues/' + pr.number + '/comments');
@@ -79,28 +86,28 @@ async function evaluate(pr, request) {
   return decide({ pr, owner, policy, receipt, reviews, comments, trusted });
 }
 
-export async function publish(number, request = api) {
+/** `root` is a checkout of the default branch: the review rules come from it, never from the pull request. */
+export async function publish(number, request = api, root = process.cwd()) {
   if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid PR number');
   const path = 'pulls/' + number;
   const pr = await request(path);
-  if (pr.state !== 'open' || pr.base.ref !== 'main') return;
+  if (pr.state !== 'open' || !gated(pr)) return;
   if (pr.number !== number || !shaPattern.test(pr.head.sha)) throw new Error('Invalid PR');
   const write = ({ state, description }) => request('statuses/' + pr.head.sha, {
     state, context, description: '#' + number + ' ' + description,
     target_url: pr.base.repo.html_url + '/actions/runs/' + process.env.GITHUB_RUN_ID,
   });
   try {
-    const result = await evaluate(pr, request);
+    const result = await evaluate(pr, request, root);
     const latest = await request(path);
-    if (latest.state !== 'open' || latest.base.ref !== 'main' || latest.head.sha !== pr.head.sha) return;
+    if (latest.state !== 'open' || !gated(latest) || latest.head.sha !== pr.head.sha) return;
     if (latest.base.sha !== pr.base.sha || latest.title !== pr.title) throw new Error('PR changed during review');
     await write(result);
     const line = 'PR #' + number + ' at ' + pr.head.sha + ' — ' + result.description;
     console.log(line);
     if (request === api && process.env.GITHUB_STEP_SUMMARY) {
       const hint = result.state === 'pending' ? '\n\nThe owner can comment `Swarm approve ' + pr.head.sha +
-        '`. Additional approvals require a different trusted account or, on the owner\'s own change where the project allows it, an agent review recorded as `Swarm agent approve ' + pr.head.sha + '`. See [review policy](' + pr.base.repo.html_url +
-        '/blob/main/docs/REVIEW.md).' : '';
+        '`. Additional approvals require a different trusted account or, on the owner\'s own change where the project allows it, an agent review recorded as `Swarm agent approve ' + pr.head.sha + '`. See [review policy](' + GUIDE + ').' : '';
       fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + hint + '\n');
     }
     return result;
@@ -110,12 +117,13 @@ export async function publish(number, request = api) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] === 'targets') {
+/** `swarm review-status targets` picks the pull requests an event concerns; `swarm review-status <number>` judges one. */
+export async function reviewStatus(arg, root) {
+  if (arg === 'targets') {
     const numbers = await targets(json(process.env.GITHUB_EVENT_PATH), api);
     if (!numbers.every(n => Number.isSafeInteger(n) && n > 0)) throw new Error('Invalid target');
     fs.appendFileSync(process.env.GITHUB_OUTPUT, 'numbers=' + JSON.stringify(numbers) + '\n');
   } else {
-    await publish(Number(process.argv[2]));
+    await publish(Number(arg), api, root);
   }
 }

@@ -1,17 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
 import { signDoc, fingerprint } from '../src/identity.mjs';
-import { policyFor, decide, receiptFor } from '../scripts/review-policy.mjs';
-import { publish, targets } from '../scripts/review-status.mjs';
+import { policyFor, decide, receiptFor } from '../src/review-policy.mjs';
+import { publish, targets } from '../src/review-status.mjs';
 
 const head = 'a'.repeat(40);
 const work = 'b'.repeat(40);
 const blobId = 'c'.repeat(40);
 const user = id => ({ id, type: 'User', login: 'u' + id });
 const pr = { number: 8, title: 'ordinary change', state: 'open', user: user(1), changed_files: 1,
-  base: { ref: 'main', sha: 'd'.repeat(40), repo: { owner: user(1), html_url: 'https://github.com/o/r' } }, head: { sha: head } };
+  base: { ref: 'main', sha: 'd'.repeat(40), repo: { owner: user(1), html_url: 'https://github.com/o/r', default_branch: 'main' } }, head: { sha: head } };
 const opinion = (id, state = 'APPROVED', commit_id = head) => ({
   user: user(id), state, commit_id, author_association: 'COLLABORATOR',
 });
@@ -90,7 +92,7 @@ test('policy covers old and new paths, release copies, automation and both proje
   const projects = { core: load('core'), gtm: load('gtm') };
   assert.equal(policyFor([{ filename: 'README.md' }], projects).need, 1);
   for (const previous_filename of ['src/board/github.mjs', '.swarm/projects/gtm/project.json', 'src/verify.mjs',
-    'scripts/review-status.mjs', '.github/workflows/a.yml', 'plugin/skills/swarm/scripts/swarm/src/merge.mjs']) {
+    'scripts/review-status.mjs', 'src/review-status.mjs', 'src/review-policy.mjs', '.github/workflows/a.yml', 'plugin/skills/swarm/scripts/swarm/src/merge.mjs']) {
     assert.equal(policyFor([{ filename: 'docs/file', previous_filename }], projects).need, 2);
   }
 });
@@ -204,4 +206,61 @@ test('core opts in to ownerAgentReview; projects without ownerMayApprove cannot'
   assert.equal(ownerAgentReview(core), true);
   assert.equal(ownerAgentReview({ review: { ownerAgentReview: true } }), false);
   assert.equal(policyFor([{ filename: 'src/cli.mjs' }], { core, gtm: core }).ownerAgent, true);
+});
+
+test('any repository: files are judged by the projects that own them, and unowned files by core or by every project', () => {
+  const tier = { quorum: 1, ownerMayApprove: true, ownerAgentReview: true, tiers: [{ paths: ['.github/**'], quorum: 2 }] };
+  // One project under any name judges every file.
+  const demo = { demo: { paths: ['src/**'], review: tier } };
+  assert.deepEqual(policyFor([{ filename: 'README.md' }], demo), { need: 1, allowOwner: true, ownerAgent: true });
+  assert.equal(policyFor([{ filename: '.github/workflows/ci.yml' }], demo).need, 2);
+  // Two projects and no core: an unowned file takes the strictest quorum and needs every project to relax a rule.
+  const split = { web: { paths: ['web/**'], review: tier }, api: { paths: ['api/**'], review: { quorum: 3 } } };
+  assert.deepEqual(policyFor([{ filename: 'web/a.js' }], split), { need: 1, allowOwner: true, ownerAgent: true });
+  assert.deepEqual(policyFor([{ filename: 'api/a.js' }], split), { need: 3, allowOwner: false, ownerAgent: false });
+  assert.deepEqual(policyFor([{ filename: 'README.md' }], split), { need: 3, allowOwner: false, ownerAgent: false });
+  assert.deepEqual(policyFor([{ filename: '.swarm/receipts/web/t/k.json' }], split), { need: 1, allowOwner: true, ownerAgent: true });
+  // With a core project, core judges what nobody owns. A project without paths owns everything.
+  const withCore = { core: { paths: ['src/**'], review: tier }, docs: { paths: ['docs/**'], review: { quorum: 1 } } };
+  assert.deepEqual(policyFor([{ filename: '.github/workflows/ci.yml' }], withCore), { need: 2, allowOwner: true, ownerAgent: true });
+  assert.equal(policyFor([{ filename: 'docs/a.md' }], withCore).allowOwner, false);
+  assert.equal(policyFor([{ filename: 'x' }], { a: { review: { quorum: 2 } }, core: { paths: ['src/**'] } }).need, 2);
+  assert.throws(() => policyFor([{ filename: 'x' }], {}), /Invalid quorum/);
+});
+
+test('any repository: the gate follows the default branch and reads its rules from the checkout it is given', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-gate-'));
+  fs.mkdirSync(path.join(root, '.swarm/projects/demo'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.swarm/projects/demo/project.json'),
+    JSON.stringify({ review: { quorum: 1, ownerMayApprove: true, tiers: [{ paths: ['lib/**'], quorum: 2 }] } }));
+  const on = (ref, more = {}) => ({ ...pr, ...more, base: { ...pr.base, ref, repo: { ...pr.base.repo, default_branch: 'trunk' } } });
+  const writes = [];
+  const api = (current, files) => async (route, body) => {
+    if (body) { writes.push(body); return; }
+    if (route === 'pulls/8') return current;
+    if (route.startsWith('pulls/8/files?')) return files;
+    if (route.startsWith('issues/8/comments?')) return [command()];
+    if (route.startsWith('pulls/8/reviews?')) return [];
+    throw new Error(route);
+  };
+  assert.equal((await publish(8, api(on('trunk'), [{ filename: 'README.md' }]), root)).description, 'Owner-approved (1/1)');
+  assert.equal((await publish(8, api(on('trunk'), [{ filename: 'lib/a.js' }]), root)).state, 'pending');
+  // A pull request into another branch is not this gate's business, even one called main.
+  assert.equal(await publish(8, api(on('main'), [{ filename: 'README.md' }]), root), undefined);
+  assert.equal(writes.length, 2);
+  assert.deepEqual(await targets({}, async () => [on('trunk'), on('main', { number: 9 }), { ...pr, number: 10, base: {} }]), [8]);
+  // No projects in the checkout: nothing can be approved.
+  await assert.rejects(publish(8, api(on('trunk'), [{ filename: 'README.md' }]), fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-gate-'))), /ENOENT/);
+  assert.equal(writes.at(-1).state, 'error');
+});
+
+test('the CLI runs the gate: swarm review-status targets writes the selected pull requests', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-gate-'));
+  fs.writeFileSync(path.join(dir, 'event.json'), JSON.stringify({ issue: { number: 8, pull_request: {} } }));
+  const run = spawnSync(process.execPath, [new URL('../bin/swarm.mjs', import.meta.url).pathname, 'review-status', 'targets'], {
+    encoding: 'utf8', env: { ...process.env, SWARM_HOME: dir, GITHUB_EVENT_PATH: path.join(dir, 'event.json'), GITHUB_OUTPUT: path.join(dir, 'out') },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, 'out'), 'utf8'), 'numbers=[8]\n');
 });

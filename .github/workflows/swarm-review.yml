@@ -13,7 +13,7 @@ on:
     paths:
       - '.github/workflows/swarm-review*.yml'
       - '.swarm/projects/*/project.json'
-      - 'scripts/review-*.mjs'
+      - 'src/review-*.mjs'
       - 'src/quorum.mjs'
       - 'src/board/review-comment.mjs'
       - 'src/util.mjs'
@@ -36,10 +36,13 @@ jobs:
         with:
           ref: refs/heads/main
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - id: targets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/review-status.mjs targets
+        run: node bin/swarm.mjs review-status targets
 
   evaluate:
     needs: select
@@ -62,8 +65,11 @@ jobs:
         with:
           ref: refs/heads/main
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Evaluate current approvals
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ matrix.number }}
-        run: node scripts/review-status.mjs "$NUMBER"
+        run: node bin/swarm.mjs review-status "$NUMBER"

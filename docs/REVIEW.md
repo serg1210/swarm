@@ -56,6 +56,13 @@ identity, runners, repository access, CI, project policy and release scripts.
 Both sides of renames and the packaged copy of the CLI are checked. Changes to
 the policy use the rules already on `main`.
 
+Each changed file is judged by the projects whose `paths` cover it, and a receipt
+by the project it is filed under. A file that no project covers, such as a
+workflow or the root `package.json`, is judged by the project named `core`. In
+a repository with no `core` project it is judged by every project: the highest
+quorum applies, and the owner exceptions apply only where every project allows
+them. A change that touches several projects is judged the same way.
+
 ## Maintaining the GitHub rule
 
 Protect `main` with a pull request requirement and the two required checks
@@ -69,7 +76,7 @@ After a reviewer permission change or a missed event, run **swarm-review-policy*
 on `main` from the Actions tab to refresh open PRs. Editing or deleting a review
 comment also triggers a refresh. An error reading evidence blocks approval.
 
-The permission-free **swarm-review-event** workflow notifies the policy on PR changes and native review events. The policy runs from main, reads current evidence from GitHub and writes the result to the current head. Leave GitHub's default restriction on `pull_request_target` in place. If an event from a fork needs a maintainer to allow a workflow first, a new push keeps the required check pending, and a review on an unchanged head leaves its earlier result in place until the run is allowed.
+The permission-free **swarm-review-event** workflow notifies the policy on PR changes and native review events. The policy is the `swarm review-status` command. It runs from a checkout of the default branch, takes the review rules from the manifests in that checkout, reads current evidence from GitHub and writes the result to the current head. Leave GitHub's default restriction on `pull_request_target` in place. If an event from a fork needs a maintainer to allow a workflow first, a new push keeps the required check pending, and a review on an unchanged head leaves its earlier result in place until the run is allowed.
 
 A fork's notification names no PR, so the policy refreshes only the open PR whose head matches the notifying run. A run with no match changes nothing.
 
