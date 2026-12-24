@@ -13,5 +13,5 @@
   },
   "swarm": { "defaultRepo": "serg1210/swarm" },
   "keywords": ["claude-code", "codex", "agents", "volunteer-computing", "open-source"],
-  "license": "MIT"
+  "license": "SEE LICENSE IN LICENSE"
 }

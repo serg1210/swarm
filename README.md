@@ -410,4 +410,4 @@ npm test
 The suite runs the whole pipeline (claim race, policy rejection, failed verification, signing,
 review, merge, forged receipt) against a bare repository with a mock agent. No network, no model.
 
-MIT licensed.
+Licensed under [MITNC-1.1](LICENSE) (MIT + No Capture, source-available).
