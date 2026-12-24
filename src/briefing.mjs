@@ -129,12 +129,13 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
   const withWork = mine.find((p) => p._open.length && p.canSubmit);
   const stuck = withWork ? null : mine.find((p) => p._open.length && !p.canSubmit) || (mine.length && mine.every((p) => p.unreachable) ? mine[0] : null);
   const blocked = stuck ? { project: stuck.id, reason: stuck.cannotSubmitReason || `the project could not be reached (${stuck.unreachable})` } : null;
-  // Nothing queued in a chosen project: a run drafts a task from an eligible issue instead.
+  // Nothing queued in a chosen project: a run drafts a task from an eligible issue instead, or,
+  // with no such issue, a maintainer's run tests the project and files what it proves (probe).
   const drafting = withWork || blocked ? null : mine.find((p) => p.canSubmit && p.openTasks === 0 && drafts[p.id]);
   const next = withWork
     ? { project: withWork.id, projectName: withWork.name, task: withWork._open[0].ref, title: withWork._open[0].title, size: withWork._open[0].size, sizeWord: SIZE_WORD[withWork._open[0].size] || 'unsized', outcome: withWork._open[0].outcome ?? null, feature: withWork._open[0].feature ?? null }
     : drafting
-      ? { project: drafting.id, projectName: drafting.name, task: null, issue: drafts[drafting.id].number, issueUrl: drafts[drafting.id].url ?? null, title: drafts[drafting.id].title, size: 'S', sizeWord: SIZE_WORD.S, outcome: null, feature: null, draft: true }
+      ? { project: drafting.id, projectName: drafting.name, task: null, issue: drafts[drafting.id].number ?? null, issueUrl: drafts[drafting.id].url ?? null, title: drafts[drafting.id].title, size: 'S', sizeWord: SIZE_WORD.S, outcome: null, feature: null, draft: true, ...(drafts[drafting.id].probe ? { probe: true } : {}) }
       : null;
   const elsewhere = projects.find((p) => !p.chosen && p.openTasks && p.canSubmit);
   const suggestion = !next && !blocked && elsewhere ? { project: elsewhere.id, name: elsewhere.name, reason: `Nothing open in your project${mine.length === 1 ? '' : 's'}. ${elsewhere.name} has ${elsewhere.openTasks}.` } : null;
@@ -165,6 +166,8 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
       ? ['Cannot submit from here', 'No task started, nothing spent']
       : !next
         ? [crowd, quota.line, 'Nothing open, nothing spent']
+        : next.probe
+          ? [crowd, quota.line, 'Test the project for one defect', 'Proof must fail on current code', 'Issue filed, then its task drafted', 'Task pull request opens for approval']
         : next.draft
           ? [crowd, quota.line, `Draft from #${next.issue}: ${shortTitle(next.title, 4)}`, 'Agent writes the task and its check', 'Check must fail on current code', 'Task pull request opens for approval']
           : [crowd, quota.line, boost, `Claim task: ${shortTitle(next.title)}`, 'Agent writes the change', 'Checks run in sandbox', 'Pull request opens'];
