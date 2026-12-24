@@ -465,9 +465,9 @@ test('a change of chosen projects invalidates the previous invite briefing', asy
 test('connector stops equivalent repairs and filters the next offer after restart', async () => {
   const seed = path.join(tmp, 'retry-seed');
   const repo = path.join(tmp, 'retry.git');
-  // The repair check reads TAP, which Node 23 and later print only when asked.
+  // A plain check on purpose: verification asks Node for TAP itself, which Node 23 and later need.
   write(path.join(seed, '.swarm/projects/retry/project.json'),JSON.stringify({
-    name:'Retry',paths:['src/**'],protect:['check.mjs'],verify:[{name:'assertions',run:'node --test --test-reporter=tap check.mjs'}],
+    name:'Retry',paths:['src/**'],protect:['check.mjs'],verify:[{name:'assertions',run:'node --test check.mjs'}],
   }));
   for (const id of ['first','second']) {
     write(path.join(seed,'.swarm/projects/retry/tasks',id+'.md'),'---\ntitle: '+id+'\n---\nImplement a change.\n');

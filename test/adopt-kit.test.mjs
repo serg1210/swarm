@@ -51,6 +51,7 @@ function fixture(t) {
     '    "GET repos/serg1210/swarm/commits/main") printf \'{"sha":"%s"}\' ' + 'd'.repeat(40) + ' ;;',
     '    "GET repos/' + repo + '") printf \'{"id":%s,"default_branch":"main"}\' ' + repositoryId + ' ;;',
     '    "POST repos/' + repo + '/pulls") [ -z "$NO_PULLS" ] || exit 1; printf \'{"html_url":"https://github.com/' + repo + '/pull/3"}\' ;;',
+    '    "GET repos/' + repo + '/pulls?"*) printf "[]" ;;',
     '    "DELETE "*) ;;',
     '    *) printf \'{"sha":"s","tree":{"sha":"t"}}\' ;;',
     '  esac',
@@ -192,9 +193,16 @@ test('one command opens a draft setup pull request that offers nothing until a t
   await assert.rejects(openSetupPull(kit, async (m, e) => { calls.push([m, e]); return { id: 1 }; }), /changed since the preview/);
   assert.deepEqual(calls, [['GET', 'repos/org/pkg']]);
   // A pull request that cannot be opened takes its new branch away, so a retry starts clean.
-  const refused = async (m, e, b) => e.endsWith('/pulls') ? Promise.reject(Error('422')) : m === 'DELETE' ? (calls.push([m, e]), null) : api(m, e, b);
-  await assert.rejects(openSetupPull(kit, refused), /422/);
+  const refusedWith = found => async (m, e, b) => e.endsWith('/pulls') ? Promise.reject(Error('422'))
+    : e.includes('/pulls?') ? (assert.equal(e, 'repos/org/pkg/pulls?state=open&head=org:swarm-setup'), found())
+    : m === 'DELETE' ? (calls.push([m, e]), null) : api(m, e, b);
+  await assert.rejects(openSetupPull(kit, refusedWith(() => [])), /422/);
   assert.deepEqual(calls.at(-1), ['DELETE', 'repos/org/pkg/git/refs/heads/swarm-setup']);
+  // The call failed but GitHub did open it: its link is returned and its branch is kept. Unknown keeps it too.
+  calls.length = 0;
+  assert.equal(await openSetupPull(kit, refusedWith(() => [{ html_url: 'https://github.com/org/pkg/pull/4' }])), 'https://github.com/org/pkg/pull/4');
+  await assert.rejects(openSetupPull(kit, refusedWith(() => Promise.reject(Error('offline')))), /confirm that none was opened/);
+  assert.ok(!calls.some(c => c[0] === 'DELETE'));
 
   assert.throws(() => setupPull({ ...preview, permission: 'WRITE' }, pin), /ADMIN/);
   assert.throws(() => setupPull({ ...preview, checks: [] }, pin), /No test command/);

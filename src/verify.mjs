@@ -56,13 +56,17 @@ export function checkPolicy(diff, project, task) {
   return problems;
 }
 
+// Failing tests are read from TAP. Node 23 and later print another format unless asked, so ask.
+// shortcut: only a step that starts with `node --test`; one behind `npm test` keeps Node's default.
+export const asTap = run => run.replace(/^node --test (?!.*--test-reporter)/, 'node --test --test-reporter=tap ');
+
 /** Run every verify step. Stops at the first failure. */
 export async function runVerify(project, task, { workDir, sandbox, onStep }) {
   const results = [];
   for (const s of verifySteps(project, task)) {
     const started = Date.now();
     if (onStep) onStep(s);
-    const res = await runSandboxed(s.run, { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 });
+    const res = await runSandboxed(asTap(s.run), { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 });
     const output = `${res.stdout}\n${res.stderr}`;
     results.push({
       name: s.name,
