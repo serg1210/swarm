@@ -2,11 +2,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter, matchesAny } from './util.mjs';
-import { ALWAYS_PROTECTED, reviewTarget, loadProjects, completedTasks } from './project.mjs';
+import { ALWAYS_PROTECTED, reviewTarget, loadProjects, completedTasks, MAX_RULES, MAX_RULE_DAYS } from './project.mjs';
 import { deliveryProblem } from './delivery.mjs';
 import { isoDate, validMove } from './promise.mjs';
 
-const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones']);
+const KNOWN_KEYS = new Set(['name', 'description', 'paths', 'protect', 'verify', 'limits', 'review', 'replication', 'claimTtlMinutes', 'sandbox', 'vision', 'milestones', 'rules']);
 const STATUSES = new Set(['ready', 'blocked', 'draft']);
 const SIZES = new Set(['S', 'M', 'L']);
 const STAGES = ['playable', 'vertical-slice', 'alpha', 'beta', '1.0'];
@@ -92,7 +92,7 @@ function lintMilestones(milestones, taskIds, file, problems) {
     if (m.demo !== undefined && !validDemo(m.demo)) problems.push({ file, problem: `${label}: demo must be an https:// address` });
     if (typeof m.benefit !== 'string' || !m.benefit.trim()) problems.push({ file, problem: `${label} needs a "benefit": one line on what reaching it gives users` });
     else if (m.benefit.trim().length > 120) problems.push({ file, problem: `${label}: benefit is longer than 120 characters` });
-    if (m.target !== undefined && (typeof m.target !== 'string' || Number.isNaN(Date.parse(m.target)))) problems.push({ file, problem: `${label}: target must be a date such as 2026-12-31` });
+    if (m.target !== undefined && !isoDate(m.target)) problems.push({ file, problem: `${label}: target must be a date such as 2026-12-31` });
     if (m.opened !== undefined && !isoDate(m.opened)) problems.push({ file, problem: `${label}: opened must be an ISO date` });
     const move = m.promise;
     if (move !== undefined && !validMove(move)) problems.push({ file, problem: `${label}: promise needs promiseAt, at and a reason` });
@@ -115,6 +115,16 @@ function lintManifest(manifest, file, problems) {
     if (!KNOWN_KEYS.has(key)) problems.push({ file, problem: `unknown key "${key}"` });
   }
   if (manifest.vision !== undefined && typeof manifest.vision !== 'string') problems.push({ file, problem: 'vision must be a string' });
+  lintRules(manifest.rules, file, problems);
+  const auto = manifest.review?.auto;
+  if (auto !== undefined) {
+    const text = (p) => typeof p === 'string' && p.trim();
+    if (!auto || typeof auto !== 'object' || !Array.isArray(auto.paths) || !auto.paths.length || !auto.paths.every(text)) problems.push({ file, problem: 'review.auto needs "paths": the globs where a small change merges without review' });
+    else if (matchesAny('swarm-lint-probe/deep/file.ext', auto.paths)) problems.push({ file, problem: 'review.auto.paths must name the low-risk paths, not the whole repository' });
+    if (auto?.maxLines !== undefined && !(Number.isInteger(auto.maxLines) && auto.maxLines >= 1 && auto.maxLines <= 200)) problems.push({ file, problem: 'review.auto.maxLines must be a whole number from 1 to 200' });
+  }
+  const cap = manifest.limits?.claimsPerWorker;
+  if (cap !== undefined && !(Number.isInteger(cap) && cap >= 1)) problems.push({ file, problem: 'limits.claimsPerWorker must be a whole number of at least 1' });
   if (!Array.isArray(manifest.verify) || manifest.verify.length === 0) {
     problems.push({ file, problem: 'no verify steps' });
     return;
@@ -123,6 +133,23 @@ function lintManifest(manifest, file, problems) {
     if (!v || typeof v !== 'object') return problems.push({ file, problem: `verify[${i}] must be an object with name and run` });
     if (!v.name) problems.push({ file, problem: `verify[${i}] is missing "name"` });
     if (!v.run) problems.push({ file, problem: `verify[${i}] is missing "run"` });
+  });
+}
+
+/** Every rule has an owner and a sunset date within MAX_RULE_DAYS, and there are at most MAX_RULES. */
+function lintRules(rules, file, problems, now = new Date()) {
+  if (rules === undefined) return;
+  if (!Array.isArray(rules)) return problems.push({ file, problem: 'rules must be a list' });
+  if (rules.length > MAX_RULES) problems.push({ file, problem: `${rules.length} rules; a project keeps at most ${MAX_RULES}, so retire one before adding another` });
+  const latest = new Date(now.getTime() + MAX_RULE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  rules.forEach((r, i) => {
+    const at = `rules[${i}]`;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return problems.push({ file, problem: `${at} must be an object with rule, owner and until` });
+    if (typeof r.rule !== 'string' || !r.rule.trim()) problems.push({ file, problem: `${at} is missing "rule"` });
+    else if (r.rule.trim().length > 200) problems.push({ file, problem: `${at} is longer than 200 characters` });
+    if (typeof r.owner !== 'string' || !r.owner.trim()) problems.push({ file, problem: `${at} needs an owner who answers for it` });
+    if (!isoDate(r.until) || r.until.length !== 10) problems.push({ file, problem: `${at} needs an "until" date (YYYY-MM-DD) when it lapses` });
+    else if (r.until > latest) problems.push({ file, problem: `${at} runs past ${latest}; a rule lasts at most ${MAX_RULE_DAYS} days before someone renews it` });
   });
 }
 
@@ -149,6 +176,29 @@ function lintTask(root, file, abs, problems, protect = []) {
   if (meta.deliveredBy !== undefined && (meta.deliveredBy !== 'maintainer' || meta.status !== 'blocked' ||
       !ID_RE.test(id) || !fs.existsSync(path.join(path.dirname(abs), id + '.test.mjs')))) {
     problems.push({ file, problem: 'maintainer delivery requires deliveredBy: maintainer, status: blocked and a pinned task test' });
+  }
+  if (meta.after !== undefined) {
+    const ids = Array.isArray(meta.after) ? meta.after : [meta.after];
+    // By task id, which is the file name unless the task sets its own.
+    const byId = new Map(fs.readdirSync(path.dirname(abs)).filter((f) => f.endsWith('.md')).map((f) => {
+      const m = (() => { try { return parseFrontmatter(fs.readFileSync(path.join(path.dirname(abs), f), 'utf8')).meta; } catch { return {}; } })();
+      return [m.id || path.basename(f, '.md'), m];
+    }));
+    const other = (a) => typeof a === 'string' && a !== id && byId.has(a);
+    for (const a of ids) {
+      if (!other(a)) problems.push({ file, problem: `after "${a}" must be the id of another task in this project` });
+    }
+    // Follow the chain: a task that waits on itself, through any number of others, never starts.
+    const seen = new Set();
+    const todo = ids.filter(other);
+    while (todo.length) {
+      const a = todo.pop();
+      if (seen.has(a)) continue;
+      seen.add(a);
+      const next = [byId.get(a).after].flat();
+      if (next.includes(id)) problems.push({ file, problem: `after: this task waits on itself through ${a}` });
+      todo.push(...next.filter(other));
+    }
   }
   if (meta.scope !== undefined && !['must', 'cut'].includes(meta.scope)) problems.push({ file, problem: `scope "${meta.scope}" must be must or cut` });
   if (typeof meta.outcome === 'string' && meta.outcome.trim().length > 120) problems.push({ file, problem: 'outcome is longer than 120 characters' });
@@ -213,6 +263,22 @@ const TITLE_SIMILAR = 0.5;
 const GOAL_SIMILAR = 0.4;
 
 /**
+ * Rules past their `until` date. The prompts already leave them out, and CI lints every pull request,
+ * so a date passing is a warning for the maintainer, never a failure for every contributor.
+ */
+export function lapsedRuleWarnings(root, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  let projects = [];
+  try {
+    projects = loadProjects(root);
+  } catch {
+    return []; // a project that does not load is already a lint problem
+  }
+  return projects.flatMap((p) => (Array.isArray(p.rules) ? p.rules : []).flatMap((r, i) =>
+    isoDate(r?.until) && r.until < today ? [{ file: `.swarm/projects/${p.id}/project.json`, problem: `rules[${i}] lapsed on ${r.until}: renew it with a new date or remove it` }] : []));
+}
+
+/**
  * Heuristic warnings, never errors: a ready task that reads like one already done (it has a merged
  * receipt), or like another open task over the same paths. Token overlap only, so it can miss
  * rewordings and flag near-twins that are fine; `swarm lint --ask-agent` asks an agent instead.
@@ -239,6 +305,10 @@ export function overlapWarnings(root) {
     open.forEach((x, i) => {
       for (const y of open.slice(i + 1)) {
         if (pathsOverlap(x.t.paths, y.t.paths) && similar(x, y)) warnings.push({ file: x.t.file, problem: `overlaps open task ${y.t.ref}: same paths and a similar goal` });
+        // Two volunteers who never talk would each hold half of one line of reasoning.
+        const names = (a, b) => new RegExp(`(?<![\\w/-])${b.t.ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(a.t.body);
+        const [later, earlier] = names(x, y) ? [x, y] : names(y, x) ? [y, x] : [];
+        if (later && !(later.t.after || []).includes(earlier.t.id)) warnings.push({ file: later.t.file, problem: `builds on open task ${earlier.t.ref}: add "after: ${earlier.t.id}" so it waits for that one to merge, or make them one task` });
       }
     });
   }

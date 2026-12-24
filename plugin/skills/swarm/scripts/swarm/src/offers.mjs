@@ -24,7 +24,7 @@ export function nextOffers({ briefing, stats = null, site = SITE, boostChoices =
     if (briefing.quota?.go) {
       // The task title describes the action. Its outcome can start mid-thought.
       const detail = String(next.title || next.task).replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
-      offers.push({ kind: 'another', label: 'Do one more', detail, action: { tool: 'swarm_donate', args: { repo, project, task: next.task, max_tasks: 1 } } });
+      offers.push({ kind: 'another', label: 'Do one more', detail, action: { tool: 'swarm_donate', args: { repo, project, ...(next.task && { task: next.task }), max_tasks: 1 } } });
     }
     const choices = [
       ...boostChoices.map((usd) => {

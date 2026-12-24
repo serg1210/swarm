@@ -16,6 +16,14 @@
       "name": "Swarm GTM harness",
       "description": "Go-to-market copy and the checks that gate it: fact-backed claims, readability, review rubrics.",
       "languages": ["Markdown", "JavaScript"]
+    },
+    {
+      "repo": "serg1210/swarm-e2e-demo",
+      "repoId": 1495871232,
+      "project": "demo",
+      "name": "swarm-e2e-demo",
+      "description": "A tiny text utility library used to prove contributions to an external repository end to end.",
+      "languages": ["JavaScript"]
     }
   ]
 }
