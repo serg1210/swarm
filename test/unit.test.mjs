@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson } from '../src/util.mjs';
 import { signDoc, verifyDoc, fingerprint } from '../src/identity.mjs';
-import { checkPolicy, describeFailure, tapFailures } from '../src/verify.mjs';
+import { checkPolicy, describeFailure, tapFailures, asTap } from '../src/verify.mjs';
 import { parseStream } from '../src/runners/claude.mjs';
 import { parseStream as parseCodex, buildArgs as codexArgs, hasShell as codexHasShell } from '../src/runners/codex.mjs';
 import { quotaDecision, parseArgs } from '../src/cli.mjs';
@@ -345,4 +345,11 @@ test('a failed verify step names its failing tests, not only the tail', () => {
   assert.equal(tapFailures('ok 1 - fine'), '');
   const text = describeFailure({ results: [{ name: 'unit-tests', run: 'node --test', exit: 1, tail: '# fail 1', failures: tapFailures(tap) }] });
   assert.match(text, /Failing tests:\nnot ok 2 - breaks\n  location: 'test\/a\.test\.mjs:3:1'/);
+});
+
+test('verification asks Node for TAP only where the step runs node --test without a reporter', () => {
+  assert.equal(asTap('node --test test/*.test.mjs'), 'node --test --test-reporter=tap test/*.test.mjs');
+  for (const run of ['node --test --test-reporter=spec a.mjs', 'node --test a.mjs --test-reporter dot', 'npm test', 'node test.mjs', 'env X=1 node --test a.mjs']) {
+    assert.equal(asTap(run), run);
+  }
 });
