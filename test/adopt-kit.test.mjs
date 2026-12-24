@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { adoptionKit } from '../src/adopt-kit.mjs';
+import { adoptionKit, setupPull, openSetupPull } from '../src/adopt-kit.mjs';
 import { lintRepo } from '../src/lint.mjs';
 import { loadProjects } from '../src/project.mjs';
 import { openTasks } from '../src/worker.mjs';
@@ -129,5 +129,57 @@ test('only complete, matching coordinates, draft, checks and maintainer fields a
   for (const bad of [{ reviewer: undefined }, { reviewHours: 25 }, { reviewer: 'x\nstatus: ready' },
     { paths: ['src/../x.js'] }, { testSource: '\ud800' }, { testSource: '\0' }, { acceptance: [] }]) {
     assert.throws(() => adoptionKit(preview, { ...plan, ...bad }));
+  }
+});
+
+test('one command opens a draft setup pull request that offers nothing until a task is readied', async t => {
+  const { cwd, run } = fixture(t);
+  const pin = 'd'.repeat(40);
+  const kit = setupPull(preview, pin);
+  assert.deepEqual(Object.keys(kit.files), ['.swarm/projects/core/project.json', '.swarm/projects/core/tasks/issue-9-' +
+    Object.keys(kit.files)[1].split('issue-9-')[1]]);
+  // The description carries issue numbers and fixed text only, plus a prefilled pinned check.
+  assert.doesNotMatch(kit.body, /Outside text/);
+  assert.match(kit.body, /draft tasks for #9/);
+  const check = new URL(kit.body.match(/\]\((https:\/\/github\.com\/org\/pkg\/new\/swarm-setup\?[^)]+)\)/)[1]);
+  assert.equal(check.searchParams.get('filename'), '.github/workflows/swarm-verify.yml');
+  assert.match(check.searchParams.get('value'), new RegExp('npx -y github:serg1210/swarm#' + pin + ' ci --base "\\$BASE_SHA"'));
+  assert.match(check.searchParams.get('value'), /contents: read/);
+
+  fs.mkdirSync(path.join(cwd, '.swarm/projects/core/tasks'), { recursive: true });
+  for (const [name, text] of Object.entries(kit.files)) fs.writeFileSync(path.join(cwd, name), text);
+  assert.deepEqual(lintRepo(cwd), []);
+  const rows = openTasks(loadProjects(cwd), cwd, new Map());
+  assert.deepEqual(rows.map(r => r.state), ['draft']);
+  assert.equal(rows[0].task.title, 'Outside text');
+
+  const calls = [];
+  const api = async (method, endpoint, body) => {
+    calls.push([method, endpoint]);
+    if (endpoint === 'repos/org/pkg') return { default_branch: 'trunk' };
+    if (endpoint.endsWith('/git/commits/' + base)) return { tree: { sha: 't0' } };
+    if (endpoint.endsWith('/git/trees')) { assert.equal(body.base_tree, 't0'); assert.equal(body.tree.length, 2); return { sha: 't1' }; }
+    if (endpoint.endsWith('/git/commits')) { assert.deepEqual(body.parents, [base]); return { sha: 'c1' }; }
+    if (endpoint.endsWith('/git/refs')) { assert.deepEqual(body, { ref: 'refs/heads/swarm-setup', sha: 'c1' }); return {}; }
+    assert.deepEqual({ ...body, body: null }, { title: 'Set up Swarm', body: null, head: 'swarm-setup', base: 'trunk', draft: true });
+    return { html_url: 'https://github.com/org/pkg/pull/3' };
+  };
+  assert.equal(await openSetupPull(kit, api), 'https://github.com/org/pkg/pull/3');
+  assert.equal(calls.at(-1)[1], 'repos/org/pkg/pulls');
+  // An existing setup branch stops before any pull request is opened.
+  const taken = async (m, e, b) => e.endsWith('/git/refs') ? Promise.reject(Error('422')) : api(m, e, b);
+  calls.length = 0;
+  await assert.rejects(openSetupPull(kit, taken), /swarm-setup branch.*already exists/);
+  assert.ok(!calls.some(c => c[1].endsWith('/pulls')));
+
+  assert.throws(() => setupPull({ ...preview, permission: 'WRITE' }, pin), /ADMIN/);
+  assert.throws(() => setupPull({ ...preview, checks: [] }, pin), /No test command/);
+  assert.throws(() => setupPull(preview, 'main'), /Incomplete preview/);
+  assert.match(setupPull({ ...preview, candidates: [] }, pin).body, /Add a first task/);
+  // Read-only GitHub access in this fixture: the command stops at the first write it cannot make.
+  for (const args of [['--open-pr', '--plan', 'plan.json', '--json'], ['--open-pr']]) {
+    const result = run(args);
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, '');
   }
 });

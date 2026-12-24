@@ -781,7 +781,7 @@ input, textarea { min-width: 0; }
                autocomplete="off" autocapitalize="off" spellcheck="false">
         <div role="status" id="adopt-error"></div>
         <div class="cmd"><code id="c-adopt"></code><button type="button" id="copy-adopt" data-copy="c-adopt" disabled>Copy</button></div>
-        <p>Run this preview in your terminal with the GitHub CLI signed in. It reads public data and suggests issues and checks. You decide which tasks to publish. <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Read the adoption guide</a>.</p>
+        <p>Run this preview in your terminal with the GitHub CLI signed in. It reads public data and suggests issues and checks. Add <code>--open-pr</code> to get a draft setup pull request in your repository, with those issues as draft tasks and a checklist. You decide which tasks to publish. <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Read the adoption guide</a>.</p>
       </div>
     </details>
   </template>
@@ -906,14 +906,14 @@ input, textarea { min-width: 0; }
     "./impact.mjs": "./impact.mjs?v=1c5362406770",
     "./join-confirm.mjs": "./join-confirm.mjs?v=b74a0af3ddc4",
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
-    "./join-project.mjs": "./join-project.mjs?v=302f9db8a2c7",
+    "./join-project.mjs": "./join-project.mjs?v=aa3a27665231",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=50bc2ed555c4",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
     "./position.mjs": "./position.mjs?v=c1a0586cad09",
     "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
     "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
-    "./project-list.mjs": "./project-list.mjs?v=628e94369d00",
+    "./project-list.mjs": "./project-list.mjs?v=0f244db94fd5",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
     "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
@@ -993,12 +993,14 @@ input, textarea { min-width: 0; }
   const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
   const unpair = () => { paired = null; forgetPair(tabStore); };
   let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair);
-  if (location.hash?.startsWith('#pair=')) history.replaceState(null, '', location.pathname + location.search);
+  if (pair?.device && Object.hasOwn(runnerLabels, pair.runner || '')) S.runner = pair.runner;
+  const pairLink = hash => /^#(?:pair|device)=/.test(hash || '');
+  if (pairLink(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   // Keep existing shared links usable without mounting their controls on the homepage.
   const linkedTool = hash => hash === '#help' ? 'device-view' : hash === '#adopt' ? 'adopt-view' : null;
   const tool = linkedTool(location.hash);
   addEventListener('hashchange', () => {
-    if (location.hash.startsWith('#pair=') || linkedTool(location.hash) !== tool) location.reload();
+    if (pairLink(location.hash) || linkedTool(location.hash) !== tool) location.reload();
   });
   if (tool) $('add-form').before($(tool).content);
   if (params.has('task')) $('add-form').before($('task-view').content);
@@ -1164,6 +1166,8 @@ input, textarea { min-width: 0; }
   }
 
   function pairMatches(p, ref) {
+    // A connected computer covers every listed task for its runner; a task link covers that task.
+    if (pair?.device) return Boolean(paired) && Date.now() < pair.until && S.runner === pair.runner;
     const choice = resolveTarget(location.search, S.data.projects);
     return paired && Date.now() < pair.until && choice?.repo === p.repo && choice.ref === ref && S.runner === params.get('runner');
 
@@ -1564,7 +1568,7 @@ input, textarea { min-width: 0; }
     const project = currentModel.projects.find(p => p.key === S.selected);
     if (!project || !pairMatches(project, S.pickedRef)) return;
     const catalog = entries(currentModel.projects.map(p => p === project ? openPaired(p, S.pickedRef) : p));
-    const target = routeProject(location.search, catalog, S.runner);
+    const target = routeProject(pair.device ? taskLink(project.repo, S.pickedRef) : location.search, catalog, S.runner);
     if (!target) return setJoinStatus('Task unavailable. Choose a new task.');
     const choice = { repo: target.repo, ref: target.ref, runner: S.runner };
     const sentAt = Date.now();
@@ -1576,7 +1580,7 @@ input, textarea { min-width: 0; }
     S.joinStatus = '';
     // Keep the pairing after a failure: the local link is single-use, so a retry cannot start twice.
     if (result.state === 'sent') {
-      unpair();
+      if (!pair.device) unpair(); // a connected computer stays paired for the next task
       S.pending = { ...choice, sentAt, login: S.login };
       setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {

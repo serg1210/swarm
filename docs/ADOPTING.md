@@ -29,6 +29,25 @@ specify the editable files, reproduce an offline test and agree on a reviewer.
 Each candidate is a draft. Listing the project is a separate decision. If the
 project already uses Swarm, inspect it with `swarm tasks --repo owner/name`.
 
+### Open a setup pull request
+
+When the preview looks right, an administrator can let Swarm prepare the setup.
+
+```sh
+swarm adopt owner/name --open-pr
+```
+
+This is the only `adopt` form that writes to GitHub. With your own `gh` login it
+pushes a `swarm-setup` branch and opens a draft pull request holding
+`.swarm/projects/core/project.json` with the detected test command, and up to five
+draft tasks linked to the suggested issues. A draft task is never offered, so
+nothing can run until you write its goal, paths and test and set `status: ready`.
+The pull request's checklist covers the rest: a link that adds the pinned
+`swarm-verify` workflow to the same branch, the branch rules, the Start here line,
+`swarm sync` and the public listing. It refuses if the repository already has a
+Swarm project or a `swarm-setup` branch. To supply the task text and test up
+front, use a plan as described below.
+
 ### Give contributors a starting point
 
 Check the README and agent instructions for the Swarm protocol. If absent,

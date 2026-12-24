@@ -70,7 +70,7 @@ test('registry additions and removals isolate duplicate task IDs and preserve lo
   const cards = rows.map(p => ({ ...p, tasks: [{ ...task, state: 'o' }] }));
   assert.match(firstCard(cards, query), /first --repo org\/app --task core\/fix/);
   assert.match(assistantNote(ref, other), /first --repo org\/app --task core\/fix/);
-  assert.match(projectLayers(cards[1], { active: 'Contribute', picked: ref, runner: 'codex' }), /connect --repo org\/app --task core\/fix --runner codex/);
+  assert.match(projectLayers(cards[1], { active: 'Contribute', picked: ref, runner: 'codex' }), /connect --runner codex/);
   for (const p of cards) {
     const html = projectLayers({ ...p, tasks: [{ ...task, state: 'r', pr: { n: 7 } }] }, { active: 'Tasks' });
     assert.ok(html.includes('https://github.com/' + p.repo + '/pull/7'));
@@ -184,4 +184,47 @@ test('a paired task can start when the hourly GitHub read budget is used up', ()
   const search = '?task=core/a&projectKey=org%2Fapp%23core';
   assert.equal(routeProject(search, entry(p), 'codex'), null);
   assert.equal(routeProject(search, entry(openPaired(p, 'core/a')), 'codex').ref, 'core/a');
+});
+
+test('a connected computer starts any listed task for its runner, one at a time, and stays paired', async () => {
+  const { pairDevice } = await import('../src/connect.mjs');
+  const started = [];
+  let finish;
+  const pair = await pairDevice({ runner: 'codex', login: 'me', listed: c => c.repo === 'org/app' },
+    choice => { started.push(choice); return new Promise(r => { finish = r; }); });
+  try {
+    const { origin, hash, searchParams } = new URL(pair.url);
+    assert.equal(searchParams.get('runner'), 'codex');
+    const [port, token] = hash.slice('#device='.length).split('.');
+    const post = (choice, auth = token) => fetch('http://127.0.0.1:' + port + '/start', {
+      method: 'POST', body: JSON.stringify(choice),
+      headers: { Origin: origin, 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth },
+    }).then(r => r.status);
+    const a = { repo: 'org/app', ref: 'core/a', runner: 'codex' };
+    assert.equal(await post(a, 'f'.repeat(64)), 403);
+    assert.equal(await post({ ...a, repo: 'other/app' }), 409); // not a listed project
+    assert.equal(await post({ ...a, runner: 'claude' }), 409);  // not the runner this computer checked
+    assert.equal(await post({ ...a, ref: '../a' }), 409);
+    assert.equal(await post(a), 202);
+    assert.equal(await post({ ...a, ref: 'core/b' }), 423);      // the first run is still going
+    finish();
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(await post({ ...a, ref: 'core/b', extra: 'ignored' }), 202);
+    assert.deepEqual(started, [a, { ...a, ref: 'core/b' }]);
+    finish();
+  } finally {
+    pair.close();
+  }
+});
+
+test('a device pairing follows the tab to any task for eight hours', () => {
+  const state = new Map();
+  const tab = { getItem: k => state.get(k) ?? null, setItem: (k, v) => state.set(k, v), removeItem: k => state.delete(k) };
+  const hash = '#device=5000.' + 'a'.repeat(64), now = 1_000_000, hours = 3600000;
+  const expected = { hash, until: now + 8 * hours, device: true, runner: 'codex' };
+  assert.deepEqual(pairFragment(tab, hash, '?runner=codex', now), expected);
+  assert.deepEqual(pairFragment(tab, '', '?task=core/b', now + hours), expected);
+  assert.equal(pairFragment(tab, '', '', now + 8 * hours), null);
+  assert.equal(state.size, 0);
+  assert.ok(pairedLauncher(hash, assert.fail, assert.fail));
 });

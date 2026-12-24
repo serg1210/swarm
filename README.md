@@ -254,6 +254,11 @@ or preview public issues and suggested checks in a terminal with a signed-in Git
 npx github:serg1210/swarm adopt owner/name
 ```
 
+Add `--open-pr` and an administrator gets a
+[draft setup pull request](docs/ADOPTING.md#open-a-setup-pull-request) in that
+repository: the project file, the suggested issues as draft tasks and a checklist.
+Nothing is offered to volunteers until you mark a task ready.
+
 An administrator of a JavaScript project whose only detected check is `npm test`
 can [prepare one draft setup proposal](docs/ADOPTING.md#prepare-a-setup-proposal).
 Supply the scope, an offline test and an agreed reviewer. Swarm prints the files
@@ -295,8 +300,10 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 | `swarm init` | create your local signing key |
 | `swarm doctor` | check tools, login and the sandbox |
 | `swarm first [--json]` | preview an open task and get a separate command to start it |
+| `swarm connect --runner <name>` | [pair this computer with the project page](docs/FIRST-CONTRIBUTION.md#one-click-from-the-project-page), so any open task starts with one click |
 | `swarm quota` | show your rate-limit windows |
 | `swarm adopt <owner/name> [--json]` | [Preview public issues and checks](docs/ADOPTING.md#preview-a-public-repository) without saving changes |
+| `swarm adopt <owner/name> --open-pr` | [Open a draft setup pull request](docs/ADOPTING.md#open-a-setup-pull-request) in your repository |
 | `swarm adopt <owner/name> --plan FILE --json` | Generate a draft project, task, protected test and review checklist |
 | `swarm sponsor <owner/name> --dry-run` | [Preview eligible issues and checks](docs/SPONSOR.md#how-to-sponsor-a-repository). Omit `--dry-run` to save a local snapshot. |
 | `swarm sponsor-work start --plan plan.json` | [Work on one approved issue](docs/SPONSOR-WORK.md) with offline Docker checks and a signed local patch. |

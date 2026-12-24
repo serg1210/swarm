@@ -40,11 +40,11 @@ test('delivered, running and submitted retain the selection and do not invite a 
     assert.match(html, /Fix upload/);
     assert.doesNotMatch(html, /no longer open|Use any open task|id="work"|id="cmd"/);
   }
-  assert.match(panel(project, joinResult(pending, [], 65000, { syncedAt: 64000 })), /connect --repo team\/app --task app\/fix/);
+  assert.match(panel(project, joinResult(pending, [], 65000, { syncedAt: 64000 })), /connect --runner claude/);
   assert.doesNotMatch(panel(project, joinResult(pending, [], 65000)), /id="cmd"/);
   const stopped = view([{ ...claim, kind: 'released' }]);
   assert.match(stopped.text, /released/);
-  assert.match(panel(project, stopped), /connect --repo team\/app --task app\/fix/);
+  assert.match(panel(project, stopped), /connect --runner claude/);
 });
 
 test('verification follows the exact submission and its signed receipt, independent of feed order', () => {
