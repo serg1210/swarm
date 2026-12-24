@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "boost-usd-cents",
+  "base": "a4301f3bd51cac9ff221fc84394eb1bbfa8ac795",
+  "work": "462de473ecc2c154f24a9138de0b9718a04204e0",
+  "tree": "e470e0630f68073a3c0b00abdc8c6be77124c35b",
+  "diffSha256": "3a97788f51b1b6898524051fcfc352def13bfd10b336be124f4aa88b2ae1f9f5",
+  "filesChanged": 2,
+  "linesChanged": 19,
+  "agent": {
+    "runner": "codex",
+    "model": "gpt-6.3-astra",
+    "version": "0.169.1",
+    "modelSource": "config"
+  },
+  "usage": {
+    "inputTokens": 300190,
+    "outputTokens": 1126,
+    "costUsd": 0.481474,
+    "turns": 1,
+    "durationMs": 43451,
+    "costEstimated": true
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 85459,
+      "outputSha256": "43bbce3cbfcb045d654ee7ebd7d294f3efb792d2db6f702c966e4a1c2c784a23"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/boost-usd-cents.test.mjs",
+      "exit": 0,
+      "ms": 138,
+      "outputSha256": "40a07f80620ffe89802adb31ba53096a4a1c50a763e165d5d6359baeaa2f7006"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "gpt-6.3-astra",
+    "modelSource": "config",
+    "runner": "codex",
+    "version": "0.169.1",
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "c37c6b9c7098d52549b20e459c22eee66191ef748dc7bc60a426901de24bfc06",
+    "approach": "Used a decimal precision check on the original input to avoid floating-point rounding issues. Added regression coverage with `node:test` and `node:assert/strict` for valid amounts, fractional cents, and error precedence.\n\nReviewed the pinned checks and existing tests. Test execution is left to Swarm as instructed."
+  },
+  "ts": "2026-12-24T22:44:51.649Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "THksLg3saf+ni66psKU/hWLw89h7uxxn8/xeYn7YbRGt6nqZnJbA0Ru4TnoikAFdem4yPWdJcVDkZ2mZyxzYBA=="
+}
