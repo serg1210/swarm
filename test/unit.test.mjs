@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson } from '../src/util.mjs';
 import { signDoc, verifyDoc, fingerprint } from '../src/identity.mjs';
-import { checkPolicy, describeFailure, tapFailures, asTap } from '../src/verify.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { checkPolicy, describeFailure, tapFailures, asTap, runVerify } from '../src/verify.mjs';
 import { parseStream } from '../src/runners/claude.mjs';
 import { parseStream as parseCodex, buildArgs as codexArgs, hasShell as codexHasShell } from '../src/runners/codex.mjs';
 import { quotaDecision, parseArgs } from '../src/cli.mjs';
@@ -348,8 +351,44 @@ test('a failed verify step names its failing tests, not only the tail', () => {
 });
 
 test('verification asks Node for TAP only where the step runs node --test without a reporter', () => {
-  assert.equal(asTap('node --test test/*.test.mjs'), 'node --test --test-reporter=tap test/*.test.mjs');
-  for (const run of ['node --test --test-reporter=spec a.mjs', 'node --test a.mjs --test-reporter dot', 'npm test', 'node test.mjs', 'env X=1 node --test a.mjs']) {
+  const tap = 'node --test --test-reporter=tap';
+  assert.equal(asTap('node --test test/*.test.mjs'), tap + ' test/*.test.mjs');
+  // Every way a step starts a run: bare, after a tab, indented, chained, and on its own line.
+  assert.equal(asTap('node --test'), tap);
+  assert.equal(asTap('node --test\ta.mjs'), tap + '\ta.mjs');
+  assert.equal(asTap('  node --test a.mjs'), '  ' + tap + ' a.mjs');
+  assert.equal(asTap('node --test a.mjs && node --test b.mjs; node --test || node --test c.mjs'),
+    tap + ' a.mjs && ' + tap + ' b.mjs; ' + tap + ' || ' + tap + ' c.mjs');
+  assert.equal(asTap('cd app\nnode --test a.mjs'), 'cd app\n' + tap + ' a.mjs');
+  // A reporter named anywhere, also on a continuation line, leaves the whole step alone.
+  for (const run of ['node --test --test-reporter=spec a.mjs', 'node --test a.mjs --test-reporter dot',
+    'node --test \\\n  --test-reporter=dot a.mjs', 'node --test a.mjs && node --test --test-reporter=dot b.mjs',
+    'npm test', 'node test.mjs', 'node --test-only a.mjs', 'node --testing', 'env X=1 node --test a.mjs']) {
     assert.equal(asTap(run), run);
   }
+});
+
+test('a failed step names its failing tests however the step starts node --test, and asking for TAP never fails a check', async t => {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-tap-'));
+  t.after(() => fs.rmSync(workDir, { recursive: true, force: true }));
+  const file = (name, body) => fs.writeFileSync(path.join(workDir, name),
+    "import test from 'node:test';\nimport assert from 'node:assert/strict';\n" + body + '\n');
+  file('ok.mjs', "test('holds', () => assert.equal(1, 1));");
+  file('bad.mjs', "test('breaks', () => assert.equal(1, 2));");
+  fs.mkdirSync(path.join(workDir, 'bare'));
+  fs.writeFileSync(path.join(workDir, 'bare/only.test.mjs'), fs.readFileSync(path.join(workDir, 'bad.mjs')));
+  const verify = async run => (await runVerify({ verify: [{ name: 'check', run }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
+
+  for (const run of ['node --test bad.mjs', 'cd bare && node --test', 'node --test ok.mjs && node --test bad.mjs', 'node --test ok.mjs;\n  node --test\tbad.mjs']) {
+    const step = await verify(run);
+    assert.equal(step.exit, 1, run);
+    assert.equal(step.run, run, 'the recorded command is the declared one');
+    assert.match(step.failures, /^not ok 1 - breaks\n[\s\S]*code: 'ERR_ASSERTION'/, run);
+  }
+  // Passing checks stay passing: a reporter on a continuation line, and one this code cannot see.
+  for (const run of ['node --test \\\n  --test-reporter=dot ok.mjs', "node --test $(printf -- '--test-%s=dot' reporter) ok.mjs"]) {
+    assert.equal((await verify(run)).exit, 0, run);
+  }
+  // The fallback only answers a reporter clash: a real failure is still a failure.
+  assert.equal((await verify("node --test $(printf -- '--test-%s=dot' reporter) bad.mjs")).exit, 1);
 });

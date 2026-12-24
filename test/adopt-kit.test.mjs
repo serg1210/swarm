@@ -196,12 +196,26 @@ test('one command opens a draft setup pull request that offers nothing until a t
   const refusedWith = found => async (m, e, b) => e.endsWith('/pulls') ? Promise.reject(Error('422'))
     : e.includes('/pulls?') ? (assert.equal(e, 'repos/org/pkg/pulls?state=open&head=org:swarm-setup'), found())
     : m === 'DELETE' ? (calls.push([m, e]), null) : api(m, e, b);
-  await assert.rejects(openSetupPull(kit, refusedWith(() => [])), /422/);
+  let looks = 0;
+  await assert.rejects(openSetupPull(kit, refusedWith(() => (looks++, [])), 0), /422/);
+  assert.equal(looks, 2, 'looked twice before removing the branch');
   assert.deepEqual(calls.at(-1), ['DELETE', 'repos/org/pkg/git/refs/heads/swarm-setup']);
-  // The call failed but GitHub did open it: its link is returned and its branch is kept. Unknown keeps it too.
+  // The call failed but GitHub did open it: its link is returned and its branch is kept.
   calls.length = 0;
-  assert.equal(await openSetupPull(kit, refusedWith(() => [{ html_url: 'https://github.com/org/pkg/pull/4' }])), 'https://github.com/org/pkg/pull/4');
-  await assert.rejects(openSetupPull(kit, refusedWith(() => Promise.reject(Error('offline')))), /confirm that none was opened/);
+  const existing = { html_url: 'https://github.com/org/pkg/pull/4', head: { ref: 'swarm-setup' } };
+  assert.equal(await openSetupPull(kit, refusedWith(() => [existing]), 0), existing.html_url);
+  // The list trails the new pull request: the second look finds it.
+  looks = 0;
+  assert.equal(await openSetupPull(kit, refusedWith(() => looks++ ? [existing] : []), 0), existing.html_url);
+  // A pull request from another branch is not this one, whatever the list returns.
+  const other = { html_url: 'https://github.com/org/pkg/pull/9', head: { ref: 'someone-else' } };
+  assert.equal(await openSetupPull(kit, refusedWith(() => [other, existing]), 0), existing.html_url);
+  assert.ok(!calls.some(c => c[0] === 'DELETE'));
+  await assert.rejects(openSetupPull(kit, refusedWith(() => [other]), 0), /422/);
+  assert.deepEqual(calls.splice(0).at(-1), ['DELETE', 'repos/org/pkg/git/refs/heads/swarm-setup']);
+  // Unknown keeps the branch, and the message carries the reason the pull request could not be opened.
+  await assert.rejects(openSetupPull(kit, refusedWith(() => Promise.reject(Error('offline'))), 0),
+    error => /Could not open the pull request \(422\), or confirm that none was opened/.test(error.message) && error.cause?.message === '422');
   assert.ok(!calls.some(c => c[0] === 'DELETE'));
 
   assert.throws(() => setupPull({ ...preview, permission: 'WRITE' }, pin), /ADMIN/);

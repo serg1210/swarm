@@ -56,9 +56,13 @@ export function checkPolicy(diff, project, task) {
   return problems;
 }
 
-// Failing tests are read from TAP. Node 23 and later print another format unless asked, so ask.
-// shortcut: only a step that starts with `node --test`; one behind `npm test` keeps Node's default.
-export const asTap = run => run.replace(/^node --test (?!.*--test-reporter)/, 'node --test --test-reporter=tap ');
+// Failing tests are read from TAP. Node 23 and later print another format unless asked, so ask
+// wherever a step starts a `node --test` run. A step that names a reporter anywhere is left alone.
+// shortcut: a run behind `npm test` or another wrapper keeps Node's default.
+export const asTap = run => /--test-reporter/.test(run) ? run
+  : run.replace(/(^|&&|\|\||;|\n)(\s*)node --test(?=\s|$)/g, '$1$2node --test --test-reporter=tap');
+// Node refuses to start with two reporters and no destinations.
+const REPORTER_CLASH = /ERR_INVALID_ARG_VALUE\]: The argument '--test-reporter'/;
 
 /** Run every verify step. Stops at the first failure. */
 export async function runVerify(project, task, { workDir, sandbox, onStep }) {
@@ -66,7 +70,11 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
   for (const s of verifySteps(project, task)) {
     const started = Date.now();
     if (onStep) onStep(s);
-    const res = await runSandboxed(asTap(s.run), { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 });
+    const opts = { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 };
+    let res = await runSandboxed(asTap(s.run), opts);
+    // A reporter this code cannot see (a shell variable, an image's NODE_OPTIONS) clashes with the
+    // added one. Asking for TAP must never fail a check, so the declared command decides.
+    if (res.code !== 0 && asTap(s.run) !== s.run && REPORTER_CLASH.test(res.stderr)) res = await runSandboxed(s.run, opts);
     const output = `${res.stdout}\n${res.stderr}`;
     results.push({
       name: s.name,
