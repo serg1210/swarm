@@ -61,6 +61,7 @@ export function adoptionKit(preview, plan) {
 }
 
 // Runs Swarm at a commit the maintainer can read. Rules and tasks come from the base commit.
+// npx starts outside the pull request's checkout, so a submitted .npmrc cannot configure the verifier.
 const verifyWorkflow = pin => `name: swarm-verify
 
 on:
@@ -82,6 +83,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: refs/pull/\${{ github.event.pull_request.number }}/head
+          path: pr
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -92,7 +94,7 @@ jobs:
           PR_TITLE: \${{ github.event.pull_request.title }}
           BASE_SHA: \${{ github.event.pull_request.base.sha }}
         # The runner is a throwaway VM, which is the sandbox here.
-        run: npx -y github:serg1210/swarm#${pin} ci --base "$BASE_SHA" --title "$PR_TITLE" --unsafe-no-sandbox
+        run: npx -y github:serg1210/swarm#${pin} ci --cwd pr --base "$BASE_SHA" --title "$PR_TITLE" --unsafe-no-sandbox
 `;
 
 const oid = x => typeof x === 'string' && /^[a-f0-9]{40}$/.test(x);
@@ -139,17 +141,24 @@ export function setupPull(preview, pin) {
     '',
     'Details: [Adopting Swarm](https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md).',
   ].join('\n');
-  return { repo, base, branch, title: 'Set up Swarm', body, files };
+  return { repo, repositoryId, base, branch, title: 'Set up Swarm', body, files };
 }
 
 /** `api(method, endpoint, body)` is one GitHub REST call made with the maintainer's own login. */
-export async function openSetupPull({ repo, base, branch, title, body, files }, api) {
+export async function openSetupPull({ repo, repositoryId, base, branch, title, body, files }, api) {
   const at = 'repos/' + repo;
-  const [meta, commit] = [await api('GET', at), await api('GET', at + '/git/commits/' + base)];
+  const meta = await api('GET', at);
+  if (meta.id !== repositoryId) throw new Error('The repository changed since the preview. Run swarm adopt again.');
+  const commit = await api('GET', at + '/git/commits/' + base);
   const tree = await api('POST', at + '/git/trees', { base_tree: commit.tree.sha,
     tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) });
   const made = await api('POST', at + '/git/commits', { message: title, tree: tree.sha, parents: [base] });
   try { await api('POST', at + '/git/refs', { ref: 'refs/heads/' + branch, sha: made.sha }); }
   catch { throw new Error('Could not create the ' + branch + ' branch in ' + repo + '. If it already exists, review or delete it, then retry.'); }
-  return (await api('POST', at + '/pulls', { title, body, head: branch, base: meta.default_branch, draft: true })).html_url;
+  try {
+    return (await api('POST', at + '/pulls', { title, body, head: branch, base: meta.default_branch, draft: true })).html_url;
+  } catch (error) {
+    await api('DELETE', at + '/git/refs/heads/' + branch).catch(() => {}); // the branch made above, so a retry starts clean
+    throw error;
+  }
 }

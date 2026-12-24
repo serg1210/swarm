@@ -166,6 +166,11 @@ test('a pairing survives a reload of the same task link until it is used or expi
   const slow = pairedLauncher(hash, async () => { throw new DOMException('timed out', 'TimeoutError'); }, assert.fail, () => gone++);
   assert.equal((await contribute(choice, [{ ...choice, state: 'open' }], true, slow)).state, 'fallback');
   assert.equal(gone, 2);
+  // A connected computer that is still running a task answers 423: the pairing stays and the page can say why.
+  let busy = 0;
+  const running = pairedLauncher(hash, async () => ({ status: 423 }), assert.fail, () => gone++, () => busy++);
+  assert.equal((await contribute(choice, [{ ...choice, state: 'open' }], true, running)).state, 'fallback');
+  assert.deepEqual([gone, busy], [2, 1]);
 });
 
 test('a paired task can start when the hourly GitHub read budget is used up', () => {

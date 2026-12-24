@@ -812,13 +812,16 @@ const commands = {
       }
     };
     if (device) {
+      if (!listed.length) throw Error('No listed projects to connect to.');
       const login = await new GitHubBoard({ repo: listed[0].repo }).login();
       const pair = await pairDevice({ runner, login, listed: c => Boolean(entryFor(c.repo.toLowerCase(), c.ref)) }, async choice => {
         step('Starting ' + choice.ref + ' in ' + choice.repo);
-        const repo = choice.repo.toLowerCase();
-        const { mirror, board } = await inspectBoard(repo);
-        await checkTarget(board, repo, choice.ref);
-        await commands.first({ _: [], repo, task: choice.ref, runner, start: mirror.base });
+        try {
+          const repo = choice.repo.toLowerCase();
+          const { mirror, board } = await inspectBoard(repo);
+          await checkTarget(board, repo, choice.ref);
+          await commands.first({ _: [], repo, task: choice.ref, runner, start: mirror.base });
+        } catch (error) { fail(error.message); } // one failed start does not end the session or its exit status
         log('Ready for the next task. Ctrl+C disconnects this computer.');
       });
       log('Open this private link on this computer. Do not share it. Keep this terminal open: for 8 hours, any open task on the page starts with one click. Ctrl+C disconnects.');
@@ -1078,6 +1081,7 @@ const commands = {
     const preview = await previewAdoption(args._[0]);
     if (setup) return log(JSON.stringify(adoptionKit(preview, plan), null, 2));
     if (args['open-pr']) {
+      process.env.GH_HOST = 'github.com'; // the preview read github.com: the writes below go nowhere else
       const api = (...call) => new GitHubBoard({ repo: preview.repo }).api(...call);
       const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha);
       const url = await openSetupPull(kit, api);
