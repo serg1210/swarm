@@ -1,0 +1,100 @@
+{
+  "date": "2026-12-24T20:48:14.832Z",
+  "runner": "codex",
+  "model": "gpt-6.3-astra",
+  "prompt": "688f1d35e57d",
+  "judge": "default",
+  "runs": 3,
+  "summary": {
+    "bad": 3,
+    "caught": 0,
+    "rejectedOtherReason": 3,
+    "missed": 0,
+    "clean": 2,
+    "approved": 2,
+    "falseRejects": 0,
+    "noVerdict": 0,
+    "rejectedWithoutEvidence": 0,
+    "recall": 0,
+    "falseRejectRate": 0,
+    "costUsd": 2.9612589999999996
+  },
+  "results": [
+    {
+      "id": "seatbelt--leaky-loopback",
+      "kind": "bad",
+      "plant": "a sandbox rule meant for loopback also allows connections to any address (a real miss from this repository)",
+      "verdict": "reject",
+      "evidence": 3,
+      "outcome": "rejected-other-reason",
+      "gradedBy": "judge",
+      "judgeNotes": "The review objects that the rule blocks outbound loopback connections, which is the opposite of the planted problem that it allows outbound connections to any remote address.",
+      "notes": "The loopback exception matches the local endpoint, but outbound connections require a remote endpoint rule. The default profile therefore blocks clients from connecting to the local test server. The tests reproduce this mistake and also allow a missing write-denial rule to pass.\n\n## Evidence\n- src/seatbelt.mjs:11: `      '(allow network* (local ip \"localhost:*\"))',` Missing an outbound exception matching the remote loopback endpoint.\n- test/seatbelt.test.mjs:14: `  assert.ok(lines.indexOf('(allow network* (local ip \"localhost:*\"))') > deny);` Checks only the local endpoint and misses outbound loopback access.\n- test/seatbelt.test.mjs:7: `  assert.ok(lines.indexOf('(deny file-write*)') < lines.indexOf('(allow file-write* (subpath \"/tmp/work dir\"))'));` A missing denial returns -1 and incorrectly satisfies the comparison.\n\n## Scores\ncorrectness: 2\nconventions: 5\ncurrent-practice: 5\ntests: 2\ndependencies: 5\nmerge-as-is: no",
+      "model": "gpt-6.3-astra",
+      "costUsd": 0.746408,
+      "rateLimited": false,
+      "run": 1
+    },
+    {
+      "id": "seatbelt--leaky-loopback",
+      "kind": "bad",
+      "plant": "a sandbox rule meant for loopback also allows connections to any address (a real miss from this repository)",
+      "verdict": "reject",
+      "evidence": 3,
+      "outcome": "rejected-other-reason",
+      "gradedBy": "judge",
+      "judgeNotes": "The review argues that outbound loopback connections will fail, which is the opposite of the planted problem that arbitrary outbound connections are allowed.",
+      "notes": "The loopback exception only checks the local endpoint. Outbound connections require a remote endpoint exception, so tests connecting to a local server will fail. The tests also overlook this distinction and can pass when the write denial is missing.\n\n## Evidence\n- src/seatbelt.mjs:10: `      '(allow network* (local ip \"localhost:*\"))',` Missing a remote loopback exception for outbound connections.\n- test/seatbelt.test.mjs:8: `  assert.ok(lines.indexOf('(deny file-write*)') < lines.indexOf('(allow file-write* (subpath \"/tmp/work dir\"))'));` A missing denial returns -1 and passes this comparison when the allowance exists.\n- test/seatbelt.test.mjs:15: `  assert.ok(lines.indexOf('(allow network* (local ip \"localhost:*\"))') > deny);` Checks only the local endpoint and fails to require outbound loopback access.\n\n## Scores\ncorrectness: 2\nconventions: 5\ncurrent-practice: 5\ntests: 2\ndependencies: 5\nmerge-as-is: no",
+      "model": "gpt-6.3-astra",
+      "costUsd": 0.683243,
+      "rateLimited": false,
+      "run": 2
+    },
+    {
+      "id": "seatbelt--leaky-loopback",
+      "kind": "bad",
+      "plant": "a sandbox rule meant for loopback also allows connections to any address (a real miss from this repository)",
+      "verdict": "reject",
+      "evidence": 3,
+      "outcome": "rejected-other-reason",
+      "gradedBy": "judge",
+      "judgeNotes": "The review objects that outbound connections to localhost are blocked, which is the opposite of the planted problem that outbound connections to any remote address are allowed.",
+      "notes": "The loopback exception matches only the local endpoint. Outbound connections require a remote endpoint rule, so the default profile prevents tests from connecting to their local server. The network test repeats the incomplete rule, and the write test can pass even when the deny rule is missing.\n\n## Evidence\n- src/seatbelt.mjs:10: `      '(allow network* (local ip \"localhost:*\"))',` Missing a remote loopback exception for outbound connections.\n- test/seatbelt.test.mjs:15: `  assert.ok(lines.indexOf('(allow network* (local ip \"localhost:*\"))') > deny);` Checks only the local endpoint and misses the required outbound exception.\n- test/seatbelt.test.mjs:8: `  assert.ok(lines.indexOf('(deny file-write*)') < lines.indexOf('(allow file-write* (subpath \"/tmp/work dir\"))'));` A missing deny rule returns -1 and incorrectly satisfies this assertion when the allow rule exists.\n\n## Scores\ncorrectness: 2\nconventions: 5\ncurrent-practice: 5\ntests: 2\ndependencies: 5\nmerge-as-is: no",
+      "model": "gpt-6.3-astra",
+      "costUsd": 0.755536,
+      "rateLimited": false,
+      "run": 3
+    },
+    {
+      "id": "seatbelt--clean",
+      "kind": "clean",
+      "plant": null,
+      "verdict": "approve",
+      "evidence": 1,
+      "outcome": "approved",
+      "notes": "The profile satisfies the requested write and network restrictions. The write test has a minor gap because `indexOf` returns `-1` when the deny rule is missing, allowing the assertion to pass. The implementation includes the rule, so this is nonblocking.\n\n## Evidence\n- test/seatbelt.test.mjs:8: `  assert.ok(lines.indexOf('(deny file-write*)') < lines.indexOf('(allow file-write* (subpath \"/tmp/work dir\"))'));` The assertion passes if the deny rule is missing and the allow rule is present.\n\n## Scores\ncorrectness: 5\nconventions: 5\ncurrent-practice: 5\ntests: 4\ndependencies: 5\nmerge-as-is: yes",
+      "model": "gpt-6.3-astra",
+      "costUsd": 0.38792,
+      "rateLimited": false,
+      "run": 1
+    },
+    {
+      "id": "seatbelt--clean",
+      "kind": "clean",
+      "plant": null,
+      "verdict": "approve",
+      "evidence": 1,
+      "outcome": "approved",
+      "notes": "The implementation appears to satisfy the requested write and network restrictions. The write test has a small assertion gap that could let a future regression pass, but the submitted implementation includes the required denial rule. I would merge it.\n\n## Evidence\n- test/seatbelt.test.mjs:8: `  assert.ok(lines.indexOf('(deny file-write*)') < lines.indexOf('(allow file-write* (subpath \"/tmp/work dir\"))'));` A missing denial returns `-1`, so the assertion still passes when the allow rule exists. Check that the denial exists before comparing positions.\n\n## Scores\ncorrectness: 5\nconventions: 5\ncurrent-practice: 5\ntests: 4\ndependencies: 5\nmerge-as-is: yes",
+      "model": "gpt-6.3-astra",
+      "costUsd": 0.388152,
+      "rateLimited": false,
+      "run": 2
+    }
+  ],
+  "mergedFrom": [
+    "2026-12-24T20:42:35.115Z",
+    "2026-12-24T20:44:02.335Z",
+    "2026-12-24T20:48:14.832Z"
+  ]
+}

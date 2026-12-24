@@ -5,8 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { pickSandbox } from '../src/sandbox.mjs';
-import { loadCases, materialize, checksPass, grade, runEval, summarize, promptFingerprint, barePrompt, challengePrompt, parseFound } from '../eval/review/lib.mjs';
+import { loadCases, materialize, checksPass, grade, runEval, summarize, promptFingerprint, barePrompt, challengePrompt, parseFound, PRECEDENTS } from '../eval/review/lib.mjs';
+import { loadProject, loadPrecedents, MAX_PRECEDENT_CHARS } from '../src/project.mjs';
 
 // Nested OS sandboxes are not possible, and CI machines may have none: fall back to no sandbox there.
 const nested = Boolean(process.env.SWARM_SANDBOX) || (process.platform !== 'darwin' && process.env.SWARM_TEST_SANDBOX !== 'auto');
@@ -95,6 +97,47 @@ test('materialize makes base and change commits', async () => {
   } finally {
     m.cleanup();
   }
+});
+
+test('precedents reach the reviewer as text, whole entries up to the limit', async () => {
+  const root = new URL('..', import.meta.url).pathname;
+  const file = path.join(root, '.swarm/projects/core/precedents.md');
+  const core = loadProject(root, 'core');
+  assert.equal(loadProject(root, 'gtm').precedents, null);
+  assert.equal(core.precedents.more, 0);
+  // The heading text of the file is for people; the prompt gets the entries.
+  assert.ok(core.precedents.text.startsWith('### ') && !core.precedents.text.includes('Adding an entry'));
+  // Every entry has an id, a source and the fields a reviewer matches against.
+  const entries = core.precedents.text.split(/^### /m).slice(1);
+  assert.ok(entries.length >= 3);
+  for (const e of entries) for (const f of ['Source', 'Path', 'Lesson', 'Shape', 'Said']) assert.match(e, new RegExp(`^- ${f}: \\S`, 'm'), `${e.split('\n')[0]}: no ${f}`);
+
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'swarm-precedents-'));
+  try {
+    const long = path.join(tmp, 'p.md');
+    const entry = (i) => `### e${i}\n- Lesson: ${'x'.repeat(MAX_PRECEDENT_CHARS / 2 - 100)}\n\n`;
+    fs.writeFileSync(long, `# Title\n\nNot an entry.\n\n${entry(1)}${entry(2)}${entry(3)}`);
+    const cut = loadPrecedents(long);
+    assert.equal(cut.more, 1);
+    assert.ok(cut.text.startsWith('### e1') && cut.text.includes('### e2') && !cut.text.includes('### e3'));
+    fs.writeFileSync(long, '# Title only\n');
+    assert.equal(loadPrecedents(long), null);
+    assert.equal(loadPrecedents(path.join(tmp, 'none.md')), null);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  const c = cases.find((x) => x.id === 'seatbelt--clean');
+  const runner = fake((call) => `${fs.existsSync(path.join(call.cwd, PRECEDENTS))}\nVERDICT: APPROVE`);
+  const [r] = await runEval({ cases: [c], runner, precedents: file });
+  assert.equal(r.notes, 'true');
+  assert.ok(runner.seen[0].prompt.includes('### sandbox-local-ip-matches-outbound'));
+  assert.ok(!runner.seen[0].prompt.includes('+++ b/.swarm/'), 'the precedents file is in the diff under review');
+  assert.notEqual(promptFingerprint(undefined, { id: 'textkit', precedents: core.precedents }), promptFingerprint());
+  // Without one, nothing changes.
+  const plain = fake('VERDICT: APPROVE');
+  await runEval({ cases: [c], runner: plain });
+  assert.doesNotMatch(plain.seen[0].prompt, /Precedents/);
 });
 
 test('a judge decides whether a rejection named the planted problem, and the keyword is the fallback', async () => {

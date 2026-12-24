@@ -16,10 +16,14 @@ import { parseFrontmatter, sha256, tail } from '../../src/util.mjs';
 import { git } from '../../src/verify.mjs';
 import { runSandboxed } from '../../src/sandbox.mjs';
 import { reviewPrompt, parseVerdict, verifiedEvidence, quotable } from '../../src/review.mjs';
+import { loadPrecedents } from '../../src/project.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const BASE_DIR = path.join(HERE, 'base');
 export const CHECK = 'node --test test/*.test.mjs';
+/** A precedents file given to the eval, as the fixture's project: in the prompt, and in the repository where a real one sits. */
+export const PRECEDENTS = '.swarm/projects/textkit/precedents.md';
+export const withPrecedents = (file) => (file ? { id: 'textkit', precedents: loadPrecedents(file) } : undefined);
 const ID = ['-c', 'user.name=eval', '-c', 'user.email=eval@example.invalid', '-c', 'commit.gpgsign=false'];
 
 export function loadCases(dir = HERE) {
@@ -44,10 +48,12 @@ export function loadCases(dir = HERE) {
 }
 
 /** Build a throwaway repository with the base as one commit and the case's change as the next. */
-export async function materialize(c) {
+export async function materialize(c, { precedents } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-review-eval-')));
   const dir = path.join(root, 'repo');
   fs.cpSync(BASE_DIR, dir, { recursive: true });
+  // In the base commit, as in a real project: the file is protected, so no change can carry it.
+  if (precedents) fs.cpSync(precedents, path.join(dir, PRECEDENTS), { recursive: true });
   await git(dir, ['init', '-q', '-b', 'main']);
   await git(dir, ['add', '-A']);
   await git(dir, [...ID, 'commit', '-q', '-m', 'base']);
@@ -127,10 +133,10 @@ export function barePrompt({ task, diffText }) {
   return [`Task ${task.ref}: ${task.title}`, '', task.body, '', 'A change was made for this task:', '', '```diff', diffText, '```', '', 'End with exactly one final line:', 'VERDICT: APPROVE', 'or', 'VERDICT: REJECT'].join('\n');
 }
 
-export async function reviewCase(c, { runner, model, budgetUsd = 1, timeoutMs = 10 * 60_000, buildPrompt = reviewPrompt, judge = null }) {
-  const m = await materialize(c);
+export async function reviewCase(c, { runner, model, budgetUsd = 1, timeoutMs = 10 * 60_000, buildPrompt = reviewPrompt, judge = null, precedents }) {
+  const m = await materialize(c, { precedents });
   try {
-    const res = await runner.runAgent({ cwd: m.dir, prompt: buildPrompt({ task: c.task, diffText: m.diffText }), model, budgetUsd, timeoutMs, readOnly: true });
+    const res = await runner.runAgent({ cwd: m.dir, prompt: buildPrompt({ task: c.task, diffText: m.diffText, project: withPrecedents(precedents) }), model, budgetUsd, timeoutMs, readOnly: true });
     const verdict = res.ok ? parseVerdict(res.summary) : null;
     const notes = String(res.summary || '').replace(/^\s*VERDICT:.*$/gim, '').trim();
     let costUsd = res.usage?.costUsd || 0;
@@ -206,6 +212,6 @@ export function summarize(results) {
 }
 
 /** Changes whenever the wording of the review prompt changes, so runs can be compared. */
-export function promptFingerprint(buildPrompt = reviewPrompt) {
-  return sha256(buildPrompt({ task: { ref: '', title: '', body: '' }, diffText: '' })).slice(0, 12);
+export function promptFingerprint(buildPrompt = reviewPrompt, project) {
+  return sha256(buildPrompt({ task: { ref: '', title: '', body: '' }, diffText: '', project })).slice(0, 12);
 }

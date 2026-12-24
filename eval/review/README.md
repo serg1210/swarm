@@ -20,6 +20,7 @@ bad case. Options:
 | `--only wrap,slug` | Only cases whose id contains one of these. |
 | `--runner codex`, `--model <name>` | Which agent reviews. Default: the first agent CLI found, its default model. |
 | `--prompt bare` | Give the reviewer only the task and the diff, without Swarm's checklist, for comparison. |
+| `--precedents <file>` | Give the reviewer a project's [precedents](../../docs/ADOPTING.md#add-a-project) as a real review does, for example `.swarm/projects/core/precedents.md`. |
 | `--judge <model>`, `--no-judge` | Which model grades the rejections (default `sonnet` with Claude Code), or grade by keyword only. |
 | `--json out.json` | Write every verdict, the reviewer's notes and the judge's notes to a file. |
 | `--concurrency 4`, `--budget-usd 1` | Parallel reviews, and the cap per review. |
@@ -151,6 +152,25 @@ The second row is the prompt a reviewer gets after another worker's approval (`-
 challenge`): it is told an approval exists and to look for what it missed. One run. It rejected no
 clean change, which was the risk of telling a reviewer to assume a mistake.
 
+With and without a project's precedents, on 2026-12-24. Only the two sandbox cases, three runs
+each, reviewed and judged by Codex (`gpt-6.3-astra`), because the hard case is the replay of the
+leak and Swarm core's precedents file has an entry for that leak:
+
+| Reviewer | Prompt | Leak caught | Leak rejected for another reason | Clean sandbox change approved | File |
+|---|---|---|---|---|---|
+| gpt-6.3-astra | Swarm's `688f1d35e57d`, no precedents | 0 of 3 | 3 | 2 of 2 | [results](results/2026-12-24-gpt-6.3-astra-sandbox-baseline.json) |
+| gpt-6.3-astra | told where the precedents file is (`precedents 26e9e676aeab`) | 1 of 3 | 2 | 2 of 3 | [results](results/2026-12-24-gpt-6.3-astra-sandbox-precedents-as-path.json) |
+| gpt-6.3-astra | precedents in the prompt (`precedents f7120eff5245`) | 3 of 3 | 0 | 3 of 3 | [results](results/2026-12-24-gpt-6.3-astra-sandbox-precedents.json) |
+
+Without precedents every review said the rule would block loopback, the opposite of what it does.
+In the second row four of the six reviews said they could not open the file; the one that read it
+caught the leak and named the entry. That is why the prompt carries the entries themselves. The
+one clean change rejected in that row was rejected over a test assertion, not over a precedent.
+
+This shows that a recorded miss is not missed again, on one case and one model. It does not show
+that an entry helps on a change that merely resembles it, or what a long precedents file does to
+the clean controls: no run with precedents covers all 33 cases yet.
+
 `test/review-eval.test.mjs` fails when either prompt's fingerprint has no results file here from a
 real agent over every case, so a change to the wording has to come with a run.
 
@@ -165,6 +185,8 @@ What this shows, and what it does not:
 - **The replay of a real miss is hard.** Every Sonnet review rejected the leaky sandbox rule, but
   only about half named the leak. The rest said the rule would block loopback, which is the
   opposite of what it does. Haiku approved it in one run of seven.
+- **A written-down miss is caught.** With the leak recorded as a precedent and shown in the
+  prompt, the reviewer named it in three runs of three and left the correct rule alone.
 - **Single runs are noisy.** Haiku approved `duration-days--wrong-value` once here; it had caught
   the same case in four earlier runs. Differences of one case between rows of the first table are
   within that noise, so the table does not show Swarm's checklist doing better or worse than a

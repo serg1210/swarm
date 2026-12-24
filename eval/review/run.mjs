@@ -7,6 +7,7 @@
 //   node eval/review/run.mjs --runner codex --model <name> --json out.json
 //   node eval/review/run.mjs --prompt bare        a reviewer told only the task and the diff, for comparison
 //   node eval/review/run.mjs --prompt challenge   the prompt a reviewer gets after another worker's approval
+//   node eval/review/run.mjs --precedents .swarm/projects/core/precedents.md   the reviewer also gets a project's precedents file
 //   node eval/review/run.mjs --judge opus         which model grades the rejections (default sonnet); --no-judge for keywords only
 //
 // This spends quota: one short agent run per case per run. Nothing here is part of the project's
@@ -14,7 +15,7 @@
 import fs from 'node:fs';
 import { getRunner, detectRunners } from '../../src/runners/index.mjs';
 import { pickSandbox } from '../../src/sandbox.mjs';
-import { loadCases, checksPass, runEval, summarize, promptFingerprint, barePrompt, challengePrompt } from './lib.mjs';
+import { loadCases, checksPass, runEval, summarize, promptFingerprint, barePrompt, challengePrompt, withPrecedents } from './lib.mjs';
 
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
@@ -37,7 +38,9 @@ const buildPrompt = PROMPTS[args.prompt];
 // from the answer key; without one the case's keyword does, which is cruder. The judge defaults to
 // a mid-size model: the smallest one got about one clear-cut grading in six wrong.
 const judge = args['no-judge'] || runnerName === 'mock' ? null : { runner, model: typeof args.judge === 'string' ? args.judge : runnerName === 'claude' ? 'sonnet' : undefined };
-const fingerprint = buildPrompt ? `${args.prompt} ${promptFingerprint(buildPrompt)}` : promptFingerprint();
+const precedents = typeof args.precedents === 'string' ? args.precedents : undefined;
+if (args.precedents && !(precedents && fs.statSync(precedents).isFile())) throw new Error('--precedents takes the path of a precedents file.');
+const fingerprint = [args.prompt, precedents && 'precedents', promptFingerprint(buildPrompt, withPrecedents(precedents))].filter(Boolean).join(' ');
 
 if (!args['skip-checks']) {
   const sandbox = args['unsafe-no-sandbox'] ? 'none' : await pickSandbox({});
@@ -57,6 +60,7 @@ const results = await runEval({
   model: args.model === true ? undefined : args.model,
   budgetUsd: Number(args['budget-usd'] ?? 1),
   ...(buildPrompt ? { buildPrompt } : {}),
+  precedents,
   judge,
   onResult: (r) => console.log(`  ${r.kind.padEnd(5)} ${r.id.padEnd(40)} ${mark[r.outcome]}${r.error ? ` (${r.error})` : ''}`),
 });

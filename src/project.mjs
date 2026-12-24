@@ -22,6 +22,7 @@ const DEFAULTS = {
 export const ALWAYS_PROTECTED = [
   '.swarm/projects/*/project.json',
   '.swarm/projects/*/tasks/**',
+  '.swarm/projects/*/precedents.md', // a change must not edit what its reviewer is told to consult
   '.github/**',
   '.swarm/receipts/**',
   '.swarm/reviews/**',
@@ -54,6 +55,7 @@ export function loadProject(root, id) {
     if (!v.name || !v.run) throw new Error(`Project ${id}: every verify step needs "name" and "run"`);
   }
   project.tasks = loadTasks(root, project);
+  project.precedents = loadPrecedents(path.join(dir, 'precedents.md'));
   // Opt-in: only maintainers' accepted, signed receipts in this checkout activate
   // retained checks. Commands are always read from trusted task definitions.
   if (manifest.retainAcceptedChecks !== undefined && typeof manifest.retainAcceptedChecks !== 'boolean') {
@@ -62,6 +64,21 @@ export function loadProject(root, id) {
   project.retainedTaskIds = manifest.retainAcceptedChecks === true ? acceptedTaskIds(root, project) : [];
   project.completedTaskIds = manifest.retainAcceptedChecks === true ? [...completedTasks(root, id, project.tasks)] : [];
   return project;
+}
+
+// Precedents: what the project's reviewers objected to before, one `### id` entry per decision in
+// precedents.md next to the manifest. The review prompt carries the text itself, because a
+// reviewing agent told only where the file is often cannot or does not open it (eval/review).
+export const MAX_PRECEDENT_CHARS = 12_000;
+
+/** `{ text, more }`: whole entries in file order up to the limit, and how many were left out. Null without entries. */
+export function loadPrecedents(file) {
+  if (!fs.existsSync(file)) return null;
+  const entries = fs.readFileSync(file, 'utf8').split(/^(?=### )/m).filter((e) => e.startsWith('### '));
+  let shown = 0;
+  let size = 0;
+  while (shown < entries.length && size + entries[shown].length <= MAX_PRECEDENT_CHARS) size += entries[shown++].length;
+  return shown ? { text: entries.slice(0, shown).join('').trim(), more: entries.length - shown } : null;
 }
 
 // Project rules: "rules": [{ "rule": "...", "owner": "@login", "until": "2027-03-01" }]. A rulebook
