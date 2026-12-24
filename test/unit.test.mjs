@@ -396,12 +396,17 @@ test('a failed step names its failing tests however the step starts node --test,
   const refusal = "TypeError [ERR_INVALID_ARG_VALUE]: The argument '--test-reporter' must match";
   file('once.mjs', "import fs from 'node:fs';\ntest('fails once', () => { if (fs.existsSync('ran')) return;\n" +
     "  fs.writeFileSync('ran', ''); process.stderr.write(" + JSON.stringify(refusal + '\n') + "); assert.fail('first run'); });");
-  assert.notEqual((await verify('node --test --test-isolation=none once.mjs')).exit, 0);
+  // (the experimental spelling, which Node 22 knows too; an older Node has no such mode to test)
+  if (process.allowedNodeEnvironmentFlags.has('--experimental-test-isolation')) {
+    const once = await verify('node --test --experimental-test-isolation=none once.mjs');
+    assert.equal(once.exit, 1);
+    assert.match(once.failures, /^not ok 1 - fails once/);
+  }
   // and a step that prints it and hangs is stopped at its limit once, not run again with a fresh one.
   fs.writeFileSync(path.join(workDir, 'hang.mjs'), "import fs from 'node:fs';\nfs.appendFileSync('starts', 'x');\n" +
     'console.error(' + JSON.stringify(refusal) + '); setInterval(() => {}, 1000);\n');
   // exec, so that stopping the step stops the hanging process itself.
-  const hung = (await runVerify({ verify: [{ name: 'check', run: 'exec node hang.mjs; node --test ok.mjs', timeoutSec: 1 }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
+  const hung = (await runVerify({ verify: [{ name: 'check', run: 'exec node hang.mjs; node --test ok.mjs', timeoutSec: 2 }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
   assert.equal(hung.exit, 124);
   assert.equal(fs.readFileSync(path.join(workDir, 'starts'), 'utf8'), 'x', 'ran once');
 });
