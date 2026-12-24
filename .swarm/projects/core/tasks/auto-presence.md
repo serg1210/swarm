@@ -4,11 +4,12 @@ outcome: Work outside the task queue shows up on the page without anyone remembe
 feature: Observability
 size: M
 status: draft
+after: "plan-line"
 paths: ["src/presence.mjs", "src/cli.mjs", "site/live.mjs", "docs/**", "test/**"]
 ---
 ## Status
 
-Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+Draft. `core/status-model` is merged. Held until `core/plan-line` merges (`--note` uses `cleanPlanLine`) and the owner fixes the new check-in line format: the protected test has to pin it, and `site/live.mjs` must keep reading it.
 It edits `src/cli.mjs`, which is in the stricter review tier: the submission needs two approvals.
 
 ## Goal

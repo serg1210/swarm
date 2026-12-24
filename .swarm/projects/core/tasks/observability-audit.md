@@ -4,11 +4,12 @@ outcome: Anyone can see, with numbers, whether the page shows all work and shows
 feature: Observability
 size: M
 status: draft
+after: "board-command"
 paths: ["src/audit.mjs", "src/cli.mjs", "docs/**", "test/**"]
 ---
 ## Status
 
-Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+Draft. `core/status-model` is merged. Held until `core/board-command` merges (`swarm board --audit` extends it) and the owner settles what the acceptance leaves open: whether `intentCoverage` and `silentGaps` count the page or GitHub, the fields of a `misses` row, and how it links without a `repo` argument.
 It edits `src/cli.mjs`, which is in the stricter review tier: the submission needs two approvals.
 
 ## Goal
