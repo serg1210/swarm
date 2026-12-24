@@ -4,7 +4,8 @@ import path from 'node:path';
 import { ensureDir, sha256, SWARM_HOME } from './util.mjs';
 
 const dir = path.join(SWARM_HOME, 'draft-holds');
-const lifetime = 60 * 60 * 1000;
+// Longer than the gap between daily runs: one that expired sooner sent every run back to the same issue.
+export const lifetime = 7 * 24 * 60 * 60 * 1000;
 const limit = 128;
 
 // Persist no issue prose. A repository replacement can reuse numbers but not

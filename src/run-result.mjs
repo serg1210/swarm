@@ -19,6 +19,8 @@ export function runResult(status, where) {
   // proposed: a task drafted from an issue, waiting for a maintainer to merge it (issue-tasks.mjs).
   const report = status === 'submitted' ? pullRequest || 'Submitted for review.'
     : status === 'proposed' ? `Task drafted from an issue, waiting for a maintainer: ${pullRequest || 'pull request opened'}`
+    // found: nothing to claim or draft, so the run tested the project and filed what it proved (issue-tasks.mjs).
+    : status === 'found' ? `Defect proved with a failing test and filed: ${/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9]\d*$/.test(where) ? where : 'issue opened'}`
     : messages[status] || messages.interrupted;
   return { status, report, pullRequest };
 }
@@ -32,6 +34,7 @@ export function sessionCounts() {
 export function countOutcome(total, status) {
   if (status === 'dry-run') total.previews++;
   else if (status === 'submitted' || status === 'proposed' || status === 'held') total[status]++;
+  else if (status === 'found') total.proposed++; // an issue for a maintainer, like a drafted task
   else if (status === 'failed' || status === 'undrafted' || status === 'setup') total.failed++;
   else return;
   total.used++;

@@ -18,7 +18,7 @@ import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
 import { draftHeld } from './draft-holds.mjs';
-import { proposeIssueTask, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
+import { proposeIssueTask, proposeFinding, refillQueue, probeRoom, probeHeld, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
 import { supply, sourceIssues } from './refill-queue.mjs';
 import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
@@ -460,8 +460,9 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
       for (const target of list.filter((t) => t.repo === spec)) {
         const project = soleProject(mirror, target);
         if (!canDraft(project, rows, claims, mirror.dir)) continue;
-        const issue = await issueForDraft({ board, mirror }, target).catch(() => null);
+        const issue = await issueForDraft({ board, mirror }, target).catch(() => undefined); // unread, which is not "none"
         if (issue) drafts[`${spec}#${project.id}`] = { number: issue.number, title: issue.title, url: issue.html_url };
+        else if (issue === null && await mayProbe({ board, mirror }, target)) drafts[`${spec}#${project.id}`] = { probe: true, title: 'Test the project and file what fails' };
       }
       const has = (taskRef, worker) => submitted.some((x) => x.taskRef === taskRef && String(worker).startsWith(String(x.worker).slice(0, 8)));
       for (const p of mirror.projects) {
@@ -516,22 +517,38 @@ export async function gatherProject({ repo, project, task, run, cwd }) {
 /** The project a run works on in this repository: the one chosen, or the only one. */
 const soleProject = (mirror, target) => (target.project ? mirror.projects.find((p) => p.id === target.project) : mirror.projects.length === 1 ? mirror.projects[0] : null);
 
-/** The highest-priority issue a task could be drafted from in this repository, or null. */
-export async function issueForDraft(here, target) {
+/** The highest-priority issue a task could be drafted from in this repository, or null. `skip` holds the numbers already tried. */
+export async function issueForDraft(here, target, skip = new Set()) {
   const project = soleProject(here.mirror, target);
   if (!here.board.proposeTask || !project) return null; // issues live on GitHub only
-  const { issues, taken } = await sourceIssues(here).catch(() => ({ issues: [], taken: [] }));
+  const { issues, taken } = await sourceIssues(here); // an unread board is the caller's to handle: it is not an empty one
   return rankIssues(issues, { taken, projectId: project.id, projectIds: here.mirror.projects.map(p => p.id) })
-    .find(issue => !draftHeld({ ...here, project, issue }) && draftSlotAvailable(here.mirror.dir, project, issue.number)) || null;
+    .find(issue => !skip.has(issue.number) && !draftHeld({ ...here, project, issue }) && draftSlotAvailable(here.mirror.dir, project, issue.number)) || null;
 }
 
-/** With an empty queue, draft a task from an issue and open it for a maintainer. Null when there is none. */
-async function draftFromIssue(here, runner, target, args) {
-  const issue = await issueForDraft(here, target);
-  if (!issue) return null;
+/**
+ * Whether a run with nothing to draft may test the project and file what it proves. That opens an
+ * issue in the project's name, so only a maintainer's run does it, and only while there is room
+ * (probeRoom). A board that cannot be read is not an empty one: the answer is then no.
+ */
+export async function mayProbe(here, target) {
   const project = soleProject(here.mirror, target);
-  const res = await proposeIssueTask({ ...here, runner, project, issue, opts: await runOptions(args, here.config, project) });
-  return { ...res, ref: `${project.id}/issue-${issue.number}` };
+  if (!here.board.proposeTask || !project || probeHeld({ ...here, project })) return false;
+  if (!(await here.board.canPush?.().catch(() => false))) return false;
+  return sourceIssues(here).then(probeRoom, () => false);
+}
+
+/** With an empty queue, what the run did for the queue instead: one outcome per attempt (refillQueue). */
+export async function planFromIssues(here, runner, target, args, goOn) {
+  const project = soleProject(here.mirror, target);
+  const ctx = { ...here, runner, project, opts: await runOptions(args, here.config, project) };
+  let unread = false; // issues that could not be listed may still be there: drafting from them comes before testing
+  return refillQueue({
+    nextIssue: (skip) => issueForDraft(here, target, skip).catch(() => ((unread = true), null)),
+    draft: (issue) => proposeIssueTask({ ...ctx, issue }),
+    probe: async () => (!unread && (await mayProbe(here, target)) ? proposeFinding(ctx) : null),
+    goOn,
+  });
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -1254,15 +1271,29 @@ const commands = {
         const rows = openTasks(here.mirror.projects, here.mirror.dir, claims, { projectId: target.project, unpublished: here.board.unpublished, rejected: here.board.rejected });
         const candidates = rows.filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, here.mirror.dir) && !tried.has(`${target.repo}#${r.task.ref}`) && (!args.task || r.task.ref === args.task || r.task.id === args.task));
         if (!candidates.length) {
-          // Nothing queued: draft one task from an issue a maintainer stands behind, once per repository.
+          // Nothing queued: the run works on the queue itself, once per repository. It drafts a task
+          // from an issue a maintainer stands behind, or tests the project and files what it proves.
+          const sole = soleProject(here.mirror, target);
           const mayPlan = !args.task && !args['dry-run'] && !tried.has(`${target.repo}#issues`)
-            && canDraft(soleProject(here.mirror, target), rows, claims, here.mirror.dir);
-          const drafted = mayPlan ? (tried.add(`${target.repo}#issues`), await draftFromIssue(here, runner, target, args)) : null;
-          if (drafted) {
-            outcomes.push({ task: drafted.ref, ...runResult(drafted.setupError ? 'setup' : drafted.status === 'proposed' ? 'proposed' : 'undrafted', drafted.where) });
-            total.costUsd += drafted.usage?.costUsd || 0;
+            && canDraft(sole, rows, claims, here.mirror.dir);
+          // At the account's limit the planning ends, and so does the run, as after any task below.
+          const goOn = (res) => {
+            const d = !args.force && res.rateLimit ? guard(res.rateLimit) : { go: true };
+            if (!d.go) (warn(`Stopping: ${d.reason}.`), (stop = true));
+            return d.go;
+          };
+          const planned = mayPlan ? (tried.add(`${target.repo}#issues`), await planFromIssues(here, runner, target, args, goOn)) : [];
+          if (planned.length) {
+            // What the planning left behind is reported last: a drafted task, else a filed finding.
+            const found = planned.at(-1).status === 'proposed' ? null : planned.find((r) => r.status === 'found');
+            for (const res of found ? [...planned.filter((r) => r !== found), found] : planned) {
+              const status = res.setupError ? 'setup' : res.status === 'proposed' || res.status === 'found' ? res.status : 'undrafted';
+              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where) });
+              total.costUsd += res.usage?.costUsd || 0;
+            }
+            // One slot for the planning, however many issues it took.
             countOutcome(total, outcomes.at(-1).status);
-            if (drafted.setupError) stop = true;
+            if (planned.some((r) => r.setupError)) stop = true;
             break;
           }
           warn(args.task ? (total.used ? `Task ${args.task} was already tried in this run.` : `Task ${args.task} is not open in ${target.repo}.`) : `No open tasks in ${target.repo} right now.`);

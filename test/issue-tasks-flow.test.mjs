@@ -206,7 +206,7 @@ test('no-output planning defers only this unchanged issue across selections and 
   assert.equal(calls, 1);
   assert.equal(b.calls.length, 0);
   assert.ok(draftHeld(context));
-  assert.ok(!draftHeld(context, Date.now() + 3600001));
+  assert.ok(!draftHeld(context, Date.now() + 7 * 24 * 3600001));
   const child = sh(process.cwd(), process.execPath, '--input-type=module', '-e',
     "import { draftHeld } from '" + new URL('../src/draft-holds.mjs', import.meta.url).href +
     "'; process.exit(draftHeld(" + JSON.stringify({ board: { repo: b.repo }, mirror: { base: mirror.base }, project: { id: 'core' }, issue: source }) + ") ? 0 : 1)");

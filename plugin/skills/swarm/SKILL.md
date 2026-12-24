@@ -71,6 +71,9 @@ Use the first that applies:
 4. When `next.draft` is true the queue is empty and the run drafts a task from GitHub issue
    `next.issue` instead. It opens a task pull request for a maintainer and fixes nothing.
    Pass no task. Report the task pull request as waiting for a maintainer, not as a fix.
+   With `next.probe` there is no such issue either: a maintainer's run tests the project, files
+   the one defect it can prove as an issue and drafts its task. Report the issue and the task
+   pull request, not a fix. A result of `found` is that issue without a task yet.
 
 ## Show the project inside the conversation
 

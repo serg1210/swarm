@@ -4,7 +4,7 @@ function requireText(value, field) {
   if (typeof value !== 'string' || !value.trim()) throw new TypeError(field + ' must be nonblank text');
 }
 
-function metadata(value, field) {
+export function metadata(value, field) {
   requireText(value, field);
   if (value.length > 120 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)) {
     throw new Error(field + ' must be one line of at most 120 characters without controls');
@@ -14,7 +14,7 @@ function metadata(value, field) {
 
 // Bidi overrides, isolates, zero-width marks and other controls can make the text
 // an agent follows differ from what a reviewer sees. `allowed` is removed first.
-function rejectHidden(value, field, allowed = /(?!)/g) {
+export function rejectHidden(value, field, allowed = /(?!)/g) {
   if (/[\p{Cc}\p{Cf}]/u.test(value.replace(allowed, ''))) {
     throw new Error(field + ' must not contain control or format characters');
   }
