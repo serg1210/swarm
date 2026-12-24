@@ -1,6 +1,7 @@
 // Read-only access to PRs, plus permission to publish one status on the actual PR head.
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { decide, policyFor, receiptFor } from './review-policy.mjs';
 
 const context = 'swarm-review';
@@ -127,3 +128,7 @@ export async function reviewStatus(arg, root) {
     await publish(Number(arg), api, root);
   }
 }
+
+// Run directly, this file loads only the gate's own modules. This repository's workflow starts it
+// this way so the job that writes statuses never runs code that one approval can change.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await reviewStatus(process.argv[2], process.cwd());

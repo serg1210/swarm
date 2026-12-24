@@ -226,6 +226,53 @@ test('any repository: files are judged by the projects that own them, and unowne
   assert.equal(policyFor([{ filename: 'docs/a.md' }], withCore).allowOwner, false);
   assert.equal(policyFor([{ filename: 'x' }], { a: { review: { quorum: 2 } }, core: { paths: ['src/**'] } }).need, 2);
   assert.throws(() => policyFor([{ filename: 'x' }], {}), /Invalid quorum/);
+  // A receipt directory that is no project, or is named like an object's own machinery, owns nothing.
+  for (const dir of ['nope', '__proto__', 'constructor', 'toString']) {
+    assert.deepEqual(policyFor([{ filename: '.swarm/receipts/' + dir + '/t/k.json' }], split), { need: 3, allowOwner: false, ownerAgent: false });
+    assert.deepEqual(policyFor([{ filename: '.swarm/receipts/' + dir + '/t/k.json' }], withCore), { need: 1, allowOwner: true, ownerAgent: true });
+  }
+  // Two projects over the same file both judge it.
+  const overlap = { a: { paths: ['lib/**'], review: tier }, b: { paths: ['lib/x/**'], review: { quorum: 3 } } };
+  assert.deepEqual(policyFor([{ filename: 'lib/x/a.js' }], overlap), { need: 3, allowOwner: false, ownerAgent: false });
+  assert.deepEqual(policyFor([{ filename: 'lib/a.js' }], overlap), { need: 1, allowOwner: true, ownerAgent: true });
+  // A project with no paths judges every file, and core still judges what no paths name.
+  const whole = { core: { paths: ['src/**'], review: tier }, extra: { review: { quorum: 1 } } };
+  assert.deepEqual(policyFor([{ filename: '.github/workflows/ci.yml' }], whole), { need: 2, allowOwner: false, ownerAgent: false });
+  assert.equal(policyFor([{ filename: 'src/a.js' }], { core: { paths: ['src/**'] }, extra: { paths: null, review: { quorum: 3 } } }).need, 3);
+});
+
+test('the job that writes statuses loads only code that needs two approvals', async () => {
+  const { requiredQuorum } = await import('../src/quorum.mjs');
+  const root = new URL('..', import.meta.url).pathname;
+  const core = JSON.parse(fs.readFileSync(path.join(root, '.swarm/projects/core/project.json'), 'utf8'));
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/swarm-review.yml'), 'utf8');
+  const runs = workflow.split('\n').filter(line => /^\s+run: /.test(line)).map(line => line.trim());
+  assert.deepEqual(runs, ['run: node src/review-status.mjs targets', 'run: node src/review-status.mjs "$NUMBER"']);
+  const loaded = new Set();
+  const load = (file) => {
+    if (loaded.has(file)) return;
+    loaded.add(file);
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.doesNotMatch(source, /\bimport\s*\(/, file + ' must not import at run time');
+    for (const [, spec] of source.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]/gm)) {
+      if (spec.startsWith('.')) load(path.posix.join(path.posix.dirname(file), spec));
+      else assert.match(spec, /^node:/, file + ' imports ' + spec);
+    }
+  };
+  load('src/review-status.mjs');
+  assert.ok(loaded.size > 3 && loaded.has('src/review-policy.mjs') && loaded.has('src/quorum.mjs'));
+  for (const file of loaded) assert.equal(requiredQuorum(core, [file]), 2, file + ' runs with status-write access');
+});
+
+test('the narrow entry runs the gate without the CLI', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-gate-'));
+  fs.writeFileSync(path.join(dir, 'event.json'), JSON.stringify({ issue: { number: 8, pull_request: {} } }));
+  const run = spawnSync(process.execPath, [new URL('../src/review-status.mjs', import.meta.url).pathname, 'targets'], {
+    encoding: 'utf8', env: { ...process.env, GITHUB_EVENT_PATH: path.join(dir, 'event.json'), GITHUB_OUTPUT: path.join(dir, 'out') },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, 'out'), 'utf8'), 'numbers=[8]\n');
 });
 
 test('any repository: the gate follows the default branch and reads its rules from the checkout it is given', async () => {
