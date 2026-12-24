@@ -54,7 +54,10 @@ function world(issues, { canPush = true } = {}) {
       if (url.includes('/issues?state=closed')) return board.closed;
       if (url.includes('/issues?')) return board.issues;
       if (url.includes('/pulls?')) return [];
-      if (url.endsWith('/commits/main')) return { sha: mirror.base };
+      if (url.endsWith('/commits/main')) {
+        if (board.unreadOnce) throw Error((board.unreadOnce = false, '502'));
+        return { sha: board.head ?? mirror.base };
+      }
       throw Error('Unexpected URL ' + url);
     },
   };
@@ -185,6 +188,33 @@ test('a finding GitHub refuses, or one another run filed first, leaves the run w
   assert.equal(raced.board.filed.length, 0);
 });
 
+test('a merge that lands during the run ends the planning: nothing more is spent on the old code', async () => {
+  // Seen live: four agent runs, three drafts and a finding, all thrown away at the last check.
+  const moved = (here, plan) => {
+    const runner = agent(plan);
+    const run = runner.runAgent;
+    runner.runAgent = async (job) => { const res = await run(job); here.board.head = 'f'.repeat(40); return res; };
+    return runner;
+  };
+  const drafting = world([person(7, 'add() subtracts'), person(8, 'add() subtracts twice')]);
+  const drafter = moved(drafting, { 7: 'draft', 8: 'draft', probe: 'finds' });
+  const outcomes = await refill(drafting, drafter);
+  assert.deepEqual(outcomes.map((o) => [o.issue, o.status, o.stale]), [[7, 'failed', true]]);
+  assert.deepEqual(drafter.seen, [7]);
+  const testing = world([]);
+  const tester = moved(testing, { probe: 'finds' });
+  assert.deepEqual((await refill(testing, tester)).map((o) => [o.status, o.stale]), [['failed', true]]);
+  assert.equal(testing.board.filed.length + drafting.board.proposed.length, 0);
+  assert.equal(await mayProbe(testing, target), true); // nothing was wrong with the code or the proof: no hold
+  // A branch that could not be read once says nothing about the next issue: planning goes on.
+  const flaky = world([person(7, 'add() subtracts'), person(8, 'add() subtracts twice')]);
+  flaky.board.unreadOnce = true;
+  assert.deepEqual((await refill(flaky, agent({ 7: 'draft', 8: 'draft' }))).map((o) => [o.issue, o.status, o.stale]), [[7, 'failed', undefined], [8, 'proposed', undefined]]);
+  const unread = world([]);
+  unread.board.unreadOnce = true;
+  assert.deepEqual((await refill(unread, agent({ probe: 'finds' }))).map((o) => [o.status, o.stale]), [['failed', undefined]]);
+});
+
 test('a finding the maintainer closed is not filed again', async () => {
   const declined = world([]);
   declined.board.closed.push(person(9, 'Add() subtracts', { state: 'closed', body: '<!-- swarm:found w1 -->' }), person(10, 'Typo in README', { state: 'closed' }));
@@ -233,6 +263,7 @@ test('drafting stops after its attempts, at a setup error and at the plan\'s lim
   assert.deepEqual(await run({ draft: async (i) => ({ status: i.number === 2 ? 'proposed' : 'failed' }) }), { tried: [1, 2], probed: 0, statuses: ['failed', 'proposed'] });
   assert.deepEqual(await run({ draft: async () => ({ status: 'failed', setupError: 'login' }) }), { tried: [1], probed: 0, statuses: ['failed'] });
   assert.deepEqual(await run({ goOn: () => false }), { tried: [1], probed: 0, statuses: ['failed'] });
+  assert.deepEqual(await run({ draft: async () => ({ status: 'failed', stale: true }) }), { tried: [1], probed: 0, statuses: ['failed'] });
   // Every agent run is put to goOn, the last one too: the caller stops its whole run on the answer.
   const asked = [];
   await run({ draft: async (i) => ({ status: i.number === 2 ? 'proposed' : 'failed' }), goOn: (res) => asked.push(res.status) });

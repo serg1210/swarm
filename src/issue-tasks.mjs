@@ -99,7 +99,8 @@ async function currentDraft({ board, mirror, project, issue }) {
   if (!source || source.title !== issue.title || source.body !== issue.body ||
       source.html_url !== issue.html_url || source.html_url?.toLowerCase() !== 'https://github.com/' + board.repo.toLowerCase() + '/issues/' + issue.number) return false;
   const head = await board.api('GET', board.repoPath + '/commits/' + encodeURIComponent(mirror.branch));
-  return head?.sha === mirror.base;
+  // 'moved' is the one answer that holds for every other issue too: the caller stops planning on it.
+  return head?.sha === mirror.base || (typeof head?.sha === 'string' ? 'moved' : false);
 }
 
 /** Where the drafting agent writes. Nothing else may change. */
@@ -222,8 +223,10 @@ export async function proposeIssueTask({ repo, mirror, board, runner, project, i
 
   await git(workDir, ['add', '-A']);
   if (await git(workDir, ['write-tree']) !== tree) return failed('the verification changed the proposed files');
-  if (!await currentDraft({ board, mirror, project, issue }).catch(() => false)) {
-    return failed('the source issue, reservations or base changed or could not be confirmed');
+  const current = await currentDraft({ board, mirror, project, issue }).catch(() => false);
+  if (current !== true) {
+    // stale: the branch moved under this run, so whatever it plans next on the old code would end here too.
+    return { ...failed('the source issue, reservations or base changed or could not be confirmed'), ...(current === 'moved' ? { stale: true } : {}) };
   }
   await git(workDir, ['commit', '--quiet', '-m', `Swarm task from #${issue.number}: ${task.title}\n\nRefs #${issue.number}`]);
   const pr = await board.proposeTask({ workDir, branch, issue, task });
@@ -265,7 +268,7 @@ export async function refillQueue({ nextIssue, draft, probe = async () => null, 
     outcomes.push({ issue: issue.number, ...(await draft(issue)) });
     const res = outcomes.at(-1);
     const go = goOn(res); // asked after every agent run: it is also how the caller learns the account is at its limit
-    return res.status !== 'proposed' && !res.setupError && go;
+    return res.status !== 'proposed' && !res.setupError && !res.stale && go;
   };
   for (let n = 0; n < attempts; n++) {
     const issue = await nextIssue(skip);
@@ -381,7 +384,7 @@ export async function proposeFinding({ repo, mirror, board, identity, runner, pr
   const verify = await runVerify({ ...project, verify: [], retainAcceptedChecks: false }, { verify: [{ name: 'proof', run: TAP_TEST + files.test }] }, { workDir, sandbox: opts.sandbox });
   if (!checkProves(verify)) return nothing('its proof needs a failing assertion on the code as it is; a passing or broken check proves nothing');
   const head = await board.api('GET', board.repoPath + '/commits/' + encodeURIComponent(mirror.branch)).catch(() => null);
-  if (head?.sha !== mirror.base) return failed('the base changed or could not be confirmed');
+  if (head?.sha !== mirror.base) return { ...failed('the base changed or could not be confirmed'), ...(typeof head?.sha === 'string' ? { stale: true } : {}) };
   // Asked again: the agent ran for minutes, and another run may have filed its finding meanwhile.
   if (!(await sourceIssues({ board, mirror }).then(probeRoom, () => false))) return failed('another finding was filed meanwhile, or the board could not be read');
   const issue = await board.api('POST', board.repoPath + '/issues', finding).catch(() => null);
