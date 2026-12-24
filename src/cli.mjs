@@ -12,8 +12,8 @@ import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
 import { projectHtml } from './project-app.mjs';
-import { runResult, sessionCounts, countOutcome } from './run-result.mjs';
-import { workOn, openTasks, atClaimQuota } from './worker.mjs';
+import { runResult, plainLine, sessionCounts, countOutcome } from './run-result.mjs';
+import { workOn, openTasks, atClaimQuota, record } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
@@ -271,14 +271,16 @@ export async function pickRunner(args, config, use = 'unattended') {
   // With no runner named, the first installed CLI that can work: one that is signed out is passed over.
   const { usable, signedOut } = args.runner || config.runner ? { usable: [], signedOut: [] } : splitLogins(await runnerLogins());
   const name = args.runner || config.runner || usable[0];
-  if (!name && signedOut.length) throw new Error(`${signedOut.map((s) => s.name).join(' and ')} cannot start: signed out. Run: ${signedOut[0].fix}`);
+  // An error that a sign-in would cure carries the signed-out CLIs, so a run can report it as its result.
+  const stopped = (message) => Object.assign(new Error(message), signedOut.length ? { signedOut } : {});
+  if (!name && signedOut.length) throw stopped(`${signedOut.map((s) => s.name).join(' and ')} cannot start: signed out. Run: ${signedOut[0].fix}`);
   if (!name) throw new Error(`No agent CLI found. Install one of ${agentNames.join(', ')} and sign in.`);
   const runner = getRunner(name);
   // When the CLI that would have run is signed out, the one taken in its place may not fit: say so.
   const hint = signInHint(signedOut);
-  if (use === 'guided' && runner.guided === false) throw new Error(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.${hint}`);
+  if (use === 'guided' && runner.guided === false) throw stopped(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.${hint}`);
   if (use === 'unattended' && runner.quota === 'none') {
-    if (!runner.stopsAtBudget) throw new Error(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.${hint}`);
+    if (!runner.stopsAtBudget) throw stopped(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.${hint}`);
     warn(`Swarm can't read ${name}'s quota, so it does not check it. Your provider bills each attempt, and Swarm stops each one at the --budget-usd cap.`);
   }
   return runner;
@@ -553,12 +555,22 @@ export async function planFromIssues(here, runner, target, args, goOn) {
   const project = soleProject(here.mirror, target);
   const ctx = { ...here, runner, project, opts: await runOptions(args, here.config, project) };
   let unread = false; // issues that could not be listed may still be there: drafting from them comes before testing
-  return refillQueue({
+  const results = await refillQueue({
     nextIssue: (skip) => issueForDraft(here, target, skip).catch(() => ((unread = true), null)),
     draft: (issue) => proposeIssueTask({ ...ctx, issue }),
     probe: async () => (!unread && (await mayProbe(here, target)) ? proposeFinding(ctx) : null),
     goOn,
   });
+  // Planning leaves a trace like any task: what it cost, what it left, and why the agent could not
+  // start when it could not. Other reasons stay in the log: they can quote the issue or the agent.
+  for (const res of results) {
+    if (!('usage' in res)) continue; // no agent was run for it: nothing was spent and nothing is new
+    record({
+      repo: here.repo.slug, task: `${project.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, status: res.status, usage: res.usage, runner: runner.name,
+      ...(res.where ? { where: res.where } : {}), ...(res.setupError ? { error: plainLine(res.setupError) || 'the agent could not start', setup: true } : {}),
+    });
+  }
+  return results;
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -1229,13 +1241,24 @@ const commands = {
 
   async run(args) {
     const ctx = await context(args);
-    const runner = await pickRunner(args, ctx.config);
+    // A signed-out agent starts nothing. That is this run's result, not a crash: a scheduled run
+    // must end with the command that fixes it. `signedOut` is the CLI to sign in to, if any.
+    let runner, signedOut = null;
+    try {
+      runner = await pickRunner(args, ctx.config);
+      // One the volunteer named was not asked yet. --force runs it whatever it says.
+      const named = args.runner || ctx.config.runner;
+      if (named && !args.force && runner.loggedIn && (await runner.loggedIn().catch(() => null)) === false) signedOut = { name: runner.name, fix: runner.loginCommand };
+    } catch (err) {
+      if (!err.signedOut) throw err;
+      [signedOut] = err.signedOut;
+    }
     const reserve = Number(args.reserve ?? ctx.config.reserve ?? 0.2);
     const onlyIfExpiringHours = args['only-if-expiring'] != null ? Number(args['only-if-expiring']) : undefined;
     const guard = (rl) => quotaDecision(rl, { reserve, onlyIfExpiringHours, pace: paceOn(args, ctx.config) });
     const tier = checkTier(args.tier ?? ctx.config.tier);
 
-    if (!args.force && runner.name !== 'mock') {
+    if (!args.force && !signedOut && runner.name !== 'mock') {
       step('Checking your quota');
       const rl = await runner.probeQuota();
       if (rl) log(c.dim(`  ${describeWindow('5-hour', rl.fiveHour)}; ${describeWindow('weekly', rl.weekly)}`));
@@ -1250,6 +1273,13 @@ const commands = {
     const earlier = args['dry-run'] ? [] : (await flushOutbox({ identity: ctx.identity })).submitted;
     const outcomes = [];
     let idle = 'empty';
+    // Held work needed no agent and is out. Nothing is claimed or cloned for one that cannot start.
+    if (signedOut) {
+      const why = { runner: signedOut.name, error: 'signed out', fix: signedOut.fix };
+      warn(`Stopping: ${signedOut.name} is signed out on this machine. Run: ${signedOut.fix}`);
+      record({ repo: ctx.repo.slug, status: 'failed', runner: signedOut.name, error: why.error, setup: true });
+      return { ...runResult('setup', null, why), outcomes, earlierWorkSubmitted: earlier.map(s => runResult('submitted', s.where).pullRequest).filter(Boolean) };
+    }
 
     const maxTasks = Number(args['max-tasks'] ?? 1);
     const total = { ...sessionCounts(), reviewed: 0, costUsd: 0 };
@@ -1326,7 +1356,7 @@ const commands = {
             const found = planned.at(-1).status === 'proposed' ? null : planned.find((r) => r.status === 'found');
             for (const res of found ? [...planned.filter((r) => r !== found), found] : planned) {
               const status = res.setupError ? 'setup' : res.status === 'proposed' || res.status === 'found' ? res.status : 'undrafted';
-              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where) });
+              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where, { runner: runner.name, error: res.setupError, fix: runner.loginCommand }) });
               total.costUsd += res.usage?.costUsd || 0;
             }
             // One slot for the planning, however many issues it took.
@@ -1347,7 +1377,7 @@ const commands = {
         const opts = await runOptions(args, here.config, pick.project, pick.task);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
-        outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
+        outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where, { runner: runner.name, error: res.setupError, fix: runner.loginCommand }) });
         total.costUsd += res.usage?.costUsd || 0;
         countOutcome(total, outcomes.at(-1).status);
         if (res.setupError) {

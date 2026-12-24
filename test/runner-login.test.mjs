@@ -78,7 +78,7 @@ const machine = (claudeSays, codexSays) => Object.assign(process.env, { PATH: `$
 test.after(() => Object.assign(process.env, real));
 
 test('with no runner named, a run takes the first CLI that can work', async () => {
-  for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'OPENAI_API_KEY', 'CODEX_API_KEY']) delete process.env[key];
+  for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'CLAUDE_CODE_REMOTE']) delete process.env[key];
   machine('out', 'in');
   assert.deepEqual(await runnerLogins(), [{ name: 'claude', loggedIn: false, fix: 'claude auth login' }, { name: 'codex', loggedIn: true }]);
   assert.equal((await pickRunner({}, {}, 'info')).name, 'codex');

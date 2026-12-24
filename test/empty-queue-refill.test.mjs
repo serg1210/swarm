@@ -13,6 +13,14 @@ const { refillQueue, probeRoom, acceptFinding, probePrompt, DRAFT_ATTEMPTS, PROP
 const { planFromIssues, mayProbe } = await import('../src/cli.mjs');
 const { draftHeld, lifetime } = await import('../src/draft-holds.mjs');
 const { runResult, countOutcome, sessionCounts } = await import('../src/run-result.mjs');
+const { readHistory, lastProblem } = await import('../src/history.mjs');
+/** What the planning runs so far left in this machine's history; the file is then emptied for the next test. */
+const traces = () => {
+  const file = path.join(process.env.SWARM_HOME, 'history.jsonl');
+  const rows = readHistory(file);
+  fs.rmSync(file, { force: true });
+  return rows;
+};
 const { buildBriefing } = await import('../src/briefing.mjs');
 const { loadProject } = await import('../src/project.mjs');
 
@@ -94,8 +102,17 @@ const refill = (here, runner) => planFromIssues(here, runner, target, { 'unsafe-
 test('an issue that yields no task does not end the run: the next one is drafted', async () => {
   const here = world([person(7, '[P0] Rework the protocol'), person(8, 'add() subtracts')]);
   const runner = agent({ 8: 'draft' });
+  traces();
   const outcomes = await refill(here, runner);
   assert.deepEqual(outcomes.map((o) => [o.issue, o.status]), [[7, 'failed'], [8, 'proposed']]);
+  // Each agent run leaves a line in the history: what it worked on, what it cost and what it left.
+  // Why a draft was refused stays in the log, since it can quote the issue.
+  const rows = traces();
+  assert.deepEqual(rows.map((r) => [r.task, r.status, r.runner, r.usage.costUsd, r.where, r.error]), [
+    ['core/issue-7', 'failed', 'fake', 0.1, undefined, undefined],
+    ['core/issue-8', 'proposed', 'fake', 0.1, outcomes[1].where, undefined],
+  ]);
+  assert.equal(rows.every((r) => r.repo === here.repo.slug && !Number.isNaN(Date.parse(r.ts))), true);
   assert.deepEqual(runner.seen, [7, 8]);
   assert.deepEqual(here.board.proposed.map((t) => t.ref), ['core/issue-8']);
   assert.equal(here.board.filed.length, 0);
@@ -115,9 +132,11 @@ test('a draft is proven on any Node, and the task keeps the command its check is
 test('with no issue to draft from, a maintainer\'s run proves a defect, files it and drafts its task', async () => {
   const here = world([]);
   const runner = agent({ probe: 'finds', 90: 'draft' });
+  traces();
   const outcomes = await refill(here, runner);
   assert.deepEqual(outcomes.map((o) => o.status), ['found', 'proposed']);
   assert.deepEqual(runner.seen, ['probe', 90]);
+  assert.deepEqual(traces().map((r) => [r.task, r.status, r.where]), [['core/found', 'found', outcomes[0].where], ['core/issue-90', 'proposed', outcomes[1].where]]);
   const [issue] = here.board.filed;
   assert.equal(issue.title, 'add() subtracts');
   assert.match(issue.body, /Nothing has been fixed/);
@@ -314,4 +333,22 @@ test('a finding is reported as an issue and uses the run\'s slot; the briefing s
   assert.equal(probing.willRun, true);
   assert.deepEqual([probing.next.draft, probing.next.probe, probing.next.task, probing.next.issue], [true, true, null, null]);
   assert.match(probing.steps.join(' | '), /Test the project for one defect \| Proof must fail on current code/);
+});
+
+test('planning that could not start is the last problem on record; planning that started no agent leaves none', async () => {
+  traces();
+  const here = world([person(8, 'add() subtracts')]);
+  const out = await refill(here, agent({ 8: { ok: false, started: false, error: 'Not logged in', usage: { costUsd: 0 } } }));
+  assert.deepEqual(out.map((o) => [o.status, o.setupError]), [['failed', 'Not logged in']]);
+  const file = path.join(process.env.SWARM_HOME, 'history.jsonl');
+  const problem = lastProblem(readHistory(file));
+  assert.deepEqual([problem.task, problem.error, problem.setup], ['core/issue-8', 'Not logged in', true]);
+  traces();
+  // Planning that ends before any agent runs (here GitHub could not be read) spent nothing: no line.
+  const unread = world([]);
+  const { api } = unread.board;
+  unread.board.api = async (method, url, ...rest) => { if (url.includes('state=closed')) throw Error('502'); return api(method, url, ...rest); };
+  const idle = agent({ probe: 'finds' });
+  assert.deepEqual((await refill(unread, idle)).map((o) => o.reason), ['earlier findings could not be read']);
+  assert.deepEqual([idle.seen, traces()], [[], []]);
 });
