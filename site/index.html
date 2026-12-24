@@ -906,7 +906,7 @@ input, textarea { min-width: 0; }
     "./impact.mjs": "./impact.mjs?v=1c5362406770",
     "./join-confirm.mjs": "./join-confirm.mjs?v=b74a0af3ddc4",
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
-    "./join-project.mjs": "./join-project.mjs?v=aa3a27665231",
+    "./join-project.mjs": "./join-project.mjs?v=cb9a6c5611e7",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
     "./live.mjs": "./live.mjs?v=50bc2ed555c4",
     "./pace.mjs": "./pace.mjs?v=e086173d8835",
@@ -992,7 +992,7 @@ input, textarea { min-width: 0; }
   try { tabStore = sessionStorage; } catch { /* Storage blocked: the pairing lasts until reload. */ }
   const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
   const unpair = () => { paired = null; forgetPair(tabStore); };
-  let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair);
+  let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair, () => { S.busy = true; });
   if (pair?.device && Object.hasOwn(runnerLabels, pair.runner || '')) S.runner = pair.runner;
   const pairLink = hash => /^#(?:pair|device)=/.test(hash || '');
   if (pairLink(location.hash)) history.replaceState(null, '', location.pathname + location.search);
@@ -1575,6 +1575,7 @@ input, textarea { min-width: 0; }
     S.sending = true;
     $('work').disabled = true;
     setJoinStatus('Connecting to your computer… If your browser asks to allow local network access, allow it.');
+    S.busy = false;
     const result = await contribute(choice, catalog.flatMap(p => p.tasks), true, paired);
     S.sending = false;
     S.joinStatus = '';
@@ -1584,7 +1585,8 @@ input, textarea { min-width: 0; }
       S.pending = { ...choice, sentAt, login: S.login };
       setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
-      S.joinStatus = paired ? 'Delivery unconfirmed. Check your terminal before retrying. If nothing started, allow local access and try again.'
+      S.joinStatus = S.busy ? 'Your computer is still running a task. Start this one when the terminal says it is ready.'
+        : paired ? 'Delivery unconfirmed. Check your terminal before retrying. If nothing started, allow local access and try again.'
         : 'This link expired or was already used. Run swarm connect again. If your browser blocked local network access, allow it first.';
     }
     render();

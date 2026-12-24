@@ -10,7 +10,7 @@ export async function contribute(saved, rows, authorized, launch) {
 
 // A pairing supplied by the local CLI, never a URL from the page: #pair is short-lived and covers
 // one task, #device lasts while `swarm connect --runner` keeps running and covers any listed task.
-export function pairedLauncher(fragment, request, accepted, gone = () => {}) {
+export function pairedLauncher(fragment, request, accepted, gone = () => {}, busy = () => {}) {
   const match = /^#(?:pair|device)=(\d{4,5})\.([a-f0-9]{64})$/.exec(fragment);
   if (!match || Number(match[1]) > 65535 || Number(match[1]) < 1024) return null;
   return makeLauncher(async choice => {
@@ -28,6 +28,7 @@ export function pairedLauncher(fragment, request, accepted, gone = () => {}) {
       throw error;
     }
     if (r.status === 410) gone(); // used or expired: a retry cannot succeed
+    if (r.status === 423) busy(); // a connected computer runs one task at a time
     if (r.status !== 202) return false;
     const { login } = await r.json();
     if (typeof login !== 'string' || !login) return false;

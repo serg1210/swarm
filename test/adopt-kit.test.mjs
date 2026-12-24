@@ -43,6 +43,19 @@ function fixture(t) {
   // No other programs in PATH. Fail on anything except read-only discovery.
   fs.writeFileSync(path.join(cwd, 'gh'), [
     '#!/bin/sh',
+    'if [ "$1 $2" = "api -X" ]; then',
+    '  [ -n "$WRITES" ] && [ "$GH_HOST" = github.com ] || exit 1',
+    '  [ "$3" = GET ] || while read -r _; do :; done',
+    '  echo "$3 $4" >> "$WRITES"',
+    '  case "$3 $4" in',
+    '    "GET repos/serg1210/swarm/commits/main") printf \'{"sha":"%s"}\' ' + 'd'.repeat(40) + ' ;;',
+    '    "GET repos/' + repo + '") printf \'{"id":%s,"default_branch":"main"}\' ' + repositoryId + ' ;;',
+    '    "POST repos/' + repo + '/pulls") [ -z "$NO_PULLS" ] || exit 1; printf \'{"html_url":"https://github.com/' + repo + '/pull/3"}\' ;;',
+    '    "DELETE "*) ;;',
+    '    *) printf \'{"sha":"s","tree":{"sha":"t"}}\' ;;',
+    '  esac',
+    '  exit 0',
+    'fi',
     '[ "$1 $2 $3" = "api --hostname github.com" ] || exit 1',
     'case "$4 $5 $6" in',
     '  "graphql -f query=query Target("*) printf "%s" "$TARGET" ;;',
@@ -54,7 +67,7 @@ function fixture(t) {
   ].join('\n'), { mode: 0o755 });
   const file = path.join(cwd, 'plan.json');
   fs.writeFileSync(file, JSON.stringify({ ...plan, preview, status: 'ready', verify: ['never execute plan data'] }));
-  function run(args, { permission = 'ADMIN', assigned = false } = {}) {
+  function run(args, { permission = 'ADMIN', assigned = false, env: extra = {} } = {}) {
     const metadata = { ...target, viewerPermission: permission };
     const nodes = [assigned ? { ...item, assignees: { nodes: [{ login: 'other' }] } } : item];
     const issues = { nodes, pageInfo: { hasNextPage: false } };
@@ -63,6 +76,7 @@ function fixture(t) {
       TARGET: JSON.stringify({ data: { repository: metadata } }),
       ISSUES: JSON.stringify({ data: { repository: { ...metadata, issues } } }),
       TREE: JSON.stringify(listing), BLOB: JSON.stringify({ sha, encoding: 'base64', content: manifest.toString('base64') }),
+      ...extra,
     };
     return spawnSync(process.execPath, [bin, 'adopt', repo, ...args], { cwd, env, encoding: 'utf8', timeout: 15000 });
   }
@@ -143,7 +157,9 @@ test('one command opens a draft setup pull request that offers nothing until a t
   assert.match(kit.body, /draft tasks for #9/);
   const check = new URL(kit.body.match(/\]\((https:\/\/github\.com\/org\/pkg\/new\/swarm-setup\?[^)]+)\)/)[1]);
   assert.equal(check.searchParams.get('filename'), '.github/workflows/swarm-verify.yml');
-  assert.match(check.searchParams.get('value'), new RegExp('npx -y github:serg1210/swarm#' + pin + ' ci --base "\\$BASE_SHA"'));
+  assert.match(check.searchParams.get('value'), new RegExp('npx -y github:serg1210/swarm#' + pin + ' ci --cwd pr --base "\\$BASE_SHA"'));
+  // The verifier starts outside the pull request's checkout, so a submitted .npmrc cannot configure it.
+  assert.match(check.searchParams.get('value'), /head\n {10}path: pr\n/);
   assert.match(check.searchParams.get('value'), /contents: read/);
 
   fs.mkdirSync(path.join(cwd, '.swarm/projects/core/tasks'), { recursive: true });
@@ -156,7 +172,7 @@ test('one command opens a draft setup pull request that offers nothing until a t
   const calls = [];
   const api = async (method, endpoint, body) => {
     calls.push([method, endpoint]);
-    if (endpoint === 'repos/org/pkg') return { default_branch: 'trunk' };
+    if (endpoint === 'repos/org/pkg') return { id: preview.repositoryId, default_branch: 'trunk' };
     if (endpoint.endsWith('/git/commits/' + base)) return { tree: { sha: 't0' } };
     if (endpoint.endsWith('/git/trees')) { assert.equal(body.base_tree, 't0'); assert.equal(body.tree.length, 2); return { sha: 't1' }; }
     if (endpoint.endsWith('/git/commits')) { assert.deepEqual(body.parents, [base]); return { sha: 'c1' }; }
@@ -171,6 +187,14 @@ test('one command opens a draft setup pull request that offers nothing until a t
   calls.length = 0;
   await assert.rejects(openSetupPull(kit, taken), /swarm-setup branch.*already exists/);
   assert.ok(!calls.some(c => c[1].endsWith('/pulls')));
+  // A repository that is no longer the previewed one gets no write at all.
+  calls.length = 0;
+  await assert.rejects(openSetupPull(kit, async (m, e) => { calls.push([m, e]); return { id: 1 }; }), /changed since the preview/);
+  assert.deepEqual(calls, [['GET', 'repos/org/pkg']]);
+  // A pull request that cannot be opened takes its new branch away, so a retry starts clean.
+  const refused = async (m, e, b) => e.endsWith('/pulls') ? Promise.reject(Error('422')) : m === 'DELETE' ? (calls.push([m, e]), null) : api(m, e, b);
+  await assert.rejects(openSetupPull(kit, refused), /422/);
+  assert.deepEqual(calls.at(-1), ['DELETE', 'repos/org/pkg/git/refs/heads/swarm-setup']);
 
   assert.throws(() => setupPull({ ...preview, permission: 'WRITE' }, pin), /ADMIN/);
   assert.throws(() => setupPull({ ...preview, checks: [] }, pin), /No test command/);
@@ -182,4 +206,16 @@ test('one command opens a draft setup pull request that offers nothing until a t
     assert.notEqual(result.status, 0);
     assert.equal(result.stdout, '');
   }
+  // With write access the command itself makes the calls, in order, on github.com only.
+  const log = path.join(cwd, 'writes.log');
+  const opened = run(['--open-pr', '--json'], { env: { WRITES: log, GH_HOST: 'ghe.example' } });
+  assert.equal(opened.status, 0, opened.stderr);
+  assert.equal(JSON.parse(opened.stdout).url, 'https://github.com/org/pkg/pull/3');
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [
+    'GET repos/serg1210/swarm/commits/main', 'GET repos/org/pkg', 'GET repos/org/pkg/git/commits/' + base,
+    'POST repos/org/pkg/git/trees', 'POST repos/org/pkg/git/commits', 'POST repos/org/pkg/git/refs', 'POST repos/org/pkg/pulls',
+  ]);
+  fs.rmSync(log);
+  assert.notEqual(run(['--open-pr'], { env: { WRITES: log, NO_PULLS: '1' } }).status, 0);
+  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), 'DELETE repos/org/pkg/git/refs/heads/swarm-setup');
 });
