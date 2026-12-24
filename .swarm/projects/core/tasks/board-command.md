@@ -4,11 +4,12 @@ outcome: The terminal and the website always show the same picture of the projec
 feature: Observability
 size: S
 status: draft
+after: "pages-full-read"
 paths: ["src/board-print.mjs", "src/cli.mjs", "src/briefing.mjs", "docs/**", "test/**"]
 ---
 ## Status
 
-Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+Draft. `core/status-model` is merged. Held until `core/pages-full-read` merges: `swarm board` needs its `readStatusInput`, and the protected test has to be written against that reader.
 It edits `src/cli.mjs`, which is in the stricter review tier: the submission needs two approvals.
 
 ## Goal

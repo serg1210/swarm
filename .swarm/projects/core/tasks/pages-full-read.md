@@ -8,7 +8,7 @@ paths: ["scripts/pages-activity.mjs", "src/status-source.mjs", "src/cli.mjs", "d
 ---
 ## Status
 
-Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+Draft. `core/status-model` is merged. Held for an owner decision the protected test would have to pin: which GitHub reads a 10-minute build may spend (checks, reviews and added files cost requests per pull request) and how signed claims are verified here.
 It edits `src/cli.mjs` and `scripts/pages-activity.mjs`, which are in the stricter review tier: the submission needs two approvals.
 
 ## Goal

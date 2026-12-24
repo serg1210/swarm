@@ -4,11 +4,12 @@ outcome: A task issue always says the current step and when the agent last showe
 feature: Observability
 size: M
 status: draft
+after: "plan-line-claim"
 paths: ["src/board/github.mjs", "src/progress.mjs", "src/worker.mjs", "docs/**", "test/**"]
 ---
 ## Status
 
-Draft. Ready once `core/status-model` is merged and this task has its protected test and `verify` line.
+Draft. `core/status-model` is merged. Held until `core/plan-line-claim` merges (the comment shows the plan line) and this task has its protected test and `verify` line.
 It edits `src/board/github.mjs`, which is in the stricter review tier: the submission needs two approvals.
 
 ## Goal
