@@ -56,27 +56,14 @@ export function checkPolicy(diff, project, task) {
   return problems;
 }
 
-// Failing tests are read from TAP. Node 23 and later print another format unless asked, so ask
-// wherever a step starts a `node --test` run. A step that names a reporter anywhere is left alone.
-// shortcut: a run behind `npm test` or another wrapper keeps Node's default.
-export const asTap = run => /--test-reporter/.test(run) ? run
-  : run.replace(/(^|&&|\|\||;|\n)(\s*)node --test(?=\s|$)/g, '$1$2node --test --test-reporter=tap');
-// Node refuses to start with two reporters and no destinations.
-const REPORTER_CLASH = /ERR_INVALID_ARG_VALUE\]: The argument '--test-reporter'/;
-
 /** Run every verify step. Stops at the first failure. */
 export async function runVerify(project, task, { workDir, sandbox, onStep }) {
   const results = [];
   for (const s of verifySteps(project, task)) {
     const started = Date.now();
     if (onStep) onStep(s);
-    const opts = { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 };
-    let res = await runSandboxed(asTap(s.run), opts);
-    // A reporter this code cannot see (a shell variable, an image's NODE_OPTIONS) clashes with the
-    // added one, and Node stops before running a test. Only then does the declared command decide:
-    // a run that printed anything or ran out of time gets no second try, whatever its stderr says.
-    const refused = res.code !== 0 && !res.timedOut && !res.stdout.trim() && REPORTER_CLASH.test(res.stderr);
-    if (refused && asTap(s.run) !== s.run) res = await runSandboxed(s.run, opts);
+    // The declared command runs as written, once. Failing tests are read from whatever it prints.
+    const res = await runSandboxed(s.run, { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 });
     const output = `${res.stdout}\n${res.stderr}`;
     results.push({
       name: s.name,
@@ -85,7 +72,7 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
       ms: Date.now() - started,
       outputSha256: sha256(output),
       tail: tail(output, 60),
-      failures: tapFailures(output),
+      failures: tapFailures(output) || specFailures(output),
     });
     if (res.code !== 0 || res.timedOut) break;
   }
@@ -141,6 +128,36 @@ export function tapFailures(output, max = 10) {
         // Locations keep the file and its folder: the absolute path names the machine's user, and notes are public.
         if (keep && block.length < 30) block.push(line.replace(/^(\s*location: ')[^']*?([^/']+\/[^/']+')$/, '$1$2'));
       }
+    }
+  }
+  return out.map((b) => b.join('\n')).join('\n');
+}
+
+/**
+ * The same, read from Node's default output, which Node 23 and later print unless asked for TAP:
+ * each entry of its closing "failing tests" list, written as a TAP block so one reader serves both.
+ * Durations and stack frames are left out: they differ between runs and name the machine's paths.
+ */
+export function specFailures(output, max = 10) {
+  const out = [];
+  // Every list in the output counts, so text printed by the code under test can add entries but hide none.
+  for (const list of output.replace(/\x1b\[[0-9;]*m/g, '').split(/^✖ failing tests:$/m).slice(1)) {
+    for (const entry of list.split(/^test at /m).slice(1)) {
+      const [location, title = '', ...rest] = entry.split('\n');
+      const name = /^✖ (.*?)(?: \([\d.]+ms\))?$/.exec(title);
+      if (!name) continue;
+      if (out.length >= max) return out.map((b) => b.join('\n')).join('\n');
+      // The entry is the indented lines that follow; the message ends where the stack begins.
+      const end = rest.findIndex((line) => line && !line.startsWith('  '));
+      const body = end < 0 ? rest : rest.slice(0, end);
+      const stack = body.findIndex((line) => /^\s+at /.test(line));
+      const block = ['not ok ' + (out.length + 1) + ' - ' + name[1], "  location: '" + location.trim().replace(/^.*?([^/]+\/[^/]+)$/, '$1') + "'", '  error: |-'];
+      for (const line of body.slice(0, stack < 0 ? body.length : stack)) if (line.trim() && block.length < 30) block.push('  ' + line.trimEnd());
+      for (const line of body) {
+        const value = /^\s+(code|actual|expected): (.*?),?$/.exec(line);
+        if (value && block.length < 30) block.push('  ' + value[1] + ': ' + value[2]);
+      }
+      out.push(block);
     }
   }
   return out.map((b) => b.join('\n')).join('\n');

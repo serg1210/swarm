@@ -137,7 +137,7 @@
           },
           "run": {
             "type": "string",
-            "description": "The command the step declares. A `node --test` run in it is asked for TAP output when it names no reporter."
+            "description": "The command the step ran."
           },
           "exit": {
             "type": "integer",

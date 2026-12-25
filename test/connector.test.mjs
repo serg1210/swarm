@@ -465,7 +465,7 @@ test('a change of chosen projects invalidates the previous invite briefing', asy
 test('connector stops equivalent repairs and filters the next offer after restart', async () => {
   const seed = path.join(tmp, 'retry-seed');
   const repo = path.join(tmp, 'retry.git');
-  // A plain check on purpose: verification asks Node for TAP itself, which Node 23 and later need.
+  // A plain check on purpose: Node 23 and later print it in their default format, which verification reads too.
   write(path.join(seed, '.swarm/projects/retry/project.json'),JSON.stringify({
     name:'Retry',paths:['src/**'],protect:['check.mjs'],verify:[{name:'assertions',run:'node --test check.mjs'}],
   }));

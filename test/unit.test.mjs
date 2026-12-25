@@ -4,10 +4,11 @@ import { generateKeyPairSync } from 'node:crypto';
 import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson } from '../src/util.mjs';
 import { signDoc, verifyDoc, fingerprint } from '../src/identity.mjs';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { checkPolicy, describeFailure, tapFailures, asTap, runVerify } from '../src/verify.mjs';
+import { checkPolicy, describeFailure, tapFailures, specFailures, runVerify } from '../src/verify.mjs';
+import { assertionKey } from '../src/retry-budget.mjs';
+import { checkProves } from '../src/issue-tasks.mjs';
 import { parseStream } from '../src/runners/claude.mjs';
 import { parseStream as parseCodex, buildArgs as codexArgs, hasShell as codexHasShell } from '../src/runners/codex.mjs';
 import { quotaDecision, parseArgs } from '../src/cli.mjs';
@@ -351,25 +352,46 @@ test('a failed verify step names its failing tests, not only the tail', () => {
   assert.match(text, /Failing tests:\nnot ok 2 - breaks\n  location: 'test\/a\.test\.mjs:3:1'/);
 });
 
-test('verification asks Node for TAP only where the step runs node --test without a reporter', () => {
-  const tap = 'node --test --test-reporter=tap';
-  assert.equal(asTap('node --test test/*.test.mjs'), tap + ' test/*.test.mjs');
-  // Every way a step starts a run: bare, after a tab, indented, chained, and on its own line.
-  assert.equal(asTap('node --test'), tap);
-  assert.equal(asTap('node --test\ta.mjs'), tap + '\ta.mjs');
-  assert.equal(asTap('  node --test a.mjs'), '  ' + tap + ' a.mjs');
-  assert.equal(asTap('node --test a.mjs && node --test b.mjs; node --test || node --test c.mjs'),
-    tap + ' a.mjs && ' + tap + ' b.mjs; ' + tap + ' || ' + tap + ' c.mjs');
-  assert.equal(asTap('cd app\nnode --test a.mjs'), 'cd app\n' + tap + ' a.mjs');
-  // A reporter named anywhere, also on a continuation line, leaves the whole step alone.
-  for (const run of ['node --test --test-reporter=spec a.mjs', 'node --test a.mjs --test-reporter dot',
-    'node --test \\\n  --test-reporter=dot a.mjs', 'node --test a.mjs && node --test --test-reporter=dot b.mjs',
-    'npm test', 'node test.mjs', 'node --test-only a.mjs', 'node --testing', 'env X=1 node --test a.mjs']) {
-    assert.equal(asTap(run), run);
-  }
+test("failing tests are read from Node's default output, in the shape the TAP reader gives", () => {
+  // What Node 23.7 prints for `node --test` when not asked for TAP.
+  const spec = [
+    '✔ holds (0.317209ms)', '✖ breaks (0.36525ms)', 'ℹ tests 3', 'ℹ fail 2', '', '✖ failing tests:', '',
+    'test at test/bad.test.mjs:4:1', '✖ breaks (0.36525ms)',
+    '  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:', '  ', '  1 !== 2', '  ',
+    '      at TestContext.<anonymous> (file:///Users/someone/work/test/bad.test.mjs:4:29)',
+    '      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:297:3) {',
+    '    generatedMessage: true,', "    code: 'ERR_ASSERTION',", '    actual: 1,', '    expected: 2,', "    operator: 'strictEqual'", '  }', '',
+    'test at /Users/someone/work/test/bad.test.mjs:6:1', '✖ throws (with) parens (0.0415ms)', '  Error: boom', '  second line',
+    '      at TestContext.<anonymous> (file:///Users/someone/work/test/bad.test.mjs:6:30)', '',
+    'a line on stderr',
+  ].join('\n');
+  const assertion = "not ok 1 - breaks\n  location: 'test/bad.test.mjs:4:1'\n  error: |-\n" +
+    "    AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n    1 !== 2\n  code: 'ERR_ASSERTION'\n  actual: 1\n  expected: 2";
+  assert.equal(specFailures(spec), assertion +
+    "\nnot ok 2 - throws (with) parens\n  location: 'test/bad.test.mjs:6:1'\n  error: |-\n    Error: boom\n    second line");
+  assert.doesNotMatch(specFailures(spec), /ms\)|someone|harness/, 'no durations, home folders or stack frames');
+  assert.equal(specFailures('✔ holds (1ms)\nℹ fail 0\n'), '');
+  assert.equal(specFailures('\x1b[31m✖ failing tests:\x1b[39m\n\ntest at a/b.mjs:1:1\n\x1b[31m✖ red (1ms)\x1b[39m\n  Error: x\n'),
+    "not ok 1 - red\n  location: 'a/b.mjs:1:1'\n  error: |-\n    Error: x", 'colours are ignored');
+
+  // The readers of that shape accept it: the same assertion failure parks, and it proves a draft's check.
+  const step = { name: 'check', run: 'node --test', exit: 1, failures: specFailures(spec.split('\ntest at /Users')[0]) };
+  assert.equal(step.failures, assertion);
+  assert.equal(typeof assertionKey(step), 'string');
+  assert.equal(checkProves({ ok: false, results: [step] }), true);
+  // A thrown error or a crashed file is not an assertion, as with TAP.
+  const mixed = { ...step, failures: specFailures(spec) };
+  assert.equal(assertionKey(mixed), null);
+  assert.equal(checkProves({ ok: false, results: [mixed] }), false);
+  // A list printed by the code under test adds entries and hides none.
+  const forged = spec + "\n✖ failing tests:\n\ntest at x/y.mjs:1:1\n✖ invented (1ms)\n  AssertionError [ERR_ASSERTION]: no\n    code: 'ERR_ASSERTION',\n";
+  assert.match(specFailures(forged), /^not ok 1 - breaks\n[\s\S]*\nnot ok 2 - throws[\s\S]*\nnot ok 3 - invented\n/);
+  assert.equal(checkProves({ ok: false, results: [{ ...step, failures: specFailures(forged) }] }), false);
+  assert.equal(specFailures(Array.from({ length: 12 }, (_, i) => 'test at a/b.mjs:' + i + ':1\n✖ t' + i + ' (1ms)\n  Error: x\n').join('\n')
+    .replace(/^/, '✖ failing tests:\n\n')).match(/^not ok /gm).length, 10, 'capped like the TAP reader');
 });
 
-test('a failed step names its failing tests however the step starts node --test, and asking for TAP never fails a check', async t => {
+test('a failed step names its failing tests however the step reaches node --test, and the declared command runs as written, once', async t => {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-tap-'));
   t.after(() => fs.rmSync(workDir, { recursive: true, force: true }));
   const file = (name, body) => fs.writeFileSync(path.join(workDir, name),
@@ -378,36 +400,54 @@ test('a failed step names its failing tests however the step starts node --test,
   file('bad.mjs', "test('breaks', () => assert.equal(1, 2));");
   fs.mkdirSync(path.join(workDir, 'bare'));
   fs.writeFileSync(path.join(workDir, 'bare/only.test.mjs'), fs.readFileSync(path.join(workDir, 'bad.mjs')));
+  fs.writeFileSync(path.join(workDir, 'package.json'), JSON.stringify({ scripts: { test: 'node --test bad.mjs' } }));
   const verify = async run => (await runVerify({ verify: [{ name: 'check', run }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
 
-  for (const run of ['node --test bad.mjs', 'cd bare && node --test', 'node --test ok.mjs && node --test bad.mjs', 'node --test ok.mjs;\n  node --test\tbad.mjs']) {
+  // Whatever this Node prints by default, and however the step gets to the run: a wrapper, a chain, shell syntax.
+  for (const run of ['node --test bad.mjs', 'npm test', 'cd bare && node --test', 'node --test ok.mjs && node --test bad.mjs',
+    'if true; then node --test bad.mjs; fi', 'QUIET=1 node --test\tbad.mjs', '( node --test bad.mjs )']) {
     const step = await verify(run);
     assert.equal(step.exit, 1, run);
-    assert.equal(step.run, run, 'the recorded command is the declared one');
+    assert.equal(step.run, run);
     assert.match(step.failures, /^not ok 1 - breaks\n[\s\S]*code: 'ERR_ASSERTION'/, run);
+    // The same failure gives the same key on a second run, which is what parks a repeated failure.
+    assert.equal(typeof assertionKey(step), 'string', run);
+    assert.equal(assertionKey(await verify(run)), assertionKey(step), run);
   }
-  // Passing checks stay passing: a reporter on a continuation line, and one this code cannot see.
-  for (const run of ['node --test \\\n  --test-reporter=dot ok.mjs', "node --test $(printf -- '--test-%s=dot' reporter) ok.mjs"]) {
+  // A reporter of the project's own choosing, wherever it comes from, is the project's business: passing checks pass.
+  const hidden = "$(printf -- '--test-%s=dot' reporter)";
+  for (const run of ['node --test ' + hidden + ' ok.mjs', 'echo start && node --test ' + hidden + ' ok.mjs',
+    'mkdir out && node --test ' + hidden + ' ok.mjs', 'node --test ok.mjs && node --test ' + hidden + ' ok.mjs',
+    'node --test \\\n  --test-reporter=dot ok.mjs', 'node --test --test-reporter=tap ok.mjs']) {
     assert.equal((await verify(run)).exit, 0, run);
   }
-  // The fallback only answers a reporter clash: a real failure is still a failure.
-  assert.equal((await verify("node --test $(printf -- '--test-%s=dot' reporter) bad.mjs")).exit, 1);
-
-  // Printing Node's refusal buys no second try. A test that fails once and would pass when run again stays failed,
+  // Text that only mentions a run reaches the shell as written.
+  assert.match((await verify('echo "notes; node --test later"')).tail, /^notes; node --test later$/m);
+  // One run per step, also for a step that fails while printing Node's own complaint about reporters.
   const refusal = "TypeError [ERR_INVALID_ARG_VALUE]: The argument '--test-reporter' must match";
-  file('once.mjs', "import fs from 'node:fs';\ntest('fails once', () => { if (fs.existsSync('ran')) return;\n" +
-    "  fs.writeFileSync('ran', ''); process.stderr.write(" + JSON.stringify(refusal + '\n') + "); assert.fail('first run'); });");
-  // (the experimental spelling, which Node 22 knows too; a Node that refuses it has no such mode to test)
-  if (spawnSync('node', ['--experimental-test-isolation=none', '-e', '0']).status === 0) {
-    const once = await verify('node --test --experimental-test-isolation=none once.mjs');
-    assert.equal(once.exit, 1);
-    assert.match(once.failures, /^not ok 1 - fails once/);
-  }
-  // and a step that prints it and hangs is stopped at its limit once, not run again with a fresh one.
-  fs.writeFileSync(path.join(workDir, 'hang.mjs'), "import fs from 'node:fs';\nfs.appendFileSync('starts', 'x');\n" +
-    'console.error(' + JSON.stringify(refusal) + '); setInterval(() => {}, 1000);\n');
-  // exec, so that stopping the step stops the hanging process itself.
-  const hung = (await runVerify({ verify: [{ name: 'check', run: 'exec node hang.mjs; node --test ok.mjs', timeoutSec: 2 }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
-  assert.equal(hung.exit, 124);
-  assert.equal(fs.readFileSync(path.join(workDir, 'starts'), 'utf8'), 'x', 'ran once');
+  const once = await verify('echo x >> starts; echo "' + refusal + '" >&2; node --test bad.mjs');
+  assert.equal(once.exit, 1);
+  assert.equal(fs.readFileSync(path.join(workDir, 'starts'), 'utf8'), 'x\n');
+});
+
+test('a step stopped at its time limit takes the processes it started with it', { timeout: 30000 }, async t => {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-hang-'));
+  const pid = () => Number(fs.readFileSync(path.join(workDir, 'pid'), 'utf8'));
+  const alive = () => { try { process.kill(pid(), 0); return true; } catch { return false; } };
+  t.after(() => { try { process.kill(pid(), 'SIGKILL'); } catch { /* gone, or never started */ } fs.rmSync(workDir, { recursive: true, force: true }); });
+  // The shell starts the hanging process and waits for it, as it does for a test run behind `npm test`.
+  fs.writeFileSync(path.join(workDir, 'hang.mjs'), "import fs from 'node:fs';\nfs.writeFileSync('pid', String(process.pid));\nsetInterval(() => {}, 1000);\n");
+  const started = Date.now();
+  const step = (await runVerify({ verify: [{ name: 'check', run: 'node hang.mjs; echo done', timeoutSec: 3 }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
+  assert.equal(step.exit, 124);
+  assert.ok(Date.now() - started < 15000, 'returned at the limit, not when the process ended');
+  for (let i = 0; i < 40 && alive(); i++) await new Promise(done => setTimeout(done, 50));
+  assert.equal(alive(), false, 'the hanging process was stopped');
+
+  // A process that outlived its parent, such as a server a test left running, cannot be found. The limit still ends the wait.
+  fs.writeFileSync(path.join(workDir, 'leave.mjs'), "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['hang.mjs'], { detached: true, stdio: 'inherit' }).unref();\n");
+  const again = Date.now();
+  const left = (await runVerify({ verify: [{ name: 'check', run: 'node leave.mjs', timeoutSec: 3 }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
+  assert.equal(left.exit, 124);
+  assert.ok(Date.now() - again < 15000, 'returned at the limit');
 });

@@ -1,5 +1,5 @@
 // Small shared helpers. No dependencies beyond the Node standard library.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -63,6 +63,15 @@ export function writeJson(file, value) {
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 }
 
+// Every process that `pid` started, directly or through its children.
+// shortcut: a process whose parent already exited is not found; give run() its own process group if that matters.
+function descendants(pid) {
+  const rows = String(spawnSync('ps', ['-axo', 'pid=,ppid=']).stdout || '').trim().split('\n').map((row) => row.trim().split(/\s+/).map(Number));
+  const found = [pid];
+  for (let i = 0; i < found.length; i++) for (const [child, parent] of rows) if (parent === found[i]) found.push(child);
+  return found.slice(1);
+}
+
 /**
  * Run a command without a shell. Resolves with { code, stdout, stderr, timedOut }.
  * Never rejects on a non-zero exit; callers decide what a failure means.
@@ -92,7 +101,12 @@ export function run(cmd, args = [], opts = {}) {
     const timer = timeoutMs
       ? setTimeout(() => {
           timedOut = true;
+          // The command's own children go too: left running, they hold its output open and this never returns.
+          const started = descendants(child.pid);
           child.kill('SIGKILL');
+          for (const pid of started) try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+          // One that outlived its parent is not found above. Stop reading, so the limit still ends the wait.
+          setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 1000).unref();
         }, timeoutMs)
       : null;
     child.on('error', (err) => {
