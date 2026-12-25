@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "history-held-cost",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "c9076779778e5787fc9463e2b320ffc810fd80ab",
+  "tree": "c9d793c27d38e5c1248c013e2284c66f4343cd42",
+  "diffSha256": "35d86958f60b10ce01798de7a2c2bd6530059f9751af36cccb9360fca877fe52",
+  "filesChanged": 2,
+  "linesChanged": 49,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 732960
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 132785,
+      "outputSha256": "b4b36346100b63ed7f2a384fa0e55caf4e4471462377ae5a803addf171eee04e"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/history-held-cost.test.mjs",
+      "exit": 0,
+      "ms": 96,
+      "outputSha256": "a91b2350851857d9101600946bb8bccd26c7a5d8271bc36a02b461cfe2c7181c"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "2d24bf1abc8ae6f8be66af093a439ccaf71ed6b1ea8a48f6218da4da536acf0d",
+    "approach": "Plain JavaScript with no new dependencies. One pass records the position of the last submitted entry per repository and task, and the existing loop skips the usage of held entries before it. The history file and its format are unchanged, so existing histories are corrected too. New tests in test/history-held-cost.test.mjs cover the total and runner row, the estimated-cost marker, other tasks and repositories, entry order and separate runs."
+  },
+  "ts": "2026-12-25T22:49:57.189Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "T3v8kgo4Ir1WuAst/bwkp0MoojU8V1u2UwVDPjAZWZNcToAoovIOsWVEqc9COyY8PcyLSrKK7ylk2qRkSc1tDw=="
+}
