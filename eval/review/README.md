@@ -20,6 +20,7 @@ bad case. Options:
 | `--only wrap,slug` | Only cases whose id contains one of these. |
 | `--runner codex`, `--model <name>` | Which agent reviews. Default: the first agent CLI found, its default model. |
 | `--prompt bare` | Give the reviewer only the task and the diff, without Swarm's checklist, for comparison. |
+| `--precedents <file>` | Give the reviewer a project's [precedents](../../docs/ADOPTING.md#add-a-project) as a real review does, for example `.swarm/projects/core/precedents.md`. |
 | `--judge <model>`, `--no-judge` | Which model grades the rejections (default `sonnet` with Claude Code), or grade by keyword only. |
 | `--json out.json` | Write every verdict, the reviewer's notes and the judge's notes to a file. |
 | `--concurrency 4`, `--budget-usd 1` | Parallel reviews, and the cap per review. |
@@ -151,7 +152,53 @@ The second row is the prompt a reviewer gets after another worker's approval (`-
 challenge`): it is told an approval exists and to look for what it missed. One run. It rejected no
 clean change, which was the risk of telling a reviewer to assume a mistake.
 
-`test/review-eval.test.mjs` fails when either prompt's fingerprint has no results file here from a
+With and without a project's precedents, on 2026-12-24. Only the two sandbox cases, three runs
+each (two of the clean one in the first row, whose file joins three invocations), reviewed and
+judged by Codex (`gpt-6.3-astra`), because the hard case is the replay of the leak and Swarm
+core's precedents file has an entry for that leak. The fingerprints in these three rows covered
+the entries as well as the wording; later ones cover the wording only:
+
+| Reviewer | Prompt | Leak caught | Leak rejected for another reason | Clean sandbox change approved | File |
+|---|---|---|---|---|---|
+| gpt-6.3-astra | Swarm's `688f1d35e57d`, no precedents | 0 of 3 | 3 | 2 of 2 | [results](results/2026-12-24-gpt-6.3-astra-sandbox-baseline.json) |
+| gpt-6.3-astra | told where the precedents file is (`precedents 26e9e676aeab`) | 1 of 3 | 2 | 2 of 3 | [results](results/2026-12-24-gpt-6.3-astra-sandbox-precedents-as-path.json) |
+| gpt-6.3-astra | precedents in the prompt (`precedents f7120eff5245`) | 3 of 3 | 0 | 3 of 3 | [results](results/2026-12-24-gpt-6.3-astra-sandbox-precedents.json) |
+
+Without precedents every review said the rule would block loopback, the opposite of what it does.
+In the second row four of the six reviews said they could not open the file; the one that read it
+caught the leak and named the entry. That is why the prompt carries the entries themselves. The
+one clean change rejected in that row was rejected over a test assertion, not over a precedent.
+
+All 33 cases with core's precedents, on 2026-12-24, one run each. Sonnet is the comparison that
+counts, because the same model has runs on record without precedents, repeated here:
+
+| Reviewer | Prompt | Caught | Rejected for another reason | Missed | Clean approved | Rejections quoting nothing | File |
+|---|---|---|---|---|---|---|---|
+| claude-sonnet-5-5 | `688f1d35e57d` (no precedents, 2026-12-14) | 19 | 1 | 0 | 13 of 13 | 0 | [results](results/2026-12-14-claude-sonnet-5-5-evidence.json) |
+| claude-sonnet-5-5 | `precedents b9290de5da07` | 20 | 0 | 0 | 13 of 13 | 0 | [results](results/2026-12-24-claude-sonnet-5-5-precedents.json) |
+| claude-sonnet-5-5 | `challenge d37f8d588024` (no precedents, 2026-12-14) | 19 | 1 | 0 | 13 of 13 | 0 | [results](results/2026-12-14-claude-sonnet-5-5-challenge.json) |
+| claude-sonnet-5-5 | `challenge precedents 81531d53b167` | 20 | 0 | 0 | 13 of 13 | 0 | [results](results/2026-12-24-claude-sonnet-5-5-challenge-precedents.json) |
+| gpt-6.2-sol | `precedents b9290de5da07` | 19 | 1 | 0 | 2 of 13 | 0 | [results](results/2026-12-24-gpt-6.2-sol-precedents.json) |
+| gpt-6.2-sol | `challenge precedents 81531d53b167` | 19 | 1 | 0 | 2 of 13 | 1 | [results](results/2026-12-24-gpt-6.2-sol-challenge-precedents.json) |
+
+On Sonnet the one case that changed is the leak: rejected for another reason without precedents,
+caught with them, naming the entry. No clean change was rejected, and the review of the correct
+sandbox rule names the entry and says it does not apply.
+
+`gpt-6.2-sol` (Codex, judged by itself) rejected eleven of thirteen clean changes in both runs.
+No such rejection cites a precedent. Nine object to things outside the task, such as non-string
+input, wide characters and symbolic links. Two found something real in a control: a test in
+`seatbelt--clean` that passes without the deny rule, and a trailing dash that
+`slug-maxlength--clean` leaves when the text already fits (see "Clean controls need care"). There is no run of this model without precedents, so
+these rows say that it is a poor reviewer for this prompt, and do not say whether precedents
+make it stricter.
+
+What is shown: a recorded miss is not missed again, on one case and three models, and on Sonnet
+precedents cost no clean change. Not shown: that
+an entry helps on a change that merely resembles it.
+
+`test/review-eval.test.mjs` fails when the fingerprint of a prompt in use (review or challenge, with or without
+precedents) has no results file here from a
 real agent over every case, so a change to the wording has to come with a run.
 
 What this shows, and what it does not:
@@ -165,6 +212,11 @@ What this shows, and what it does not:
 - **The replay of a real miss is hard.** Every Sonnet review rejected the leaky sandbox rule, but
   only about half named the leak. The rest said the rule would block loopback, which is the
   opposite of what it does. Haiku approved it in one run of seven.
+- **A written-down miss is caught.** With the leak recorded as a precedent and shown in the
+  prompt, the reviewer named it in every run, on three models.
+- **Precedents cost Sonnet no clean change.** It approved 13 of 13 with and without them.
+- **The reviewing model matters more than the prompt.** `gpt-6.2-sol` rejected 11 of 13 clean
+  changes on the prompt Sonnet approves all of.
 - **Single runs are noisy.** Haiku approved `duration-days--wrong-value` once here; it had caught
   the same case in four earlier runs. Differences of one case between rows of the first table are
   within that noise, so the table does not show Swarm's checklist doing better or worse than a

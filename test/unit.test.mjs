@@ -33,6 +33,7 @@ test('globs', () => {
   assert.ok(!globToRegExp('src/**').test('srcx/a'));
   assert.ok(matchesAny('.github/workflows/ci.yml', ALWAYS_PROTECTED));
   assert.ok(matchesAny('.swarm/projects/core/tasks/x.test.mjs', ALWAYS_PROTECTED));
+  assert.ok(matchesAny('.swarm/projects/core/precedents.md', ALWAYS_PROTECTED));
   assert.ok(!matchesAny('src/cli.mjs', ALWAYS_PROTECTED));
 });
 
@@ -280,6 +281,12 @@ test('prompts carry project context, the reuse rule and the last review notes', 
   assert.ok(p.indexOf('# Project context') < p.indexOf('# Task core/x'));
   const r = reviewPrompt({ project, task, diffText: '' });
   assert.ok(r.includes('Vision: Quota becomes work') && r.includes('reuse existing code'));
+  // Precedents reach the reviewer as text, and only when the project has some.
+  assert.doesNotMatch(r, /# Precedents/);
+  const withP = (precedents) => reviewPrompt({ project: { ...project, precedents }, task, diffText: '' });
+  assert.match(withP({ text: '### a-b\n- Lesson: L', more: 0 }), /# Precedents\n[^\n]+evidence, not a rule[^\n]+\n\n### a-b\n- Lesson: L\n\n[\s\S]*# The change/);
+  assert.doesNotMatch(withP({ text: '### a-b', more: 0 }), /more in/);
+  assert.ok(withP({ text: '### a-b', more: 3 }).includes('3 more in `.swarm/projects/core/precedents.md`'));
   // Nothing to say: no empty section, and an old caller without a project still works.
   const bare = { id: 'core', protect: [], verify: [], replication: 1, tasks: [] };
   assert.doesNotMatch(buildPrompt({ project: bare, task: { ...task, outcome: null } }), /Project context/);

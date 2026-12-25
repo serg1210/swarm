@@ -122,8 +122,9 @@ What a volunteer's agent can do:
 What it cannot do:
 
 - Change protected files. These are always protected, whatever your manifest says:
-  `.swarm/projects/*/project.json`, `.swarm/projects/*/tasks/**`, `.github/**`,
-  `.swarm/receipts/**`, `.swarm/reviews/**`, `.git/**` and `.gitmodules`.
+  `.swarm/projects/*/project.json`, `.swarm/projects/*/tasks/**`,
+  `.swarm/projects/*/precedents.md`, `.github/**`, `.swarm/receipts/**`, `.swarm/reviews/**`,
+  `.git/**` and `.gitmodules`.
 - Add symlinks or submodules, or exceed the size limits in your manifest.
 - Run your verify commands itself. Swarm runs them in a sandbox with no network, a scrubbed
   environment and write access only to the work directory.
@@ -165,6 +166,12 @@ optional; the defaults are shown in brackets.
   `{ "rule": "Use the API only for urgent merges.", "owner": "@you", "until": "2027-03-01" }`.
   Each needs an owner and an `until` date at most 180 days ahead. A rule past its date drops
   out of the prompts and `swarm lint` asks you to renew or remove it.
+- `precedents.md` (none): not a manifest key but a file next to `project.json`, holding what
+  reviewers of this project objected to before, one `###` entry per decision with its source, the
+  lesson and the shape of the code it applies to. A reviewing agent gets the entries in its
+  prompt, up to 12,000 characters, and cites the one that fits. Use it for what a rule cannot
+  hold: a real mistake with its reason. No contribution can change the file.
+  [Swarm's own](../.swarm/projects/core/precedents.md) shows the format.
 - `sandbox` (none): `image` names a Docker image, used when neither macOS `sandbox-exec` nor
   Linux bubblewrap is available. `network: true` gives verify commands network access; leave it
   off unless your tests cannot run without it.
