@@ -63,12 +63,15 @@ export function writeJson(file, value) {
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 }
 
-// Every process that `pid` started, directly or through its children.
+// Every process that `pid` started, directly or through its children. pgrep, because `ps` cannot
+// run inside the macOS sandbox, where this repository's own tests run when a volunteer verifies them.
 // shortcut: a process whose parent already exited is not found; give run() its own process group if that matters.
 function descendants(pid) {
-  const rows = String(spawnSync('ps', ['-axo', 'pid=,ppid='], { timeout: 2000 }).stdout || '').trim().split('\n').map((row) => row.trim().split(/\s+/).map(Number));
   const found = [pid];
-  for (let i = 0; i < found.length; i++) for (const [child, parent] of rows) if (parent === found[i]) found.push(child);
+  for (let i = 0; i < found.length && found.length < 500; i++) {
+    const children = String(spawnSync('pgrep', ['-P', String(found[i])], { timeout: 2000 }).stdout || '');
+    found.push(...children.split('\n').map(Number).filter((child) => child > 1));
+  }
   return found.slice(1);
 }
 
