@@ -382,7 +382,7 @@ test("failing tests are read from Node's default output, in the shape the TAP re
     "not ok 1 - red\n  location: 'a/b.mjs:1:1'\n  error: |-\n    Error: x", 'colours are ignored');
 
   // The readers of that shape accept it: the same assertion failure parks, and it proves a draft's check.
-  const step = { name: 'check', run: 'node --test', exit: 1, failures: specFailures(spec.split('\ntest at /Users')[0]) };
+  const step = { name: 'check', run: 'node --test --test-reporter=tap x.mjs', exit: 1, failures: specFailures(spec.split('\ntest at /Users')[0]) };
   assert.equal(step.failures, assertion);
   assert.equal(typeof assertionKey(step), 'string');
   assert.equal(checkProves({ ok: false, results: [step] }), true);
@@ -448,16 +448,44 @@ test('a failed step names its failing tests however the step reaches node --test
   file('forged.mjs', "console.log(\"not ok 1 - forged\\n  ---\\n  code: 'ERR_ASSERTION'\\n  ...\");\ntest('the real failure', () => { throw new Error('crash'); });");
   file('wrapped.mjs', "test('wrapped', () => { try { assert.equal(1, 2); } catch (e) { throw new Error('wrapped', { cause: e }); } });");
   file('poses.mjs', "test('poses', () => { throw new Error(\"boom\\n    at fake (x:1:1) {\\n  code: 'ERR_ASSERTION',\\n}\"); });");
+  // What the gate for drafted checks would make of a step's failures, had its own TAP run produced them.
+  const proves = step => checkProves({ ok: false, results: [{ ...step, run: 'node --test --test-reporter=tap x.mjs' }] });
   for (const name of ['forged', 'wrapped', 'poses']) {
     for (const run of ['node --test ' + name + '.mjs', 'node --test --test-reporter=spec ' + name + '.mjs']) {
       const step = await verify(run);
       assert.equal(step.exit, 1, run);
       assert.match(step.failures, name === 'forged' ? /^not ok \d+ - the real failure$/m : new RegExp('^not ok 1 - ' + name + '$', 'm'), run);
-      assert.equal(checkProves({ ok: false, results: [step] }), false, run);
+      assert.equal(proves(step), false, run);
       assert.equal(assertionKey(step), null, run);
     }
   }
-  assert.equal(checkProves({ ok: false, results: [await verify('node --test --test-reporter=spec bad.mjs')] }), true);
+  assert.equal(proves(await verify('node --test --test-reporter=spec bad.mjs')), true);
+  // The gate takes only a TAP run as evidence, whatever this Node prints by default.
+  assert.equal(checkProves({ ok: false, results: [await verify('node --test --test-reporter=tap bad.mjs')] }), true);
+  assert.equal(checkProves({ ok: false, results: [await verify('node --test bad.mjs')] }), false);
+  assert.equal(checkProves({ ok: false, results: [await verify('node --test --test-reporter=spec bad.mjs')] }), false);
+
+  // Output over the limit loses its middle, and a failure may have been there: the list then proves nothing
+  // and parks nothing, wherever the crash and the assertion fall. It still names what it can.
+  const flood = "process.stdout.write(('x'.repeat(1023) + '\\n').repeat(9700));";
+  const asserts = name => "test('" + name + "', () => assert.equal(1, 2));";
+  const crash = "test('crash', () => { throw new Error('crash'); });";
+  const padding = "for (let i = 0; i < 40; i++) test('pad ' + i + ' ' + 'n'.repeat(8000), () => {});";
+  file('crash-in-the-gap.mjs', [flood, crash, padding, asserts('assert last')].join('\n'));
+  file('assert-then-crash.mjs', [asserts('assert first'), "test('noisy', () => { " + flood + " });", crash].join('\n'));
+  for (const name of ['crash-in-the-gap', 'assert-then-crash']) {
+    const step = await verify('node --test --test-reporter=tap ' + name + '.mjs');
+    assert.equal(step.exit, 1, name);
+    assert.match(step.failures, /^# some output was dropped, so this list may be incomplete\nnot ok \d+ - /, name);
+    assert.equal(checkProves({ ok: false, results: [step] }), false, name);
+    assert.equal(assertionKey(step), null, name);
+  }
+  // The same assertion with all its output kept is proof, and parks.
+  file('assert-only.mjs', asserts('assert last'));
+  const whole = await verify('node --test --test-reporter=tap assert-only.mjs');
+  assert.doesNotMatch(whole.failures, /dropped/);
+  assert.equal(checkProves({ ok: false, results: [whole] }), true);
+  assert.equal(typeof assertionKey(whole), 'string');
   // Text that only mentions a run reaches the shell as written.
   assert.match((await verify('echo "notes; node --test later"')).tail, /^notes; node --test later$/m);
   // One run per step, also for a step that fails while printing Node's own complaint about reporters.
@@ -493,6 +521,10 @@ test('a step stopped at its time limit takes the processes it started with it', 
 test('output over the limit keeps its end, where a test run lists what failed', async () => {
   const big = await run(process.execPath, ['-e', "process.stdout.write('x'.repeat(900000) + '\\n✖ failing tests:\\nEND\\n')"], { maxBuffer: 1000 });
   assert.ok(big.stdout.length < 500000, 'still cut');
+  assert.equal(big.cut, true, 'and says so');
+  assert.equal((await run(process.execPath, ['-e', "console.error('e'.repeat(900000))"], { maxBuffer: 1000 })).cut, true, 'for either stream');
   assert.match(big.stdout, /^x+\n\[output over the limit was cut here\]\nx+\n✖ failing tests:\nEND\n$/);
-  assert.equal((await run(process.execPath, ['-e', "console.log('short')"], { maxBuffer: 1000 })).stdout, 'short\n');
+  const short = await run(process.execPath, ['-e', "console.log('short')"], { maxBuffer: 1000 });
+  assert.equal(short.stdout, 'short\n');
+  assert.equal(short.cut, false);
 });

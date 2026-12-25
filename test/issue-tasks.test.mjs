@@ -136,8 +136,12 @@ test('reserved, declined and inconsistent snapshots stay out of the draft queue'
 
 test('a failed process is insufficient evidence for drafting', () => {
   const failures = "not ok 1 - adds\n  code: 'ERR_ASSERTION'";
-  const check = (exit, trace) => checkProves({ok:false, results:[{exit, failures:trace}]});
+  const tap = 'node --test --test-reporter=tap .swarm/projects/p/tasks/issue-1.test.mjs';
+  const check = (exit, trace, run = tap) => checkProves({ok:false, results:[{exit, run, failures:trace}]});
   assert.ok(check(1, failures));
+  // Only the TAP run is evidence: in Node's default output a test's own text can pose as a result.
+  assert.ok(!check(1, failures, 'node --test .swarm/projects/p/tasks/issue-1.test.mjs'));
+  assert.ok(!checkProves({ok:false, results:[{exit:1, failures}]}));
   assert.ok(!check(1, Array(10).fill(failures).join('\n')));
   assert.ok(!check(124, failures));
   assert.ok(!check(1, 'SyntaxError'));

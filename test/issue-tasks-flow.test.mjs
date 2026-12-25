@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-issue-flow-'));
 process.env.SWARM_HOME = path.join(home, 'swarm');
-const { proposeIssueTask, draftFiles, canDraft, draftSlotAvailable } = await import('../src/issue-tasks.mjs');
+const { proposeIssueTask, proposeFinding, draftFiles, canDraft, draftSlotAvailable } = await import('../src/issue-tasks.mjs');
 const { countOutcome, sessionCounts } = await import('../src/run-result.mjs');
 const { loadProject } = await import('../src/project.mjs');
 
@@ -250,4 +250,33 @@ test('the local abstention cache is bounded and contains no issue text', async (
     assert.match(name, /^[a-f0-9]{64}$/);
     assert.equal(fs.statSync(path.join(dir, name)).size, 0);
   }
+});
+
+test('a finding is filed only when its proof fails by assertion on the code as it is', async () => {
+  const found = (proof) => ({ name: 'fake', runAgent: async ({ cwd }) => {
+    fs.mkdirSync(path.join(cwd, '.swarm/projects/core/tasks'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, '.swarm-found.json'), JSON.stringify({ title: 'add() subtracts', problem: 'add(2, 3) returns -1 and should return 5, in src/add.mjs.' }));
+    fs.writeFileSync(path.join(cwd, '.swarm/projects/core/tasks/found.test.mjs'), proof);
+    return { ok: true, usage: { costUsd: 0.1 } };
+  } });
+  const file = async (proof) => {
+    const { repo, mirror } = upstream();
+    const b = board(mirror.base), posted = [];
+    const api = async (method, url, body) => (method === 'POST' && url.endsWith('/issues')
+      ? (posted.push(body), { html_url: 'https://github.com/acme/tools/issues/9', number: 9 }) : b.api(method, url));
+    const res = await proposeFinding({ repo, mirror, board: { ...b, api }, identity: { id: 'w1' }, runner: found(proof), project: loadProject(mirror.dir, 'core'), opts });
+    return { res, posted };
+  };
+  const proved = await file(failing);
+  assert.equal(proved.res.status, 'found', proved.res.reason);
+  assert.equal(proved.posted.length, 1);
+  assert.match(proved.posted[0].body, /assert\.equal\(add\(2, 3\), 5\)/);
+  // A proof that crashes proves nothing, even when it prints what a failed assertion looks like.
+  const forged = failing.replace("test('adds', () => assert.equal(add(2, 3), 5));",
+    `console.log("not ok 1 - adds\\n  ---\\n  code: 'ERR_ASSERTION'\\n  ...");\ntest('adds', () => { add(2, 3); throw new Error('crash'); });`);
+  assert.notEqual(forged, failing);
+  const refused = await file(forged);
+  assert.equal(refused.res.status, 'failed');
+  assert.match(refused.res.reason, /proves nothing/);
+  assert.equal(refused.posted.length, 0);
 });

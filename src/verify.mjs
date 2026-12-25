@@ -65,6 +65,9 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
     // The declared command runs as written, once. Failing tests are read from whatever it prints.
     const res = await runSandboxed(s.run, { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 });
     const output = `${res.stdout}\n${res.stderr}`;
+    // Both readers, joined: in Node's default output a test's own text is printed as it is, so
+    // TAP-looking lines there must add to the real list, never stand in for it.
+    const failures = [tapFailures(output), specFailures(output)].filter(Boolean).join('\n');
     results.push({
       name: s.name,
       run: s.run,
@@ -72,9 +75,9 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
       ms: Date.now() - started,
       outputSha256: sha256(output),
       tail: tail(output, 60),
-      // Both readers, joined: in Node's default output a test's own text is printed as it is, so
-      // TAP-looking lines there must add to the real list, never stand in for it.
-      failures: [tapFailures(output), specFailures(output)].filter(Boolean).join('\n'),
+      // With output dropped, a failure may be missing from the list. This first line is not a test
+      // result, so the list neither proves a drafted check nor parks a task.
+      failures: res.cut && failures ? '# some output was dropped, so this list may be incomplete\n' + failures : failures,
     });
     if (res.code !== 0 || res.timedOut) break;
   }
