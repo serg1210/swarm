@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "proposal-repo-git",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "135f4dd2d556c996c906f5077ea8adf70005f080",
+  "tree": "8d1eb3f10146fe5a462296c68cc0d34fe438401b",
+  "diffSha256": "1f08ed6910c9ccc60c4a78d80c429e3e65d3bec85e36fbfd91489e8368d434bf",
+  "filesChanged": 3,
+  "linesChanged": 44,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 893661
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 178718,
+      "outputSha256": "39d71e8725d304a0257927bf136c8a9dcc38ca2d6376adc11f2e1c6301b8bb02"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/proposal-repo-git.test.mjs",
+      "exit": 0,
+      "ms": 86,
+      "outputSha256": "bb3398f185f12f0388474dcdb2eff91d9ce57f2205c0c87c2900d920e1bed458"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "37e9e50ac99669d747abdd87bc12e01a7520c4b11cc9487ad6d5a18628bdd3a9",
+    "approach": "The suffix is removed by a regular expression before the existing name checks run, so those checks still decide what is valid. The expression needs a character other than a slash before `.git`. Without that, `https://github.com/acme/app/.git` would start to pass as `acme/app`. Two names change from accepted to rejected: `acme/..git` and `acme/...git`, because only dots remain after the suffix is dropped. No dependency was added.\n\n`test/proposal-repo-git.test.mjs` uses `node:test` to cover every accepted form, names that must keep `.git`, invalid addresses that must stay invalid, and the lookup made by `prepareProposal`. All four tests fail on the old module. The pinned check, `test/submit-project.test.mjs` and `test/site-modules.test.mjs` also pass."
+  },
+  "ts": "2026-12-25T22:55:46.441Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "7zU6Qdkm/9+e7GYZGGHExcsAB/mC1rbZIITtQv7WIQNOdl+0GetbtsdJkH7uawejdAPdeTS9iS3r6n1KFkMaAg=="
+}
