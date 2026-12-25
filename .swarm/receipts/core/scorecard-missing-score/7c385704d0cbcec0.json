@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "scorecard-missing-score",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "21f24e8e3cdb92963f3442364ccb306e0ecba09d",
+  "tree": "f57afb36a30074e25fe5c8938848d6d130abb15f",
+  "diffSha256": "2200c34e5250836a3663f8d50a4f553846b1d99d5ace9daea5264a56f9a8f448",
+  "filesChanged": 2,
+  "linesChanged": 26,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 419870
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 237693,
+      "outputSha256": "37793ca022bf880abf95aff502e6217fd7078df313d0cb9b855ad227bd885b00"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/scorecard-missing-score.test.mjs",
+      "exit": 0,
+      "ms": 254,
+      "outputSha256": "d8ee2f8d52ea7e64b1c718a51dc3c9653841d103ab3a27d303a902bd008962cf"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "267cdd0537b22617cb3f5e94c55a1c66a901989ed0206b632b4d4e808f39cb51",
+    "approach": "No new libraries or helpers: the fix removes the manual padding and relies on the existing `padStart` calls. `test/scorecard-missing-score.test.mjs` uses `node:test`, like the rest of the suite. It blanks each of the five scores in turn and compares the whole row with the scored one, and it renders a model with no reviews through `modelScorecard` to check that the row has no trailing space. Both tests fail without the fix. I also ran the pinned check and the existing scorecard tests."
+  },
+  "ts": "2026-12-25T22:44:36.717Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "vdmp5Z8fde9Kp9QicikRDJxFUId4i1IcxV6p+xD0SgWO+jTNFXdHBYBlpkbBiSffabLa+FTKMU+iSdoZ1CGvCg=="
+}
