@@ -338,9 +338,16 @@ export async function requireChecks(repo, api) {
     // The list carries no rules. A rule that is off, or edited to stop requiring a check, is not "already there".
     const full = await api('GET', at + '/rulesets/' + mine.id);
     const required = (full?.rules || []).flatMap(r => r.type === 'required_status_checks' ? r.parameters?.required_status_checks || [] : []).map(c => c.context);
-    const wrong = full?.enforcement !== 'active' ? 'is not active' : ['verify', 'swarm-review'].find(c => !required.includes(c));
+    const missing = ['verify', 'swarm-review'].find(c => !required.includes(c));
+    const branch = ['~DEFAULT_BRANCH', '~ALL', 'refs/heads/' + meta.default_branch];
+    const ref = full?.conditions?.ref_name;
+    // A rule of this name on another branch, on tags, or one that some accounts may skip, does not protect the default branch.
+    const wrong = full?.enforcement !== 'active' ? 'is not active'
+      : missing ? 'does not require `' + missing + '`'
+      : full.target !== 'branch' || !ref?.include?.some(r => branch.includes(r)) || ref.exclude?.some(r => branch.includes(r)) ? 'does not cover ' + meta.default_branch
+      : full.bypass_actors?.length ? 'lets some accounts bypass it' : '';
     if (wrong) {
-      throw new Error('A ruleset named "' + RULE + '" exists but ' + (wrong === 'is not active' ? wrong : 'does not require `' + wrong + '`') +
+      throw new Error('A ruleset named "' + RULE + '" exists but ' + wrong +
         '. Nothing was changed. Fix or delete it under Settings, Rules, then run this again.');
     }
     return { id: mine.id, created: false, mergeCommits: meta.allow_merge_commit !== false };

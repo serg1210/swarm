@@ -60,7 +60,8 @@ It adds a ruleset on the default branch: changes arrive by pull request, and `ve
 `swarm-review` must pass, with no bypass. It refuses until the workflows and a project are on that
 branch, because before then nothing could report the checks and no pull request could merge. It also
 refuses if GitHub Actions is turned off. Running it again changes nothing; if a ruleset of that name
-exists but is switched off or no longer requires both checks, it says so and leaves it alone.
+exists but is switched off, no longer requires both checks, does not cover the default branch or can be
+bypassed, it says so and leaves it alone.
 
 ### Give contributors a starting point
 
