@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { adoptionKit, setupPull, openSetupPull } from '../src/adopt-kit.mjs';
+import { policyFor } from '../src/review-policy.mjs';
 import { lintRepo } from '../src/lint.mjs';
 import { loadProjects } from '../src/project.mjs';
 import { openTasks } from '../src/worker.mjs';
@@ -113,7 +114,7 @@ test('setup prints only a draft and checklist, then refuses stale eligibility an
   assert.equal(row.state, 'draft');
   assert.deepEqual(row.task.paths, plan.paths);
   assert.equal(row.task.reviewHours, 48);
-  assert.deepEqual(row.project.review, { quorum: 1, ownerMayApprove: false });
+  assert.deepEqual(row.project.review, { quorum: 1, ownerMayApprove: false, tiers: [{ paths: ['.github/**', '.swarm/projects/*/project.json'], quorum: 2 }] });
   assert.equal(row.project.sandbox.network, false);
   assert.equal(kit.files['.swarm/projects/core/tasks/issue-9.test.mjs'], plan.testSource);
 });
@@ -162,6 +163,28 @@ test('one command opens a draft setup pull request that offers nothing until a t
   // The verifier starts outside the pull request's checkout, so a submitted .npmrc cannot configure it.
   assert.match(check.searchParams.get('value'), /head\n {10}path: pr\n/);
   assert.match(check.searchParams.get('value'), /contents: read/);
+  // The review gate comes as two more files, pinned to the same commit as the check.
+  const added = Object.fromEntries([...kit.body.matchAll(/\]\((https:\/\/github\.com\/org\/pkg\/new\/swarm-setup\?[^)]+)\)/g)]
+    .map(m => new URL(m[1]).searchParams).map(q => [q.get('filename'), q.get('value')]));
+  assert.deepEqual(Object.keys(added), ['.github/workflows/swarm-verify.yml', '.github/workflows/swarm-review.yml', '.github/workflows/swarm-review-event.yml']);
+  const policy = added['.github/workflows/swarm-review.yml'];
+  assert.deepEqual(Object.values(added).join('\n').match(/swarm#[a-f0-9]+/g), Array(3).fill('swarm#' + pin));
+  // npm 10, which Node 22 ships, fails on `npx github:owner/repo#<full commit>`.
+  assert.deepEqual(Object.values(added).join('\n').match(/node-version: .*/g), Array(3).fill('node-version: 24'));
+  assert.deepEqual(policy.match(/^\s+run: .*$/gm).map(line => line.trim()), ['run: npx -y github:serg1210/swarm#' + pin + ' review-status targets',
+    'run: npx -y github:serg1210/swarm#' + pin + ' review-status "$NUMBER" --cwd base']);
+  // It reads its rules from the default branch and never checks out a pull request. Only the job that judges may write a status.
+  assert.match(policy, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n {10}path: base\n {10}persist-credentials: false\n/);
+  assert.doesNotMatch(policy, /refs\/pull|head\.sha|head_ref|pull_request_target|\n {2}pull_request:/);
+  assert.equal(policy.match(/statuses: write/g).length, 1);
+  assert.ok(policy.indexOf('statuses: write') > policy.indexOf('\n  evaluate:'));
+  assert.match(policy, /workflows: \[swarm-review-event\]/);
+  assert.match(added['.github/workflows/swarm-review-event.yml'], /^name: swarm-review-event\n[\s\S]*\npermissions: \{\}\n/);
+  assert.match(kit.body, /Require `swarm-review` in the branch rules only after this pull request is merged/);
+  // The manifest it writes asks for a second approval on the gate's own rules.
+  const core = JSON.parse(kit.files['.swarm/projects/core/project.json']);
+  assert.equal(policyFor([{ filename: 'src/a.js' }], { core }).need, 1);
+  for (const filename of ['.github/workflows/swarm-review.yml', '.swarm/projects/core/project.json']) assert.equal(policyFor([{ filename }], { core }).need, 2);
 
   fs.mkdirSync(path.join(cwd, '.swarm/projects/core/tasks'), { recursive: true });
   for (const [name, text] of Object.entries(kit.files)) fs.writeFileSync(path.join(cwd, name), text);
