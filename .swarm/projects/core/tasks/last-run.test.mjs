@@ -35,6 +35,10 @@ function board(name, { empty = false } = {}) {
 const bin = path.join(tmp, 'bin');
 fs.mkdirSync(bin);
 fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\nif [ "$1 $2" = "auth status" ]; then echo \'{"loggedIn": false}\'; fi\nexit 1\n', { mode: 0o755 });
+// A `claude` that is signed in and out of quota: the run ends at the quota check, as the hourly timer usually does.
+const limited = path.join(tmp, 'limited');
+fs.mkdirSync(limited);
+fs.writeFileSync(path.join(limited, 'claude'), '#!/bin/sh\nif [ "$1 $2" = "auth status" ]; then echo \'{"loggedIn": true}\'; exit 0; fi\necho \'{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}\'\n', { mode: 0o755 });
 
 const KEYS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_REMOTE'];
 const env = (home, extra = {}) => ({
@@ -42,12 +46,13 @@ const env = (home, extra = {}) => ({
   ...GIT_ENV, NO_COLOR: '1', PATH: `${bin}:${process.env.PATH}`, SWARM_HOME: path.join(tmp, home), SWARM_HANDLE: 't', SWARM_UNSAFE_NO_SANDBOX: '1', ...extra,
 });
 const markFile = (home) => path.join(tmp, home, 'last-run.json');
-const mark = (home) => (fs.existsSync(markFile(home)) ? JSON.parse(fs.readFileSync(markFile(home), 'utf8')) : undefined);
+const mark = (home) => (fs.statSync(markFile(home), { throwIfNoEntry: false })?.isFile() ? JSON.parse(fs.readFileSync(markFile(home), 'utf8')) : undefined);
 
 // One real `swarm run`. Returns its exit code, its printed result and the mark it left.
-function run(home, remote, args = [], extra = {}) {
+// `plain` leaves --json out, as the timer does: then there is no result to read, only the mark.
+function run(home, remote, args = [], extra = {}, { plain = false } = {}) {
   const before = Date.now();
-  const r = spawnSync(process.execPath, [BIN, 'run', '--repo', remote, '--json', '--unsafe-no-sandbox', ...args], { env: env(home, extra), encoding: 'utf8', timeout: 120000 });
+  const r = spawnSync(process.execPath, [BIN, 'run', '--repo', remote, ...(plain ? [] : ['--json']), '--unsafe-no-sandbox', ...args], { env: env(home, extra), encoding: 'utf8', timeout: 120000 });
   let out = null;
   try {
     out = JSON.parse(r.stdout);
@@ -58,22 +63,38 @@ function run(home, remote, args = [], extra = {}) {
 }
 
 // A mark is exactly { ts, repo, status }, with the time of this run.
-function assertMark(res, status) {
-  assert.ok(res.out, `the run printed a result: ${res.err}`);
-  assert.equal(res.out.status, status, res.err);
-  assert.ok(res.mark, `a run that ended with "${status}" left ${path.basename(markFile('x'))} in the Swarm home`);
+function assertMark(res, status, { result = true, repo = true } = {}) {
+  if (result) {
+    assert.ok(res.out, `the run printed a result: ${res.err}`);
+    assert.equal(res.out.status, status, res.err);
+  }
+  assert.ok(res.mark, `a run that ended with "${status}" left ${path.basename(markFile('x'))} in the Swarm home: ${res.err}`);
   assert.deepEqual(Object.keys(res.mark).sort(), ['repo', 'status', 'ts']);
   assert.equal(res.mark.status, status);
-  assert.ok(typeof res.mark.repo === 'string' && res.mark.repo.length > 0, 'the mark names the repository');
+  if (repo) assert.ok(typeof res.mark.repo === 'string' && res.mark.repo.length > 0, 'the mark names the repository');
+  else assert.ok(res.mark.repo === null || typeof res.mark.repo === 'string', 'repo is the slug, or null when it was not known yet');
   const at = Date.parse(res.mark.ts);
   assert.ok(at >= res.before - 1000 && at <= res.after + 1000, `the mark carries the time of the run: ${res.mark.ts}`);
   assert.equal(new Date(at).toISOString(), res.mark.ts);
 }
 
 test('a run with nothing to do leaves a mark, though it leaves no history line', () => {
-  const res = run('home-empty', board('empty', { empty: true }), ['--runner', 'mock']);
+  const remote = board('empty', { empty: true });
+  const res = run('home-empty', remote, ['--runner', 'mock']);
   assertMark(res, 'empty');
   assert.equal(fs.existsSync(path.join(tmp, 'home-empty', 'history.jsonl')), false);
+  // A mark that cannot be written changes nothing about the run.
+  fs.mkdirSync(markFile('home-unwritable'), { recursive: true });
+  const unwritable = run('home-unwritable', remote, ['--runner', 'mock']);
+  assert.deepEqual([unwritable.code, unwritable.out?.status], [0, 'empty'], unwritable.err);
+});
+
+test('the timer\'s own command leaves a mark when it stops at the quota check', () => {
+  // As `swarm schedule` writes it: no --json, no runner named. The first agent CLI on PATH is out of quota.
+  const res = run('home-timer', board('timer'), ['--only-if-expiring', '12', '--max-tasks', '1'], { PATH: `${limited}:${process.env.PATH}` }, { plain: true });
+  assert.equal(res.code, 0, res.err);
+  assertMark(res, 'quota', { result: false });
+  assert.equal(fs.existsSync(path.join(tmp, 'home-timer', 'history.jsonl')), false);
 });
 
 test('each run replaces the mark of the one before, whatever it did', () => {
@@ -99,11 +120,22 @@ test('each run replaces the mark of the one before, whatever it did', () => {
   assert.equal(none.mark, undefined);
 });
 
-test('a run that ends with an error leaves no mark and fails as before', () => {
+test('a run that stops on an error leaves a mark that says so, and fails as before', () => {
+  // The repository cannot be read: the run has no result. A timer that fails every hour must not look like one that stopped.
   const res = run('home-error', path.join(tmp, 'missing.git'), ['--runner', 'mock']);
   assert.notEqual(res.code, 0);
   assert.equal(res.out, null);
-  assert.equal(res.mark, undefined);
+  assert.match(res.err, /^✗ /m);
+  assertMark(res, 'error', { result: false, repo: false });
+  assert.doesNotMatch(JSON.stringify(res.mark), /missing\.git/, 'the error\'s text is not in the mark');
+  // Without --json it fails the same way and leaves the same mark.
+  const plain = run('home-error-plain', path.join(tmp, 'missing.git'), ['--runner', 'mock'], {}, { plain: true });
+  assert.notEqual(plain.code, 0);
+  assertMark(plain, 'error', { result: false, repo: false });
+  // A dry run leaves no mark, whatever happens to it.
+  const dry = run('home-error-dry', path.join(tmp, 'missing.git'), ['--runner', 'mock', '--dry-run']);
+  assert.notEqual(dry.code, 0);
+  assert.equal(dry.mark, undefined);
 });
 
 // One request to the real connector over stdio; it answers and exits when its input ends.
@@ -134,6 +166,18 @@ const put = (home, text) => {
   fs.mkdirSync(path.join(tmp, home), { recursive: true });
   fs.writeFileSync(markFile(home), text);
 };
+
+test('the description of swarm_status names lastRun', () => {
+  const r = spawnSync(process.execPath, [BIN, 'mcp'], {
+    input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n',
+    env: { PATH: '/usr/bin:/bin', HOME: tmp, SWARM_HOME: path.join(tmp, 'status-list'), SWARM_REPO: path.join(tmp, 'missing.git'), SWARM_UNSAFE_NO_SANDBOX: '1' },
+    encoding: 'utf8',
+  });
+  assert.ok(r.stdout.trim(), `the connector answered nothing: ${r.stderr}`);
+  const tool = JSON.parse(r.stdout.trim().split('\n').at(-1)).result.tools.find((t) => t.name === 'swarm_status');
+  assert.match(tool.description, /lastRunProblem/);
+  assert.match(tool.description, /\blastRun\b(?!Problem)/);
+});
 
 test('swarm_status carries the mark, or null when there is none to read', () => {
   const fresh = status('status-fresh');
