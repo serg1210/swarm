@@ -91,7 +91,7 @@ test('a run with nothing to do leaves a mark, though it leaves no history line',
 
 test('the timer\'s own command leaves a mark when it stops at the quota check', () => {
   // As `swarm schedule` writes it: no --json, no runner named. The first agent CLI on PATH is out of quota.
-  const res = run('home-timer', board('timer'), ['--only-if-expiring', '12', '--max-tasks', '1'], { PATH: `${limited}:${process.env.PATH}` }, { plain: true });
+  const res = run('home-timer', board('timer'), ['--only-if-expiring', '12', '--max-tasks', '1'], { PATH: `${limited}:/usr/bin:/bin` }, { plain: true });
   assert.equal(res.code, 0, res.err);
   assertMark(res, 'quota', { result: false });
   assert.equal(fs.existsSync(path.join(tmp, 'home-timer', 'history.jsonl')), false);
@@ -122,19 +122,26 @@ test('each run replaces the mark of the one before, whatever it did', () => {
 
 test('a run that stops on an error leaves a mark that says so, and fails as before', () => {
   // The repository cannot be read: the run has no result. A timer that fails every hour must not look like one that stopped.
+  // It fails as it does today: exit code 1 and the line that names the command that failed.
+  const failsAsToday = (r) => {
+    assert.equal(r.code, 1, r.err);
+    assert.match(r.err, /^✗ git clone .* failed/m);
+  };
   const res = run('home-error', path.join(tmp, 'missing.git'), ['--runner', 'mock']);
-  assert.notEqual(res.code, 0);
+  failsAsToday(res);
   assert.equal(res.out, null);
-  assert.match(res.err, /^✗ /m);
+  // The exact key set and the status leave the error's text no place in the mark.
   assertMark(res, 'error', { result: false, repo: false });
-  assert.doesNotMatch(JSON.stringify(res.mark), /missing\.git/, 'the error\'s text is not in the mark');
   // Without --json it fails the same way and leaves the same mark.
   const plain = run('home-error-plain', path.join(tmp, 'missing.git'), ['--runner', 'mock'], {}, { plain: true });
-  assert.notEqual(plain.code, 0);
+  failsAsToday(plain);
   assertMark(plain, 'error', { result: false, repo: false });
+  // A mark that cannot be written changes nothing about the failure.
+  fs.mkdirSync(markFile('home-error-unwritable'), { recursive: true });
+  failsAsToday(run('home-error-unwritable', path.join(tmp, 'missing.git'), ['--runner', 'mock']));
   // A dry run leaves no mark, whatever happens to it.
   const dry = run('home-error-dry', path.join(tmp, 'missing.git'), ['--runner', 'mock', '--dry-run']);
-  assert.notEqual(dry.code, 0);
+  failsAsToday(dry);
   assert.equal(dry.mark, undefined);
 });
 

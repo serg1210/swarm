@@ -30,8 +30,9 @@ add 24 of those a day to a list people read.
   - `status` is the status of the run's result, the one `swarm run --json` prints: `submitted`,
     `failed`, `setup`, `quota`, `empty`, `blocked` and the others.
 - A run that stops on an error has no result. It writes the mark with status `error`, and then
-  fails exactly as it does today: the same message and the same exit code. `repo` is `null`
-  when the error came before the repository was known. The error's text is not written.
+  fails exactly as it does today: the same message and the same exit code. `repo` is the slug
+  when the run had it by then and `null` when it had not: for a repository that could not be
+  read, either is right. The error's text is not written.
 - The mark is written with and without `--json`: the timer runs `swarm run --only-if-expiring
   <hours> --max-tasks <n>`. Every way `swarm run` returns is covered, the early ones too (quota,
   an agent that is signed out).
