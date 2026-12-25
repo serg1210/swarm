@@ -365,6 +365,17 @@ test('requiring the checks waits for the gate to be on the default branch and ne
   await assert.rejects(requireChecks('org/pkg', api), /exists but is not active\. Nothing was changed/);
   state.full = { ...rule, rules: [rule.rules[2], { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'verify' }] } }] };
   await assert.rejects(requireChecks('org/pkg', api), /does not require `swarm-review`/);
+  // So is one that does not protect the default branch: another branch, tags, the branch excluded, or a bypass.
+  const ref = (include, exclude = []) => ({ ref_name: { include, exclude } });
+  for (const [change, why] of [[{ conditions: ref(['refs/heads/release']) }, /does not cover trunk/], [{ target: 'tag' }, /does not cover trunk/],
+    [{ conditions: ref(['~ALL'], ['refs/heads/trunk']) }, /does not cover trunk/], [{ bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5 }] }, /bypass/]]) {
+    state.full = { ...rule, ...change };
+    await assert.rejects(requireChecks('org/pkg', api), why);
+  }
+  for (const conditions of [ref(['refs/heads/trunk']), ref(['~ALL'])]) {
+    state.full = { ...rule, conditions, bypass_actors: undefined }; // an inherited rule may not show its bypass list
+    assert.equal((await requireChecks('org/pkg', api)).created, false);
+  }
   assert.equal(state.posts.length, 1);
   // With Actions off nothing could report the checks. A login that cannot read the setting is not refused.
   state.rules = []; state.actions = { enabled: false };
