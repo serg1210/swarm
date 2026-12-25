@@ -46,7 +46,7 @@ test('a second draft after a failed one shows the new issue', () => {
 });
 
 test('an issue title cannot pass for a step', () => {
-  for (const title of ['Submitted work is lost', 'Verified: badge', 'Dry run: nothing pushed twice', 'Cannot submit from here']) {
+  for (const title of ['Submitted work is lost', 'Verified: badge', 'Dry run: nothing pushed twice', 'Cannot submit from here', 'Reviewing core/x from worker abc']) {
     is(at(`› No open task: drafting one from issue #12: ${title}`), 4, /#12/);
   }
 });

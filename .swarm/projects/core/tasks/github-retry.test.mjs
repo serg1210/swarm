@@ -132,3 +132,17 @@ test('a progress update is sent once and never waits', async () => {
   assert.equal(read().calls.length, 2);
   assert.deepEqual(b.waits, []);
 });
+
+test('each brief outage is retried for a read, a 429 for any call, and the board really waits', async () => {
+  for (const code of [500, 502, 503, 504]) {
+    const b = board([{ on: 'GET', error: `gh: HTTP ${code}` }]);
+    await assert.doesNotReject(b.api('GET', 'repos/o/r'), String(code));
+    assert.deepEqual(b.waits, [1000]);
+  }
+  const b = board([{ on: 'POST', error: SLOW.replace('403', '429') }]);
+  await assert.doesNotReject(b.api('POST', 'repos/o/r/issues/5/comments', { body: 'x' }));
+  assert.deepEqual(b.waits, [20_000]);
+  const start = performance.now();
+  await GitHubBoard.prototype.wait.call(b, 50);
+  assert.ok(performance.now() - start >= 40, 'wait() takes the time it is given');
+});

@@ -28,6 +28,9 @@ test('a linked task that is not open shows its title and the reason', () => {
     }
   }
   assert.doesNotMatch(text(card(badge('u'))), /no longer open/);
+  const other = text(card(badge('x')));
+  assert.match(other, /is no longer open\./);
+  assert.doesNotMatch(other, /undefined|A pull request|already done|not confirmed/);
 });
 
 test('a task with a pull request keeps its links and gains the reason', () => {
