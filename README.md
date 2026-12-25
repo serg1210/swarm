@@ -69,6 +69,8 @@ Since then:
 
 ## Build with Swarm
 
+- [How Swarm works](docs/HOW-SWARM-WORKS.md) explains the framework and its standard
+  methods in plain language, with measured job sizes, test ratio and cost.
 - [Swarm Protocol](docs/PROTOCOL.md) defines the Swarm Project Framework and the
   proposed rules for independent workers to claim, verify and deliver work.
 - [How to create a Swarm project](docs/PROJECT-GUIDE.md) walks maintainers through
