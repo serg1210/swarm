@@ -277,6 +277,16 @@ function readConfig() {
   }
 }
 
+export const loginCommand = 'codex login';
+
+/** Whether the CLI is signed in: true, false, or null when that cannot be told. Costs no request. */
+export async function loggedIn(env = process.env) {
+  if (env.OPENAI_API_KEY || env.CODEX_API_KEY) return null; // a key works whatever the login says
+  const res = await run('codex', ['login', 'status'], { env, timeoutMs: 15_000 });
+  const said = res.stdout + res.stderr;
+  return /\bnot logged in\b/i.test(said) ? false : /\blogged in\b/i.test(said) ? true : null;
+}
+
 export async function probeQuota({ guided = false, checkLocal } = {}) {
   const local = readCodexQuota(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'));
   // A rollout may belong to a previous login. Check the active account too.

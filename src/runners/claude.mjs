@@ -108,6 +108,26 @@ export async function runAgent({ cwd, prompt, model, budgetUsd, effort, timeoutM
   return { ...parsed, runner: name };
 }
 
+export const loginCommand = 'claude auth login';
+
+/**
+ * Whether the CLI is signed in: true, false, or null when that cannot be told. Costs no request.
+ * A key or cloud credentials in the environment work whatever the CLI's own login says, so those
+ * are never called signed out. Nor is a cloud session: its login is handed to the session itself,
+ * a child process may not see it, and the session does the task without starting this CLI.
+ */
+export async function loggedIn(env = process.env) {
+  if (env.CLAUDE_CODE_REMOTE === 'true') return null;
+  if (Object.keys(env).some((k) => /^(ANTHROPIC_(API_KEY|AUTH_TOKEN)|CLAUDE_CODE_(OAUTH_TOKEN|USE_BEDROCK|USE_VERTEX))$/.test(k) && env[k])) return null;
+  const res = await run('claude', ['auth', 'status'], { env, timeoutMs: 15_000 });
+  try {
+    const answer = JSON.parse(res.stdout).loggedIn;
+    return typeof answer === 'boolean' ? answer : null;
+  } catch {
+    return null; // an older CLI, or one that printed something else
+  }
+}
+
 /** One tiny request to read the account's current rate-limit windows. */
 export async function probeQuota() {
   const res = await run('claude', buildArgs({ model: 'haiku', budgetUsd: 0.05, tools: '' }), { input: 'Reply with: ok', timeoutMs: 60_000 });

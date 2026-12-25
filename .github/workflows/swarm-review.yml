@@ -1,6 +1,7 @@
 name: swarm-review-policy
 
 # Never check out a PR, download artifacts, or execute contributor input in this workflow.
+# Run src/review-status.mjs itself, never the whole CLI: every file it loads needs two approvals.
 # Only the final step can publish statuses, always on the current head read from GitHub.
 on:
   issue_comment:
@@ -13,7 +14,7 @@ on:
     paths:
       - '.github/workflows/swarm-review*.yml'
       - '.swarm/projects/*/project.json'
-      - 'scripts/review-*.mjs'
+      - 'src/review-*.mjs'
       - 'src/quorum.mjs'
       - 'src/board/review-comment.mjs'
       - 'src/util.mjs'
@@ -39,7 +40,7 @@ jobs:
       - id: targets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/review-status.mjs targets
+        run: node src/review-status.mjs targets
 
   evaluate:
     needs: select
@@ -66,4 +67,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ matrix.number }}
-        run: node scripts/review-status.mjs "$NUMBER"
+        run: node src/review-status.mjs "$NUMBER"
