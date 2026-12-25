@@ -62,8 +62,8 @@ workflow or the root `package.json`, is judged by the project named `core`. In
 a repository with no `core` project it is judged by every project: the highest
 quorum applies, and the owner exceptions apply only where every project allows
 them. A change that touches several projects is judged the same way. A project
-that names no `paths` covers the whole repository and judges every file, next
-to the projects above.
+that names no `paths`, or whose `paths` are not a list of globs, covers the
+whole repository and judges every file, next to the projects above.
 
 ## Maintaining the GitHub rule
 
