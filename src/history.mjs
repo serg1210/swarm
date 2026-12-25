@@ -27,14 +27,22 @@ export function readHistory(file) {
 
 const cents = (n) => Math.round(n * 100) / 100;
 
-/** Totals by status and by runner. Costs are rounded to cents. */
+const workKey = (e) => JSON.stringify([e.repo, e.task]);
+
+/**
+ * Totals by status and by runner. Costs are rounded to cents. Held work that was submitted later
+ * is in the history twice with the same usage, so only the submitted entry counts its cost.
+ */
 export function summarizeHistory(entries) {
+  const lastSubmitted = new Map();
+  entries.forEach((e, i) => { if (e.status === 'submitted') lastSubmitted.set(workKey(e), i); });
   const total = { submitted: 0, failed: 0, costUsd: 0 };
   const byRunner = {};
-  for (const e of entries) {
+  for (const [i, e] of entries.entries()) {
     const name = e.runner || 'unknown';
     const r = (byRunner[name] ||= { submitted: 0, failed: 0, costUsd: 0 });
-    const cost = Number(e.usage?.costUsd) || 0;
+    const usage = e.status === 'held' && lastSubmitted.get(workKey(e)) > i ? null : e.usage;
+    const cost = Number(usage?.costUsd) || 0;
     if (e.status === 'submitted') {
       total.submitted++;
       r.submitted++;
@@ -44,7 +52,7 @@ export function summarizeHistory(entries) {
     }
     total.costUsd += cost;
     r.costUsd += cost;
-    if (e.usage?.costEstimated) r.costEstimated = true;
+    if (usage?.costEstimated) r.costEstimated = true;
   }
   for (const r of Object.values(byRunner)) r.costUsd = cents(r.costUsd);
   return { submitted: total.submitted, failed: total.failed, costUsd: cents(total.costUsd), byRunner };
