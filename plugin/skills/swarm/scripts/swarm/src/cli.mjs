@@ -7,13 +7,13 @@ import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
 import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
-import { getRunner, detectRunners, agentNames, guidedNames } from './runners/index.mjs';
+import { getRunner, runnerLogins, splitLogins, loginChecks, signInHint, agentNames, guidedNames } from './runners/index.mjs';
 import { GitBoard } from './board/git.mjs';
 import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
 import { projectHtml } from './project-app.mjs';
-import { runResult, sessionCounts, countOutcome } from './run-result.mjs';
-import { workOn, openTasks, atClaimQuota } from './worker.mjs';
+import { runResult, plainLine, sessionCounts, countOutcome } from './run-result.mjs';
+import { workOn, openTasks, atClaimQuota, record } from './worker.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
@@ -30,6 +30,7 @@ import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, needsNoReview, withdrawIfRejected } from './merge.mjs';
 import { recheck } from './recover.mjs';
 import { ownerMayApprove } from './quorum.mjs';
+import { reviewStatus } from './review-status.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
@@ -140,11 +141,12 @@ ${c.bold('Maintainer')}
   swarm digest [--out <file>]                    Markdown digest of the last 24 hours: merges, versions, who
   swarm practices --base <sha> [--head <sha>] [--json]   check a signed submission against npm
   swarm ci --base <sha> [--registry public|off]  verify a PR, optionally checking public npm metadata
+  swarm review-status targets | <pr number>      publish the swarm-review status from a default-branch checkout (CI)
 
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
   --project <id>                     only tasks from this project
-  --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: first one installed)
+  --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: the first one installed and signed in)
   --model <name>                     model passed to the agent CLI
   --tier <small|standard|frontier>   how capable your model is, for run and boost: small gets size S tasks and
                                      skips the review a run does first, standard gets S and M, frontier
@@ -158,7 +160,7 @@ ${c.bold('Options for run / review')}
   --only-if-expiring <hours>         run only if your weekly window resets within this many hours
   --sandbox <auto|seatbelt|bwrap|docker>
   --dry-run                          do everything locally, push nothing
-  --force                            skip the quota check
+  --force                            skip the quota check and the sign-in check of a runner you named
 `;
 
 export function parseArgs(argv) {
@@ -265,13 +267,20 @@ async function runOptions(args, config, project, task) {
  * Capabilities decide, not names: a runner held from guided starts is refused there, and one whose
  * quota Swarm can neither read nor stop at a dollar amount never runs unattended.
  */
-async function pickRunner(args, config, use = 'unattended') {
-  const name = args.runner || config.runner || (await detectRunners())[0];
+export async function pickRunner(args, config, use = 'unattended') {
+  // With no runner named, the first installed CLI that can work: one that is signed out is passed over.
+  const { usable, signedOut } = args.runner || config.runner ? { usable: [], signedOut: [] } : splitLogins(await runnerLogins());
+  const name = args.runner || config.runner || usable[0];
+  // An error that a sign-in would cure carries the signed-out CLIs, so a run can report it as its result.
+  const stopped = (message) => Object.assign(new Error(message), signedOut.length ? { signedOut } : {});
+  if (!name && signedOut.length) throw stopped(`${signedOut.map((s) => s.name).join(' and ')} cannot start: signed out. Run: ${signedOut[0].fix}`);
   if (!name) throw new Error(`No agent CLI found. Install one of ${agentNames.join(', ')} and sign in.`);
   const runner = getRunner(name);
-  if (use === 'guided' && runner.guided === false) throw new Error(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.`);
+  // When the CLI that would have run is signed out, the one taken in its place may not fit: say so.
+  const hint = signInHint(signedOut);
+  if (use === 'guided' && runner.guided === false) throw stopped(`${name} is not offered for first contributions yet. Use ${guidedNames.join(', ')}.${hint}`);
   if (use === 'unattended' && runner.quota === 'none') {
-    if (!runner.stopsAtBudget) throw new Error(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.`);
+    if (!runner.stopsAtBudget) throw stopped(`Swarm can't read ${name}'s quota or stop it at a dollar amount, so it does not run ${name} unattended (run, schedules, review, maintain, lint) for now.${hint}`);
     warn(`Swarm can't read ${name}'s quota, so it does not check it. Your provider bills each attempt, and Swarm stops each one at the --budget-usd cap.`);
   }
   return runner;
@@ -400,7 +409,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
   let rateLimit = null;
   // A cloud session has no quota windows to read, and asking would itself spend quota there.
   if (probeQuota && !cloud) {
-    const name = args.runner || config.runner || (await detectRunners())[0];
+    const name = args.runner || config.runner || splitLogins(await runnerLogins()).usable[0];
     if (name) rateLimit = await getRunner(name).probeQuota().catch(() => null);
   }
   const decision = rateLimit ? quotaDecision(rateLimit, { reserve, pace: paceOn(args, config) }) : null;
@@ -546,12 +555,22 @@ export async function planFromIssues(here, runner, target, args, goOn) {
   const project = soleProject(here.mirror, target);
   const ctx = { ...here, runner, project, opts: await runOptions(args, here.config, project) };
   let unread = false; // issues that could not be listed may still be there: drafting from them comes before testing
-  return refillQueue({
+  const results = await refillQueue({
     nextIssue: (skip) => issueForDraft(here, target, skip).catch(() => ((unread = true), null)),
     draft: (issue) => proposeIssueTask({ ...ctx, issue }),
     probe: async () => (!unread && (await mayProbe(here, target)) ? proposeFinding(ctx) : null),
     goOn,
   });
+  // Planning leaves a trace like any task: what it cost, what it left, and why the agent could not
+  // start when it could not. Other reasons stay in the log: they can quote the issue or the agent.
+  for (const res of results) {
+    if (!('usage' in res)) continue; // no agent was run for it: nothing was spent and nothing is new
+    record({
+      repo: here.repo.slug, task: `${project.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, status: res.status, usage: res.usage, runner: runner.name,
+      ...(res.where ? { where: res.where } : {}), ...(res.setupError ? { error: plainLine(res.setupError) || 'the agent could not start', setup: true } : {}),
+    });
+  }
+  return results;
 }
 
 /** Options for the protected merge step, from the command line. */
@@ -938,8 +957,8 @@ const commands = {
       const auth = gh ? await run('gh', ['auth', 'status']) : { code: 1 };
       check(gh && auth.code === 0, 'gh logged in', 'needed for GitHub-hosted projects');
     }
-    const found = await detectRunners();
-    check(found.length > 0, `agent CLI: ${found.join(', ') || 'none'}`, `${agentNames.join(', ')}, signed in with your own plan or key`);
+    // Installed is not enough: a signed-out CLI starts no agent. Asking costs no request.
+    for (const c of loginChecks(await runnerLogins())) check(c.ok, c.label, c.detail);
     try {
       const mode = await pickSandbox({});
       // A cloud session's VM is the sandbox: there is nothing inside it to isolate from, so the
@@ -1222,13 +1241,24 @@ const commands = {
 
   async run(args) {
     const ctx = await context(args);
-    const runner = await pickRunner(args, ctx.config);
+    // A signed-out agent starts nothing. That is this run's result, not a crash: a scheduled run
+    // must end with the command that fixes it. `signedOut` is the CLI to sign in to, if any.
+    let runner, signedOut = null;
+    try {
+      runner = await pickRunner(args, ctx.config);
+      // One the volunteer named was not asked yet. --force runs it whatever it says.
+      const named = args.runner || ctx.config.runner;
+      if (named && !args.force && runner.loggedIn && (await runner.loggedIn().catch(() => null)) === false) signedOut = { name: runner.name, fix: runner.loginCommand };
+    } catch (err) {
+      if (!err.signedOut) throw err;
+      [signedOut] = err.signedOut;
+    }
     const reserve = Number(args.reserve ?? ctx.config.reserve ?? 0.2);
     const onlyIfExpiringHours = args['only-if-expiring'] != null ? Number(args['only-if-expiring']) : undefined;
     const guard = (rl) => quotaDecision(rl, { reserve, onlyIfExpiringHours, pace: paceOn(args, ctx.config) });
     const tier = checkTier(args.tier ?? ctx.config.tier);
 
-    if (!args.force && runner.name !== 'mock') {
+    if (!args.force && !signedOut && runner.name !== 'mock') {
       step('Checking your quota');
       const rl = await runner.probeQuota();
       if (rl) log(c.dim(`  ${describeWindow('5-hour', rl.fiveHour)}; ${describeWindow('weekly', rl.weekly)}`));
@@ -1243,6 +1273,13 @@ const commands = {
     const earlier = args['dry-run'] ? [] : (await flushOutbox({ identity: ctx.identity })).submitted;
     const outcomes = [];
     let idle = 'empty';
+    // Held work needed no agent and is out. Nothing is claimed or cloned for one that cannot start.
+    if (signedOut) {
+      const why = { runner: signedOut.name, error: 'signed out', fix: signedOut.fix };
+      warn(`Stopping: ${signedOut.name} is signed out on this machine. Run: ${signedOut.fix}`);
+      record({ repo: ctx.repo.slug, status: 'failed', runner: signedOut.name, error: why.error, setup: true });
+      return { ...runResult('setup', null, why), outcomes, earlierWorkSubmitted: earlier.map(s => runResult('submitted', s.where).pullRequest).filter(Boolean) };
+    }
 
     const maxTasks = Number(args['max-tasks'] ?? 1);
     const total = { ...sessionCounts(), reviewed: 0, costUsd: 0 };
@@ -1319,7 +1356,7 @@ const commands = {
             const found = planned.at(-1).status === 'proposed' ? null : planned.find((r) => r.status === 'found');
             for (const res of found ? [...planned.filter((r) => r !== found), found] : planned) {
               const status = res.setupError ? 'setup' : res.status === 'proposed' || res.status === 'found' ? res.status : 'undrafted';
-              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where) });
+              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where, { runner: runner.name, error: res.setupError, fix: runner.loginCommand }) });
               total.costUsd += res.usage?.costUsd || 0;
             }
             // One slot for the planning, however many issues it took.
@@ -1340,7 +1377,7 @@ const commands = {
         const opts = await runOptions(args, here.config, pick.project, pick.task);
         tried.add(`${target.repo}#${pick.task.ref}`);
         const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
-        outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where) });
+        outcomes.push({ task: pick.task.ref, ...runResult(res.setupError ? 'setup' : res.status, res.submission?.where, { runner: runner.name, error: res.setupError, fix: runner.loginCommand }) });
         total.costUsd += res.usage?.costUsd || 0;
         countOutcome(total, outcomes.at(-1).status);
         if (res.setupError) {
@@ -1661,6 +1698,11 @@ const commands = {
     }
     const { findings } = await practiceReport(cwd, { base, work: check.work, task: check.task }, fetchRegistry);
     printPractices(check.task.ref, findings, args.json);
+  },
+
+  // Run by the swarm-review workflow in a checkout of the default branch, never of a pull request.
+  async 'review-status'(args) {
+    await reviewStatus(args._[0], path.resolve(args.cwd || '.'));
   },
 
   async ci(args) {

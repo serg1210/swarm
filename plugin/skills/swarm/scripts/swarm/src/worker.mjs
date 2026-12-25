@@ -12,6 +12,7 @@ import { buildReceipt } from './receipt.mjs';
 import { refuseSecrets } from './secrets.mjs';
 import { buildReport } from './report.mjs';
 import { saveTail } from './history.mjs';
+import { plainLine } from './run-result.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { requiredQuorum, reviewableLines, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
@@ -355,7 +356,7 @@ export async function workOn({ repo, mirror, board, identity, runner, project, t
       } catch {
         /* a diagnostic only; never fails the run */
       }
-      record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(error ? { error } : {}), ...(setup ? { setup: true } : {}), ...(tailFile ? { transcript: tailFile } : {}), ...(opts.boost ? { boost: true } : {}) });
+      record({ repo: repo.slug, task: task.ref, status: 'failed', usage, runner: runner.name, ...(error ? { error: setup ? plainLine(error) || 'the agent could not start' : error } : {}), ...(setup ? { setup: true } : {}), ...(tailFile ? { transcript: tailFile } : {}), ...(opts.boost ? { boost: true } : {}) });
       keep();
       if (tailFile) warn(`End of the agent's output saved on this machine: ${tailFile}`);
       return { status: 'failed', usage, rateLimit, workDir, ...(tailFile ? { transcript: tailFile } : {}), ...(setup ? { setupError: error } : {}) };
