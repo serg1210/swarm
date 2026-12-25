@@ -248,7 +248,7 @@ export function setupPull(preview, pin) {
 }
 
 /** `api(method, endpoint, body)` is one GitHub REST call made with the maintainer's own login. */
-export async function openSetupPull({ repo, repositoryId, base, branch, title, body, files }, api) {
+export async function openSetupPull({ repo, repositoryId, base, branch, title, body, files }, api, pause = 2000) {
   const at = 'repos/' + repo;
   const meta = await api('GET', at);
   if (meta.id !== repositoryId) throw new Error('The repository changed since the preview. Run swarm adopt again.');
@@ -261,10 +261,18 @@ export async function openSetupPull({ repo, repositoryId, base, branch, title, b
   try {
     return (await api('POST', at + '/pulls', { title, body, head: branch, base: meta.default_branch, draft: true })).html_url;
   } catch (error) {
-    // The call can fail after GitHub opened the pull request: look before removing its branch.
-    const open = await api('GET', at + '/pulls?state=open&head=' + repo.split('/')[0] + ':' + branch).catch(() => null);
-    if (open?.[0]?.html_url) return open[0].html_url;
-    if (!Array.isArray(open)) throw new Error('Could not open the pull request, or confirm that none was opened. Check ' + repo + ' for a ' + branch + ' branch before retrying.');
+    // The call can fail after GitHub opened the pull request: look before removing its branch,
+    // and look twice, because the list can trail a pull request opened a moment ago.
+    for (const wait of [0, pause]) {
+      await new Promise(done => setTimeout(done, wait));
+      const open = await api('GET', at + '/pulls?state=open&head=' + repo.split('/')[0] + ':' + branch).catch(() => null);
+      if (!Array.isArray(open)) {
+        throw new Error('Could not open the pull request (' + error.message + '), or confirm that none was opened. Check ' +
+          repo + ' for a ' + branch + ' branch before retrying.', { cause: error });
+      }
+      const mine = open.find(pull => pull?.head?.sha === made.sha && typeof pull.html_url === 'string'); // the commit made above
+      if (mine) return mine.html_url;
+    }
     await api('DELETE', at + '/git/refs/heads/' + branch).catch(() => {}); // the branch made above, so a retry starts clean
     throw error;
   }

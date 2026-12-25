@@ -56,17 +56,14 @@ export function checkPolicy(diff, project, task) {
   return problems;
 }
 
-// Failing tests are read from TAP. Node 23 and later print another format unless asked, so ask.
-// shortcut: only a step that starts with `node --test`; one behind `npm test` keeps Node's default.
-export const asTap = run => run.replace(/^node --test (?!.*--test-reporter)/, 'node --test --test-reporter=tap ');
-
 /** Run every verify step. Stops at the first failure. */
 export async function runVerify(project, task, { workDir, sandbox, onStep }) {
   const results = [];
   for (const s of verifySteps(project, task)) {
     const started = Date.now();
     if (onStep) onStep(s);
-    const res = await runSandboxed(asTap(s.run), { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 });
+    // The declared command runs as written, once. Failing tests are read from whatever it prints.
+    const res = await runSandboxed(s.run, { workDir, mode: sandbox, project, timeoutMs: (s.timeoutSec || 300) * 1000 });
     const output = `${res.stdout}\n${res.stderr}`;
     results.push({
       name: s.name,
@@ -75,7 +72,9 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
       ms: Date.now() - started,
       outputSha256: sha256(output),
       tail: tail(output, 60),
-      failures: tapFailures(output),
+      // Both readers, joined: in Node's default output a test's own text is printed as it is, so
+      // TAP-looking lines there must add to the real list, never stand in for it.
+      failures: [tapFailures(output), specFailures(output)].filter(Boolean).join('\n'),
     });
     if (res.code !== 0 || res.timedOut) break;
   }
@@ -131,6 +130,41 @@ export function tapFailures(output, max = 10) {
         // Locations keep the file and its folder: the absolute path names the machine's user, and notes are public.
         if (keep && block.length < 30) block.push(line.replace(/^(\s*location: ')[^']*?([^/']+\/[^/']+')$/, '$1$2'));
       }
+    }
+  }
+  return out.map((b) => b.join('\n')).join('\n');
+}
+
+/**
+ * The same, read from Node's default output, which Node 23 and later print unless asked for TAP:
+ * each entry of its closing "failing tests" list, written as a TAP block so one reader serves both.
+ * Durations and stack frames are left out: they differ between runs and name the machine's paths.
+ */
+export function specFailures(output, max = 10) {
+  const out = [];
+  // Every list in the output counts, so text printed by the code under test can add entries but hide none.
+  for (const list of output.replace(/\x1b\[[0-9;]*m/g, '').split(/^✖ failing tests:$/m).slice(1)) {
+    for (const entry of list.split(/^test at /m).slice(1)) {
+      const [location, title = '', ...rest] = entry.split('\n');
+      const name = /^✖ (.*?)(?: \([\d.]+ms\))?$/.exec(title);
+      if (!name) continue;
+      if (out.length >= max) return out.map((b) => b.join('\n')).join('\n');
+      // The entry is the indented lines that follow; the message ends where the stack begins.
+      const end = rest.findIndex((line) => line && !line.startsWith('  '));
+      const body = end < 0 ? rest : rest.slice(0, end);
+      const stack = body.findIndex((line) => /^\s+at /.test(line));
+      const block = ['not ok ' + (out.length + 1) + ' - ' + name[1], "  location: '" + location.trim().replace(/^.*?([^/]+\/[^/]+)$/, '$1') + "'", '  error: |-'];
+      for (const line of body.slice(0, stack < 0 ? body.length : stack)) {
+        if (line.trim() && block.length < 30) block.push('  ' + line.trimEnd().replace(/ \([\d.]+ms\)$/, '')); // a name can span lines
+      }
+      // The error's own properties follow its last stack frame, one level in. Lines that look the same
+      // inside the message, or inside a wrapped cause, are not this error's.
+      const last = body.findLastIndex((line) => /^ {6}at /.test(line));
+      for (const line of last >= 0 && body[last].endsWith(' {') ? body.slice(last + 1) : []) {
+        const value = /^ {4}(code|actual|expected): (.*?),?$/.exec(line);
+        if (value && block.length < 30) block.push('  ' + value[1] + ': ' + value[2]);
+      }
+      out.push(block);
     }
   }
   return out.map((b) => b.join('\n')).join('\n');

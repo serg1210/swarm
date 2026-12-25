@@ -27,8 +27,8 @@ export const DRAFT_ATTEMPTS = 3;
 /** With this many drafted tasks waiting for a maintainer, one more would only wait too. */
 export const PROPOSAL_LIMIT = 5;
 const FOUND_MARK = '<!-- swarm:found ';
-// checkProves reads TAP. Node 23 and later print another format unless asked, and every draft
-// was then turned away as unproven. The task keeps its own command: only this reading asks.
+// checkProves is a gate, so the check Swarm itself generated is run as TAP: there Node marks what a
+// test prints with "# ", and it cannot pose as a result. The task keeps its own command.
 const TAP_TEST = 'node --test --test-reporter=tap ';
 const asTap = (task) => ({ ...task, verify: task.verify.map((v) => ({ ...v, run: v.run.replace(/^node --test /, TAP_TEST) })) });
 
