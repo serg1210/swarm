@@ -72,7 +72,9 @@ export async function runVerify(project, task, { workDir, sandbox, onStep }) {
       ms: Date.now() - started,
       outputSha256: sha256(output),
       tail: tail(output, 60),
-      failures: tapFailures(output) || specFailures(output),
+      // Both readers, joined: in Node's default output a test's own text is printed as it is, so
+      // TAP-looking lines there must add to the real list, never stand in for it.
+      failures: [tapFailures(output), specFailures(output)].filter(Boolean).join('\n'),
     });
     if (res.code !== 0 || res.timedOut) break;
   }
@@ -152,9 +154,14 @@ export function specFailures(output, max = 10) {
       const body = end < 0 ? rest : rest.slice(0, end);
       const stack = body.findIndex((line) => /^\s+at /.test(line));
       const block = ['not ok ' + (out.length + 1) + ' - ' + name[1], "  location: '" + location.trim().replace(/^.*?([^/]+\/[^/]+)$/, '$1') + "'", '  error: |-'];
-      for (const line of body.slice(0, stack < 0 ? body.length : stack)) if (line.trim() && block.length < 30) block.push('  ' + line.trimEnd());
-      for (const line of body) {
-        const value = /^\s+(code|actual|expected): (.*?),?$/.exec(line);
+      for (const line of body.slice(0, stack < 0 ? body.length : stack)) {
+        if (line.trim() && block.length < 30) block.push('  ' + line.trimEnd().replace(/ \([\d.]+ms\)$/, '')); // a name can span lines
+      }
+      // The error's own properties follow its last stack frame, one level in. Lines that look the same
+      // inside the message, or inside a wrapped cause, are not this error's.
+      const last = body.findLastIndex((line) => /^ {6}at /.test(line));
+      for (const line of last >= 0 && body[last].endsWith(' {') ? body.slice(last + 1) : []) {
+        const value = /^ {4}(code|actual|expected): (.*?),?$/.exec(line);
         if (value && block.length < 30) block.push('  ' + value[1] + ': ' + value[2]);
       }
       out.push(block);

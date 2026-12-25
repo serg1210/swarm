@@ -66,7 +66,7 @@ export function writeJson(file, value) {
 // Every process that `pid` started, directly or through its children.
 // shortcut: a process whose parent already exited is not found; give run() its own process group if that matters.
 function descendants(pid) {
-  const rows = String(spawnSync('ps', ['-axo', 'pid=,ppid=']).stdout || '').trim().split('\n').map((row) => row.trim().split(/\s+/).map(Number));
+  const rows = String(spawnSync('ps', ['-axo', 'pid=,ppid='], { timeout: 2000 }).stdout || '').trim().split('\n').map((row) => row.trim().split(/\s+/).map(Number));
   const found = [pid];
   for (let i = 0; i < found.length; i++) for (const [child, parent] of rows) if (parent === found[i]) found.push(child);
   return found.slice(1);
@@ -85,8 +85,10 @@ export function run(cmd, args = [], opts = {}) {
     let stderr = '';
     let timedOut = false;
     const cap = (buf, chunk) => (buf.length < maxBuffer ? buf + chunk : buf);
+    let late = ''; // the end of output that went over the limit: a test run's summary comes last
     child.stdout.on('data', (d) => {
       const s = d.toString();
+      if (stdout.length >= maxBuffer) late = (late + s).slice(-256 * 1024);
       stdout = cap(stdout, s);
       if (onStdout) onStdout(s, child);
     });
@@ -102,7 +104,8 @@ export function run(cmd, args = [], opts = {}) {
       ? setTimeout(() => {
           timedOut = true;
           // The command's own children go too: left running, they hold its output open and this never returns.
-          const started = descendants(child.pid);
+          // Only while it runs: once it has exited, its number may belong to another program.
+          const started = child.exitCode === null && child.signalCode === null ? descendants(child.pid) : [];
           child.kill('SIGKILL');
           for (const pid of started) try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
           // One that outlived its parent is not found above. Stop reading, so the limit still ends the wait.
@@ -118,7 +121,7 @@ export function run(cmd, args = [], opts = {}) {
       if (timer) clearTimeout(timer);
       // Even a zero exit cannot confirm success if we failed to send the input.
       if (inputError && code === 0 && !timedOut) return reject(new Error(`Could not send input to ${cmd}: ${inputError.message}`));
-      resolve({ code: code ?? 1, stdout, stderr, timedOut });
+      resolve({ code: code ?? 1, stdout: late ? stdout + '\n[output over the limit was cut here]\n' + late : stdout, stderr, timedOut });
     });
     if (input !== undefined) child.stdin.write(input);
     child.stdin.end();

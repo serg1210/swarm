@@ -27,6 +27,11 @@ export const DRAFT_ATTEMPTS = 3;
 /** With this many drafted tasks waiting for a maintainer, one more would only wait too. */
 export const PROPOSAL_LIMIT = 5;
 const FOUND_MARK = '<!-- swarm:found ';
+// checkProves is a gate, so the check Swarm itself generated is run as TAP: there Node marks what a
+// test prints with "# ", and it cannot pose as a result. The task keeps its own command.
+const TAP_TEST = 'node --test --test-reporter=tap ';
+const asTap = (task) => ({ ...task, verify: task.verify.map((v) => ({ ...v, run: v.run.replace(/^node --test /, TAP_TEST) })) });
+
 const labelNames = (issue) => (issue.labels || []).map((l) => String(typeof l === 'string' ? l : l?.name || '').toLowerCase());
 
 /** An open issue (not a pull request, not a Swarm task log) that a maintainer filed or labelled. */
@@ -155,7 +160,7 @@ export function acceptDraft({ repo, project, issue, files, changed, specText, te
 /** A check that already passes on the code as it is proves nothing about a fix. */
 export function checkProves(verify) {
   // Only the generated node:test step should run. Treat missing evidence,
-  // crashes and mixed failures as inconclusive. The test output is diagnostic, not approval.
+  // crashes and mixed failures as inconclusive. TAP is diagnostic, not approval.
   if (verify?.ok !== false || !Array.isArray(verify.results) || verify.results.length !== 1) return false;
   const step = verify.results[0];
   if (step?.exit !== 1 || typeof step.failures !== 'string') return false;
@@ -213,7 +218,7 @@ export async function proposeIssueTask({ repo, mirror, board, runner, project, i
   const task = loadProject(workDir, project.id).tasks.find((t) => t.id === files.id);
 
   step('Checking that the new check fails on the code as it is');
-  const verify = await runVerify({ ...project, verify: [] }, task, { workDir, sandbox: opts.sandbox });
+  const verify = await runVerify({ ...project, verify: [] }, asTap(task), { workDir, sandbox: opts.sandbox });
   if (!checkProves(verify)) return failed('its check needs a failing assertion on the baseline; a passing or broken check proves nothing');
 
   await git(workDir, ['add', '-A']);
@@ -376,7 +381,7 @@ export async function proposeFinding({ repo, mirror, board, identity, runner, pr
   }
   if (closed.some((t) => t.toLowerCase() === finding.title.toLowerCase())) return nothing('this finding was filed before and closed');
   step('Checking that the proof fails on the code as it is');
-  const verify = await runVerify({ ...project, verify: [], retainAcceptedChecks: false }, { verify: [{ name: 'proof', run: 'node --test ' + files.test }] }, { workDir, sandbox: opts.sandbox });
+  const verify = await runVerify({ ...project, verify: [], retainAcceptedChecks: false }, { verify: [{ name: 'proof', run: TAP_TEST + files.test }] }, { workDir, sandbox: opts.sandbox });
   if (!checkProves(verify)) return nothing('its proof needs a failing assertion on the code as it is; a passing or broken check proves nothing');
   const head = await board.api('GET', board.repoPath + '/commits/' + encodeURIComponent(mirror.branch)).catch(() => null);
   if (head?.sha !== mirror.base) return { ...failed('the base changed or could not be confirmed'), ...(typeof head?.sha === 'string' ? { stale: true } : {}) };

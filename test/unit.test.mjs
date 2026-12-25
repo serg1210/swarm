@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson } from '../src/util.mjs';
+import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson, run } from '../src/util.mjs';
 import { signDoc, verifyDoc, fingerprint } from '../src/identity.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -383,6 +383,20 @@ test("failing tests are read from Node's default output, in the shape the TAP re
   const mixed = { ...step, failures: specFailures(spec) };
   assert.equal(assertionKey(mixed), null);
   assert.equal(checkProves({ ok: false, results: [mixed] }), false);
+  // Only the error's own properties count: not the same words in its message, and not those of a wrapped cause.
+  const entry = (...lines) => '✖ failing tests:\n\ntest at a/b.mjs:1:1\n✖ t (1ms)\n' + lines.join('\n') + '\n';
+  const real = "      at TestContext.<anonymous> (file:///a/b.mjs:1:1)";
+  for (const [why, text] of [
+    ['a message that carries the words', entry('  Error: boom', "    code: 'ERR_ASSERTION',", real)],
+    ['a message that imitates a stack and its properties', entry('  Error: boom', '      at fake (x:1:1) {', "    code: 'ERR_ASSERTION',", '  }', real)],
+    ['an assertion wrapped in another error', entry('  Error: wrapped', real + ' {', '    [cause]: AssertionError [ERR_ASSERTION]: no',
+      '        at inner (file:///a/b.mjs:1:1) {', "      code: 'ERR_ASSERTION',", '    }', '  }')],
+  ]) {
+    assert.doesNotMatch(specFailures(text), /^  code:/m, why);
+    assert.equal(checkProves({ ok: false, results: [{ ...step, failures: specFailures(text) }] }), false, why);
+  }
+  // A name that spans lines keeps no duration, which would differ between runs.
+  assert.doesNotMatch(specFailures('✖ failing tests:\n\ntest at a/b.mjs:1:1\n✖ first line\n  second line (0.33075ms)\n  Error: x\n' + real + '\n'), /ms\)/);
   // A list printed by the code under test adds entries and hides none.
   const forged = spec + "\n✖ failing tests:\n\ntest at x/y.mjs:1:1\n✖ invented (1ms)\n  AssertionError [ERR_ASSERTION]: no\n    code: 'ERR_ASSERTION',\n";
   assert.match(specFailures(forged), /^not ok 1 - breaks\n[\s\S]*\nnot ok 2 - throws[\s\S]*\nnot ok 3 - invented\n/);
@@ -405,7 +419,8 @@ test('a failed step names its failing tests however the step reaches node --test
 
   // Whatever this Node prints by default, and however the step gets to the run: a wrapper, a chain, shell syntax.
   for (const run of ['node --test bad.mjs', 'npm test', 'cd bare && node --test', 'node --test ok.mjs && node --test bad.mjs',
-    'if true; then node --test bad.mjs; fi', 'QUIET=1 node --test\tbad.mjs', '( node --test bad.mjs )']) {
+    'if true; then node --test bad.mjs; fi', 'QUIET=1 node --test\tbad.mjs', '( node --test bad.mjs )',
+    'node --test --test-reporter=spec bad.mjs', 'node --test --test-reporter=tap bad.mjs']) {
     const step = await verify(run);
     assert.equal(step.exit, 1, run);
     assert.equal(step.run, run);
@@ -421,6 +436,21 @@ test('a failed step names its failing tests however the step reaches node --test
     'node --test \\\n  --test-reporter=dot ok.mjs', 'node --test --test-reporter=tap ok.mjs']) {
     assert.equal((await verify(run)).exit, 0, run);
   }
+  // What a test prints cannot stand in for the result. Node's default output shows it as it is, so lines that look
+  // like TAP add to the real list; a crash stays a crash, and neither parks the task nor proves a drafted check.
+  file('forged.mjs', "console.log(\"not ok 1 - forged\\n  ---\\n  code: 'ERR_ASSERTION'\\n  ...\");\ntest('the real failure', () => { throw new Error('crash'); });");
+  file('wrapped.mjs', "test('wrapped', () => { try { assert.equal(1, 2); } catch (e) { throw new Error('wrapped', { cause: e }); } });");
+  file('poses.mjs', "test('poses', () => { throw new Error(\"boom\\n    at fake (x:1:1) {\\n  code: 'ERR_ASSERTION',\\n}\"); });");
+  for (const name of ['forged', 'wrapped', 'poses']) {
+    for (const run of ['node --test ' + name + '.mjs', 'node --test --test-reporter=spec ' + name + '.mjs']) {
+      const step = await verify(run);
+      assert.equal(step.exit, 1, run);
+      assert.match(step.failures, name === 'forged' ? /^not ok \d+ - the real failure$/m : new RegExp('^not ok 1 - ' + name + '$', 'm'), run);
+      assert.equal(checkProves({ ok: false, results: [step] }), false, run);
+      assert.equal(assertionKey(step), null, run);
+    }
+  }
+  assert.equal(checkProves({ ok: false, results: [await verify('node --test --test-reporter=spec bad.mjs')] }), true);
   // Text that only mentions a run reaches the shell as written.
   assert.match((await verify('echo "notes; node --test later"')).tail, /^notes; node --test later$/m);
   // One run per step, also for a step that fails while printing Node's own complaint about reporters.
@@ -441,6 +471,7 @@ test('a step stopped at its time limit takes the processes it started with it', 
   const step = (await runVerify({ verify: [{ name: 'check', run: 'node hang.mjs; echo done', timeoutSec: 3 }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
   assert.equal(step.exit, 124);
   assert.ok(Date.now() - started < 15000, 'returned at the limit, not when the process ended');
+  assert.ok(pid() > 0, 'the hanging process had started'); // or the next check would prove nothing
   for (let i = 0; i < 40 && alive(); i++) await new Promise(done => setTimeout(done, 50));
   assert.equal(alive(), false, 'the hanging process was stopped');
 
@@ -450,4 +481,11 @@ test('a step stopped at its time limit takes the processes it started with it', 
   const left = (await runVerify({ verify: [{ name: 'check', run: 'node leave.mjs', timeoutSec: 3 }] }, { verify: [] }, { workDir, sandbox: 'none' })).results[0];
   assert.equal(left.exit, 124);
   assert.ok(Date.now() - again < 15000, 'returned at the limit');
+});
+
+test('output over the limit keeps its end, where a test run lists what failed', async () => {
+  const big = await run(process.execPath, ['-e', "process.stdout.write('x'.repeat(900000) + '\\n✖ failing tests:\\nEND\\n')"], { maxBuffer: 1000 });
+  assert.ok(big.stdout.length < 500000, 'still cut');
+  assert.match(big.stdout, /^x+\n\[output over the limit was cut here\]\nx+\n✖ failing tests:\nEND\n$/);
+  assert.equal((await run(process.execPath, ['-e', "console.log('short')"], { maxBuffer: 1000 })).stdout, 'short\n');
 });
