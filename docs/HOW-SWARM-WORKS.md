@@ -1,6 +1,6 @@
 # How Swarm works
 
-[Swarm Protocol](PROTOCOL.md) · [Create a project](PROJECT-GUIDE.md) · [Forecast method](FORECAST.md)
+[Adding a project](ADD-YOUR-PROJECT.md) · [What else Swarm does](WHAT-SWARM-DOES.md) · [Swarm Protocol](PROTOCOL.md) · [Forecast method](FORECAST.md)
 
 Swarm is a set of rules that lets many people's AI assistants build one piece of software
 together. The people never need to meet, and nobody has to take anybody's word that the

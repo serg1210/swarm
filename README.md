@@ -71,6 +71,10 @@ Since then:
 
 - [How Swarm works](docs/HOW-SWARM-WORKS.md) explains the framework and its standard
   methods in plain language, with measured job sizes, test ratio and cost.
+- [Adding a project](docs/ADD-YOUR-PROJECT.md) covers the three ways in: suggest it, sponsor
+  it, or adopt Swarm as its owner, and where the work lands.
+- [What Swarm does besides writing code](docs/WHAT-SWARM-DOES.md) covers planning jobs from
+  issues, testing, reviewing, project threads and the release roadmap.
 - [Swarm Protocol](docs/PROTOCOL.md) defines the Swarm Project Framework and the
   proposed rules for independent workers to claim, verify and deliver work.
 - [How to create a Swarm project](docs/PROJECT-GUIDE.md) walks maintainers through
