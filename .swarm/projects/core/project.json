@@ -35,6 +35,7 @@
         "paths": [
           ".github/**",
           ".swarm/projects/*/project.json",
+          ".swarm/projects/*/precedents.md",
           "scripts/**",
           "package.json",
           "bin/**",

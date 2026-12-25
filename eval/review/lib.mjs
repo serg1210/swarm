@@ -211,7 +211,12 @@ export function summarize(results) {
   };
 }
 
-/** Changes whenever the wording of the review prompt changes, so runs can be compared. */
-export function promptFingerprint(buildPrompt = reviewPrompt, project) {
+/**
+ * Changes whenever the wording of the review prompt changes, so runs can be compared. `precedents`:
+ * the wording a project with a precedents file gets. Its entries are left out, so adding an entry
+ * does not call for a new run and rewording the section does; `more` is set to cover that line too.
+ */
+export function promptFingerprint(buildPrompt = reviewPrompt, precedents = false) {
+  const project = precedents ? { id: 'textkit', precedents: { text: '', more: 1 } } : undefined;
   return sha256(buildPrompt({ task: { ref: '', title: '', body: '' }, diffText: '', project })).slice(0, 12);
 }

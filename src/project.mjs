@@ -73,7 +73,7 @@ export const MAX_PRECEDENT_CHARS = 12_000;
 
 /** `{ text, more }`: whole entries in file order up to the limit, and how many were left out. Null without entries. */
 export function loadPrecedents(file) {
-  if (!fs.existsSync(file)) return null;
+  if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return null;
   const entries = fs.readFileSync(file, 'utf8').split(/^(?=### )/m).filter((e) => e.startsWith('### '));
   let shown = 0;
   let size = 0;

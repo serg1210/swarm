@@ -15,7 +15,8 @@
 import fs from 'node:fs';
 import { getRunner, detectRunners } from '../../src/runners/index.mjs';
 import { pickSandbox } from '../../src/sandbox.mjs';
-import { loadCases, checksPass, runEval, summarize, promptFingerprint, barePrompt, challengePrompt, withPrecedents } from './lib.mjs';
+import { loadCases, checksPass, runEval, summarize, promptFingerprint, barePrompt, challengePrompt } from './lib.mjs';
+import { sha256 } from '../../src/util.mjs';
 
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
@@ -40,7 +41,7 @@ const buildPrompt = PROMPTS[args.prompt];
 const judge = args['no-judge'] || runnerName === 'mock' ? null : { runner, model: typeof args.judge === 'string' ? args.judge : runnerName === 'claude' ? 'sonnet' : undefined };
 const precedents = typeof args.precedents === 'string' ? args.precedents : undefined;
 if (args.precedents && !(precedents && fs.statSync(precedents).isFile())) throw new Error('--precedents takes the path of a precedents file.');
-const fingerprint = [args.prompt, precedents && 'precedents', promptFingerprint(buildPrompt, withPrecedents(precedents))].filter(Boolean).join(' ');
+const fingerprint = [args.prompt, precedents && 'precedents', promptFingerprint(buildPrompt, Boolean(precedents))].filter(Boolean).join(' ');
 
 if (!args['skip-checks']) {
   const sandbox = args['unsafe-no-sandbox'] ? 'none' : await pickSandbox({});
@@ -81,6 +82,6 @@ for (const r of results.filter((x) => ['missed', 'false-reject', 'rejected-other
 }
 
 if (typeof args.json === 'string') {
-  fs.writeFileSync(args.json, JSON.stringify({ date: new Date().toISOString(), runner: runnerName, model, prompt: fingerprint, judge: judge ? judge.model || 'default' : null, runs, summary: s, results }, null, 2) + '\n');
+  fs.writeFileSync(args.json, JSON.stringify({ date: new Date().toISOString(), runner: runnerName, model, prompt: fingerprint, judge: judge ? judge.model || 'default' : null, runs, ...(precedents && { precedents: sha256(fs.readFileSync(precedents, 'utf8')).slice(0, 12) }), summary: s, results }, null, 2) + '\n');
   console.log(`\nWrote ${args.json}`);
 }

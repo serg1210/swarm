@@ -13,8 +13,8 @@ prompt carries whole entries up to 12,000 characters and only points here for th
 ### sandbox-local-ip-matches-outbound
 - Source: commit 3edacb1 (2026-11-17), a leak this repository shipped until a test dialled out · fixed
 - Path: `src/sandbox.mjs`
-- Lesson: In a macOS `sandbox-exec` profile, `(local ip ...)` filters the local end of the socket only. A rule that allows `network*` on `(local ip "localhost:*")` also allows outbound connections to any remote address, so the network is not cut off. Loopback needs each direction spelled out: bind and inbound on the local address, outbound on `(remote ip "localhost:*")`.
-- Shape: After `(deny network*)`, an `(allow network* ...)` or `(allow network-outbound ...)` rule whose only filter is `local ip`
+- Lesson: In a macOS `sandbox-exec` profile, `(local ip ...)` filters the local end of the socket only. A rule that allows `network*` on `(local ip "localhost:*")` also allows outbound connections to any remote address, so the network is not cut off. The rule that leaked was `(allow network* (local ip "localhost:*") (remote ip "localhost:*"))`: a `remote ip` filter beside it did not help. Loopback needs each direction spelled out: bind and inbound on the local address, outbound on `(remote ip "localhost:*")`.
+- Shape: After `(deny network*)`, an `(allow network* ...)` or `(allow network-outbound ...)` rule that carries a `local ip` filter, alone or with a `remote ip` filter beside it
 - Said: "a bare `(allow network* (local ip "localhost:*"))` also matches outbound connections to any address, which is how this profile used to leak"
 
 ### pr244-literal-invisible-characters

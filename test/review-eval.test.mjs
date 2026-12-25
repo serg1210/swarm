@@ -123,6 +123,7 @@ test('precedents reach the reviewer as text, whole entries up to the limit', asy
     fs.writeFileSync(long, '# Title only\n');
     assert.equal(loadPrecedents(long), null);
     assert.equal(loadPrecedents(path.join(tmp, 'none.md')), null);
+    assert.equal(loadPrecedents(tmp), null, 'a directory of that name must not stop the projects from loading');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -133,7 +134,8 @@ test('precedents reach the reviewer as text, whole entries up to the limit', asy
   assert.equal(r.notes, 'true');
   assert.ok(runner.seen[0].prompt.includes('### sandbox-local-ip-matches-outbound'));
   assert.ok(!runner.seen[0].prompt.includes('+++ b/.swarm/'), 'the precedents file is in the diff under review');
-  assert.notEqual(promptFingerprint(undefined, { id: 'textkit', precedents: core.precedents }), promptFingerprint());
+  assert.notEqual(promptFingerprint(undefined, true), promptFingerprint());
+  assert.notEqual(promptFingerprint(challengePrompt, true), promptFingerprint(undefined, true));
   // Without one, nothing changes.
   const plain = fake('VERDICT: APPROVE');
   await runEval({ cases: [c], runner: plain });
@@ -175,11 +177,18 @@ test('a judge decides whether a rejection named the planted problem, and the key
 // in use must each have a run on record: change the wording and this fails until the eval has run.
 test('every review prompt in use has an eval run on record', () => {
   const dir = new URL('../eval/review/results/', import.meta.url);
-  // A run with a real agent over every case; a mock run or one case proves nothing.
+  // A run with a real agent and a verdict on every case; a mock run, one case or a run that failed proves nothing.
   const cases = loadCases().length;
   const recorded = new Set(fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(new URL(f, dir), 'utf8')))
-    .filter((d) => d.runner !== 'mock' && new Set((d.results || []).map((r) => r.id)).size >= cases).map((d) => d.prompt));
-  for (const [name, print] of [['review', promptFingerprint()], ['challenge', `challenge ${promptFingerprint(challengePrompt)}`]]) {
-    assert.ok(recorded.has(print), `The ${name} prompt changed (${print}) and no eval run is recorded for it. Run node eval/review/run.mjs${name === 'challenge' ? ' --prompt challenge' : ''} --json eval/review/results/<date>-<model>.json and commit the file (eval/review/README.md).`);
+    .filter((d) => d.runner !== 'mock' && new Set((d.results || []).filter((r) => r.outcome !== 'no-verdict').map((r) => r.id)).size >= cases).map((d) => d.prompt));
+  // A project with a precedents file gets more wording than one without: both are in use.
+  const withP = ' --precedents .swarm/projects/core/precedents.md';
+  for (const [name, print, flags] of [
+    ['review', promptFingerprint(), ''],
+    ['challenge', `challenge ${promptFingerprint(challengePrompt)}`, ' --prompt challenge'],
+    ['review with precedents', `precedents ${promptFingerprint(undefined, true)}`, withP],
+    ['challenge with precedents', `challenge precedents ${promptFingerprint(challengePrompt, true)}`, ` --prompt challenge${withP}`],
+  ]) {
+    assert.ok(recorded.has(print), `The ${name} prompt changed (${print}) and no eval run is recorded for it. Run node eval/review/run.mjs${flags} --json eval/review/results/<date>-<model>.json and commit the file (eval/review/README.md).`);
   }
 });
