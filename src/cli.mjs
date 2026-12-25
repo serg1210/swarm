@@ -50,8 +50,8 @@ import { buildBriefing } from './briefing.mjs';
 import { deliveredNotices } from './ship-notice.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
-import { previewAdoption, renderAdoption } from './adopt.mjs';
-import { adoptionKit, setupPull, openSetupPull } from './adopt-kit.mjs';
+import { previewAdoption, renderAdoption, repository } from './adopt.mjs';
+import { adoptionKit, setupPull, openSetupPull, requireChecks } from './adopt-kit.mjs';
 import { roadmap, milestoneLine, versionFocus } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
@@ -65,7 +65,7 @@ import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr', 'require-checks']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
@@ -113,7 +113,8 @@ ${c.bold('Maintainer')}
   swarm adopt <owner/name|https://github.com/owner/name> [--json]
                                                  preview issues and checks before setting up a public project
   swarm adopt <repo> --open-pr                   open a draft setup pull request in your repository:
-                                                 the project file, draft tasks from those issues and a checklist
+                                                 the project file, the pinned checks, draft tasks and a checklist
+  swarm adopt <repo> --require-checks            after merging it: require verify and swarm-review on the default branch
   swarm adopt <repo> --plan FILE --json          print proposed setup files and a PR checklist
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
@@ -1103,9 +1104,18 @@ const commands = {
 
   async adopt(args) {
     const setup = args.plan !== undefined;
-    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan', 'open-pr'].includes(k)) ||
-        (setup && (!args.json || !args.plan || args.plan.startsWith('--') || args['open-pr']))) {
-      throw new Error('Use swarm adopt <repo> [--json], swarm adopt <repo> --open-pr or swarm adopt <repo> --plan FILE --json');
+    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan', 'open-pr', 'require-checks'].includes(k)) ||
+        (setup && (!args.json || !args.plan || args.plan.startsWith('--') || args['open-pr'])) || (args['require-checks'] && (setup || args['open-pr']))) {
+      throw new Error('Use swarm adopt <repo> [--json], swarm adopt <repo> --open-pr, swarm adopt <repo> --require-checks or swarm adopt <repo> --plan FILE --json');
+    }
+    if (args['require-checks']) {
+      process.env.GH_HOST = 'github.com';
+      const repo = repository(args._[0]);
+      const done = await requireChecks(repo, (...call) => new GitHubBoard({ repo }).api(...call));
+      if (args.json) return log(JSON.stringify(done, null, 2));
+      ok(done.created ? 'verify and swarm-review are now required on the default branch of ' + repo + '.' : 'The rule is already there: nothing changed.');
+      if (!done.mergeCommits) warn('Merge commits are off for this repository. Swarm merges with one: allow them in the repository settings.');
+      return;
     }
     let plan;
     if (setup) {
@@ -1119,9 +1129,12 @@ const commands = {
     if (args['open-pr']) {
       process.env.GH_HOST = 'github.com'; // the preview read github.com: the writes below go nowhere else
       const api = (...call) => new GitHubBoard({ repo: preview.repo }).api(...call);
-      const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha);
+      // A personal repository set up by its owner: their own approval has to be able to pass the gate.
+      const owner = (await api('GET', 'repos/' + preview.repo)).owner;
+      const solo = owner?.type === 'User' && owner.id === (await api('GET', 'user')).id;
+      const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha, { solo });
       const url = await openSetupPull(kit, api);
-      if (args.json) return log(JSON.stringify({ url, files: Object.keys(kit.files) }, null, 2));
+      if (args.json) return log(JSON.stringify({ url, files: Object.keys(kit.files), solo }, null, 2));
       ok('Draft setup pull request opened: ' + url);
       return log('It adds ' + Object.keys(kit.files).length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
     }
