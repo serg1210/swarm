@@ -110,8 +110,8 @@
       "benefit": "Runs go to the task that moves the current version, no attempt is thrown away, and you see what a merged task costs",
       "tasks": ["brief-current-milestone", "ledger-tokens-per-task", "stats-tokens-left", "stats-week-future", "begin-other-task", "pulse-time-left", "github-retry", "connector-argument-errors", "one-writer-per-file", "site-versions-at-deploy"] },
     { "id": "1.4", "title": "v1.4 A first minute you can trust",
-      "benefit": "A newcomer sees honest status, working links and live progress, and maintainers can trust what arrives",
-      "tasks": ["unavailable-not-empty", "taken-link-reason", "story-count-tasks", "draft-run-progress", "board-refresh-retry", "approach-code-block", "protocol-reference-code", "docs-architecture-map", "secret-scan-token-formats"] }
+      "benefit": "A newcomer or a new maintainer is told the next step, sees honest status, and can trust what arrives",
+      "tasks": ["no-project-next-step", "guide-new-project", "unavailable-not-empty", "taken-link-reason", "story-count-tasks", "draft-run-progress", "board-refresh-retry", "approach-code-block", "secret-scan-token-formats"] }
   ],
   "rules": [
     {"rule": "Change the wording of the review prompt in src/review.mjs only together with a new results file from eval/review.", "owner": "@serg1210", "until": "2027-06-01"}
