@@ -5,6 +5,9 @@ import { esc, link } from './discovery-view.mjs';
 const size = 50;
 const modes = { all: 'All work', open: 'Open', closed: 'Closed', pulls: 'Pull requests',
   milestones: 'Milestones', boards: 'Owner’s boards' };
+// GitHub filters its issue and pull request pages to open items unless the link has a query.
+const sources = { all: 'issues?q=is%3Aissue', open: 'issues', closed: 'issues?q=is%3Aissue+is%3Aclosed',
+  pulls: 'pulls?q=is%3Apr' };
 const button = (action, title, extra = '') =>
   `<button type="button" class="btn quiet sm" data-browse="${action}" ${extra}>${esc(title)}</button>`;
 
@@ -90,7 +93,7 @@ function view(project, query, content, next, last) {
   const heading = board ? owner + ' · Board #' + board : milestone ? 'Milestone #' + milestone : modes[mode];
   const boardUrl = 'https://github.com/' + scope + '/' + owner + '/projects' + (board ? '/' + board : '');
   const source = mode === 'boards' ? boardUrl : milestone ? root + '/milestone/' + milestone :
-    root + '/' + (mode === 'pulls' || mode === 'milestones' ? mode : 'issues');
+    root + '/' + (sources[mode] || mode);
   return `<h2>${esc(project.repo)} · GitHub</h2>
     <div class="work-tools">${tabs}</div>
     <p>${esc(heading)} · Page ${page}${last ? ' of ' + last : ''} · ${link(source, 'View on GitHub ↗')}</p>
