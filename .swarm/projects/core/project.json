@@ -104,14 +104,14 @@
       "benefit": "A shipped version gets release notes and credits, and everyone who built it hears about it",
       "tasks": ["release-notes", "ship-notice", "stage-and-demo", "boost-effect", "nightly-digest"] },
     { "id": "1.2", "title": "v1.2 Vision to work",
-      "benefit": "A project with only a vision keeps getting tasks to claim, and every screen says what the work is for",
-      "tasks": ["setup-asks-vision", "adopt-clone-url", "draft-prompt-fence", "draft-toward-vision", "next-step-prompt", "next-step-run", "lint-unplanned-tasks", "stats-vision-gap", "first-preview-vision", "board-shows-vision"] },
+      "benefit": "A maintainer with only a vision gets set up, and the project keeps drafting tasks that move toward that vision",
+      "tasks": ["setup-asks-vision", "guide-new-project", "no-project-next-step", "draft-prompt-fence", "draft-toward-vision", "next-step-prompt", "draft-run-progress", "brief-current-milestone", "next-step-run", "lint-unplanned-tasks"] },
     { "id": "1.3", "title": "v1.3 Progress per token",
-      "benefit": "Runs go to the task that moves the current version, no attempt is thrown away, and you see what a merged task costs",
-      "tasks": ["brief-current-milestone", "ledger-tokens-per-task", "stats-tokens-left", "stats-week-future", "begin-other-task", "pulse-time-left", "github-retry", "connector-argument-errors", "one-writer-per-file", "site-versions-at-deploy"] },
-    { "id": "1.4", "title": "v1.4 A first minute you can trust",
-      "benefit": "A newcomer or a new maintainer is told the next step, sees honest status, and can trust what arrives",
-      "tasks": ["no-project-next-step", "guide-new-project", "unavailable-not-empty", "taken-link-reason", "story-count-tasks", "draft-run-progress", "board-refresh-retry", "approach-code-block", "secret-scan-token-formats"] }
+      "benefit": "You see what a merged task costs and how far the vision is, and no attempt is lost to a clash or a brief outage",
+      "tasks": ["stats-week-future", "stats-vision-gap", "stats-tokens-left", "ledger-tokens-per-task", "begin-other-task", "pulse-time-left", "github-retry", "one-writer-per-file", "site-versions-at-deploy"] },
+    { "id": "1.4", "title": "v1.4 One click from the page",
+      "benefit": "A visitor gets from the page to a first task without a dead end, and sees what the project is building",
+      "tasks": ["connect-names-needs", "connect-returns-to-task", "blocked-keeps-connection", "stopped-names-check", "next-task-after-pr", "unavailable-not-empty", "taken-link-reason", "first-preview-vision", "board-refresh-retry", "board-shows-vision"] }
   ],
   "rules": [
     {"rule": "Change the wording of the review prompt in src/review.mjs only together with a new results file from eval/review.", "owner": "@serg1210", "until": "2027-06-01"}
