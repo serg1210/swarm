@@ -39,12 +39,25 @@ swarm adopt owner/name --open-pr
 
 This is the only `adopt` form that writes to GitHub. With your own `gh` login it
 pushes a `swarm-setup` branch and opens a draft pull request holding
-`.swarm/projects/core/project.json` with the detected test command, and up to five
+`.swarm/projects/core/project.json` with the detected test command, the pinned
+`swarm-verify` workflow, the review gate's two workflows, and up to five
 draft tasks linked to the suggested issues. A draft task is never offered, so
 nothing can run until you write its goal, paths and test and set `status: ready`.
-The pull request's checklist covers the rest: links that add the pinned
-`swarm-verify` workflow and the review gate to the same branch, the branch rules, the Start here line,
-`swarm sync` and the public listing. It refuses if the repository already has a
+GitHub lets a login write workflow files only with the `workflow` scope
+(`gh auth refresh -s workflow`). Without it the pull request holds the other files
+and its checklist links add the three workflows in the browser.
+The checklist covers the rest: the Start here line, `swarm sync` and the public listing.
+
+After you merge it, one more command makes the two checks a merge requirement:
+
+```sh
+swarm adopt owner/name --require-checks
+```
+
+It adds a ruleset on the default branch: changes arrive by pull request, and `verify` and
+`swarm-review` must pass, with no bypass. It refuses until the workflows and a project are on that
+branch, because before then nothing could report the checks and no pull request could merge. Running
+it again changes nothing. It refuses if the repository already has a
 Swarm project or a `swarm-setup` branch. To supply the task text and test up
 front, use a plan as described below.
 
@@ -313,13 +326,14 @@ reviewer and how an approval is recorded.
 
 The manifest from `swarm adopt` asks for one approval, and for two on `.github/**` and on
 `.swarm/projects/*/project.json`, the files that decide how everything else is judged. With
-`ownerMayApprove` off, your own pull requests need another collaborator. If you maintain a personal
-repository alone, set `ownerMayApprove` and `ownerAgentReview` before you require the check, or your
-own changes cannot pass it. Those two settings apply to the account that owns the repository. In an
+`ownerMayApprove` off, your own pull requests need another collaborator. When the account that runs
+`swarm adopt --open-pr` owns the repository personally, the manifest it writes sets `ownerMayApprove`
+and `ownerAgentReview`, because otherwise a lone maintainer's changes could never pass the check; turn
+them off when a second maintainer joins. Those two settings apply to the account that owns the repository. In an
 organisation's repository no person is that account, so they change nothing there: every pull
 request needs a collaborator other than its author, and two for the files in the tier.
 
-In your branch protection settings for the default branch:
+`swarm adopt owner/name --require-checks` sets the first two of these for you. By hand, in your branch protection settings for the default branch:
 
 - Require the `verify` status check to pass before merging.
 - Once the review gate's workflows are on the default branch, require the `swarm-review` status

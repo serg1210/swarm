@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { adoptionKit, setupPull, openSetupPull } from '../src/adopt-kit.mjs';
+import { adoptionKit, setupPull, openSetupPull, requireChecks } from '../src/adopt-kit.mjs';
 import { policyFor } from '../src/review-policy.mjs';
 import { lintRepo } from '../src/lint.mjs';
 import { loadProjects } from '../src/project.mjs';
@@ -50,7 +50,8 @@ function fixture(t) {
     '  echo "$3 $4" >> "$WRITES"',
     '  case "$3 $4" in',
     '    "GET repos/serg1210/swarm/commits/main") printf \'{"sha":"%s"}\' ' + 'd'.repeat(40) + ' ;;',
-    '    "GET repos/' + repo + '") printf \'{"id":%s,"default_branch":"main"}\' ' + repositoryId + ' ;;',
+    '    "GET repos/' + repo + '") printf \'{"id":%s,"default_branch":"main","owner":{"type":"%s","id":5}}\' ' + repositoryId + ' "${OWNER_TYPE:-User}" ;;',
+    '    "GET user") printf \'{"id":%s}\' "${VIEWER:-6}" ;;',
     '    "POST repos/' + repo + '/pulls") [ -z "$NO_PULLS" ] || exit 1; printf \'{"html_url":"https://github.com/' + repo + '/pull/3"}\' ;;',
     '    "GET repos/' + repo + '/pulls?"*) printf "[]" ;;',
     '    "DELETE "*) ;;',
@@ -191,12 +192,25 @@ test('one command opens a draft setup pull request that offers nothing until a t
   assert.ok(policy.indexOf('statuses: write') > policy.indexOf('\n  evaluate:'));
   assert.match(policy, /workflows: \[swarm-review-event\]/);
   assert.match(added['.github/workflows/swarm-review-event.yml'], /^name: swarm-review-event\n[\s\S]*\npermissions: \{\}\n/);
-  assert.match(kit.body, /Require `swarm-review` in the branch rules only after this pull request is merged/);
-  assert.match(kit.body, /In an organisation’s repository no account is the owner/);
+  // The same three files are committed when the login may write workflows; then the description links none.
+  assert.deepEqual(kit.workflows, added);
+  assert.doesNotMatch(kit.bodyCommitted, /\/new\/swarm-setup/);
+  assert.match(kit.bodyCommitted, /Read the three workflows/);
+  for (const body of [kit.body, kit.bodyCommitted]) {
+    assert.match(body, /After merging, run `npx github:serg1210\/swarm adopt org\/pkg --require-checks`/);
+    assert.match(body, /In an organisation’s repository no account is the owner/);
+  }
   // The manifest it writes asks for a second approval on the gate's own rules.
   const core = JSON.parse(kit.files['.swarm/projects/core/project.json']);
   assert.equal(policyFor([{ filename: 'src/a.js' }], { core }).need, 1);
   for (const filename of ['.github/workflows/swarm-review.yml', '.swarm/projects/core/project.json']) assert.equal(policyFor([{ filename }], { core }).need, 2);
+  assert.deepEqual(core.review, { quorum: 1, ownerMayApprove: false, tiers: [{ paths: ['.github/**', '.swarm/projects/*/project.json'], quorum: 2 }] });
+  // Someone setting up their own personal repository can pass the gate alone; nothing else in the kit changes.
+  const solo = setupPull(preview, pin, { solo: true });
+  assert.deepEqual(JSON.parse(solo.files['.swarm/projects/core/project.json']).review, { ...core.review, ownerMayApprove: true, ownerAgentReview: true });
+  assert.deepEqual(solo.workflows, kit.workflows);
+  assert.match(solo.body, /your own approval counts \(`ownerMayApprove`\)/);
+  assert.doesNotMatch(kit.body, /your own approval counts/);
 
   fs.mkdirSync(path.join(cwd, '.swarm/projects/core/tasks'), { recursive: true });
   for (const [name, text] of Object.entries(kit.files)) fs.writeFileSync(path.join(cwd, name), text);
@@ -210,13 +224,29 @@ test('one command opens a draft setup pull request that offers nothing until a t
     calls.push([method, endpoint]);
     if (endpoint === 'repos/org/pkg') return { id: preview.repositoryId, default_branch: 'trunk' };
     if (endpoint.endsWith('/git/commits/' + base)) return { tree: { sha: 't0' } };
-    if (endpoint.endsWith('/git/trees')) { assert.equal(body.base_tree, 't0'); assert.equal(body.tree.length, 2); return { sha: 't1' }; }
+    if (endpoint.endsWith('/git/trees')) {
+      assert.equal(body.base_tree, 't0');
+      if (body.tree.length === 5 && noWorkflowScope) throw new Error('gh: Not Found (HTTP 404)');
+      assert.equal(body.tree.length, noWorkflowScope ? 2 : 5);
+      return { sha: 't1' };
+    }
     if (endpoint.endsWith('/git/commits')) { assert.deepEqual(body.parents, [base]); return { sha: 'c1' }; }
     if (endpoint.endsWith('/git/refs')) { assert.deepEqual(body, { ref: 'refs/heads/swarm-setup', sha: 'c1' }); return {}; }
     assert.deepEqual({ ...body, body: null }, { title: 'Set up Swarm', body: null, head: 'swarm-setup', base: 'trunk', draft: true });
+    sentBody = body.body;
     return { html_url: 'https://github.com/org/pkg/pull/3' };
   };
+  let noWorkflowScope = false, sentBody;
+  // The workflows are committed with the project, and the description links nothing to add.
   assert.equal(await openSetupPull(kit, api), 'https://github.com/org/pkg/pull/3');
+  assert.equal(sentBody, kit.bodyCommitted);
+  assert.deepEqual(calls.filter(c => c[1].endsWith('/git/trees')).length, 1);
+  // GitHub refuses workflow files from a login without the workflow scope: the links add them instead.
+  noWorkflowScope = true; calls.length = 0;
+  assert.equal(await openSetupPull(kit, api), 'https://github.com/org/pkg/pull/3');
+  assert.equal(sentBody, kit.body);
+  assert.deepEqual(calls.filter(c => c[1].endsWith('/git/trees')).length, 2);
+  noWorkflowScope = false;
   assert.equal(calls.at(-1)[1], 'repos/org/pkg/pulls');
   // An existing setup branch stops before any pull request is opened.
   const taken = async (m, e, b) => e.endsWith('/git/refs') ? Promise.reject(Error('422')) : api(m, e, b);
@@ -270,11 +300,61 @@ test('one command opens a draft setup pull request that offers nothing until a t
   const opened = run(['--open-pr', '--json'], { env: { WRITES: log, GH_HOST: 'ghe.example' } });
   assert.equal(opened.status, 0, opened.stderr);
   assert.equal(JSON.parse(opened.stdout).url, 'https://github.com/org/pkg/pull/3');
+  // An administrator who is not the owner gets the two-person rules. Only the personal owner gets the solo ones.
+  assert.equal(JSON.parse(opened.stdout).solo, false);
+  assert.equal(JSON.parse(run(['--open-pr', '--json'], { env: { WRITES: path.join(cwd, 'solo.log'), VIEWER: '5' } }).stdout).solo, true);
+  assert.equal(JSON.parse(run(['--open-pr', '--json'], { env: { WRITES: path.join(cwd, 'org.log'), VIEWER: '5', OWNER_TYPE: 'Organization' } }).stdout).solo, false);
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [
-    'GET repos/serg1210/swarm/commits/main', 'GET repos/org/pkg', 'GET repos/org/pkg/git/commits/' + base,
+    'GET repos/org/pkg', 'GET user', 'GET repos/serg1210/swarm/commits/main', 'GET repos/org/pkg', 'GET repos/org/pkg/git/commits/' + base,
     'POST repos/org/pkg/git/trees', 'POST repos/org/pkg/git/commits', 'POST repos/org/pkg/git/refs', 'POST repos/org/pkg/pulls',
   ]);
   fs.rmSync(log);
+  // The rule command reads first and stops without writing: this fixture's login is not shown as an administrator.
+  const rule = run(['--require-checks', '--json'], { env: { WRITES: log } });
+  assert.match(rule.stderr, /Requiring checks takes GitHub ADMIN access/);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['GET repos/org/pkg']);
+  assert.match(run(['--require-checks', '--open-pr']).stderr, /Use swarm adopt/);
+  fs.rmSync(log);
   assert.notEqual(run(['--open-pr'], { env: { WRITES: log, NO_PULLS: '1' } }).status, 0);
   assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), 'DELETE repos/org/pkg/git/refs/heads/swarm-setup');
+});
+
+test('requiring the checks waits for the gate to be on the default branch and never adds a second rule', async () => {
+  const onBranch = new Set(['.swarm/projects', '.github/workflows/swarm-verify.yml', '.github/workflows/swarm-review.yml', '.github/workflows/swarm-review-event.yml']);
+  const state = { admin: true, rules: [], posts: [] };
+  const api = async (method, endpoint, body) => {
+    if (endpoint === 'repos/org/pkg') return { default_branch: 'trunk', allow_merge_commit: false, permissions: { admin: state.admin } };
+    if (endpoint.includes('/contents/')) {
+      assert.match(endpoint, /\?ref=trunk$/);
+      if (!onBranch.has(endpoint.split('/contents/')[1].split('?')[0])) throw new Error('gh: Not Found (HTTP 404)');
+      return [{}];
+    }
+    if (method === 'GET' && endpoint === 'repos/org/pkg/rulesets') return state.rules;
+    assert.deepEqual([method, endpoint], ['POST', 'repos/org/pkg/rulesets']);
+    state.posts.push(body);
+    return { id: 7 };
+  };
+  assert.deepEqual(await requireChecks('org/pkg', api), { id: 7, created: true, mergeCommits: false });
+  const [rule] = state.posts;
+  assert.equal(rule.enforcement, 'active');
+  assert.deepEqual(rule.bypass_actors, []);
+  assert.deepEqual(rule.conditions, { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } });
+  assert.deepEqual(rule.rules.map(r => r.type), ['deletion', 'non_fast_forward', 'pull_request', 'required_status_checks']);
+  // Only a workflow in the repository can report the two checks: a status posted by a person's token does not count.
+  assert.deepEqual(rule.rules[3].parameters.required_status_checks, [{ context: 'verify', integration_id: 15368 }, { context: 'swarm-review', integration_id: 15368 }]);
+  // Run again, it finds its rule and writes nothing.
+  state.rules = [{ id: 7, name: rule.name }];
+  assert.deepEqual(await requireChecks('org/pkg', api), { id: 7, created: false, mergeCommits: false });
+  assert.equal(state.posts.length, 1);
+  // Before the setup pull request is merged the rule would block every merge, that one included.
+  state.rules = [];
+  for (const missing of [...onBranch]) {
+    onBranch.delete(missing);
+    await assert.rejects(requireChecks('org/pkg', api), /is not on trunk yet\. Merge the setup pull request first/);
+    onBranch.add(missing);
+  }
+  state.admin = false;
+  await assert.rejects(requireChecks('org/pkg', api), /ADMIN/);
+  await assert.rejects(requireChecks('not a repo', api), /owner\/name/);
+  assert.equal(state.posts.length, 1);
 });
