@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SWARM_HOME, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
+import { SWARM_ROOT, SWARM_LANE, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
 import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
 import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
@@ -13,7 +13,8 @@ import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
 import { projectHtml } from './project-app.mjs';
 import { runResult, plainLine, sessionCounts, countOutcome } from './run-result.mjs';
-import { workOn, openTasks, atClaimQuota, record } from './worker.mjs';
+import { workOn, openTasks, atClaimQuota, claimRoom, record } from './worker.mjs';
+import { planLanes, unfinishedLanes, DEFAULT_LANES, MAX_LANES, MAX_WAITING } from './lanes.mjs';
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
@@ -24,7 +25,7 @@ import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
 import { pairTask, pairDevice } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
-import { pickTask, checkTier } from './pick.mjs';
+import { pickTask, checkTier, fitsTier } from './pick.mjs';
 import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, medianUnitCost, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, needsNoReview, withdrawIfRejected } from './merge.mjs';
@@ -50,8 +51,8 @@ import { buildBriefing } from './briefing.mjs';
 import { deliveredNotices } from './ship-notice.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
-import { previewAdoption, renderAdoption } from './adopt.mjs';
-import { adoptionKit, setupPull, openSetupPull } from './adopt-kit.mjs';
+import { previewAdoption, renderAdoption, repository } from './adopt.mjs';
+import { adoptionKit, setupPull, openSetupPull, requireChecks } from './adopt-kit.mjs';
 import { roadmap, milestoneLine, versionFocus } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
@@ -65,7 +66,7 @@ import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr', 'require-checks']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
@@ -85,6 +86,8 @@ ${c.bold('Volunteer')}
   swarm sponsor-work read|finish|abandon|patch --session <id>   finish requires --changes <json-file>
   swarm sponsor <owner/name> [--dry-run] [--json]  preview issues or save a signed local snapshot
   swarm tasks [--repo <repo>]                    list tasks and their state
+  swarm lanes [--width n] [--json]               plan a parallel run: open tasks that share no file, one per lane
+                                                 (${DEFAULT_LANES} by default, ${MAX_LANES} at most); claims and starts nothing
   swarm run [--task <project/task>] [--json] [options]    review waiting work (all of it if you maintain the repo), then do a task
   swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project]
                                                  spend $${BOOST_MIN_USD.toFixed(2)} to $500 now, on top of leftovers.
@@ -107,13 +110,16 @@ ${c.bold('For an agent that does the task itself')} (cloud sessions, any host wi
   swarm presence start|watch [--agent ${agentNames.join('|')}|other]      publicly check in on serg1210/swarm#120
   swarm presence pulse|stop --session <number>                 refresh or end your check-in
   swarm task abandon --session <id> [--reason <text>]          give the task back
+  SWARM_LANE=<lane> swarm task begin --task <project/task>     one of several workers side by side: each lane from
+                                                 swarm lanes keeps its own session and clone, and only writes
 
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
   swarm adopt <owner/name|https://github.com/owner/name> [--json]
                                                  preview issues and checks before setting up a public project
   swarm adopt <repo> --open-pr                   open a draft setup pull request in your repository:
-                                                 the project file, draft tasks from those issues and a checklist
+                                                 the project file, the pinned checks, draft tasks and a checklist
+  swarm adopt <repo> --require-checks            after merging it: require verify and swarm-review on the default branch
   swarm adopt <repo> --plan FILE --json          print proposed setup files and a PR checklist
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
@@ -173,8 +179,8 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
-    if (out._[0] === 'adopt' && (key in out || (key === 'json' && inline !== undefined))) {
-      throw new Error('Specify each adopt option once and use --json without a value.');
+    if (out._[0] === 'adopt' && (key in out || (['json', 'open-pr', 'require-checks'].includes(key) && inline !== undefined))) {
+      throw new Error('Specify each adopt option once and use --json, --open-pr and --require-checks without a value.');
     }
     if (out._[0] === 'import-issue' && key === 'save-draft') {
       if (inline !== undefined || Object.hasOwn(out, key)) throw new Error('Use --save-draft once without a value.');
@@ -212,7 +218,8 @@ export async function defaultHandle() {
   return /^[A-Za-z0-9-]{1,39}$/.test(login) ? login : 'anon';
 }
 
-const configFile = () => path.join(SWARM_HOME, 'config.json');
+// The chosen projects and settings are the worker's, whichever lane reads them.
+const configFile = () => path.join(SWARM_ROOT, 'config.json');
 export const loadConfig = () => readJson(configFile(), {});
 export const saveConfig = (config) => writeJson(configFile(), config);
 
@@ -930,7 +937,7 @@ const commands = {
     if (args.tier) config.tier = checkTier(args.tier);
     writeJson(configFile(), config);
     ok(`Worker ${c.bold(identity.id)} (${identity.handle})`);
-    log(c.dim(`  Key stored in ${path.join(SWARM_HOME, 'identity.json')}. It signs your receipts and never leaves this machine.`));
+    log(c.dim(`  Key stored in ${path.join(SWARM_ROOT, 'identity.json')}. It signs your receipts and never leaves this machine.`));
     log(`\nNext: ${c.bold('swarm doctor')}, then ${c.bold('swarm tasks')} and ${c.bold('swarm run')}.`);
   },
 
@@ -1103,9 +1110,18 @@ const commands = {
 
   async adopt(args) {
     const setup = args.plan !== undefined;
-    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan', 'open-pr'].includes(k)) ||
-        (setup && (!args.json || !args.plan || args.plan.startsWith('--') || args['open-pr']))) {
-      throw new Error('Use swarm adopt <repo> [--json], swarm adopt <repo> --open-pr or swarm adopt <repo> --plan FILE --json');
+    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan', 'open-pr', 'require-checks'].includes(k)) ||
+        (setup && (!args.json || !args.plan || args.plan.startsWith('--') || args['open-pr'])) || (args['require-checks'] && (setup || args['open-pr']))) {
+      throw new Error('Use swarm adopt <repo> [--json], swarm adopt <repo> --open-pr, swarm adopt <repo> --require-checks or swarm adopt <repo> --plan FILE --json');
+    }
+    if (args['require-checks']) {
+      process.env.GH_HOST = 'github.com';
+      const repo = repository(args._[0]);
+      const done = await requireChecks(repo, (...call) => new GitHubBoard({ repo }).api(...call));
+      if (args.json) return log(JSON.stringify(done, null, 2));
+      ok(done.created ? 'verify and swarm-review are now required on the default branch of ' + repo + '.' : 'The rule is already there: nothing changed.');
+      if (!done.mergeCommits) warn('Merge commits are off for this repository. Swarm merges with one: allow them in the repository settings.');
+      return;
     }
     let plan;
     if (setup) {
@@ -1119,11 +1135,15 @@ const commands = {
     if (args['open-pr']) {
       process.env.GH_HOST = 'github.com'; // the preview read github.com: the writes below go nowhere else
       const api = (...call) => new GitHubBoard({ repo: preview.repo }).api(...call);
-      const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha);
+      // A personal repository set up by its owner: their own approval has to be able to pass the gate.
+      const owner = (await api('GET', 'repos/' + preview.repo)).owner;
+      const solo = owner?.type === 'User' && owner.id === (await api('GET', 'user')).id;
+      const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha, { solo });
       const url = await openSetupPull(kit, api);
-      if (args.json) return log(JSON.stringify({ url, files: Object.keys(kit.files) }, null, 2));
+      const added = Object.keys(kit.committed ? { ...kit.files, ...kit.workflows } : kit.files);
+      if (args.json) return log(JSON.stringify({ url, files: added, solo }, null, 2));
       ok('Draft setup pull request opened: ' + url);
-      return log('It adds ' + Object.keys(kit.files).length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
+      return log('It adds ' + added.length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
     }
     log(args.json ? JSON.stringify(preview, null, 2) : renderAdoption(preview));
   },
@@ -1239,6 +1259,50 @@ const commands = {
     else log();
   },
 
+  /**
+   * Plan a parallel run: open tasks that cannot change the same file, one per lane. It claims
+   * nothing and starts nothing. Each lane is then one `task begin` or one `run` with SWARM_LANE set.
+   */
+  async lanes(args) {
+    const config = loadConfig();
+    const tier = checkTier(args.tier ?? config.tier);
+    // A lane that still holds a session resumes it, whatever task it is given: it is named first.
+    let resuming = unfinishedLanes();
+    let plan = null;
+    for (const target of targets(args, config)) {
+      const { mirror, board, repo } = await context(args, { repoSpec: target.repo });
+      const base = { repo: repo.github || repo.url, project: target.project || null };
+      // Nobody's quota goes into tasks whose results could not be submitted from here.
+      const access = await board.access();
+      if (!access.ok) {
+        plan ??= { ...base, lanes: [], later: [], width: 0, waiting: 0, blocked: true, reason: `Cannot submit from here: ${access.reason}. Start no lane.` };
+        continue;
+      }
+      const claims = await board.claims(mirror.projects);
+      const rows = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, unpublished: board.unpublished, rejected: board.rejected });
+      const waiting = (await board.submissions()).filter((sub) => !target.project || sub.taskRef.split('/')[0] === target.project).length;
+      const focus = versionFocus(mirror.projects, rows);
+      const next = { ...base, ...planLanes(rows.filter((r) => r.state === 'open' && fitsTier(r, tier)), {
+        width: args.width,
+        waiting,
+        resuming,
+        inFlight: rows.filter((r) => r.state === 'claimed'),
+        room: (row) => claimRoom(row.project, claims, mirror.dir),
+        draw: (pool) => pickTask(pool, { siblings: rows, focus, tier }),
+      }) };
+      if (!plan || plan.blocked || next.lanes.length) plan = next;
+      if (next.lanes.some((l) => !l.resume)) break;
+      resuming = [];
+    }
+    plan.limits = { lanes: MAX_LANES, default: DEFAULT_LANES, waiting: MAX_WAITING };
+    if (args.json) return log(JSON.stringify(plan, null, 2));
+    log(`\n${c.bold(plan.repo)}${plan.project ? c.dim(` (${plan.project})`) : ''}  ${plan.waiting} in review`);
+    for (const l of plan.lanes) log(`  ${c.green(l.lane.padEnd(4))} ${l.task.padEnd(34)} ${l.resume ? c.yellow(`unfinished session ${l.session}: finish or abandon it first`) : `${c.dim(`[${l.size}]`)} ${l.title}`}`);
+    for (const l of plan.later) log(c.dim(`  later ${l.task.padEnd(33)} ${l.reason}`));
+    if (plan.reason) warn(plan.reason);
+    else log(c.dim(`\nStart each lane with SWARM_LANE=<lane> and its task: swarm task begin --task <project/task>, or swarm run --task <project/task>.`));
+  },
+
   async run(args) {
     const ctx = await context(args);
     // A signed-out agent starts nothing. That is this run's result, not a crash: a scheduled run
@@ -1293,7 +1357,7 @@ const commands = {
       const target = list[(start + i) % list.length];
       if (broken.has(target.repo)) continue;
       const here = i === 0 && list.length === 1 ? ctx : await context(args, { repoSpec: target.repo });
-      showShipped(here, target, args);
+      if (!SWARM_LANE) showShipped(here, target, args);
       // Nobody's quota goes into a task whose result could not be submitted from here.
       const access = args['dry-run'] ? { ok: true } : await here.board.access({ prepare: true });
       if (!access.ok) {
@@ -1301,9 +1365,13 @@ const commands = {
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
-      // A maintainer's run first clears what is waiting: every open submission is reviewed and
-      // merged or closed, and pull requests that are not submissions (a release) are named.
-      if (!args['dry-run'] && (await here.board.canPush?.())) {
+      if (SWARM_LANE) {
+        // A lane only writes. Lanes run side by side, and several reviewing or merging the same
+        // submission at once would spend quota twice: that stays with the one run outside them.
+        step(`Lane ${SWARM_LANE}: writing only, reviews and merges are left to the run outside the lanes`);
+      } else if (!args['dry-run'] && (await here.board.canPush?.())) {
+        // A maintainer's run first clears what is waiting: every open submission is reviewed and
+        // merged or closed, and pull requests that are not submissions (a release) are named.
         step(`You maintain ${here.repo.github || here.repo.url}: clearing waiting submissions first`);
         // `--force` on a run skips the quota check; it must never force a merge.
         const done = await maintainPass(here, runner, { ...args, force: false }, { projectId: target.project });
@@ -1342,7 +1410,7 @@ const commands = {
           // Nothing queued: the run works on the queue itself, once per repository. It drafts a task
           // from an issue a maintainer stands behind, or tests the project and files what it proves.
           const sole = soleProject(here.mirror, target);
-          const mayPlan = !args.task && !args['dry-run'] && !tried.has(`${target.repo}#issues`)
+          const mayPlan = !SWARM_LANE && !args.task && !args['dry-run'] && !tried.has(`${target.repo}#issues`)
             && canDraft(sole, rows, claims, here.mirror.dir);
           // At the account's limit the planning ends, and so does the run, as after any task below.
           const goOn = (res) => {
@@ -1516,7 +1584,7 @@ const commands = {
   },
 
   async history(args) {
-    const entries = readHistory(path.join(SWARM_HOME, 'history.jsonl'));
+    const entries = readHistory(path.join(SWARM_ROOT, 'history.jsonl'));
     const summary = summarizeHistory(entries);
     if (args.json) return log(JSON.stringify(summary, null, 2));
     log(`${c.bold('Donated')}: ${summary.submitted} submitted, ${summary.failed} failed, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);
@@ -1936,6 +2004,12 @@ export async function main(argv) {
     log(HELP);
     process.exitCode = 2;
     return;
+  }
+  // A lane holds one writing worker. A name Swarm cannot use must stop here: falling back to the
+  // shared directory would put two workers in one checkout.
+  if (process.env.SWARM_LANE && name !== 'help') {
+    if (!SWARM_LANE) throw new Error('SWARM_LANE must be a short name of lowercase letters, digits and dashes, such as w1.');
+    if (!['task', 'run'].includes(name)) throw new Error(`A lane only writes: SWARM_LANE works with \`swarm task\` and \`swarm run\`. Run \`swarm ${name}\` without it.`);
   }
   if (name === 'run' && args.json) {
     const restore = setLogSink(line => process.stderr.write(line + '\n'));

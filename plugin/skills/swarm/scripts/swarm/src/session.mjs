@@ -10,7 +10,7 @@ import { noteFailure, PARK_REASON } from './retry-budget.mjs';
 // A session is a JSON file under ~/.swarm/sessions, so it survives a restart of the connector.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny, removeTree } from './util.mjs';
+import { SWARM_HOME, SWARM_ROOT, LANE_NAME, ensureDir, readJson, writeJson, run, matchesAny, removeTree } from './util.mjs';
 import { findTask, protectedGlobs, verifySteps } from './project.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices } from './practices.mjs';
@@ -34,7 +34,13 @@ const fileOf = (id) => path.join(dir(), `${id}.json`);
 export function loadSession(id) {
   if (!/^[a-z0-9-]+$/.test(String(id))) throw new Error('Invalid session id.');
   const s = readJson(fileOf(id), null);
-  if (!s) throw new Error(`No session "${id}". Call swarm_begin first.`);
+  if (!s) {
+    // A session started in a lane lives there: say which, instead of sending the worker to start over.
+    const lanes = path.join(SWARM_ROOT, 'lanes');
+    const lane = fs.existsSync(lanes) && fs.readdirSync(lanes).find((l) => LANE_NAME.test(l) && fs.existsSync(path.join(lanes, l, 'sessions', `${id}.json`)));
+    if (lane) throw new Error(`Session "${id}" belongs to lane ${lane}. Run this command with SWARM_LANE=${lane}.`);
+    throw new Error(`No session "${id}". Call swarm_begin first.`);
+  }
   return s;
 }
 
