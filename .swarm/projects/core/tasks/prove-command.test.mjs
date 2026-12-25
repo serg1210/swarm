@@ -92,3 +92,10 @@ test('the help, the README and the project guide name the command', () => {
   assert.match(guide, /--patch/);
   assert.match(guide, /node --test \.swarm\/projects\/catalog\/tasks\/missing-items\.test\.mjs/, 'the example stays');
 });
+
+test('the check runs in the sandbox that was asked for', () => {
+  const res = swarm('prove', 'p/fix', '--sandbox', 'no-such-sandbox');
+  assert.notEqual(res.code, 0);
+  assert.match(res.all, /no-such-sandbox/);
+  assert.doesNotMatch(res.all, /fails today/);
+});

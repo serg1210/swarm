@@ -45,3 +45,11 @@ test('the existing instructions stay', () => {
     assert.ok(found.includes(part), part);
   }
 });
+
+test('the context stands outside the issue data, and the agent is asked to aim at it', () => {
+  const text = draft(project);
+  assert.ok(text.indexOf(vision) < text.search(/^~{8,}$/m), 'the context stands before the data block');
+  for (const prompt of [text, probe(project)]) {
+    assert.match(prompt.replace(vision, '').replace(/^- Vision:.*$/m, ''), /vision/i, 'the agent is asked to aim at the vision');
+  }
+});

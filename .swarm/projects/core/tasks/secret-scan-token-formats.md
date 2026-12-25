@@ -17,9 +17,9 @@ verify: ["node --test .swarm/projects/core/tasks/secret-scan-token-formats.test.
 - Slack app tokens (`xapp-`, a digit, `-`, then at least 10 letters, digits or `-`): `a Slack token`.
 - Hugging Face tokens (`hf_` and at least 34 letters or digits): `a Hugging Face token`.
 - PyPI tokens (`pypi-AgE` and at least 50 letters, digits, `-` or `_`): `a PyPI token`.
-- An AWS secret key written as JSON, `"aws_secret_access_key": "..."` or `"SecretAccessKey": "..."` (the form the AWS CLI stores and prints). Today only `aws_secret_access_key = ...` matches, because the quote before the colon breaks the pattern. Report `an AWS secret key`.
+- An AWS secret key written as JSON, `"aws_secret_access_key": "..."` or `"SecretAccessKey": "..."` (the form the AWS CLI stores and prints), or in JavaScript, `secretAccessKey: '...'`. Today only `aws_secret_access_key = ...` matches, because the quote before the colon breaks the pattern. Report `an AWS secret key`.
 
-Keep the patterns precise: filler such as `npm_xxxx...` and ordinary identifiers must stay unreported. Everything matched today keeps its kind, and results still never contain the matched text. Build sample tokens in tests by joining strings, as test/secret-scan.test.mjs does, so that no file contains one.
+Keep the patterns precise: filler such as `npm_xxxx...` and ordinary identifiers must stay unreported. Everything matched today keeps its kind, `kindsIn` names a kind only once for one value, and results still never contain the matched text. Build sample tokens in tests by joining strings, as test/secret-scan.test.mjs does, so that no file contains one.
 
 ## Acceptance
 

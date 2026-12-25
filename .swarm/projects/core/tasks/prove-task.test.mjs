@@ -156,6 +156,7 @@ test('the text gives each answer in words', () => {
   assert.match(both, /^passes with the patch: no$/m);
   assert.match(both, /src\/add\.mjs/);
   assert.match(prove.renderProof({ ...result, passesWithPatch: true }), /^passes with the patch: yes$/m);
+  assert.match(prove.renderProof({ ...result, passesWithPatch: false, proven: false, failureWithPatch: 'Verify step "task-1" exited 7.' }), /exited 7/);
   const passing = prove.renderProof({ ...result, failsToday: false, proven: false, failureToday: '' });
   assert.match(passing, /^fails today: no$/m);
   assert.match(passing, /not a task/);

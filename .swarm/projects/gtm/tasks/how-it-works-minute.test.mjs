@@ -41,7 +41,7 @@ test('it follows one task from maintainer to merge, in order, and speaks to the 
   assert.match(text, /\b(?:own|your) (?:machine|computer|laptop)\b/i);
   let rest = text;
   for (const step of ['maintainer', 'sandbox', 'receipt', 'review']) {
-    const i = rest.toLowerCase().indexOf(step);
+    const i = rest.search(new RegExp('\\b' + step, 'i'));
     assert.ok(i >= 0, `"${step}" is missing, or comes before an earlier step`);
     rest = rest.slice(i);
   }

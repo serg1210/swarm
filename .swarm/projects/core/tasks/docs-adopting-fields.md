@@ -23,7 +23,7 @@ In "Write tasks", under "Frontmatter keys":
 - `status` says "Use any other value, such as `draft`". Lint accepts only `ready`, `draft` and `blocked`.
 - `deliveredBy`, `sourceIssue` and `dependencies` have no entry in this list. `deliveredBy: maintainer` marks a task a maintainer finished outside Swarm and needs `status: blocked` and a pinned `<task-id>.test.mjs` beside the task file. `sourceIssue` is the link `swarm import-issue` writes. `dependencies` is explained under "Practice checks": point there.
 
-Keep one list entry per key, starting with the key in backticks. Leave the other sections, their order and the code unchanged.
+Do not write "Every key is optional", even with an exception after it; say that only `verify` is required. In the `size` and `status` entries list the accepted values, and do not use the words "such as" or "any other value", not even to say that lint rejects them. Keep one list entry per key, starting with the key in backticks. Leave the other sections, their order and the code unchanged.
 
 ## Acceptance
 

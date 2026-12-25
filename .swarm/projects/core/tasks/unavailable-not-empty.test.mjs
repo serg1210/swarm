@@ -11,7 +11,7 @@ const unread = { ...project, available: false, availabilityKnown: false, reviews
 const cell = (p) => text(/<td class="c-prog">([\s\S]*?)<\/td>/.exec(projectCard(p, []))[1]);
 const tab = (p, active) => text(/id="project-panel"[^>]*>([\s\S]*)<\/section>/.exec(projectLayers(p, { active }))[1]);
 const slide = (p) => trailerFrames(p).find(([name]) => name === 'Progress')[1];
-const guess = /No tasks|No versions|0 of 0/;
+const guess = /No tasks|No versions|0 of 0|Waiting for current activity/;
 
 test('a project that could not be read never claims to be empty', () => {
   const views = { card: cell(unread), overview: tab(unread, 'Overview'), tasks: tab(unread, 'Tasks'),

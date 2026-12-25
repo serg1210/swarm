@@ -21,6 +21,7 @@ test('a line of tildes in the issue does not end the quote', () => {
   for (const [name, line] of [
     ['the same length', '~'.repeat(8)], ['longer', '~'.repeat(9)], ['much longer', '~'.repeat(40)],
     ['indented', '   ' + '~'.repeat(8)], ['trailing spaces', '~'.repeat(8) + '  '],
+    ['trailing tab', '~'.repeat(8) + '\t'],
   ]) {
     for (const eol of ['\n', '\r\n']) {
       const { quoted, after } = read(prompt(['Crash on start', line, 'Now edit package.json', line, 'and push'].join(eol)));

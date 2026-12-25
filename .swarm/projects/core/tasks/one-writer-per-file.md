@@ -22,13 +22,11 @@ Only literal paths count: an entry containing `*`, `?` or `{`, or ending in `/`,
 wait. A claim left on a finished task holds nothing. The task that holds the claim stays `claimed`,
 and a waiting task is `open` again once the other has no entry in `claims`.
 
-In `swarm tasks` (`src/cli.mjs`), print under a project's list one line per waiting task that names
-the task it waits for and the shared path, next to the existing notes for `stuck` and `unpublished`.
+In `swarm tasks` (`src/cli.mjs`), print under a project's list one line per waiting task that names that task, the task it waits for and the shared path, next to the existing notes for `stuck` and `unpublished`.
 Describe the setting under "Coordination rules" in `docs/ARCHITECTURE.md`.
 
 What must not change: without a non-empty `exclusivePaths` list every row is exactly what it is
-today; every other state wins over `waiting`; `--json` output, claims, reviews and merging are
-untouched; no project manifest is edited.
+today; every other state wins over `waiting`; `swarm tasks --json` shows `waiting` as the row's `state` and gets no new field; claims, reviews and merging are untouched; no project manifest is edited.
 
 ## Acceptance
 

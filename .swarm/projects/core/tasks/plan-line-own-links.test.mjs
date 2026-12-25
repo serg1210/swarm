@@ -22,6 +22,8 @@ const FOREIGN = STOPS.flatMap((c) => [
   home + '/issues;x' + up(2, '%2e%2e'), // the owner's page, not the repository
   home + ';x/issues/1',
   home + up(2) + '/evil/repo',
+  home + '/..',
+  home + '/issues/../..',
 ]);
 
 test('a link that resolves outside the repository is refused', () => {
