@@ -57,7 +57,7 @@ export function modelScorecard({ receipts = [], reviews = [], pulls = [] }) {
 export function renderScorecard(rows) {
   if (!rows.length) return 'No submissions with a known model yet.';
   const width = Math.max(5, ...rows.map((r) => r.model.length));
-  const n = (v) => (v == null ? '  – ' : v.toFixed(2));
+  const n = (v) => (v == null ? '–' : v.toFixed(2));
   const head = `${'model'.padEnd(width)}  merged/submitted  rate  attempts  $/merged  correct  conv  practice  tests  deps`;
   return [
     head,
