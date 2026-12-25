@@ -14,14 +14,17 @@ const messages = {
   interrupted: 'The run ended without a confirmed result.',
 };
 
-/**
- * The first line of a CLI's own error as plain words, at most 160 characters. It is shown to the
- * user and read by the host agent as it stands, so colour codes, links, addresses, file paths
- * (they name the user's home) and markup go.
- */
+// The first line of a CLI's own error as plain words. It is shown to the user and read by the host
+// agent as it stands, so colour codes, links, addresses, file paths (they name the user's home)
+// and markup go. The input is bounded first: these patterns are slow on a very long unbroken line.
+function plainWords(error) {
+  const line = String(error ?? '').slice(0, 2000).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').split('\n').find((l) => l.trim()) || '';
+  return line.replace(/\S*[/\\]\S*|\bwww\.\S+|\b[\w-]+(\.[a-z]{2,})+\b\S*|\b\d{1,3}(\.\d{1,3}){3}\b\S*/gi, ' ').replace(/[^A-Za-z0-9 .,;()'-]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** That line cut at a word to at most 160 characters. */
 export function plainLine(error) {
-  const line = String(error ?? '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').split('\n').find((l) => l.trim()) || '';
-  const words = line.replace(/\S*[/\\]\S*|\bwww\.\S+|\b[\w-]+(\.[a-z]{2,})+\b\S*/gi, ' ').replace(/[^A-Za-z0-9 .,;()'-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = plainWords(error);
   return (words.length > 160 ? words.slice(0, 161).replace(/\s+\S*$/, '').slice(0, 160) : words).replace(/[.;, ]+$/, '');
 }
 
@@ -33,9 +36,11 @@ export function blocker({ runner, error, fix } = {}) {
   const plain = plainLine(error);
   if (!plain) return messages.setup;
   const who = /^[a-z]{1,20}$/.test(runner ?? '') ? runner : 'the agent CLI';
+  // Read before the cut: a CLI can print a long warning ahead of the reason.
+  const said = plainWords(error);
   // shortcut: a sign-in problem is recognised by the phrases CLIs use for it; add one when a CLI says it another way.
-  // A refused API key is not one: signing in does not fix it.
-  if (/\b(not (logged|signed) in|(logged|signed) out|please (log|sign) ?in|failed to authenticate|(login|session) (has )?expired)\b/i.test(plain) && !/\bapi[- ]?key\b/i.test(plain)) {
+  // A refused key or token is not one: signing in does not fix it.
+  if (/\b(not (logged|signed) in|(logged|signed) out|please (log|sign) ?in|failed to authenticate|(login|session) (has )?expired)\b/i.test(said) && !/\b(api[- ]?key|api error|bearer)\b/i.test(said)) {
     // The command comes last and bare, so it can be copied as it stands.
     return `The agent could not start: ${who} is signed out. Nothing submitted.${/^[a-z]+( [a-z]+){0,3}$/.test(fix ?? '') ? ` Fix: ${fix}` : ''}`;
   }

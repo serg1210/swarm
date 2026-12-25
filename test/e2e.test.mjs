@@ -93,7 +93,8 @@ test('an agent that never starts stops the run, and the task is not blamed', () 
   assert.match(r.out, /Stopping: the agent did not start on this machine/);
   assert.doesNotMatch(r.out, /attempt 2\//);
   const last = fs.readFileSync(path.join(tmp, 'alice', 'history.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).at(-1);
-  assert.deepEqual([last.status, last.setup, last.error], ['failed', true, 'Not logged in · Please run /login']);
+  // What the CLI printed goes on record as plain words: the next session's host reads it.
+  assert.deepEqual([last.status, last.setup, last.error], ['failed', true, 'Not logged in Please run']);
   assert.match(swarm('alice', ['tasks', '--repo', remote, '--json']).out, /"ref": "demo\/add-greeting",[^}]*"state": "open"/s);
   // An agent that started and then failed is not a setup problem: the run is not stopped for it.
   const crashed = run('alice', 'demo/add-greeting', 'exit 1');

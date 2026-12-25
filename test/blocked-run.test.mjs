@@ -37,6 +37,14 @@ test('the report names a sign-in problem and its fix, and carries nothing but pl
   const cut = plainLine(`${'word '.repeat(40)}`);
   assert.deepEqual([cut.length <= 160, cut.endsWith('word'), cut.length > 150], [true, true, true]);
   assert.equal(plainLine('x'.repeat(500)), 'x'.repeat(160));
+  assert.equal(plainLine('connect ECONNREFUSED 127.0.0.1:443 via 10.0.0.5 port 3128'), 'connect ECONNREFUSED via port 3128');
+  // A long warning ahead of the reason does not hide a sign-in problem, and a refused token is not one.
+  assert.equal(blocker({ ...claude, error: `(node:1) DeprecationWarning: ${'old api '.repeat(30)} Not logged in · Please run /login` }), signedOut);
+  assert.match(blocker({ ...claude, error: 'Failed to authenticate. API Error: 401 Invalid bearer token' }), /^The agent could not start: Failed to authenticate\. API Error 401 Invalid bearer token\. Nothing submitted\.$/);
+  // A very long unbroken line is bounded before it is read: this returns at once.
+  const started = Date.now();
+  assert.equal(plainLine('a-'.repeat(500_000)).length, 160);
+  assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
   // No reason known: the sentence a run has always ended with.
   for (const why of [undefined, {}, { ...claude, error: '' }, { ...claude, error: ' \n ' }, { ...claude, error: '`<>`' }, { ...claude, error: 'https://e.invalid' }]) {
     assert.equal(blocker(why), 'The agent could not start. Nothing submitted.');
@@ -77,7 +85,7 @@ test('a run with a signed-out agent claims nothing, says the fix, and leaves it 
     const keys = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_REMOTE'];
     const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !keys.includes(k)));
     const r = spawnSync(process.execPath, [BIN, 'run', '--repo', remote, '--json', ...SANDBOX, ...args], {
-      env: { ...base, ...GIT_ENV, NO_COLOR: '1', PATH: `${bin}:${process.env.PATH}`, SWARM_HOME: path.join(tmp, home), ...env }, encoding: 'utf8', timeout: 60000,
+      env: { ...base, ...GIT_ENV, NO_COLOR: '1', PATH: `${bin}:${process.env.PATH}`, SWARM_HOME: path.join(tmp, home), SWARM_HANDLE: 't', ...env }, encoding: 'utf8', timeout: 60000,
     });
     return { code: r.status, err: r.stderr, out: JSON.parse(r.stdout), history: readHistory(path.join(tmp, home, 'history.jsonl')) };
   };
@@ -100,16 +108,27 @@ test('a run with a signed-out agent claims nothing, says the fix, and leaves it 
 
   // The scheduled case: no runner named, and the only agent CLI on this machine is signed out.
   // The run still ends with a result and the fix, not with a crash and nothing on record.
-  const only = { PATH: `${bin}:/usr/bin:/bin` };
-  const scheduled = run('home-default', [], only);
-  assert.deepEqual([scheduled.code, scheduled.out.status, scheduled.out.report], [0, 'setup', 'The agent could not start: claude is signed out. Nothing submitted. Fix: claude auth login']);
-  assert.deepEqual(scheduled.history.map((e) => [e.status, e.setup, e.runner]), [['failed', true, 'claude']]);
-  assert.equal(swarmRefs(), '');
-  // --force runs the named runner whatever it says about its login: the way out of a wrong answer.
-  const forced = run('home-forced', ['--runner', 'claude', '--force'], only);
-  assert.equal(fs.existsSync(path.join(tmp, 'asked')), true);
-  assert.equal(forced.out.status, 'setup');
-  fs.rmSync(path.join(tmp, 'asked'));
+  // It needs a PATH with git and no agent CLI of the developer's own: the system directories, unless one lives there.
+  const strays = ['claude', 'codex', 'hermes', 'opencode'].filter((n) => ['/usr/bin', '/bin'].some((d) => fs.existsSync(path.join(d, n))));
+  if (strays.length) t.diagnostic(`default-runner cases skipped: ${strays.join(', ')} is installed in a system directory`);
+  else {
+    const only = { PATH: `${bin}:/usr/bin:/bin` };
+    const signedOutReport = 'The agent could not start: claude is signed out. Nothing submitted. Fix: claude auth login';
+    const scheduled = run('home-default', [], only);
+    assert.deepEqual([scheduled.code, scheduled.out.status, scheduled.out.report], [0, 'setup', signedOutReport]);
+    assert.deepEqual(scheduled.history.map((e) => [e.status, e.setup, e.runner]), [['failed', true, 'claude']]);
+    assert.equal(swarmRefs(), '');
+    // A second CLI that Swarm does not run unattended changes nothing: the sign-in is still what unblocks the run.
+    fs.writeFileSync(path.join(bin, 'hermes'), `#!/bin/sh\necho asked >> "${tmp}/asked"\nexit 1\n`, { mode: 0o755 });
+    const standIn = run('home-stand-in', [], only);
+    fs.rmSync(path.join(bin, 'hermes'));
+    assert.deepEqual([standIn.code, standIn.out.status, standIn.out.report, fs.existsSync(path.join(tmp, 'asked'))], [0, 'setup', signedOutReport, false]);
+    // --force runs the named runner whatever it says about its login: the way out of a wrong answer.
+    const forced = run('home-forced', ['--runner', 'claude', '--force'], only);
+    assert.equal(fs.existsSync(path.join(tmp, 'asked')), true);
+    assert.equal(forced.out.status, 'setup');
+    fs.rmSync(path.join(tmp, 'asked'));
+  }
 
   // An agent that says it is signed in and then cannot start: the run's last word still names the blocker.
   const late = run('home-mock', ['--runner', 'mock'], { SWARM_MOCK_CMD: 'echo "Not logged in · Please run /login" >&2; exit 1', SWARM_MOCK_NOT_STARTED: '1' });

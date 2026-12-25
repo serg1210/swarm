@@ -338,11 +338,13 @@ test('a finding is reported as an issue and uses the run\'s slot; the briefing s
 test('planning that could not start is the last problem on record; planning that started no agent leaves none', async () => {
   traces();
   const here = world([person(8, 'add() subtracts')]);
-  const out = await refill(here, agent({ 8: { ok: false, started: false, error: 'Not logged in', usage: { costUsd: 0 } } }));
-  assert.deepEqual(out.map((o) => [o.status, o.setupError]), [['failed', 'Not logged in']]);
+  const said = '\u001b[31mNot logged in\u001b[0m: see [help](https://e.invalid/x) in /Users/me/.claude';
+  const out = await refill(here, agent({ 8: { ok: false, started: false, error: said, usage: { costUsd: 0 } } }));
+  assert.deepEqual(out.map((o) => [o.status, o.setupError]), [['failed', said]]);
+  // On record as plain words: the next session's host reads this line.
   const file = path.join(process.env.SWARM_HOME, 'history.jsonl');
   const problem = lastProblem(readHistory(file));
-  assert.deepEqual([problem.task, problem.error, problem.setup], ['core/issue-8', 'Not logged in', true]);
+  assert.deepEqual([problem.task, problem.error, problem.setup], ['core/issue-8', 'Not logged in see in', true]);
   traces();
   // Planning that ends before any agent runs (here GitHub could not be read) spent nothing: no line.
   const unread = world([]);

@@ -160,7 +160,7 @@ ${c.bold('Options for run / review')}
   --only-if-expiring <hours>         run only if your weekly window resets within this many hours
   --sandbox <auto|seatbelt|bwrap|docker>
   --dry-run                          do everything locally, push nothing
-  --force                            skip the quota check
+  --force                            skip the quota check and the sign-in check of a runner you named
 `;
 
 export function parseArgs(argv) {
