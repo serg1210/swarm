@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +50,7 @@ test('bad numbers are refused', () => {
 });
 
 test('swarm schedule prints the snippet and the hint, and is in the help', () => {
-  const res = spawnSync(process.execPath, [path.join(root, 'bin', 'swarm.mjs'), 'schedule', '--hours', '8', '--max-tasks', '2'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+  const res = spawnSync(process.execPath, [path.join(root, 'bin', 'swarm.mjs'), 'schedule', '--hours', '8', '--max-tasks', '2'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', SWARM_NO_AUTO_UPDATE: '1' } });
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /only-if-expiring/);
   assert.match(res.stdout, process.platform === 'darwin' ? /launchctl load/ : /crontab -e/);
@@ -56,4 +58,37 @@ test('swarm schedule prints the snippet and the hint, and is in the help', () =>
   assert.match(res.stdout, /--max-tasks/);
   const help = spawnSync(process.execPath, [path.join(root, 'bin', 'swarm.mjs'), 'help'], { encoding: 'utf8' });
   assert.match(help.stdout, /swarm schedule/);
+});
+
+// The plugin ships the launcher as cli/swarm.mjs, with no bin/ beside it. A timer must point at a
+// launcher that exists: the one that ran, or the staged release's when that is what ran.
+test('swarm schedule names the launcher that ran, in the plugin layout and from a staged release', () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-schedule-')));
+  try {
+    const name = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).name;
+    const layout = (dir, version) => {
+      fs.mkdirSync(path.join(dir, 'cli'), { recursive: true });
+      fs.copyFileSync(path.join(root, 'bin', 'swarm.mjs'), path.join(dir, 'cli', 'swarm.mjs'));
+      fs.symlinkSync(path.join(root, 'src'), path.join(dir, 'src'), 'dir');
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version, type: 'module' }));
+      return path.join(dir, 'cli', 'swarm.mjs');
+    };
+    const installed = layout(path.join(tmp, 'plugin'), '0.0.1');
+    const printed = (home) => {
+      const env = { ...process.env, NO_COLOR: '1', SWARM_HOME: path.join(tmp, home) };
+      for (const key of ['SWARM_NO_AUTO_UPDATE', 'SWARM_RUNNING_RELEASE', 'SWARM_RELEASE_DIR', 'SWARM_BUNDLED_VERSION']) delete env[key];
+      const res = spawnSync(process.execPath, [installed, 'schedule'], { encoding: 'utf8', env });
+      assert.equal(res.status, 0, res.stderr);
+      const launcher = res.stdout.match(/[^\s<>']*swarm\.mjs/)?.[0];
+      assert.ok(launcher && fs.existsSync(launcher), `the timer points at a launcher that exists: ${launcher}`);
+      return launcher;
+    };
+    assert.equal(printed('home-empty'), installed);
+    const release = path.join(tmp, 'home-staged', 'releases', '99.0.0');
+    const staged = layout(release, '99.0.0');
+    fs.writeFileSync(path.join(release, 'release.json'), JSON.stringify({ version: '99.0.0' }));
+    assert.equal(printed('home-staged'), staged);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

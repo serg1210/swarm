@@ -1898,7 +1898,10 @@ const commands = {
     const s = scheduleSnippet({
       platform: process.platform,
       nodePath: process.execPath,
-      binPath: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm.mjs'),
+      // The launcher this process was started with: bin/ in a checkout, cli/ in the plugin's copy
+      // or in a staged release, where the launcher (bin/swarm.mjs) puts its own path here.
+      // shortcut: a plugin's own folder moves when the app reinstalls it; print a path under the Swarm home once releases are always staged.
+      binPath: process.argv[1],
       hours: args.hours,
       maxTasks: args['max-tasks'],
       envPath: process.env.PATH,
