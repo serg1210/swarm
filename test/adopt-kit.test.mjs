@@ -210,6 +210,7 @@ test('one command opens a draft setup pull request that offers nothing until a t
   assert.deepEqual(JSON.parse(solo.files['.swarm/projects/core/project.json']).review, { ...core.review, ownerMayApprove: true, ownerAgentReview: true });
   assert.deepEqual(solo.workflows, kit.workflows);
   assert.match(solo.body, /your own approval counts \(`ownerMayApprove`\)/);
+  assert.match(solo.body, /On your own pull request, .* on someone else’s it needs two approvals/);
   assert.doesNotMatch(kit.body, /your own approval counts/);
 
   fs.mkdirSync(path.join(cwd, '.swarm/projects/core/tasks'), { recursive: true });
@@ -240,11 +241,13 @@ test('one command opens a draft setup pull request that offers nothing until a t
   // The workflows are committed with the project, and the description links nothing to add.
   assert.equal(await openSetupPull(kit, api), 'https://github.com/org/pkg/pull/3');
   assert.equal(sentBody, kit.bodyCommitted);
+  assert.equal(kit.committed, true);
   assert.deepEqual(calls.filter(c => c[1].endsWith('/git/trees')).length, 1);
   // GitHub refuses workflow files from a login without the workflow scope: the links add them instead.
   noWorkflowScope = true; calls.length = 0;
   assert.equal(await openSetupPull(kit, api), 'https://github.com/org/pkg/pull/3');
   assert.equal(sentBody, kit.body);
+  assert.equal(kit.committed, false);
   assert.deepEqual(calls.filter(c => c[1].endsWith('/git/trees')).length, 2);
   noWorkflowScope = false;
   assert.equal(calls.at(-1)[1], 'repos/org/pkg/pulls');
@@ -300,6 +303,8 @@ test('one command opens a draft setup pull request that offers nothing until a t
   const opened = run(['--open-pr', '--json'], { env: { WRITES: log, GH_HOST: 'ghe.example' } });
   assert.equal(opened.status, 0, opened.stderr);
   assert.equal(JSON.parse(opened.stdout).url, 'https://github.com/org/pkg/pull/3');
+  // The list names what the pull request holds: here the workflows were committed with it.
+  assert.equal(JSON.parse(opened.stdout).files.filter(f => f.startsWith('.github/workflows/')).length, 3);
   // An administrator who is not the owner gets the two-person rules. Only the personal owner gets the solo ones.
   assert.equal(JSON.parse(opened.stdout).solo, false);
   assert.equal(JSON.parse(run(['--open-pr', '--json'], { env: { WRITES: path.join(cwd, 'solo.log'), VIEWER: '5' } }).stdout).solo, true);
@@ -314,22 +319,27 @@ test('one command opens a draft setup pull request that offers nothing until a t
   assert.match(rule.stderr, /Requiring checks takes GitHub ADMIN access/);
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['GET repos/org/pkg']);
   assert.match(run(['--require-checks', '--open-pr']).stderr, /Use swarm adopt/);
+  for (const flag of ['--require-checks=no', '--open-pr=false']) assert.match(run([flag]).stderr, /without a value/);
   fs.rmSync(log);
   assert.notEqual(run(['--open-pr'], { env: { WRITES: log, NO_PULLS: '1' } }).status, 0);
   assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), 'DELETE repos/org/pkg/git/refs/heads/swarm-setup');
 });
 
 test('requiring the checks waits for the gate to be on the default branch and never adds a second rule', async () => {
-  const onBranch = new Set(['.swarm/projects', '.github/workflows/swarm-verify.yml', '.github/workflows/swarm-review.yml', '.github/workflows/swarm-review-event.yml']);
-  const state = { admin: true, rules: [], posts: [] };
+  const onBranch = new Set(['.github/workflows/swarm-verify.yml', '.github/workflows/swarm-review.yml', '.github/workflows/swarm-review-event.yml']);
+  const state = { admin: true, rules: [], posts: [], actions: { enabled: true }, manifest: true };
   const api = async (method, endpoint, body) => {
     if (endpoint === 'repos/org/pkg') return { default_branch: 'trunk', allow_merge_commit: false, permissions: { admin: state.admin } };
     if (endpoint.includes('/contents/')) {
       assert.match(endpoint, /\?ref=trunk$/);
-      if (!onBranch.has(endpoint.split('/contents/')[1].split('?')[0])) throw new Error('gh: Not Found (HTTP 404)');
-      return [{}];
+      const file = endpoint.split('/contents/')[1].split('?')[0];
+      if (file === '.swarm/projects/core/project.json' ? !state.manifest : file !== '.swarm/projects' && !onBranch.has(file)) throw new Error('gh: Not Found (HTTP 404)');
+      return [{ type: 'file', name: 'README.md' }, { type: 'dir', name: 'core' }];
     }
-    if (method === 'GET' && endpoint === 'repos/org/pkg/rulesets') return state.rules;
+    if (endpoint === 'repos/org/pkg/actions/permissions') { if (!state.actions) throw new Error('gh: Forbidden (HTTP 403)'); return state.actions; }
+    const page = /^repos\/org\/pkg\/rulesets\?per_page=100&page=(\d+)$/.exec(endpoint);
+    if (method === 'GET' && page) return state.rules.slice((page[1] - 1) * 100, page[1] * 100);
+    if (method === 'GET' && endpoint === 'repos/org/pkg/rulesets/7') return state.full;
     assert.deepEqual([method, endpoint], ['POST', 'repos/org/pkg/rulesets']);
     state.posts.push(body);
     return { id: 7 };
@@ -342,9 +352,30 @@ test('requiring the checks waits for the gate to be on the default branch and ne
   assert.deepEqual(rule.rules.map(r => r.type), ['deletion', 'non_fast_forward', 'pull_request', 'required_status_checks']);
   // Only a workflow in the repository can report the two checks: a status posted by a person's token does not count.
   assert.deepEqual(rule.rules[3].parameters.required_status_checks, [{ context: 'verify', integration_id: 15368 }, { context: 'swarm-review', integration_id: 15368 }]);
-  // Run again, it finds its rule and writes nothing.
-  state.rules = [{ id: 7, name: rule.name }];
+  // GitHub's own approvals stay at zero, or someone alone in a repository could never merge; swarm merge makes merge commits.
+  assert.equal(rule.rules[2].parameters.required_approving_review_count, 0);
+  assert.ok(rule.rules[2].parameters.allowed_merge_methods.includes('merge'));
+  assert.equal(rule.rules[3].parameters.strict_required_status_checks_policy, false);
+  // Run again, it finds its rule, even past the first page of the list, and writes nothing.
+  state.rules = [...Array.from({ length: 100 }, (_, i) => ({ id: 100 + i, name: rule.name + ' ' + i })), { id: 7, name: rule.name }];
+  state.full = rule;
   assert.deepEqual(await requireChecks('org/pkg', api), { id: 7, created: false, mergeCommits: false });
+  // A rule of that name that is off, or no longer requires a check, is reported and left alone.
+  state.full = { ...rule, enforcement: 'disabled' };
+  await assert.rejects(requireChecks('org/pkg', api), /exists but is not active\. Nothing was changed/);
+  state.full = { ...rule, rules: [rule.rules[2], { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'verify' }] } }] };
+  await assert.rejects(requireChecks('org/pkg', api), /does not require `swarm-review`/);
+  assert.equal(state.posts.length, 1);
+  // With Actions off nothing could report the checks. A login that cannot read the setting is not refused.
+  state.rules = []; state.actions = { enabled: false };
+  await assert.rejects(requireChecks('org/pkg', api), /GitHub Actions is turned off/);
+  state.actions = null;
+  assert.equal((await requireChecks('org/pkg', api)).created, true);
+  state.posts.pop(); state.actions = { enabled: true };
+  // A projects folder with no manifest in it is not a project.
+  state.manifest = false;
+  await assert.rejects(requireChecks('org/pkg', api), /project\.json is not on trunk yet/);
+  state.manifest = true;
   assert.equal(state.posts.length, 1);
   // Before the setup pull request is merged the rule would block every merge, that one included.
   state.rules = [];

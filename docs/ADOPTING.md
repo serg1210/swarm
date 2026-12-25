@@ -47,6 +47,8 @@ GitHub lets a login write workflow files only with the `workflow` scope
 (`gh auth refresh -s workflow`). Without it the pull request holds the other files
 and its checklist links add the three workflows in the browser.
 The checklist covers the rest: the Start here line, `swarm sync` and the public listing.
+It refuses if the repository already has a Swarm project or a `swarm-setup` branch. To supply
+the task text and test up front, use a plan as described below.
 
 After you merge it, one more command makes the two checks a merge requirement:
 
@@ -56,10 +58,9 @@ swarm adopt owner/name --require-checks
 
 It adds a ruleset on the default branch: changes arrive by pull request, and `verify` and
 `swarm-review` must pass, with no bypass. It refuses until the workflows and a project are on that
-branch, because before then nothing could report the checks and no pull request could merge. Running
-it again changes nothing. It refuses if the repository already has a
-Swarm project or a `swarm-setup` branch. To supply the task text and test up
-front, use a plan as described below.
+branch, because before then nothing could report the checks and no pull request could merge. It also
+refuses if GitHub Actions is turned off. Running it again changes nothing; if a ruleset of that name
+exists but is switched off or no longer requires both checks, it says so and leaves it alone.
 
 ### Give contributors a starting point
 
