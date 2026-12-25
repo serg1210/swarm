@@ -174,13 +174,25 @@ test('one command opens a draft setup pull request that offers nothing until a t
   assert.deepEqual(policy.match(/^\s+run: .*$/gm).map(line => line.trim()), ['run: npx -y github:serg1210/swarm#' + pin + ' review-status targets',
     'run: npx -y github:serg1210/swarm#' + pin + ' review-status "$NUMBER" --cwd base']);
   // It reads its rules from the default branch and never checks out a pull request. Only the job that judges may write a status.
-  assert.match(policy, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n {10}path: base\n {10}persist-credentials: false\n/);
+  assert.match(policy, /ref: refs\/heads\/\$\{\{ github\.event\.repository\.default_branch \}\}\n {10}path: base\n {10}persist-credentials: false\n/);
+  // Everything the policy executes, every permission it holds and every condition it runs under.
+  const lines = pattern => policy.split('\n').map(line => pattern.exec(line)?.[1].trim()).filter(Boolean);
+  assert.deepEqual(lines(/^\s*(?:- )?((?:run|uses|shell|container|working-directory|repository):.*)$/), ['uses: actions/setup-node@v4',
+    'run: npx -y github:serg1210/swarm#' + pin + ' review-status targets', 'uses: actions/checkout@v4', 'uses: actions/setup-node@v4',
+    'run: npx -y github:serg1210/swarm#' + pin + ' review-status "$NUMBER" --cwd base']);
+  assert.deepEqual(lines(/^\s+([a-z-]+: (?:read|write|read-all|write-all))$/), ['contents: read', 'pull-requests: read', 'contents: read', 'pull-requests: read', 'statuses: write']);
+  assert.deepEqual(lines(/^\s+(if: .*|\(github\..*)$/), ['if: >-', "(github.event_name != 'issue_comment' || github.event.issue.pull_request) &&",
+    "(github.event_name != 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))", "if: needs.select.outputs.numbers != '[]'"]);
+  // No setting reaches Node or npm from the workflow, and the pin is what runs even where a newer release is staged.
+  assert.deepEqual(lines(/^\s+([A-Z_]+): /), ['GH_TOKEN', 'SWARM_NO_AUTO_UPDATE', 'GH_TOKEN', 'NUMBER', 'SWARM_NO_AUTO_UPDATE']);
+  assert.equal(Object.values(added).join('\n').match(/SWARM_NO_AUTO_UPDATE: '1'\n/g).length, 3);
   assert.doesNotMatch(policy, /refs\/pull|head\.sha|head_ref|pull_request_target|\n {2}pull_request:/);
   assert.equal(policy.match(/statuses: write/g).length, 1);
   assert.ok(policy.indexOf('statuses: write') > policy.indexOf('\n  evaluate:'));
   assert.match(policy, /workflows: \[swarm-review-event\]/);
   assert.match(added['.github/workflows/swarm-review-event.yml'], /^name: swarm-review-event\n[\s\S]*\npermissions: \{\}\n/);
   assert.match(kit.body, /Require `swarm-review` in the branch rules only after this pull request is merged/);
+  assert.match(kit.body, /In an organisation’s repository no account is the owner/);
   // The manifest it writes asks for a second approval on the gate's own rules.
   const core = JSON.parse(kit.files['.swarm/projects/core/project.json']);
   assert.equal(policyFor([{ filename: 'src/a.js' }], { core }).need, 1);

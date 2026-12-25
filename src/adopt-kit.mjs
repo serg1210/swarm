@@ -96,6 +96,8 @@ jobs:
         env:
           PR_TITLE: \${{ github.event.pull_request.title }}
           BASE_SHA: \${{ github.event.pull_request.base.sha }}
+          # The pinned commit runs, never a newer Swarm release found on the runner.
+          SWARM_NO_AUTO_UPDATE: '1'
         # The runner is a throwaway VM, which is the sandbox here.
         run: npx -y github:serg1210/swarm#${pin} ci --cwd pr --base "$BASE_SHA" --title "$PR_TITLE" --unsafe-no-sandbox
 `;
@@ -120,8 +122,10 @@ jobs:
       - run: echo "Refresh the default branch review policy"
 `;
 
-// Publishes the swarm-review status. Every trigger runs the default branch's copy of this file, and
-// the review rules come from the manifests checked out from that branch, never from a pull request.
+// Publishes the swarm-review status. The review rules come from the manifests checked out from the
+// default branch, never from a pull request. Comments and pull request events run that branch's copy
+// of this file; a push or a manual run on another branch runs that branch's copy, which takes write
+// access to the repository: the limit docs/REVIEW.md names.
 const reviewWorkflow = pin => `name: swarm-review-policy
 
 # Never check out a pull request, download artifacts, or run contributor input in this workflow.
@@ -145,7 +149,7 @@ jobs:
   select:
     if: >-
       (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
-      (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch)
+      (github.event_name != 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -157,6 +161,8 @@ jobs:
       - id: targets
         env:
           GH_TOKEN: \${{ github.token }}
+          # The pinned commit runs, never a newer Swarm release found on the runner.
+          SWARM_NO_AUTO_UPDATE: '1'
         run: npx -y github:serg1210/swarm#${pin} review-status targets
 
   evaluate:
@@ -178,7 +184,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.repository.default_branch }}
+          ref: refs/heads/\${{ github.event.repository.default_branch }}
           path: base
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -188,6 +194,8 @@ jobs:
         env:
           GH_TOKEN: \${{ github.token }}
           NUMBER: \${{ matrix.number }}
+          # The pinned commit runs, never a newer Swarm release found on the runner.
+          SWARM_NO_AUTO_UPDATE: '1'
         run: npx -y github:serg1210/swarm#${pin} review-status "$NUMBER" --cwd base
 `;
 
@@ -229,7 +237,7 @@ export function setupPull(preview, pin) {
     issues.length ? '- [ ] Finish the draft tasks for ' + issues.join(', ') + ': write the goal and acceptance, list the editable `paths`, add a test next to the task, then set `status: ready`. Delete any you do not want.'
       : '- [ ] Add a first task with `npx github:serg1210/swarm new-task --title "..."`. None was drafted because no open, unassigned issue carries `good first issue` or `help wanted`.',
     '- [ ] [Add the pinned check to this pull request](' + addCheck + '), then require the `verify` check and allow merge commits in the branch rules.',
-    '- [ ] Add the review gate to this pull request: [its policy](' + add('swarm-review.yml', reviewWorkflow(pin)) + ') and [its trigger](' + add('swarm-review-event.yml', reviewEventWorkflow) + '). It publishes a `swarm-review` check that passes once a pull request has the approvals `review` in `project.json` asks for. As written, a pull request of yours needs another collaborator, and a change to CI or to `project.json` needs two approvals. If you maintain alone, set `ownerMayApprove` and `ownerAgentReview` first: see [who can approve](https://github.com/serg1210/swarm/blob/main/docs/REVIEW.md). Require `swarm-review` in the branch rules only after this pull request is merged, because the gate runs from the default branch.',
+    '- [ ] Add the review gate to this pull request: [its policy](' + add('swarm-review.yml', reviewWorkflow(pin)) + ') and [its trigger](' + add('swarm-review-event.yml', reviewEventWorkflow) + '). It publishes a `swarm-review` check that passes once a pull request has the approvals `review` in `project.json` asks for. As written, a pull request of yours needs another collaborator, and a change to CI or to `project.json` needs two approvals. If you maintain a personal repository alone, set `ownerMayApprove` and `ownerAgentReview` first: see [who can approve](https://github.com/serg1210/swarm/blob/main/docs/REVIEW.md). In an organisation’s repository no account is the owner, so those two settings change nothing and every pull request needs another collaborator. Require `swarm-review` in the branch rules only after this pull request is merged, because the gate runs from the default branch.',
     '- [ ] Tell contributors: add this line to README.md and AGENTS.md. ' + startHere,
     '- [ ] After merging, run `npx github:serg1210/swarm sync --repo ' + repo + '` to open the issues that workers claim on.',
     '- [ ] To appear on the Swarm page, [propose the listing](https://serg1210.github.io/swarm/?' + new URLSearchParams({ project: repo }) + ').',
