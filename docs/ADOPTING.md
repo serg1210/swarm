@@ -42,8 +42,8 @@ pushes a `swarm-setup` branch and opens a draft pull request holding
 `.swarm/projects/core/project.json` with the detected test command, and up to five
 draft tasks linked to the suggested issues. A draft task is never offered, so
 nothing can run until you write its goal, paths and test and set `status: ready`.
-The pull request's checklist covers the rest: a link that adds the pinned
-`swarm-verify` workflow to the same branch, the branch rules, the Start here line,
+The pull request's checklist covers the rest: links that add the pinned
+`swarm-verify` workflow and the review gate to the same branch, the branch rules, the Start here line,
 `swarm sync` and the public listing. It refuses if the repository already has a
 Swarm project or a `swarm-setup` branch. To supply the task text and test up
 front, use a plan as described below.
@@ -283,7 +283,8 @@ Copy `.github/workflows/swarm-verify.yml` from the Swarm repository. It checks o
 and the pull request side by side and runs `swarm ci --cwd pr --base <base sha> --title <title>`.
 Swarm runs its own CLI from `base/bin/swarm.mjs`; in your repository use
 `npx -y github:serg1210/swarm#<commit>`, pinned to a commit you have read, and drop the plugin
-snapshot step.
+snapshot step. Run it on Node 24 or newer: the npm that ships with Node 22 cannot run a GitHub
+package pinned to a full commit.
 
 The rules come from the base commit, never from the pull request, so a submission cannot change
 the verifier or the rules that judge it. For a pull request titled `[swarm] ...`, `swarm ci`
@@ -301,9 +302,27 @@ with `npx -y github:serg1210/swarm#<commit>` in your repository and drop the wor
 it. You can run `swarm recover` in a checkout yourself; it exits with code 3 when the last merge is
 to blame.
 
+To make the `review` rules in your manifest a merge requirement, add the review gate: the two
+workflows the setup pull request links, `swarm-review.yml` and `swarm-review-event.yml`. The first
+runs `swarm review-status` at the pinned commit, from a checkout of your default branch, and
+publishes a `swarm-review` status on each pull request into that branch: passing once the pull
+request has the approvals its files need, pending until then. The second only tells the first that
+a pull request or a review changed. The rules always come from the default branch, so a pull
+request cannot change what judges it. [Reviewing a change](REVIEW.md) says who counts as a
+reviewer and how an approval is recorded.
+
+The manifest from `swarm adopt` asks for one approval, and for two on `.github/**` and on
+`.swarm/projects/*/project.json`, the files that decide how everything else is judged. With
+`ownerMayApprove` off, your own pull requests need another collaborator. If you maintain alone,
+set `ownerMayApprove` and `ownerAgentReview` before you require the check, or your own changes
+cannot pass it.
+
 In your branch protection settings for the default branch:
 
 - Require the `verify` status check to pass before merging.
+- Once the review gate's workflows are on the default branch, require the `swarm-review` status
+  check too. It runs only from the default branch, so requiring it earlier blocks the pull request
+  that adds it.
 - Allow merge commits. `swarm merge` uses one so the work commit, whose tree hash the receipt
   records, stays in history.
 
