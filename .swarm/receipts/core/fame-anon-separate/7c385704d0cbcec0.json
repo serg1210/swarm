@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "fame-anon-separate",
+  "base": "8e227f287c6abc068b916e0e62623f640037704d",
+  "work": "e41aee5c39ea4059269eae0d28d9e971dbbb5673",
+  "tree": "86f0bc31c6c9fb6c7c8d44b48c98dda4c40c39e8",
+  "diffSha256": "40220aca106080c0e7a1f6ad924d2d7a29db4025dbc2b7d3947b35b7a95a87ca",
+  "filesChanged": 2,
+  "linesChanged": 49,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 448105
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 153408,
+      "outputSha256": "b8586420d7e909df59f41ce954727454165888fdc4b321d00c7a01da53c030ba"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/fame-anon-separate.test.mjs",
+      "exit": 0,
+      "ms": 168,
+      "outputSha256": "00f87782f6bf19a90e9ddf95af52a7686c6c2b9b87267b4d42335bf10e553eed"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "add00d616c5a1492ea700361b37943ef888ae3a915e5b7b7cdab3cdf61bc75ae",
+    "approach": "The change stays inside `src/fame.mjs`, with no new libraries. One small `isAnon` helper drives both the grouping key and the link check. An anonymous worker's Map key is its own board row (`leaderboard()` returns one per worker id), so it cannot collide with a handle. `swarm stats` ranks through `hallOfFame`, so it needs no change. `test/fame-anon-separate.test.mjs` uses `node:test` and covers ids, ranks, projects, badges, links and the limit, an ordinary handle that starts with `anon`, and the \"You:\" line of `swarm stats`. The separation and stats tests fail without the fix. I also ran the pinned check and the existing hall of fame and stats tests."
+  },
+  "ts": "2026-12-25T22:52:38.408Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "PncjLEPVxmYyl6ZX36jCReD31OQCeKrvQW73zHQWibwUD5l1fQEKc1fDohQQx+bGqgEuSCKf0KuXWfmSpcIMCg=="
+}
