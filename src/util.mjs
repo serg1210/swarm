@@ -5,7 +5,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const SWARM_HOME = process.env.SWARM_HOME || path.join(os.homedir(), '.swarm');
+// Several workers can write side by side on one machine, each in its own lane (SWARM_LANE=w1).
+// A lane keeps its session, clones and held work under lanes/<name>, so two workers never share
+// a checkout. The worker's key, the chosen projects and the run history stay in SWARM_ROOT, so
+// every lane signs as the same worker. Without a lane the two are the same directory.
+export const SWARM_ROOT = process.env.SWARM_HOME || path.join(os.homedir(), '.swarm');
+export const LANE_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/;
+// An unusable name gives no lane here; main() refuses to run with one, so it never falls back
+// to the shared directory unnoticed.
+export const SWARM_LANE = LANE_NAME.test(process.env.SWARM_LANE || '') ? process.env.SWARM_LANE : '';
+export const SWARM_HOME = SWARM_LANE ? path.join(SWARM_ROOT, 'lanes', SWARM_LANE) : SWARM_ROOT;
 
 export function sha256(data) {
   return createHash('sha256').update(data).digest('hex');
@@ -14,6 +23,69 @@ export function sha256(data) {
 export function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM';
+  }
+};
+// A place in a queue is a file that names its process. One whose process died, or that is older
+// than any real turn lasts, is given up and removed.
+const TURN_STALE_MS = 60 * 60_000;
+function holdsTurn(file, pid) {
+  let age;
+  try {
+    age = Date.now() - fs.statSync(file).mtimeMs;
+  } catch {
+    return false; // already gone
+  }
+  // No process named yet: the file is being written this moment.
+  const held = Number.isInteger(pid) && pid > 0 ? alive(pid) && age < TURN_STALE_MS : age < 10_000;
+  if (!held) fs.rmSync(file, { force: true });
+  return held;
+}
+let turnSeq = 0;
+
+/**
+ * Lanes share one machine. `fn` waits its turn among them, first come first served, with at most
+ * `slots` running at once. This is a throttle, not a guard: after `giveUpMs` of waiting `fn`
+ * runs anyway, since work that runs slowly beats work that never runs.
+ */
+export async function inTurn(name, fn, { slots = 1, root = SWARM_ROOT, pollMs = 150, giveUpMs = 20 * 60_000, onWait } = {}) {
+  const dir = ensureDir(path.join(root, 'lanes', '.turns', name));
+  const ticket = `${String(Date.now()).padStart(14, '0')}-${process.pid}-${String(turnSeq++).padStart(6, '0')}.wait`;
+  fs.writeFileSync(path.join(dir, ticket), '');
+  const since = Date.now();
+  let slot = null, told = false;
+  try {
+    for (;;) {
+      const queue = fs.readdirSync(dir).filter((f) => f.endsWith('.wait')).sort().filter((f) => f === ticket || holdsTurn(path.join(dir, f), Number(f.split('-')[1])));
+      // Only the head of the queue reaches for a slot, so nobody is overtaken.
+      for (let n = 0; n < slots && !slot && queue[0] === ticket; n++) {
+        const file = path.join(dir, `slot${n}`);
+        if (fs.existsSync(file) && holdsTurn(file, Number(fs.readFileSync(file, 'utf8')))) continue;
+        try {
+          fs.writeFileSync(file, String(process.pid), { flag: 'wx' });
+          slot = file;
+        } catch (err) {
+          if (err.code !== 'EEXIST') throw err;
+        }
+      }
+      if (slot || Date.now() - since > giveUpMs) break;
+      if (!told && onWait) onWait();
+      told = true;
+      await new Promise((r) => setTimeout(r, pollMs));
+    }
+    fs.rmSync(path.join(dir, ticket), { force: true }); // the next in line is the head now
+    return await fn();
+  } finally {
+    fs.rmSync(path.join(dir, ticket), { force: true });
+    if (slot) fs.rmSync(slot, { force: true });
+  }
 }
 
 /**
@@ -80,6 +152,22 @@ function descendants(pid) {
  * Never rejects on a non-zero exit; callers decide what a failure means.
  */
 export function run(cmd, args = [], opts = {}) {
+  return SWARM_LANE && cmd === 'git' && reachesRemote(args) ? inTurn('git', () => runNow(cmd, args, opts)) : runNow(cmd, args, opts);
+}
+
+// Lanes talk to the remote one at a time. A cloud session's git proxy lets very few transfers for
+// one repository run together and refuses them all when there are more, and a host that sees
+// several clones at once from one login may slow them down. A clone of a local folder does not count.
+const REMOTE_GIT = new Set(['fetch', 'push', 'clone', 'ls-remote', 'pull']);
+function reachesRemote(args) {
+  let at = 0;
+  while (at < args.length && args[at].startsWith('-')) at += args[at] === '-c' || args[at] === '-C' ? 2 : 1;
+  if (!REMOTE_GIT.has(args[at])) return false;
+  const source = args.slice(at + 1).find((a) => !a.startsWith('-'));
+  return !(args[at] === 'clone' && source && fs.existsSync(source));
+}
+
+function runNow(cmd, args = [], opts = {}) {
   const { cwd, env, input, timeoutMs = 0, maxBuffer = 8 * 1024 * 1024, onStdout, onSpawn } = opts;
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });

@@ -199,7 +199,9 @@ are not lending capacity to other people: nobody can send your agent a task of t
   the mode to put on a timer: it only spends quota that is about to be lost.
 - Claude Code and OpenCode stop at a per-attempt cap (`--budget-usd`, default 3): API-equivalent for
   Claude Code, billed by your provider for OpenCode. Every runner has a time limit.
-- One task per run unless you say otherwise.
+- One task per run unless you say otherwise. Asked for several at once, the skill plans a wave
+  with `swarm lanes`: tasks that share no file, one worker each, four by default and six at most,
+  and none while ten submissions already wait for review. A scheduled run always does one.
 
 ## What can go wrong, and what stops it
 
@@ -311,6 +313,7 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 | `swarm projects` | list projects that opted in |
 | `swarm tasks` | list tasks and their state |
 | `swarm run` | work on a task (`--task`, `--project`, `--max-tasks`, `--dry-run`); paced to quota you will not use |
+| `swarm lanes` | plan several tasks at once: open tasks that share no file, one per lane (`--width`, `--json`). Each lane then runs with `SWARM_LANE=<lane>` |
 | `swarm boost --usd <n>` | put a fixed amount (at most $500) on a project, `--milestone`, `--feature` or `--task` now, on top of leftovers |
 | `swarm forecast --backtest` | [Check the 85% forecast against past milestones](docs/FORECAST.md) using receipt times (`--project <id>`, `--json`) |
 | `swarm stats` | progress bars, each project's next milestone with a forecast, your rank (`--json`, `--html <file>`) |

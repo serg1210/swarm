@@ -133,6 +133,17 @@ Volunteers' agents never talk to each other, so the host enforces how they work 
   with `after` and is not offered until that one is verified and merged, so the second worker
   starts from a checked result and not from a stranger's reasoning. `swarm lint` warns when an
   open task mentions another open task without saying so.
+- **Several workers on one machine share no file.** A host may run several workers side by side,
+  each in its own lane (`SWARM_LANE`, `src/lanes.mjs`): its own session and clone, the same
+  signing key. `swarm lanes` plans a wave of open tasks whose `paths` cannot name the same file
+  and that do not collide with work not merged yet, four wide by default and six at most, and
+  plans none while ten submissions wait for review. Lanes take turns at the remote and at
+  verification (`inTurn()` in `src/util.mjs`), because checks that run side by side on one machine
+  slow each other down until a good change fails on a time limit. A lane only writes: reviews,
+  merges and the submitting of held work belong to the run outside the lanes. The first fleet run
+  on this repository had none of this and showed why: with eleven workers on four processors,
+  submissions came out at the pace of the verification queue, about one a minute, and all of them
+  were still waiting for review when the wave ended.
 - **A short rulebook that runs out.** A manifest's `rules` are shown to every worker and reviewer
   agent (`activeRules()` in `src/project.mjs`). There are ten at most, each with an owner and a
   date at most 180 days away, after which it is no longer shown. Manifests are closed to
