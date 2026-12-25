@@ -164,6 +164,8 @@ export function checkProves(verify) {
   if (verify?.ok !== false || !Array.isArray(verify.results) || verify.results.length !== 1) return false;
   const step = verify.results[0];
   if (step?.exit !== 1 || typeof step.failures !== 'string') return false;
+  // Only a TAP run is evidence: in Node's default output a test's own text can pose as a result.
+  if (!String(step.run).startsWith(TAP_TEST)) return false;
   const failures = step.failures.split(/\n(?=\s*not ok \d+ )/);
   // tapFailures caps diagnostics at ten. The next failure may be a crash.
   return failures.length < 10 && failures.every(block =>

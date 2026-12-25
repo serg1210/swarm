@@ -7,7 +7,7 @@ test('run preserves an early exit and its diagnostics when stdin is still being 
   const input = Buffer.alloc(4 * 1024 * 1024);
   const args = ['-e', 'console.error("sign in first"); process.exitCode = 23'];
   const result = await run(process.execPath, args, { input });
-  assert.deepEqual(result, { code: 23, stdout: '', stderr: 'sign in first\n', timedOut: false });
+  assert.deepEqual(result, { code: 23, stdout: '', stderr: 'sign in first\n', timedOut: false, cut: false });
   await assert.rejects(must(process.execPath, args, { input }), /failed \(exit 23\)\nsign in first/);
 });
 

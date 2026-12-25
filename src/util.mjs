@@ -76,7 +76,7 @@ function descendants(pid) {
 }
 
 /**
- * Run a command without a shell. Resolves with { code, stdout, stderr, timedOut }.
+ * Run a command without a shell. Resolves with { code, stdout, stderr, timedOut, cut }.
  * Never rejects on a non-zero exit; callers decide what a failure means.
  */
 export function run(cmd, args = [], opts = {}) {
@@ -87,7 +87,12 @@ export function run(cmd, args = [], opts = {}) {
     let stdout = '';
     let stderr = '';
     let timedOut = false;
-    const cap = (buf, chunk) => (buf.length < maxBuffer ? buf + chunk : buf);
+    let cut = false; // some output was dropped, so what is returned is not all the command printed
+    const cap = (buf, chunk) => {
+      if (buf.length < maxBuffer) return buf + chunk;
+      cut = true;
+      return buf;
+    };
     let late = ''; // the end of output that went over the limit: a test run's summary comes last
     child.stdout.on('data', (d) => {
       const s = d.toString();
@@ -124,7 +129,7 @@ export function run(cmd, args = [], opts = {}) {
       if (timer) clearTimeout(timer);
       // Even a zero exit cannot confirm success if we failed to send the input.
       if (inputError && code === 0 && !timedOut) return reject(new Error(`Could not send input to ${cmd}: ${inputError.message}`));
-      resolve({ code: code ?? 1, stdout: late ? stdout + '\n[output over the limit was cut here]\n' + late : stdout, stderr, timedOut });
+      resolve({ code: code ?? 1, stdout: late ? stdout + '\n[output over the limit was cut here]\n' + late : stdout, stderr, timedOut, cut });
     });
     if (input !== undefined) child.stdin.write(input);
     child.stdin.end();
