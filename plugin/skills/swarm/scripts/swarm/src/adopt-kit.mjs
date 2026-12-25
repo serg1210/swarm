@@ -5,6 +5,9 @@ import { reviewTarget } from './project.mjs';
 import { validateRepo } from './sponsor.mjs';
 import { issueSource, importDraft } from './import-issue.mjs';
 
+// Who must approve. CI and this manifest are the rules that judge every other change, so they ask for a second approval.
+const review = { quorum: 1, ownerMayApprove: false, tiers: [{ paths: ['.github/**', '.swarm/projects/*/project.json'], quorum: 2 }] };
+
 /** Build a proposal from a fresh adoption preview. The maintainer decides what to apply. */
 export function adoptionKit(preview, plan) {
   if (preview?.permission !== 'ADMIN') throw new Error('Setup requires GitHub ADMIN access to the repository.');
@@ -33,8 +36,7 @@ export function adoptionKit(preview, plan) {
     '\nreviewHours: ' + target.reviewHours + '\n');
   if (/[\0\p{Cs}]/u.test(task) || /[\0\p{Cs}]/u.test(testSource)) throw new Error('Expected UTF-8 text for the task and test.');
   const project = {
-    paths: plan.paths, verify, sandbox: { network: false },
-    review: { quorum: 1, ownerMayApprove: false },
+    paths: plan.paths, verify, sandbox: { network: false }, review,
   };
   const dir = '.swarm/projects/core/';
   return {
@@ -50,8 +52,8 @@ export function adoptionKit(preview, plan) {
       'Reproduce the project checks offline and confirm the protected test catches the current bug.',
       'Confirm the reviewer agrees to the published response target.',
       'If the repository has no Swarm protocol reference, include this line in README.md and AGENTS.md in the setup PR. ' + startHere,
-      'Add the pinned CI verification described in Swarm’s docs/ADOPTING.md.',
-      'Check branch protections, including the required verify check and merge commits.',
+      'Add the pinned CI verification and the review gate described in Swarm’s docs/ADOPTING.md.',
+      'Check branch protections, including the required verify check and merge commits. Require swarm-review only once its workflows are on the default branch.',
       'Review the full diff in one setup PR with the task still in draft.',
       'Only after review, set the task status to ready, run swarm lint and review the final change.',
       'After merging, run swarm sync --repo ' + repo + '.',
@@ -62,6 +64,7 @@ export function adoptionKit(preview, plan) {
 
 // Runs Swarm at a commit the maintainer can read. Rules and tasks come from the base commit.
 // npx starts outside the pull request's checkout, so a submitted .npmrc cannot configure the verifier.
+// Node 24, here and in the review policy: the npm that ships with Node 22 cannot run a GitHub package pinned to a full commit.
 const verifyWorkflow = pin => `name: swarm-verify
 
 on:
@@ -88,13 +91,112 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Verify pull request
         env:
           PR_TITLE: \${{ github.event.pull_request.title }}
           BASE_SHA: \${{ github.event.pull_request.base.sha }}
+          # The pinned commit runs, never a newer Swarm release found on the runner.
+          SWARM_NO_AUTO_UPDATE: '1'
         # The runner is a throwaway VM, which is the sandbox here.
         run: npx -y github:serg1210/swarm#${pin} ci --cwd pr --base "$BASE_SHA" --title "$PR_TITLE" --unsafe-no-sandbox
+`;
+
+// Tells the policy below that a pull request or a review changed. It holds no permission, and a
+// fork's copy of it can run nothing that matters: the policy reads the evidence from GitHub itself.
+const reviewEventWorkflow = `name: swarm-review-event
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, closed]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Refresh the default branch review policy"
+`;
+
+// Publishes the swarm-review status. The review rules come from the manifests checked out from the
+// default branch, never from a pull request. Comments and pull request events run that branch's copy
+// of this file; a push or a manual run on another branch runs that branch's copy, which takes write
+// access to the repository: the limit docs/REVIEW.md names.
+const reviewWorkflow = pin => `name: swarm-review-policy
+
+# Never check out a pull request, download artifacts, or run contributor input in this workflow.
+on:
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_run:
+    workflows: [swarm-review-event]
+    types: [completed]
+  push:
+    paths:
+      - '.github/workflows/swarm-review*.yml'
+      - '.swarm/projects/*/project.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  select:
+    if: >-
+      (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
+      (github.event_name != 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      numbers: \${{ steps.targets.outputs.numbers }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: targets
+        env:
+          GH_TOKEN: \${{ github.token }}
+          # The pinned commit runs, never a newer Swarm release found on the runner.
+          SWARM_NO_AUTO_UPDATE: '1'
+        run: npx -y github:serg1210/swarm#${pin} review-status targets
+
+  evaluate:
+    needs: select
+    if: needs.select.outputs.numbers != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        number: \${{ fromJSON(needs.select.outputs.numbers) }}
+    concurrency:
+      group: swarm-review-pr-\${{ matrix.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/\${{ github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Evaluate current approvals
+        env:
+          GH_TOKEN: \${{ github.token }}
+          NUMBER: \${{ matrix.number }}
+          # The pinned commit runs, never a newer Swarm release found on the runner.
+          SWARM_NO_AUTO_UPDATE: '1'
+        run: npx -y github:serg1210/swarm#${pin} review-status "$NUMBER" --cwd base
 `;
 
 const oid = x => typeof x === 'string' && /^[a-f0-9]{40}$/.test(x);
@@ -113,8 +215,7 @@ export function setupPull(preview, pin) {
   if (!Array.isArray(checks) || !checks.length) throw new Error('No test command found. Add one before setting up Swarm.');
   const dir = '.swarm/projects/core/';
   const project = {
-    name: repo.split('/')[1], verify: checks, sandbox: { network: false },
-    review: { quorum: 1, ownerMayApprove: false },
+    name: repo.split('/')[1], verify: checks, sandbox: { network: false }, review,
   };
   const files = { [dir + 'project.json']: JSON.stringify(project, null, 2) + '\n' };
   const issues = [];
@@ -125,8 +226,9 @@ export function setupPull(preview, pin) {
     issues.push('#' + source.number);
   }
   const branch = 'swarm-setup'; // no slash: GitHub's new-file link takes the branch from the path
-  const addCheck = 'https://github.com/' + repo + '/new/' + branch + '?' +
-    new URLSearchParams({ filename: '.github/workflows/swarm-verify.yml', value: verifyWorkflow(pin) });
+  const add = (name, value) => 'https://github.com/' + repo + '/new/' + branch + '?' +
+    new URLSearchParams({ filename: '.github/workflows/' + name, value });
+  const addCheck = add('swarm-verify.yml', verifyWorkflow(pin));
   // Only numbers and fixed text go into the description: issue titles are someone else's words.
   const body = [
     'This adds a [Swarm](https://github.com/serg1210/swarm) project so volunteers can spend spare AI quota on tasks you publish. Nothing is offered to anyone until you mark a task `ready`.',
@@ -135,6 +237,7 @@ export function setupPull(preview, pin) {
     issues.length ? '- [ ] Finish the draft tasks for ' + issues.join(', ') + ': write the goal and acceptance, list the editable `paths`, add a test next to the task, then set `status: ready`. Delete any you do not want.'
       : '- [ ] Add a first task with `npx github:serg1210/swarm new-task --title "..."`. None was drafted because no open, unassigned issue carries `good first issue` or `help wanted`.',
     '- [ ] [Add the pinned check to this pull request](' + addCheck + '), then require the `verify` check and allow merge commits in the branch rules.',
+    '- [ ] Add the review gate to this pull request: [its policy](' + add('swarm-review.yml', reviewWorkflow(pin)) + ') and [its trigger](' + add('swarm-review-event.yml', reviewEventWorkflow) + '). It publishes a `swarm-review` check that passes once a pull request has the approvals `review` in `project.json` asks for. As written, a pull request of yours needs another collaborator, and a change to CI or to `project.json` needs two approvals. If you maintain a personal repository alone, set `ownerMayApprove` and `ownerAgentReview` first: see [who can approve](https://github.com/serg1210/swarm/blob/main/docs/REVIEW.md). In an organisation’s repository no account is the owner, so those two settings change nothing and every pull request needs another collaborator. Require `swarm-review` in the branch rules only after this pull request is merged, because the gate runs from the default branch.',
     '- [ ] Tell contributors: add this line to README.md and AGENTS.md. ' + startHere,
     '- [ ] After merging, run `npx github:serg1210/swarm sync --repo ' + repo + '` to open the issues that workers claim on.',
     '- [ ] To appear on the Swarm page, [propose the listing](https://serg1210.github.io/swarm/?' + new URLSearchParams({ project: repo }) + ').',
@@ -145,7 +248,7 @@ export function setupPull(preview, pin) {
 }
 
 /** `api(method, endpoint, body)` is one GitHub REST call made with the maintainer's own login. */
-export async function openSetupPull({ repo, repositoryId, base, branch, title, body, files }, api) {
+export async function openSetupPull({ repo, repositoryId, base, branch, title, body, files }, api, pause = 2000) {
   const at = 'repos/' + repo;
   const meta = await api('GET', at);
   if (meta.id !== repositoryId) throw new Error('The repository changed since the preview. Run swarm adopt again.');
@@ -158,10 +261,18 @@ export async function openSetupPull({ repo, repositoryId, base, branch, title, b
   try {
     return (await api('POST', at + '/pulls', { title, body, head: branch, base: meta.default_branch, draft: true })).html_url;
   } catch (error) {
-    // The call can fail after GitHub opened the pull request: look before removing its branch.
-    const open = await api('GET', at + '/pulls?state=open&head=' + repo.split('/')[0] + ':' + branch).catch(() => null);
-    if (open?.[0]?.html_url) return open[0].html_url;
-    if (!Array.isArray(open)) throw new Error('Could not open the pull request, or confirm that none was opened. Check ' + repo + ' for a ' + branch + ' branch before retrying.');
+    // The call can fail after GitHub opened the pull request: look before removing its branch,
+    // and look twice, because the list can trail a pull request opened a moment ago.
+    for (const wait of [0, pause]) {
+      await new Promise(done => setTimeout(done, wait));
+      const open = await api('GET', at + '/pulls?state=open&head=' + repo.split('/')[0] + ':' + branch).catch(() => null);
+      if (!Array.isArray(open)) {
+        throw new Error('Could not open the pull request (' + error.message + '), or confirm that none was opened. Check ' +
+          repo + ' for a ' + branch + ' branch before retrying.', { cause: error });
+      }
+      const mine = open.find(pull => pull?.head?.sha === made.sha && typeof pull.html_url === 'string'); // the commit made above
+      if (mine) return mine.html_url;
+    }
     await api('DELETE', at + '/git/refs/heads/' + branch).catch(() => {}); // the branch made above, so a retry starts clean
     throw error;
   }

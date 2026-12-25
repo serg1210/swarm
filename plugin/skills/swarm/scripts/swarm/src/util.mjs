@@ -1,5 +1,5 @@
 // Small shared helpers. No dependencies beyond the Node standard library.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -63,6 +63,18 @@ export function writeJson(file, value) {
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 }
 
+// Every process that `pid` started, directly or through its children. pgrep, because `ps` cannot
+// run inside the macOS sandbox, where this repository's own tests run when a volunteer verifies them.
+// shortcut: a process whose parent already exited is not found; give run() its own process group if that matters.
+function descendants(pid) {
+  const found = [pid];
+  for (let i = 0; i < found.length && found.length < 500; i++) {
+    const children = String(spawnSync('pgrep', ['-P', String(found[i])], { timeout: 2000 }).stdout || '');
+    found.push(...children.split('\n').map(Number).filter((child) => child > 1));
+  }
+  return found.slice(1);
+}
+
 /**
  * Run a command without a shell. Resolves with { code, stdout, stderr, timedOut }.
  * Never rejects on a non-zero exit; callers decide what a failure means.
@@ -76,8 +88,10 @@ export function run(cmd, args = [], opts = {}) {
     let stderr = '';
     let timedOut = false;
     const cap = (buf, chunk) => (buf.length < maxBuffer ? buf + chunk : buf);
+    let late = ''; // the end of output that went over the limit: a test run's summary comes last
     child.stdout.on('data', (d) => {
       const s = d.toString();
+      if (stdout.length >= maxBuffer) late = (late + s).slice(-256 * 1024);
       stdout = cap(stdout, s);
       if (onStdout) onStdout(s, child);
     });
@@ -92,7 +106,13 @@ export function run(cmd, args = [], opts = {}) {
     const timer = timeoutMs
       ? setTimeout(() => {
           timedOut = true;
+          // The command's own children go too: left running, they hold its output open and this never returns.
+          // Only while it runs: once it has exited, its number may belong to another program.
+          const started = child.exitCode === null && child.signalCode === null ? descendants(child.pid) : [];
           child.kill('SIGKILL');
+          for (const pid of started) try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+          // One that outlived its parent is not found above. Stop reading, so the limit still ends the wait.
+          setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 1000).unref();
         }, timeoutMs)
       : null;
     child.on('error', (err) => {
@@ -104,7 +124,7 @@ export function run(cmd, args = [], opts = {}) {
       if (timer) clearTimeout(timer);
       // Even a zero exit cannot confirm success if we failed to send the input.
       if (inputError && code === 0 && !timedOut) return reject(new Error(`Could not send input to ${cmd}: ${inputError.message}`));
-      resolve({ code: code ?? 1, stdout, stderr, timedOut });
+      resolve({ code: code ?? 1, stdout: late ? stdout + '\n[output over the limit was cut here]\n' + late : stdout, stderr, timedOut });
     });
     if (input !== undefined) child.stdin.write(input);
     child.stdin.end();
