@@ -235,7 +235,7 @@ export function setupPull(preview, pin, { solo = false } = {}) {
     new URLSearchParams({ filename: '.github/workflows/' + name, value });
   const workflows = { 'swarm-verify.yml': verifyWorkflow(pin), 'swarm-review.yml': reviewWorkflow(pin), 'swarm-review-event.yml': reviewEventWorkflow };
   const who = solo
-    ? 'You own this repository, so your own approval counts (`ownerMayApprove`): comment `Swarm approve <full commit id>` on a pull request. A change to CI or to `project.json` also needs an agent review that you record (`ownerAgentReview`). Turn both off when a second maintainer joins: see [who can approve](https://github.com/serg1210/swarm/blob/main/docs/REVIEW.md).'
+    ? 'You own this repository, so your own approval counts (`ownerMayApprove`): comment `Swarm approve <full commit id>` on a pull request. On your own pull request, a change to CI or to `project.json` also needs an agent review that you record (`ownerAgentReview`); on someone else’s it needs two approvals. Turn both off when a second maintainer joins: see [who can approve](https://github.com/serg1210/swarm/blob/main/docs/REVIEW.md).'
     : 'As written, a pull request needs the approval of a collaborator other than its author, and a change to CI or to `project.json` needs two. In an organisation’s repository no account is the owner, so `ownerMayApprove` and `ownerAgentReview` change nothing for this check. See [who can approve](https://github.com/serg1210/swarm/blob/main/docs/REVIEW.md).';
   const gate = ' The `swarm-review` check passes once a pull request has the approvals `review` in `project.json` asks for. ' + who;
   const requireStep = '- [ ] After merging, run `npx github:serg1210/swarm adopt ' + repo + ' --require-checks`. It makes `verify` and `swarm-review` required on the default branch. Not before: the review gate runs from the default branch.';
@@ -261,7 +261,9 @@ export function setupPull(preview, pin, { solo = false } = {}) {
 }
 
 /** `api(method, endpoint, body)` is one GitHub REST call made with the maintainer's own login. */
-export async function openSetupPull({ repo, repositoryId, base, branch, title, body, bodyCommitted, files, workflows = {} }, api, pause = 2000) {
+export async function openSetupPull(kit, api, pause = 2000) {
+  const { repo, repositoryId, base, branch, title, bodyCommitted, files, workflows = {} } = kit;
+  let { body } = kit;
   const at = 'repos/' + repo;
   const meta = await api('GET', at);
   if (meta.id !== repositoryId) throw new Error('The repository changed since the preview. Run swarm adopt again.');
@@ -270,6 +272,7 @@ export async function openSetupPull({ repo, repositoryId, base, branch, title, b
     tree: Object.entries(set).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) });
   // GitHub refuses a tree with workflow files from a login without the workflow scope. Then the checklist links them.
   let tree = Object.keys(workflows).length ? await plant({ ...files, ...workflows }).catch(() => null) : null;
+  kit.committed = Boolean(tree); // tells the caller which files the pull request holds
   if (tree) body = bodyCommitted;
   else tree = await plant(files);
   const made = await api('POST', at + '/git/commits', { message: title, tree: tree.sha, parents: [base] });
@@ -310,12 +313,38 @@ export async function requireChecks(repo, api) {
   if (!meta?.permissions?.admin) throw new Error('Requiring checks takes GitHub ADMIN access to the repository.');
   const ref = '?ref=' + encodeURIComponent(meta.default_branch);
   const has = path => api('GET', at + '/contents/' + path + ref).then(Boolean, () => false);
-  for (const path of ['.swarm/projects', '.github/workflows/swarm-verify.yml', '.github/workflows/swarm-review.yml', '.github/workflows/swarm-review-event.yml']) {
-    if (!await has(path)) throw new Error(path + ' is not on ' + meta.default_branch + ' yet. Merge the setup pull request first.');
+  const absent = path => new Error(path + ' is not on ' + meta.default_branch + ' yet. Merge the setup pull request first.');
+  for (const path of ['.github/workflows/swarm-verify.yml', '.github/workflows/swarm-review.yml', '.github/workflows/swarm-review-event.yml']) {
+    if (!await has(path)) throw absent(path);
   }
-  const rules = await api('GET', at + '/rulesets');
-  const mine = (Array.isArray(rules) ? rules : []).find(r => r.name === RULE);
-  if (mine) return { id: mine.id, created: false, mergeCommits: meta.allow_merge_commit !== false };
+  // An empty projects folder is not a project: the gate would have no policy to read.
+  const dirs = await api('GET', at + '/contents/.swarm/projects' + ref).catch(() => []);
+  let project = false;
+  for (const dir of Array.isArray(dirs) ? dirs : []) {
+    if (dir?.type === 'dir' && await has('.swarm/projects/' + encodeURIComponent(dir.name) + '/project.json')) { project = true; break; }
+  }
+  if (!project) throw absent('.swarm/projects/<id>/project.json');
+  // Only a definite "off" refuses: a login that cannot read this setting is not proof of anything.
+  if ((await api('GET', at + '/actions/permissions').catch(() => null))?.enabled === false) {
+    throw new Error('GitHub Actions is turned off for ' + repo + '. Turn it on first: workflows report the two checks, so no pull request could merge.');
+  }
+  let mine;
+  for (let page = 1; !mine; page++) {
+    const rules = await api('GET', at + '/rulesets?per_page=100&page=' + page);
+    mine = (Array.isArray(rules) ? rules : []).find(r => r.name === RULE);
+    if (!Array.isArray(rules) || rules.length < 100) break;
+  }
+  if (mine) {
+    // The list carries no rules. A rule that is off, or edited to stop requiring a check, is not "already there".
+    const full = await api('GET', at + '/rulesets/' + mine.id);
+    const required = (full?.rules || []).flatMap(r => r.type === 'required_status_checks' ? r.parameters?.required_status_checks || [] : []).map(c => c.context);
+    const wrong = full?.enforcement !== 'active' ? 'is not active' : ['verify', 'swarm-review'].find(c => !required.includes(c));
+    if (wrong) {
+      throw new Error('A ruleset named "' + RULE + '" exists but ' + (wrong === 'is not active' ? wrong : 'does not require `' + wrong + '`') +
+        '. Nothing was changed. Fix or delete it under Settings, Rules, then run this again.');
+    }
+    return { id: mine.id, created: false, mergeCommits: meta.allow_merge_commit !== false };
+  }
   const made = await api('POST', at + '/rulesets', {
     name: RULE, target: 'branch', enforcement: 'active', bypass_actors: [],
     conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },

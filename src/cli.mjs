@@ -174,8 +174,8 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
-    if (out._[0] === 'adopt' && (key in out || (key === 'json' && inline !== undefined))) {
-      throw new Error('Specify each adopt option once and use --json without a value.');
+    if (out._[0] === 'adopt' && (key in out || (['json', 'open-pr', 'require-checks'].includes(key) && inline !== undefined))) {
+      throw new Error('Specify each adopt option once and use --json, --open-pr and --require-checks without a value.');
     }
     if (out._[0] === 'import-issue' && key === 'save-draft') {
       if (inline !== undefined || Object.hasOwn(out, key)) throw new Error('Use --save-draft once without a value.');
@@ -1134,9 +1134,10 @@ const commands = {
       const solo = owner?.type === 'User' && owner.id === (await api('GET', 'user')).id;
       const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha, { solo });
       const url = await openSetupPull(kit, api);
-      if (args.json) return log(JSON.stringify({ url, files: Object.keys(kit.files), solo }, null, 2));
+      const added = Object.keys(kit.committed ? { ...kit.files, ...kit.workflows } : kit.files);
+      if (args.json) return log(JSON.stringify({ url, files: added, solo }, null, 2));
       ok('Draft setup pull request opened: ' + url);
-      return log('It adds ' + Object.keys(kit.files).length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
+      return log('It adds ' + added.length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
     }
     log(args.json ? JSON.stringify(preview, null, 2) : renderAdoption(preview));
   },
