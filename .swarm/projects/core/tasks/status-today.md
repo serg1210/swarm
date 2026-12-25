@@ -1,6 +1,6 @@
 ---
 title: Tell the host session what today's agent runs did and when the last one was
-outcome: swarm_status carries what today's agent runs produced and when an agent last ran or was blocked
+outcome: swarm_status carries what today's runs produced and the time of the last run on record
 feature: Observability
 size: S
 after: "day-line"
@@ -13,9 +13,10 @@ verify: ["node --test .swarm/projects/core/tasks/status-today.test.mjs"]
 but not what the day's runs produced, nor when an agent last ran. `core/day-line` turns the
 history into one line. Put that line and the time of the last recorded run into the status.
 
-The history has a line for a run that started an agent or was blocked from starting one. A run
-that ends earlier (no quota about to expire, no open task) leaves none, so `lastRunAt` is not the
-time the schedule last fired, and an old value does not prove that the schedule stopped.
+The history has a line for a task an agent worked on, a planning run and a run that was blocked
+from starting. A run that ends earlier (no quota about to expire, no open task) and a review
+leave none, so `lastRunAt` is not the time the schedule last fired, and an old value does not
+prove that the schedule stopped.
 
 ## Acceptance
 
@@ -25,6 +26,6 @@ time the schedule last fired, and an old value does not prove that the schedule 
   - `lastRunAt`: the `ts` of the last entry whose `ts` parses as a date, as written in the file,
     or `null` when there is none.
 - Both fields are present on every call, also with an empty or missing history
-  (`today: "Today: no agent run."`, `lastRunAt: null`).
+  (`today: "Today: no run on record."`, `lastRunAt: null`).
 - Nothing else in the result changes, and no new request or command is started to compute them.
 - Add unit tests under `test/`.

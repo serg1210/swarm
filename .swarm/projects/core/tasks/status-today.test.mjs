@@ -26,9 +26,9 @@ function status(home, rows) {
   return JSON.parse(result.content[0].text);
 }
 
-test('with no history the status says no agent ran', () => {
+test('with no history the status says nothing is on record', () => {
   const out = status('fresh');
-  assert.deepEqual([out.today, out.lastRunAt], ['Today: no agent run.', null]);
+  assert.deepEqual([out.today, out.lastRunAt], ['Today: no run on record.', null]);
   assert.ok(Object.hasOwn(out, 'lastRunAt'), 'lastRunAt is present even when it is null');
 });
 
@@ -49,5 +49,5 @@ test('a blocked day names the fix, and an old last run is reported with its time
   assert.equal(blocked.lastRunProblem.error, 'signed out'); // what was there before is still there
   // The last line that carries a time counts; lines without one, or unreadable ones, do not.
   const old = status('stopped', [{ ts: '2026-12-16T08:00:00.000Z', status: 'submitted', runner: 'claude' }, { status: 'failed' }, { ts: 'soon', status: 'failed' }, 'not json']);
-  assert.deepEqual([old.today, old.lastRunAt], ['Today: no agent run.', '2026-12-16T08:00:00.000Z']);
+  assert.deepEqual([old.today, old.lastRunAt], ['Today: no run on record.', '2026-12-16T08:00:00.000Z']);
 });

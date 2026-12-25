@@ -10,13 +10,14 @@ verify: ["node --test .swarm/projects/core/tasks/day-line.test.mjs"]
 
 A scheduled run reports once and is gone. `swarm history` lists totals since the first run, so a
 volunteer cannot tell what today's quota bought, and a day on which every run was blocked looks
-like a day on which nothing was tried. `~/.swarm/history.jsonl` holds a line for every task run,
-every planning run (`proposed`, `found`) and every run whose agent could not start
+like a day on which nothing was tried. `~/.swarm/history.jsonl` holds a line for each task an agent worked
+on, each planning run (`proposed`, `found`) and each run whose agent could not start
 (`setup: true`). Turn the last 24 hours of it into one line.
 
-A run that ends before an agent is asked leaves no line: no quota about to expire, no open task,
-or nothing that could be submitted. So a day with no line is a day on which no agent ran. It does
-not show whether the schedule fired, and the line must not say that it did not.
+Other runs leave no line: one that ends before an agent is asked (no quota about to expire, no
+open task, nothing that could be submitted), a review of someone else's submission, a dry run.
+So a day with no line is a day with nothing on record. It does not show whether the schedule
+fired or whether an agent reviewed something, and the line must not say that nothing ran.
 
 ## Acceptance
 
@@ -25,7 +26,7 @@ not show whether the schedule fired, and the line must not say that it did not.
   `fixes` maps a runner's name to its sign-in command.
 - Only entries of the last 24 hours count: `ts` parses as a date, is later than `now` minus 24
   hours, and is not later than `now`. Everything below is about those entries.
-- With none, the line is `Today: no agent run.`
+- With none, the line is `Today: no run on record.`
 - Counts: `submitted` is entries with status `submitted`; `proposed` is entries with status
   `proposed` or `found`; `failed` is entries with status `failed` whose `setup` is not `true`.
   The cost is what `summarizeHistory` gives as `costUsd` for those entries, written as `$` and
@@ -46,4 +47,5 @@ not show whether the schedule fired, and the line must not say that it did not.
 ## Not in this task
 
 Work that was verified and is held until it can be submitted (`held`) is not named in the line.
-Its cost is counted.
+Its cost is counted. Reviews and dry runs are not in the history, so neither they nor their cost
+are in the line.

@@ -37,9 +37,9 @@ test('work of the last 24 hours is counted, with what it cost', () => {
   assert.equal(line([entry(3, 'found', 0)]), 'Today: 1 proposed, $0.00');
 });
 
-test('a day with no agent run says so', () => {
-  assert.equal(line([]), 'Today: no agent run.');
-  assert.equal(line([entry(25, 'submitted', 1), entry(-0.01, 'submitted', 1)]), 'Today: no agent run.');
+test('a day with nothing on record says so', () => {
+  assert.equal(line([]), 'Today: no run on record.');
+  assert.equal(line([entry(25, 'submitted', 1), entry(-0.01, 'submitted', 1)]), 'Today: no run on record.');
 });
 
 test('a day that produced nothing says why', () => {
@@ -67,7 +67,7 @@ test('swarm history --today prints the line and nothing else', () => {
       assert.equal(r.status, 0, r.stderr);
       return r.stdout;
     };
-    assert.equal(today('empty'), 'Today: no agent run.\n');
+    assert.equal(today('empty'), 'Today: no run on record.\n');
     const now = new Date().toISOString();
     assert.equal(today('blocked', [{ ts: now, status: 'failed', runner: 'claude', error: 'signed out', setup: true }]), 'Today: nothing. The agent could not start: claude is signed out. Fix: claude auth login\n');
     assert.equal(today('worked', [{ ts: now, status: 'submitted', runner: 'codex', usage: { costUsd: 0.4 } }, { ts: now, status: 'proposed', runner: 'codex', usage: { costUsd: 0.02 } }]), 'Today: 1 submitted, 1 proposed, $0.42\n');
