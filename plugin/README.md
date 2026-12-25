@@ -23,7 +23,8 @@ In the Claude desktop app or claude.ai: Customize > Plugins > Add > Add marketpl
    a pull request under your GitHub account. Say "donate quota with Swarm" to run one now.
 4. To move faster while you watch, ask for several: "do four Swarm tasks in parallel". Claude then
    plans a wave of tasks that share no file and gives each to one worker, four at a time unless
-   you name a number, six at most. A scheduled run always does one task.
+   you name a number, six at most. Claude also offers this when you say you want the project to
+   move faster, and starts nothing until you pick it. A scheduled run always does one task.
 
 The skill carries its own copy of the Swarm CLI, so it works in Claude Code on your computer and
 in Claude Code cloud sessions and scheduled tasks. The plugin also adds a local connector, which

@@ -180,8 +180,34 @@ the user to `references/setup.md` for where it does run.
 One task per run is the default, and the only way on a scheduled, unattended or boost run. Work
 on several tasks side by side only when all of this holds: the run is interactive, the user
 asked for more than one task or for speed ("do five", "in parallel", "as many as you can"), and
-this session can run shell commands. Never do it on your own initiative. With the connector
-alone, tasks go one after another: `swarm_donate` with `max_tasks` up to 5.
+this session can run shell commands. Never start it on your own initiative. You may offer it,
+as described next. With the connector alone, tasks go one after another: `swarm_donate` with
+`max_tasks` up to 5.
+
+### Offer it when the user wants the project to move faster
+
+Leftover runs spend quota that would otherwise be lost, one task at a time. Sometimes the user
+wants something else: the project itself to move faster. Take that as their aim when they say
+so ("speed this up", "finish this milestone", "get as much done as you can"), when they ask to
+keep going after a task, or when they ask about a boost. On an interactive run, once per
+conversation and before the next task starts:
+
+1. Run `SWARM lanes --repo owner/repo --project id --json`. It claims nothing.
+2. With two or more lanes that are not marked `resume`, ask one question: "One at a time, or
+   several at once?" Say how many could start now and that each is a full run on their quota.
+   Offer **Several at once** and **One at a time**. A wave starts only on that answer.
+3. With no such lane because submissions wait for review, say that writing more would ship
+   nothing sooner, and offer what would: **Review a change**, and for someone who maintains the
+   project **Merge what is waiting** (**Maintain a project**).
+4. Otherwise, or when this copy of Swarm has no `lanes` command, do one task and do not bring
+   it up.
+
+With the connector alone, offer several in a row instead. A boost and a wave do not combine: a
+boost spends its amount one task after another. So when the user is choosing a boost, say once
+that several at once is the other way to go faster. Never offer any of this on a scheduled or
+unattended run.
+
+### Run a wave
 
 You are the coordinator. You plan, start the workers and report. You edit no task yourself.
 
@@ -294,6 +320,7 @@ For a blocked merge use the specific check state or say the merge could not be c
 
 When the user wants to continue, use the fresh `after` choices from the finished job or
 refresh the briefing. Show the full task `detail` with “Do one more”. Offer Stop.
+If they want the project to move faster, not one more task, follow **Several tasks at once**.
 Only take the chosen action. For review or discovery follow **Help when the queue is empty**.
 For a boost follow the confirmation steps above. For an invite use `swarm_invite`, ask
 permission before reading any source, and never send a message without word-for-word approval.
