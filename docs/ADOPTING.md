@@ -298,8 +298,8 @@ To hear when a merged submission breaks the default branch, also copy
 pushes a branch that reverts it and opens an issue with a link that opens the pull request.
 Merging that pull request removes the receipt, so the task is offered again. A merge onto a branch
 that was already failing is left alone. As with `swarm-verify`, replace `node before/bin/swarm.mjs`
-with `npx -y github:serg1210/swarm#<commit>` in your repository and drop the worktree line above
-it. You can run `swarm recover` in a checkout yourself; it exits with code 3 when the last merge is
+with `npx -y github:serg1210/swarm#<commit>` in your repository, on Node 24 or newer, and drop the
+worktree line above it. You can run `swarm recover` in a checkout yourself; it exits with code 3 when the last merge is
 to blame.
 
 To make the `review` rules in your manifest a merge requirement, add the review gate: the two
@@ -313,9 +313,11 @@ reviewer and how an approval is recorded.
 
 The manifest from `swarm adopt` asks for one approval, and for two on `.github/**` and on
 `.swarm/projects/*/project.json`, the files that decide how everything else is judged. With
-`ownerMayApprove` off, your own pull requests need another collaborator. If you maintain alone,
-set `ownerMayApprove` and `ownerAgentReview` before you require the check, or your own changes
-cannot pass it.
+`ownerMayApprove` off, your own pull requests need another collaborator. If you maintain a personal
+repository alone, set `ownerMayApprove` and `ownerAgentReview` before you require the check, or your
+own changes cannot pass it. Those two settings apply to the account that owns the repository. In an
+organisation's repository no person is that account, so they change nothing there: every pull
+request needs a collaborator other than its author, and two for the files in the tier.
 
 In your branch protection settings for the default branch:
 
