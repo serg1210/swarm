@@ -14,13 +14,15 @@ export function policyFor(files, projects) {
   const ids = Object.keys(projects);
   // A file is judged by the projects whose paths or receipts it is under. A file under none of them
   // (CI, the root manifest) is judged by `core`, the project `swarm adopt` creates, or by every
-  // project where there is no core: the strictest reading. A project that names no paths covers the
-  // whole repository, so it judges every file as well, and never in place of core.
+  // project where there is no core: the strictest reading. A project that names no paths, or whose
+  // paths are not a list of globs, covers the whole repository: it judges every file as well, never in
+  // place of core. A bad manifest on the default branch must not stop every pull request, its fix included.
   const rest = Object.hasOwn(projects, 'core') ? ['core'] : ids;
-  const whole = ids.filter(id => projects[id].paths == null);
+  const globs = id => Array.isArray(projects[id].paths) && projects[id].paths.every(g => typeof g === 'string');
+  const whole = ids.filter(id => !globs(id));
   const judges = (p) => {
     const receipts = /^\.swarm\/receipts\/([^/]+)\//.exec(p)?.[1];
-    const own = receipts !== undefined && Object.hasOwn(projects, receipts) ? [receipts] : ids.filter(id => matchesAny(p, projects[id].paths ?? []));
+    const own = receipts !== undefined && Object.hasOwn(projects, receipts) ? [receipts] : ids.filter(id => globs(id) && matchesAny(p, projects[id].paths));
     return [...whole, ...(own.length ? own : rest)];
   };
   const judging = [...new Set(all.flatMap(judges))].map(id => projects[id]);
