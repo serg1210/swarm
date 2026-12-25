@@ -239,6 +239,11 @@ test('any repository: files are judged by the projects that own them, and unowne
   const whole = { core: { paths: ['src/**'], review: tier }, extra: { review: { quorum: 1 } } };
   assert.deepEqual(policyFor([{ filename: '.github/workflows/ci.yml' }], whole), { need: 2, allowOwner: false, ownerAgent: false });
   assert.equal(policyFor([{ filename: 'src/a.js' }], { core: { paths: ['src/**'] }, extra: { paths: null, review: { quorum: 3 } } }).need, 3);
+  // Paths that are not a list of globs do not stop the gate: that project judges every file.
+  for (const paths of ['src/**', {}, 7, ['src/**', 7], [null]]) {
+    assert.deepEqual(policyFor([{ filename: 'docs/a.md' }], { core: { paths: ['docs/**'], review: tier }, bad: { paths, review: { quorum: 3 } } }),
+      { need: 3, allowOwner: false, ownerAgent: false });
+  }
 });
 
 test('the job that writes statuses loads only code that needs two approvals', async () => {
@@ -246,15 +251,22 @@ test('the job that writes statuses loads only code that needs two approvals', as
   const root = new URL('..', import.meta.url).pathname;
   const core = JSON.parse(fs.readFileSync(path.join(root, '.swarm/projects/core/project.json'), 'utf8'));
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/swarm-review.yml'), 'utf8');
-  const runs = workflow.split('\n').filter(line => /^\s+run: /.test(line)).map(line => line.trim());
-  assert.deepEqual(runs, ['run: node src/review-status.mjs targets', 'run: node src/review-status.mjs "$NUMBER"']);
+  // Everything the workflow executes: two checkouts of the default branch and the gate's own file.
+  const steps = workflow.split('\n').map(line => /^\s*(?:- )?((?:run|uses|shell):.*)$/.exec(line)?.[1].trim()).filter(Boolean);
+  assert.deepEqual(steps, ['uses: actions/checkout@v4', 'run: node src/review-status.mjs targets',
+    'uses: actions/checkout@v4', 'run: node src/review-status.mjs "$NUMBER"']);
   const loaded = new Set();
   const load = (file) => {
     if (loaded.has(file)) return;
     loaded.add(file);
     const source = fs.readFileSync(path.join(root, file), 'utf8');
-    assert.doesNotMatch(source, /\bimport\s*\(/, file + ' must not import at run time');
-    for (const [, spec] of source.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]/gm)) {
+    // Only plain import statements at the start of a line are followed, so nothing else may load code:
+    // every `import` in the file must be one of them, and there is no require.
+    const imports = [...source.matchAll(/^import\s+(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)];
+    const reexports = [...source.matchAll(/^export\s+[^'"]*?\sfrom\s+['"]([^'"]+)['"]/gm)];
+    assert.equal((source.match(/\bimport\b(?!\.meta\b)/g) || []).length, imports.length, file + ' loads code in a way this test cannot follow');
+    assert.doesNotMatch(source, /\brequire\s*\(|createRequire|node:module|node:vm|node:worker_threads/, file + ' loads code in a way this test cannot follow');
+    for (const [, spec] of [...imports, ...reexports]) {
       if (spec.startsWith('.')) load(path.posix.join(path.posix.dirname(file), spec));
       else assert.match(spec, /^node:/, file + ' imports ' + spec);
     }
@@ -273,6 +285,13 @@ test('the narrow entry runs the gate without the CLI', async () => {
   });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(fs.readFileSync(path.join(dir, 'out'), 'utf8'), 'numbers=[8]\n');
+  // Started through a symlink it still runs, and does not exit 0 having done nothing.
+  fs.symlinkSync(new URL('..', import.meta.url).pathname, path.join(dir, 'link'));
+  const linked = spawnSync(process.execPath, [path.join(dir, 'link', 'src', 'review-status.mjs'), 'targets'], {
+    encoding: 'utf8', env: { ...process.env, GITHUB_EVENT_PATH: path.join(dir, 'event.json'), GITHUB_OUTPUT: path.join(dir, 'out2') },
+  });
+  assert.equal(linked.status, 0, linked.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, 'out2'), 'utf8'), 'numbers=[8]\n');
 });
 
 test('any repository: the gate follows the default branch and reads its rules from the checkout it is given', async () => {
