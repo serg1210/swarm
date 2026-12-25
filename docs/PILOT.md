@@ -147,10 +147,25 @@ describe what you tried and where you stopped. Leave out private data and raw lo
 
 **Before inviting people**
 
+Check how much work is open right before you send invitations. Install the command first with
+`npm install -g github:serg1210/swarm`, then run
+
+```sh
+swarm supply --json
+swarm pilot --repo serg1210/swarm --project core
+```
+
+The first command counts the small open tasks across all listed projects. `count` leaves out any
+repository named under `unreachable`. The second prepares up to five previews, each for a
+different task in this project. Give each person a different one.
+
+The plan reserves nothing. Anyone can claim a task after you run it, so run it again if a preview
+stops working. When fewer than five previews are available, wait for tasks to open up or
+[replenish the queue](EMPTY-QUEUE-INTAKE.md) before inviting a full group.
+
 - Do not add testers as collaborators on the repository. Without push access they exercise the
   fork path, which is the point. One tester with push access is enough as a comparison.
-- Five to eight people is the useful size: nine tasks are open, and each run takes one until it
-  merges.
+- Five people is one full group. Each run takes one task until it merges.
 - Decide who tries the cloud run. One or two people is enough.
 
 **While it runs**
