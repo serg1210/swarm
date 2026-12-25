@@ -1,6 +1,6 @@
 ---
 title: Say in one line what your runs did in the last day
-outcome: A volunteer reads one line and knows what their quota did today, or why it did nothing
+outcome: A volunteer reads one line and knows what their agent runs produced today, or what blocked them
 feature: Observability
 size: S
 paths: ["src/history.mjs", "src/cli.mjs", "test/**"]
@@ -10,9 +10,13 @@ verify: ["node --test .swarm/projects/core/tasks/day-line.test.mjs"]
 
 A scheduled run reports once and is gone. `swarm history` lists totals since the first run, so a
 volunteer cannot tell what today's quota bought, and a day on which every run was blocked looks
-like a day with no run at all. `~/.swarm/history.jsonl` already holds what is needed: task runs,
-planning runs (`proposed`, `found`) and runs whose agent could not start (`setup: true`). Turn the
-last 24 hours of it into one line.
+like a day on which nothing was tried. `~/.swarm/history.jsonl` holds a line for every task run,
+every planning run (`proposed`, `found`) and every run whose agent could not start
+(`setup: true`). Turn the last 24 hours of it into one line.
+
+A run that ends before an agent is asked leaves no line: no quota about to expire, no open task,
+or nothing that could be submitted. So a day with no line is a day on which no agent ran. It does
+not show whether the schedule fired, and the line must not say that it did not.
 
 ## Acceptance
 
@@ -21,10 +25,11 @@ last 24 hours of it into one line.
   `fixes` maps a runner's name to its sign-in command.
 - Only entries of the last 24 hours count: `ts` parses as a date, is later than `now` minus 24
   hours, and is not later than `now`. Everything below is about those entries.
-- With none, the line is `Today: no run.`
+- With none, the line is `Today: no agent run.`
 - Counts: `submitted` is entries with status `submitted`; `proposed` is entries with status
   `proposed` or `found`; `failed` is entries with status `failed` whose `setup` is not `true`.
-  The cost is the sum of every finite `usage.costUsd`, written as `$` and two decimals.
+  The cost is what `summarizeHistory` gives as `costUsd` for those entries, written as `$` and
+  two decimals, so this line and `swarm history` never disagree about the same runs.
 - When `submitted + proposed` is above 0, the line is `Today: ` followed by the parts that
   apply, joined with `, `: `<n> submitted`, `<n> proposed`, `<n> failed` (each only when its
   count is above 0), then the cost. Example: `Today: 1 submitted, 1 proposed, $0.42`.
@@ -37,3 +42,8 @@ last 24 hours of it into one line.
   value. The command passes each runner's own `loginCommand` as `fixes`, and the help text of
   `swarm history` names `--today`.
 - Add unit tests under `test/`.
+
+## Not in this task
+
+Work that was verified and is held until it can be submitted (`held`) is not named in the line.
+Its cost is counted.

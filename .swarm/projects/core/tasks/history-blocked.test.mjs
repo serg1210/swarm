@@ -19,11 +19,12 @@ const rows = [
 test('runs that could not start are counted as blocked, not as failed', () => {
   assert.deepEqual(summarizeHistory(rows), {
     submitted: 1, failed: 2, blocked: 2, costUsd: 0.8,
-    byRunner: { claude: { submitted: 1, failed: 1, blocked: 2, costUsd: 0.5 }, codex: { submitted: 0, failed: 1, blocked: 0, costUsd: 0.3 } },
+    byRunner: { claude: { submitted: 1, failed: 1, blocked: 2, costUsd: 0.5 }, codex: { submitted: 0, failed: 1, costUsd: 0.3 } },
   });
-  assert.deepEqual(summarizeHistory([]), { submitted: 0, failed: 0, blocked: 0, costUsd: 0, byRunner: {} });
+  // With no blocked run the summary is what it always was: a delivered check pins that shape.
+  assert.deepEqual(summarizeHistory([]), { submitted: 0, failed: 0, costUsd: 0, byRunner: {} });
   // Only `setup: true` on a failed entry means blocked.
-  assert.equal(summarizeHistory([{ status: 'submitted', setup: true }, { status: 'failed', setup: 'yes' }]).blocked, 0);
+  assert.deepEqual(summarizeHistory([{ status: 'submitted', setup: true, runner: 'a' }, { status: 'failed', setup: 'yes', runner: 'a' }]), { submitted: 1, failed: 1, costUsd: 0, byRunner: { a: { submitted: 1, failed: 1, costUsd: 0 } } });
 });
 
 test('swarm history shows blocked runs as blocked', () => {
@@ -51,6 +52,7 @@ test('swarm history shows blocked runs as blocked', () => {
     assert.equal(plain[0], 'Donated: 1 submitted, 2 failed, $0.80 API-equivalent quota used.');
     assert.ok(plain.includes('  claude: 1 submitted, 1 failed, $0.50'), plain.join('\n'));
     assert.equal(JSON.parse(show('mixed', rows, '--json')).blocked, 2);
+    assert.equal(Object.hasOwn(JSON.parse(show('plain', rows.filter((r) => !r.setup), '--json')), 'blocked'), false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

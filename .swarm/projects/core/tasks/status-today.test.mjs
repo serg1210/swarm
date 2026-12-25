@@ -20,14 +20,15 @@ function status(home, rows) {
     env: { PATH: '/usr/bin:/bin', HOME: tmp, SWARM_HOME: path.join(tmp, home), SWARM_REPO: path.join(tmp, 'missing.git'), SWARM_UNSAFE_NO_SANDBOX: '1' },
     encoding: 'utf8',
   });
+  assert.ok(r.stdout.trim(), `the connector answered nothing: ${r.stderr}`);
   const { result } = JSON.parse(r.stdout.trim().split('\n').at(-1));
   assert.notEqual(result.isError, true, result.content[0].text);
   return JSON.parse(result.content[0].text);
 }
 
-test('with no history the status says no run happened', () => {
+test('with no history the status says no agent ran', () => {
   const out = status('fresh');
-  assert.deepEqual([out.today, out.lastRunAt], ['Today: no run.', null]);
+  assert.deepEqual([out.today, out.lastRunAt], ['Today: no agent run.', null]);
   assert.ok(Object.hasOwn(out, 'lastRunAt'), 'lastRunAt is present even when it is null');
 });
 
@@ -41,12 +42,12 @@ test('the status carries the day\'s line and the time of the last run', () => {
   assert.deepEqual([out.today, out.lastRunAt], ['Today: 1 submitted, 1 proposed, $0.42', now]);
 });
 
-test('a blocked day names the fix, and an old last run shows that the schedule stopped', () => {
+test('a blocked day names the fix, and an old last run is reported with its time', () => {
   const now = new Date().toISOString();
   const blocked = status('blocked', [{ ts: now, status: 'failed', runner: 'claude', error: 'signed out', setup: true }]);
   assert.equal(blocked.today, 'Today: nothing. The agent could not start: claude is signed out. Fix: claude auth login');
   assert.equal(blocked.lastRunProblem.error, 'signed out'); // what was there before is still there
   // The last line that carries a time counts; lines without one, or unreadable ones, do not.
   const old = status('stopped', [{ ts: '2026-12-16T08:00:00.000Z', status: 'submitted', runner: 'claude' }, { status: 'failed' }, { ts: 'soon', status: 'failed' }, 'not json']);
-  assert.deepEqual([old.today, old.lastRunAt], ['Today: no run.', '2026-12-16T08:00:00.000Z']);
+  assert.deepEqual([old.today, old.lastRunAt], ['Today: no agent run.', '2026-12-16T08:00:00.000Z']);
 });
