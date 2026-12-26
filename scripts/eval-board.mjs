@@ -12,7 +12,7 @@ const get=id=>{assert.ok(dom.has(id), 'no element '+id);return dom.get(id)};
 get('help-actions').querySelectorAll=()=>[get('device-check'),get('share-help')];
 Object.assign(globalThis,{addEventListener(){},window:{...fake()},location:{search:''},setInterval(){},document:{...fake(),createElement:fake,getElementById:get,activeElement:fake(),documentElement:{clientWidth:360,setAttribute(k,v){this[k]=v}}},matchMedia:()=>({matches:false})});
 // The project page and the suggestion dialog are rendered, so their controls are not in the static markup.
-for (const id of ['tab-Tasks','tab-Versions','tab-Contributors','project-name','work','join-status','idea','reason','idea-draft']) dom.set(id,fake());
+for (const id of ['tab-Tasks','tab-Overview','tab-Versions','tab-Contributors','project-name','work','join-status','idea','reason','idea-draft']) dom.set(id,fake());
 const pageEvents = new EventTarget();
 document.addEventListener = pageEvents.addEventListener.bind(pageEvents);
 location.href = 'https://serg1210.github.io/swarm/';
@@ -104,7 +104,7 @@ try {
   assert.match(get('stream').innerHTML, /issuecomment-98765/);
   assert.match(get('stream').innerHTML,/tester<\/a> is working on Pace<span class="sub">Claimed, agent claude starting/);
   assert.match(get('stream').innerHTML,/step 1 of 5/);
-  assert.match(get('project-rows').innerHTML,/>1 open task</);
+  assert.match(get('project-rows').innerHTML,/aria-label="1 open in Test">1</);
   assert.equal(launches,0);
   assert.equal(location.hash,'');
   assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);
@@ -116,7 +116,7 @@ try {
   boardTest.render();
   assert.match(get('project-page').innerHTML,/<h2 class="task-title">Try<\/h2>.*Agree and start this task.*Your computer checks that the task is open before it starts/s);
   assert.doesNotMatch(get('project-page').innerHTML,/data-task=/);
-  assert.match(get('project-rows').innerHTML,/>Checking tasks</);
+  assert.match(get('project-rows').innerHTML,/Checking tasks/);
   const timer = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...args) => ms === 60100 ? undefined : timer(fn,ms,...args);
   await Promise.all([boardTest.work(),boardTest.work()]);
@@ -148,18 +148,16 @@ try {
   // Dated events stay true when a read fails. What is open now is no longer claimed.
   assert.match(get('feed').innerHTML, /pull\/145/);
   assert.match(get('stream').innerHTML, /Codex, testing/);
-  assert.match(get('project-rows').innerHTML, />Checking tasks</);
+  assert.match(get('project-rows').innerHTML, /Checking tasks/);
   samples.pulls.failed = false;
   samples.comments.at -= 130000;
   render();
   assert.doesNotMatch(get('stream').innerHTML,/data-line=|Codex, testing|Running check: unit-tests/);
-  assert.equal(get('stream').hidden, true);
   assert.equal(S.prs,true);
   assert.equal(S.signals,false);
   phase='stopped';
   await refreshTest();
   assert.doesNotMatch(get('stream').innerHTML,/data-line=|Codex, testing|Running check: unit-tests/);
-  assert.equal(get('stream').hidden, true);
   // The home project is recognized from the page's own data, without reading GitHub's issue list.
   get('add-url').value = 'serg1210/swarm';
   get('add-form').submit({ preventDefault() {} });

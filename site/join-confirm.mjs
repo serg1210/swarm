@@ -26,6 +26,14 @@ export function joinState(selection, events, now) {
   return latestSignal(selection, events, now).state;
 }
 
+// The step is named in a public comment, so hidden characters are removed. The page escapes the text.
+function stoppedText(value) {
+  const step = typeof value === 'string' ? value.replace(/\p{C}+/gu, ' ').trim() : '';
+  if (!step) return 'Task released. Check your terminal for the reason before retrying.';
+  const reason = step === 'agent' ? 'your AI stopped without a finished change' : `it did not get past “${step}”`;
+  return `Task released: ${reason}. Check your terminal for details before retrying.`;
+}
+
 // A 202 confirms delivery to the local launcher. Match the author's submission
 // first, then use the exact PR number to follow merge events (which lack a login).
 export function joinResult(selection, events, now, { active = false, syncedAt = 0 } = {}) {
@@ -38,7 +46,7 @@ export function joinResult(selection, events, now, { active = false, syncedAt = 
         : 'Waiting for fresh GitHub data. Check your terminal before retrying.',
       running: active ? 'Running. GitHub confirmed your claim. Follow the checks in your terminal.'
         : 'Claim recorded. Check your terminal for current progress.',
-      stopped: 'Task released. Check your terminal for the reason before retrying.',
+      stopped: stoppedText(event?.step),
     };
     return { state, text: status[state], ...(state === 'unconfirmed' && syncedAt >= selection?.sentAt + CONFIRM_MS && { retryable: true }) };
   }

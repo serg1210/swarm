@@ -19,6 +19,5 @@ test('the page exposes maintainer discovery beside the contributor route', () =>
   assert.match(html, /Add my repository/i);
   assert.match(html, /adoptCommand\s*\(/);
   assert.match(html, /docs\/ADOPTING\.md/);
-  // The list of projects to contribute to links to the maintainer route.
-  assert.match(html, /<section id="view-projects">[\s\S]*?<a href="\?view=add" data-nav>Add a project<\/a>[\s\S]*?<\/section>/);
+  assert.match(html, /id="first-task"/);
 });

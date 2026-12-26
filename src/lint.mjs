@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter, matchesAny } from './util.mjs';
-import { ALWAYS_PROTECTED, reviewTarget, loadProjects, completedTasks, MAX_RULES, MAX_RULE_DAYS } from './project.mjs';
+import { ALWAYS_PROTECTED, reviewTarget, loadProjects, completedTasks, receiptInPlace, MAX_RULES, MAX_RULE_DAYS } from './project.mjs';
 import { deliveryProblem } from './delivery.mjs';
 import { isoDate, validMove } from './promise.mjs';
 
@@ -12,7 +12,7 @@ const SIZES = new Set(['S', 'M', 'L']);
 const STAGES = ['playable', 'vertical-slice', 'alpha', 'beta', '1.0'];
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
-/** Returns [{ file, problem }] for everything wrong under <root>/.swarm/projects. Never throws. */
+/** Returns [{ file, problem }] for everything wrong under <root>/.swarm/projects and <root>/.swarm/receipts. Never throws. */
 export function lintRepo(root) {
   const problems = [];
   const projectsDir = path.join(root, '.swarm', 'projects');
@@ -28,6 +28,16 @@ export function lintRepo(root) {
     } catch (e) {
       problems.push({ file: `.swarm/projects/${id}`, problem: `could not be checked: ${e.message}` });
     }
+  }
+  // Such a file is ignored by the ledger and leaves its task open, so say which file it is.
+  const receipts = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? receipts(`${dir}/${e.name}`) : e.name.endsWith('.json') ? [`${dir}/${e.name}`] : []);
+  try {
+    for (const file of fs.existsSync(path.join(root, '.swarm/receipts')) ? receipts('.swarm/receipts') : []) {
+      if (!receiptInPlace(root, file)) problems.push({ file, problem: 'not a signed receipt stored at its own path (.swarm/receipts/<project>/<task>/<signer id>.json): it earns no credit and does not finish its task' });
+    }
+  } catch (e) {
+    problems.push({ file: '.swarm/receipts', problem: `could not be checked: ${e.message}` });
   }
   return problems;
 }

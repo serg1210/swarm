@@ -61,7 +61,7 @@ function pullDetails(task, { inList = false } = {}) {
   return `${link}${inList ? ' ' : ' by '}${esc(pr.who)}${note}`;
 }
 
-const TIP = { u: 'Not confirmed', q: 'In progress', m: 'Done', r: 'In review', w: 'In progress', o: 'Open' };
+const TIP = { u: 'Not confirmed', q: 'In progress, no recent update', m: 'Done', r: 'In review', w: 'In progress', o: 'Open' };
 
 /** Content for the task preview that opens from a mark in the progress strip. */
 export function pieceTip(task) {
@@ -70,7 +70,10 @@ export function pieceTip(task) {
   const who = task.pr ? pullDetails(task)
     : task.claim ? `Started by ${esc(task.claim.who)}`
     : task.receipt?.handle ? `By ${esc(task.receipt.handle)}` : '';
-  return `<div class="tip-meta"><i aria-hidden="true" class="sw ${state === 'q' ? 'w' : state}"></i>${TIP[state]}</div>
+  const size = { S: 'small', M: 'medium', L: 'large' }[task.size];
+  const label = state === 'm' && !task.pr && task.deliveredBy === 'maintainer' ? 'Done by a maintainer'
+    : state === 'r' && task.pr?.draft ? 'In review, draft' : TIP[state];
+  return `<div class="tip-meta"><i aria-hidden="true" class="sw ${state}"></i>${label}${size ? `, ${size}` : ''}</div>
     <strong id="piece-title">${esc(task.title)}</strong>
     ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
     ${target ? `<p>${esc(target)}</p>` : ''}

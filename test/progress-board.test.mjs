@@ -137,12 +137,15 @@ test('signed worker comments reach Activity and the task row after POST and PATC
     const live = taskActivity(p.tasks, updates).filter(e => p.tasks.some(t => t.ref === e.ref && t.state === 'w'));
     const activity = live.map(e => agentLine(e, 'Tests')).join('');
     const tasks = projectLayers(p, { state: 'w', live });
-    if (phase === 'submitted') assert.doesNotMatch(activity + tasks, /data-line=|class="sub"/);
+    if (phase === 'submitted') {
+      assert.doesNotMatch(activity + tasks, /data-line=/);
+      assert.doesNotMatch(tasks, new RegExp(status + '|Running check'));
+    }
     else {
       assert.ok(activity.includes('<span class="sub">' + status));
       assert.match(activity, /issuecomment-777/);
       assert.equal(activity.match(/data-line=/g).length, 1);
-      assert.ok(tasks.includes('Tests<span class="sub">' + status + '</span>'));
+      assert.ok(tasks.includes('Tests<span class="sub">' + status + ', step '));
     }
   }
 });

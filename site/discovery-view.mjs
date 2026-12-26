@@ -15,8 +15,8 @@ const chevron = '<svg class="chev" viewBox="0 0 16 16" width="16" height="16" ar
 // One group of public repositories. The whole row opens its issues and pull requests.
 export function directoryView(rows, heading) {
   if (!rows.length) return '';
-  return `<h2>${esc(heading)}</h2><div class="list">` + rows.map(row => `<a class="row" href="?project=${encodeURIComponent(row.repo)}&amp;repositoryId=${row.id}" data-repository="${esc(row.repo)}" data-repo-id="${row.id}">
-      <span class="who"><b>${esc(row.name || row.repo)}</b>${row.number ? `<span>Swarm suggestion #${row.number}</span>` : ''}</span>${chevron}</a>`).join('') + '</div>';
+  return `<section data-group-of="${rows[0].number ? 'suggested' : 'listed'}"><h2>${esc(heading)}</h2><ul class="list">` + rows.map(row => `<li><a class="row" href="?project=${encodeURIComponent(row.repo)}&amp;repositoryId=${row.id}" data-repository="${esc(row.repo)}" data-repo-id="${row.id}">
+      <span class="who"><b>${esc(row.name || row.repo)}</b></span>${chevron}</a>${row.number ? link(row.url, 'Suggestion #' + row.number) : ''}</li>`).join('') + '</ul></section>';
 }
 
 // The plan uses canonical coordinates and fixed instructions. Issue bodies, titles
@@ -50,12 +50,17 @@ export function profileView(p) {
   }).join('');
   const status = !p.hasIssues ? 'Issues are disabled for this repository.' :
     !p.opportunities ? 'Issue availability could not be verified.' : 'No unassigned issues found.';
+  const owner = p.name.split('/')[0];
+  const info = [p.language, p.branch && 'default branch ' + p.branch].filter(Boolean).join(', ');
   return `<h2>${link(root, p.name)}</h2>
-    <p>${esc(p.summary)}</p>
+    <p>${esc(p.summary)}</p>${info ? `<small>${esc(info.charAt(0).toUpperCase() + info.slice(1))}</small>` : ''}
     <div class="discovery-split"><div><h3>Milestones</h3>
     ${goals ? '<ul>' + goals + '</ul>' : `<p>${p.goals ? 'No open milestones.' : 'Milestones are unavailable.'}</p>`}
-    <p>${link(p.guideUrl || root + '#readme', p.guideUrl ? 'Contribution guide' : 'Project README')}</p></div>
-    <div><h3>Issues nobody is assigned to</h3>
+    <p class="links">${link(root + '/milestones', 'All milestones')}${link('https://github.com/' + owner, 'More from ' + owner)}</p>
+    <h3>Before contributing</h3>
+    <p>Read the discussion and recent pull requests, confirm the scope with the maintainer and follow the project’s rules for AI use. Work here goes straight to the project and earns no Swarm credit.</p>
+    <p class="links">${link(p.guideUrl || root + '#readme', p.guideUrl ? 'Contribution guide' : 'Project README')}</p></div>
+    <div><h3>Issues nobody is assigned to ${tasks ? '<button class="info" type="button" aria-label="About these issues" data-info="Unassigned when checked. Up to 100 recent open pull requests were searched for mentions of each issue." data-side="top" aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>' : ''}</h3>
     ${tasks ? `<ul>${tasks}</ul>` : '<p>' + status + '</p>'}
     ${p.hasIssues ? `<p>${link(root + '/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee', 'All unassigned issues on GitHub')}</p>` : ''}</div></div>`;
 }

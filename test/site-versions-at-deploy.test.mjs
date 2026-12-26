@@ -13,7 +13,8 @@ const MAP = /<script type="importmap">([\s\S]*?)<\/script>/;
 const versioned = (name, text) => name + '?v=' + createHash('sha256').update(text).digest('hex').slice(0, 12);
 
 function folder(t, files = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-versions-'));
+  // The real path: on macOS the temporary folder is a symlink, and a script run through one is not seen as the entry file.
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'site-versions-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
   return { dir, url: pathToFileURL(dir + path.sep), page: () => fs.readFileSync(path.join(dir, 'index.html'), 'utf8') };
@@ -48,7 +49,7 @@ test('the Pages step writes the versions, and only in the Pages job on main', (t
   for (const part of ['src', 'site', 'scripts', 'package.json']) fs.cpSync(path.join(root, part), path.join(dir, part), { recursive: true });
   const at = (file) => path.join(dir, file);
   fs.writeFileSync(at('site/data.json'), JSON.stringify({ projects: [], recent: [] }));
-  fs.appendFileSync(at('site/live.mjs'), '\n// a change\n');
+  fs.appendFileSync(at('site/pace.mjs'), '\n// a change\n');
   const deploy = (GITHUB_REF) => spawnSync(process.execPath, ['--import', pathToFileURL(at('offline.mjs')).href, at('scripts/pages-activity.mjs')],
     { cwd: dir, encoding: 'utf8', env: { ...process.env, GH_TOKEN: 'fixture', GITHUB_REPOSITORY: 'serg1210/swarm', GITHUB_REF } });
   const before = fs.readFileSync(at('site/index.html'), 'utf8');
@@ -57,7 +58,7 @@ test('the Pages step writes the versions, and only in the Pages job on main', (t
   const run = deploy('refs/heads/main');
   assert.equal(run.status, 0, run.stderr);
   const { imports } = JSON.parse(MAP.exec(fs.readFileSync(at('site/index.html'), 'utf8'))[1]);
-  assert.equal(imports['./live.mjs'], versioned('./live.mjs', fs.readFileSync(at('site/live.mjs'), 'utf8')));
+  assert.equal(imports['./pace.mjs'], versioned('./pace.mjs', fs.readFileSync(at('site/pace.mjs'), 'utf8')));
 });
 
 test('no module is imported in a form the deploy does not version', () => {

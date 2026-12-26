@@ -12,8 +12,9 @@ function page(load) {
   const input = { value: '', addEventListener(type, cb) { this[type] = cb; } };
   const status = {};
   const rows = projects.map(p => ({ dataset: { pid: p.key } }));
-  const search = projectSearch(input, status, { querySelectorAll: () => rows }, load);
-  search.update(projects);
+  const search = projectSearch(input, status, { querySelectorAll: () => rows },
+    { querySelectorAll: () => [], querySelector: () => null }, load);
+  search.update(projects, []);
   return {
     search, status,
     type(q) { input.value = q; input.input(); },
@@ -64,7 +65,7 @@ test('late Fuse load uses the current query and invalidates the index on catalog
   assert.deepEqual(p.visible(), [true, false]);
   p.search.apply();
   assert.equal(built, 1);
-  p.search.update(projects.slice(1));
+  p.search.update(projects.slice(1), []);
   assert.equal(built, 2);
   assert.equal(p.status.textContent, 'No matching projects');
 });

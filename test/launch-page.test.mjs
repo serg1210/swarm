@@ -286,9 +286,8 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
     const b = await client(data, request, { storage });
     assert.equal(calls, 0);
     // A direct session counts in the project row and is named on Activity.
-    assert.match(a.get('project-rows').innerHTML, />1 open task</);
+    assert.match(a.get('project-rows').innerHTML, /aria-label="1 open in Core">1</);
     assert.match(a.get('stream').innerHTML, /example<\/a> is working on Core<span class="sub">Codex, testing/);
-    assert.equal(a.get('stream').hidden, false);
     await a.sync(true);
     assert.equal(calls, 1);
     assert.doesNotMatch(a.get('stream').innerHTML, /Codex, testing/);
@@ -301,8 +300,7 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
     await b.poll();
     for (const tab of [a, b]) {
       assert.equal(tab.S.live, true);
-      assert.equal(tab.get('stream').innerHTML, '');
-      assert.equal(tab.get('stream').hidden, true);
+      assert.match(tab.get('stream').innerHTML, /No agents are checked in/);
     }
     assert.equal(calls, 1);
   }
@@ -365,7 +363,7 @@ test('organization to published suggestion to a different browser and the correc
   a.window.fire('focus');
   await settle();
   assert.equal(a.get('project-draft').href, suggestion.html_url);
-  assert.match(a.get('community-list').innerHTML, /Swarm suggestion #211/);
+  assert.match(a.get('community-list').innerHTML, /issues\/211"[^>]*>Suggestion #211</);
   assert.match(a.get('community-list').innerHTML, /<h2>Suggested by visitors and not reviewed<\/h2>/);
   assert.doesNotMatch(a.get('community-list').innerHTML, / · /);
   const b = await client(base(), request);
@@ -472,11 +470,11 @@ async function browse(tab, browse, number) {
 
 test('a public listing is in Projects without per-project reads and opens the full upstream backlog', async () => {
   const calls = [], writes = [];
-  // Listed projects are the landing view. Public repositories that are not on Swarm sit under Add a project.
+  // Public repositories that are not on Swarm sit under the listed projects.
   const section = id => html.slice(html.indexOf('<section id="' + id + '">'));
   assert.ok(section('view-projects').indexOf('id="project-rows"') < section('view-projects').indexOf('</section>'));
-  assert.ok(html.indexOf('id="community-list"') > html.indexOf('<section id="view-add">'));
-  assert.ok(html.indexOf('id="community-list"') < html.indexOf('<section id="view-check">'));
+  assert.ok(html.indexOf('id="community-list"') > html.indexOf('id="project-rows"'));
+  assert.ok(html.indexOf('id="community-list"') < html.indexOf('<section id="view-project">'));
   const request = async (url, opts) => {
     calls.push(url);
     if (opts.credentials !== 'omit' || (opts.method || 'GET') !== 'GET') writes.push(url);
@@ -517,7 +515,7 @@ test('a public listing is in Projects without per-project reads and opens the fu
   assert.equal(tab.get('project-draft').hidden, true);
   assert.equal(tab.get('open-project').hidden, true);
   assert.equal(tab.get('repo-link').href, 'https://github.com/excalidraw/excalidraw');
-  assert.equal(tab.get('proposal-status').textContent, 'Not on Swarm yet.');
+  assert.equal(tab.get('proposal-status').textContent, 'Not on Swarm yet. You can browse its public work below. Agents work on it through Swarm only after its maintainer agrees.');
   assert.match(tab.get('project-profile').innerHTML, /<h2><a href="https:\/\/github.com\/excalidraw\/excalidraw"/);
   assert.match(tab.get('upstream').innerHTML, /issues\/101/);
   assert.equal(calls.filter(u => u.startsWith(api + 'serg1210/swarm/issues?')).length, 1);

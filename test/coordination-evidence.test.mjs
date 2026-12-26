@@ -20,6 +20,7 @@ import { requiredQuorum, reviewableLines } from '../src/quorum.mjs';
 import { lintRepo } from '../src/lint.mjs';
 import { diffSummary, checkPolicy } from '../src/verify.mjs';
 import { pickTask, pickWeight, fitsTier, checkTier } from '../src/pick.mjs';
+import { finish } from './receipt-fixture.mjs';
 
 const task = { ref: 'p/t', id: 't', title: 'T', body: 'Handle empty input.', paths: ['src/**'], verify: [] };
 const project = () => ({ id: 'p', protect: [], verify: [{ name: 'unit-tests', run: 'node --test' }] });
@@ -304,8 +305,7 @@ test('lint warns when an open task builds on another open task', () => {
     assert.deepEqual(lintRepo(root).map((x) => x.problem), ['after "1" must be the id of another task in this project']);
     assert.equal(tasks().parse, 'blocked');
     fs.writeFileSync(parse, fs.readFileSync(parse, 'utf8').replace('after: 1\n', ''));
-    fs.mkdirSync(path.join(root, '.swarm/receipts/p/parse'), { recursive: true });
-    fs.writeFileSync(path.join(root, '.swarm/receipts/p/parse/w.json'), '{}');
+    finish(root, 'p', 'parse');
     assert.deepEqual(overlapWarnings(root), [], 'building on finished work is the normal case');
     assert.equal(tasks().render, 'open', 'the first task merged, so the second is offered');
   } finally {

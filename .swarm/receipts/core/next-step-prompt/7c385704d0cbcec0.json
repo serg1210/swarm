@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "next-step-prompt",
+  "base": "792f17a55e163157c030eb95a41d0335d1313f69",
+  "work": "cd014004ac5dd0539043d1240eb39d5bd8d03e2b",
+  "tree": "be6715d8a87714ae4147cfb4de0da3ccdcc8192b",
+  "diffSha256": "c824beef56f3918207326ae886a9aafe785b68e490f23f4e824a099fb2126c65",
+  "filesChanged": 2,
+  "linesChanged": 131,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 125692
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 62121,
+      "outputSha256": "f19a0318dfaebce2a4bc06e8b394ad9cb5be440874f68c1640fcff8704dab449"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/next-step-prompt.test.mjs",
+      "exit": 0,
+      "ms": 72,
+      "outputSha256": "452bb663f124c19e4c120051c7b28cabd4f83c0edcaba22225f26e202a494aa2"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "1ff3184544a525279e8f65ec0d402684530885916904e57358b885f711b06ebd",
+    "approach": "A pure function with small helpers and no dependencies, in the style of `draftPrompt` and `probePrompt`. The fence is eight tildes: it need not grow with the text, because every line in the block starts with a label. The invisible characters are matched by Unicode property, as src/plan-line.mjs does, which also covers tag characters and fillers. Besides the limits, the prompt names the other things `acceptFinding` refuses, such as a mention or a code fence, so that a good step is not lost to its form.\n\ntest/next-step-prompt.test.mjs covers the exact lines of the block, every kind of line break, invisible characters, a cut inside a surrogate pair, the list limits and counts, and a missing vision. One test reads the limits and the import form out of the prompt and passes files made that way to `acceptFinding`, so the two cannot drift apart unnoticed. The pinned check passes too."
+  },
+  "ts": "2026-12-26T05:02:03.221Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "FE0atZ/EnAiDLzAj/iLAlUtNKpYeD8YasMMwrRQToKFhRQmPoIFSZy/zwKjJ278ItLUVvkYnobnUhviuqNfMDA=="
+}

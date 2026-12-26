@@ -27,10 +27,13 @@ test('every square in the map is one task, labelled', () => {
   }
 });
 
-test('tip shows state, title and outcome, without the task size', () => {
+test('tip shows state, title and outcome, with the task size', () => {
   const s = text(pieceTip(tasks[3]));
-  assert.match(s, /^Open Task 4 Outcome 4\b/);
-  for (const task of tasks) assert.doesNotMatch(text(pieceTip(task)), /\b(small|medium|large)\b/);
+  assert.match(s, /^Open(, \w+)? Task 4 Outcome 4\b/);
+  assert.match(text(pieceTip({ ...tasks[3], size: 'M' })), /^Open, medium\b/);
+  assert.match(text(pieceTip({ ...tasks[0], pr: null, deliveredBy: 'maintainer' })), /^Done by a maintainer\b/);
+  assert.match(text(pieceTip({ ...tasks[1], pr: { n: 9, draft: true } })), /^In review, draft\b/);
+  assert.match(text(pieceTip({ ...tasks[2], state: 'q' })), /^In progress, no recent update\b/);
 });
 
 test('tip names who is on it', () => {

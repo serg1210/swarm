@@ -59,7 +59,10 @@ anything else: extra commits, a receipt whose tree hash or diff hash does not ma
 signature, a task that does not exist at the base, or a diff that breaks the path policy.
 
 A task is done when a receipt for it exists on the default branch. Task files are never edited to
-close them, and the ledger is the set of merged receipts.
+close them, and the ledger is the set of merged receipts. A receipt counts only when its signature
+verifies and it is stored at the path its own project, task and signer name: a copy under another
+name, or a receipt edited after signing, earns no credit and leaves its task open, and `swarm lint`
+names the file.
 
 ## Who merges
 

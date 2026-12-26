@@ -19,7 +19,7 @@ const { mount } = await import('data:text/javascript;base64,' + Buffer.from(impo
   const addEventListener = () => {}, matchMedia = () => ({ matches: false }), setInterval = () => {};
   const setTimeout = (...args) => globalThis.setTimeout(...args).unref();
   ${body}
-  return { S, work, openDock, poll };\n}`).toString('base64'));
+  return { S, work, poll };\n}`).toString('base64'));
 
 function element() {
   return {
@@ -47,11 +47,10 @@ async function tab(url, comments) {
   const localStorage = storage(), sessionStorage = storage();
   const nodes = new Map([...html.matchAll(/ id="([\w-]+)"/g)].map(m => [m[1], element()]));
   const get = id => nodes.get(id) ?? (/^(tab-|row-|project-|work$|join-status$|runner$)/.test(id) ? nodes.set(id, element()).get(id) : null);
-  const pane = element();
-  get('dock').querySelector = selector => selector === '.d-body' ? pane : null;
   const location = new URL(url), starts = [];
   const document = { ...element(), getElementById: get, createElement: element, activeElement: element(), documentElement: { clientWidth: 1200 } };
-  const history = { replaceState(a, b, to) { location.href = new URL(to, location).href; } };
+  const go = (a, b, to) => { location.href = new URL(to, location).href; };
+  const history = { replaceState: go, pushState: go };
   const fetch = async (to, options) => {
     if (to === 'data.json') return reply(data(comments));
     if (String(to).startsWith('http://127.0.0.1:53001/start')) {

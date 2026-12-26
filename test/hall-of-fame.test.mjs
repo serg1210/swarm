@@ -64,12 +64,14 @@ test('site-data publishes the hall of fame', () => {
   assert.deepEqual(data.fame, []);
 });
 
-test('Activity lists contributors, capped, with no ranks, badges or share buttons', () => {
+test('Activity ranks contributors, capped, with badges, a share link and a way to join', () => {
   const html = fs.readFileSync(path.join(root, 'site', 'index.html'), 'utf8');
   const start = html.indexOf('<section id="view-activity">');
   const activity = html.slice(start, html.indexOf('<section id="start">'));
   assert.ok(start > 0);
-  assert.match(activity, /<h2 id="fame-h">Contributors<\/h2>\s*<ul class="rows fame" id="fame"><\/ul>\s*<button[^>]*id="fame-more" hidden>Show more<\/button>/);
-  assert.match(html, /people\.slice\(0, S\.fameAll \? people\.length : 8\)/);
-  assert.doesNotMatch(html, /Hall of fame|Your name here|intent\/tweet|badges|x\.rank|x\.avatar/);
+  assert.match(activity, /<ul class="rows fame" id="fame"><\/ul>\s*<button[^>]*id="fame-more" hidden>Show more<\/button>/);
+  assert.match(html, /cards\.slice\(0, S\.fameAll \? cards\.length : 8\)/);
+  for (const part of ['Your name here', 'x.com/intent/tweet', 'x.badges', 'x.rank', 'x.avatar']) assert.ok(html.includes(part), part);
+  // A picture and profile link need GitHub to confirm the name.
+  assert.match(html, /ok && x\.avatar/);
 });

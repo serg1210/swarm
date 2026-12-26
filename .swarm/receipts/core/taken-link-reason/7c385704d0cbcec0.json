@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "taken-link-reason",
+  "base": "792f17a55e163157c030eb95a41d0335d1313f69",
+  "work": "c699c894755fedd14927518b95a85259d2dfedf4",
+  "tree": "39d3753ae45294b69802b608326ea67a3a61cd09",
+  "diffSha256": "ca45b56ea587643bb818cb5a44bab800c3fc6bfebd56b0cd270a255865e5e6c5",
+  "filesChanged": 2,
+  "linesChanged": 70,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 108025
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 68720,
+      "outputSha256": "07d0f3ac63de2ab1f6d0602f05f0fcb94a25169f6565ae551f2be279f7e2367f"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/taken-link-reason.test.mjs",
+      "exit": 0,
+      "ms": 88,
+      "outputSha256": "411176df192658b16eb7334826fb6a13ea36145d4acebb8a675013b6752a6978"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "f32100c3141b604a31a8963947ad63af078e2d2efc8131d68915e031ce4be3f6",
+    "approach": "`site/first.mjs` gets one table of reasons by state and one small function, `closedTask`, that replaces the inline pull request card. It uses the file's own `esc` and `pullLinks`. `findWork` now takes its opening HTML instead of a heading, so the same offers can follow either text. No dependencies.\n\nTested with the pinned check, the existing card tests and `test/taken-link-reason.test.mjs`: the exact text for each state, with and without other open tasks, an unknown state, a project in another repository, title escaping, pull request links and unlisted tasks. The new tests for closed tasks fail without the change."
+  },
+  "ts": "2026-12-26T17:11:54.167Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "HQNpPImwFf/bi72Vete2xGv5RAWR6bBmMKfvogriPH/csVptZONQLJvJd11dLeTvI1I1472RoUSjnpySEL+aDA=="
+}

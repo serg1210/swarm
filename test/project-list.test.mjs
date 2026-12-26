@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sortProjects, projectCard, projectLayers, projectLink, tabs, taskRequest, projectProposal, suggestionLink } from '../site/project-list.mjs';
+import { sortProjects, trailerFrames, trailerView, projectCard, projectLayers, projectLink, tabs, taskRequest, projectProposal, suggestionLink } from '../site/project-list.mjs';
 
 const tasks = ['m','r','w','o','o'].map((state, i) => ({ ref: 'core/t' + i, title: 'Task ' + i, state }));
 const p = {
@@ -19,35 +19,58 @@ test('projects with open tasks come first, then by name, and the original order 
   assert.deepEqual(list, [finished, quiet, p]);
 });
 
-test('the whole row is one link to the project, with a strip, one status and a cue', () => {
-  const row = projectCard(p);
-  assert.match(row, /^<a class="row" data-pid="core" id="row-core" href="\?projectKey=serg1210%2Fswarm%23core">/);
-  assert.equal(row.match(/<a /g).length, 1);
-  assert.doesNotMatch(row, /<button/);
-  assert.match(row, /role="img" aria-label="1 of 5 tasks done"/);
-  assert.equal(row.match(/class="bin"/g).length, tasks.length);
-  assert.match(row, /<span class="status act">2 open tasks<\/span><svg class="chev"/);
-  for (const [extra, text] of [[{ open: 1 }, '1 open task'], [{ open: 0 }, '1 in progress'], [{ open: 0, working: 0 }, '1 in review'],
-    [{ open: 0, working: 0, sessions: [{}, {}] }, '2 in progress'], [{ available: false }, 'Data unavailable']]) {
-    assert.ok(projectCard({ ...p, ...extra }).includes('>' + text + '</span>'), text);
-  }
-  assert.match(projectCard(finished), /<span class="status">All tasks done</);
+test('the sort follows the chosen column and direction', () => {
+  const rich = { ...finished, spend: { week: 4 } };
+  assert.deepEqual(sortProjects([p, rich], 'quota'), [rich, p]);
+  assert.deepEqual(sortProjects([p, rich], 'progress'), [rich, p]);
+  assert.deepEqual(sortProjects([p, rich], 'progress', 'ascending'), [p, rich]);
+  assert.deepEqual(sortProjects([p, rich], 'name', 'ascending'), [rich, p]);
+  assert.deepEqual(sortProjects([rich, p], 'constructor'), [p, rich], 'an unknown column sorts by open tasks');
+});
+
+test('a row shows the strip, every count as a link to those tasks, the quota and a cue', () => {
+  const row = projectCard({ ...p, spend: { week: 4 } });
+  assert.match(row, /^<tr class="prow" data-pid="core">/);
+  assert.match(row, /<a class="pname" id="row-core" href="\?projectKey=serg1210%2Fswarm%23core" data-pid="core">Swarm core<\/a>/);
+  assert.equal(row.match(/class="sq /g).length, tasks.length);
+  assert.match(row, /1 of 5 done/);
+  assert.match(row, /data-show="o"\s+aria-label="2 open in Swarm core">2</);
+  assert.match(row, /&amp;state=in-progress"[^>]+data-show="w"\s+aria-label="1 in progress in Swarm core">1</);
+  assert.match(row, /&amp;state=in-review"[^>]+data-show="r"\s+aria-label="1 in review in Swarm core">1</);
+  assert.match(row, /\$4\.00/);
+  assert.match(row, /<svg class="chev"/);
+  assert.match(projectCard({ ...p, sessions: [{}, {}] }), />3</, 'an agent working without a task counts as in progress');
+  assert.match(projectCard(finished), /All 1 done/);
+  assert.match(projectCard({ ...p, available: false }), /Data unavailable/);
   const empty = projectCard({ ...finished, tasks: [], merged: 0 });
-  assert.match(empty, /class="row bare"/);
-  assert.match(empty, />No tasks yet</);
-  assert.doesNotMatch(empty, /class="strip"|NaN/);
+  assert.match(empty, /No tasks yet/);
+  assert.doesNotMatch(empty, /class="bar-sq|NaN/);
   assert.equal(projectLink({ key: 'org/lib#lib' }), '?projectKey=org%2Flib%23lib');
+});
+
+test('the strip keeps catalog order, groups by status on request, and marks the next goal and a highlighted task', () => {
+  const marks = html => Array.from(html.matchAll(/class="sq (\w)/g), x => x[1]).join('');
+  assert.equal(marks(projectCard(p)), 'mrwoo');
+  const mixed = { ...p, tasks: [tasks[3], tasks[2], tasks[0], tasks[1]] };
+  assert.equal(marks(projectLayers(mixed, {})), 'owmr');
+  assert.equal(marks(projectLayers(mixed, { grouped: true })), 'mrwo');
+  assert.match(projectCard(p), /class="sq o v" data-ref="core\/t4"[^>]+aria-label="Task 4, Open, next goal"/);
+  const pinned = projectLayers(p, { state: 'r', pin: 'core/t1' });
+  assert.match(pinned, /<i class="pin" aria-hidden="true" style="left:30%">/);
+  assert.match(pinned, /data-pin="core\/t1"[^>]+\s+aria-pressed="true"/);
+  assert.match(pinned, /data-action="clear"/);
+  assert.doesNotMatch(projectLayers(p, { pin: 'core/t3' }), /class="pin"|data-action="clear"/, 'an open task is chosen, never highlighted');
 });
 
 test('the project page shows one mark per task in catalog order, distinct ids and one selected tab', () => {
   const mixed = { ...p, tasks: [tasks[3], tasks[2], tasks[0], tasks[4], tasks[1]] };
   const before = mixed.tasks.map(t => t.ref);
   const html = projectLayers(mixed, {});
-  assert.deepEqual(Array.from(html.matchAll(/class="sq (\w)" data-ref="([^"]+)"/g), x => x[1] + ' ' + x[2]),
+  assert.deepEqual(Array.from(html.matchAll(/class="sq (\w)(?: v)?" data-ref="([^"]+)"/g), x => x[1] + ' ' + x[2]),
     ['o core/t3', 'w core/t2', 'm core/t0', 'o core/t4', 'r core/t1']);
   assert.deepEqual(mixed.tasks.map(t => t.ref), before);
-  assert.match(html, /<p class="count">1 of 5 tasks done<\/p>/);
-  assert.doesNotMatch(html, /\d%/);
+  assert.match(html, /<div class="count"><span>1 of 5 tasks done<\/span>/);
+  assert.doesNotMatch(html, /\d%</);
   const ids = [...(projectCard(p) + html).matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
   assert.equal(ids.length, new Set(ids).size);
   for (const tab of tabs) {
@@ -55,7 +78,7 @@ test('the project page shows one mark per task in catalog order, distinct ids an
     assert.ok(doc.includes('id="tab-' + tab + '" role="tab" aria-selected="true"'));
     assert.equal(doc.match(/aria-selected="true"/g).length, 1);
   }
-  assert.ok(projectLayers(p, { active: 'Overview' }).includes('id="tab-Tasks" role="tab" aria-selected="true"'));
+  assert.ok(projectLayers(p, { active: 'Unknown' }).includes('id="tab-Tasks" role="tab" aria-selected="true"'));
 });
 
 test('a project page has one filled button and leads with the next open task', () => {
@@ -97,7 +120,8 @@ test('only this project’s in-progress tasks show an agent’s status, with unt
   const html = projectLayers(p, { state: 'w', live: [update, { ...update, ref: 'core/t1', status: 'closed signal' },
     { ...update, repo: 'org/other', status: 'other repository' }, { ...update, direct: true, project: 'core', status: 'direct session' }] });
   assert.match(html, /Task 2<span class="sub">&lt;img src=x&gt;<\/span>/);
-  assert.doesNotMatch(html, /closed signal|other repository|direct session|javascript:|<img|<script/);
+  assert.match(html, /is working on Swarm core<span class="sub">direct session</, 'an agent without a task is listed too');
+  assert.doesNotMatch(html, /closed signal|other repository|javascript:|<img|<script/);
   assert.doesNotMatch(projectLayers(p, { state: 'w' }), /class="sub"/);
 });
 
@@ -107,8 +131,8 @@ test('the exact task never silently falls back to another open task', () => {
   for (const ref of ['core/t1', 'end/t', 'core/evil;echo', 'core/missing']) {
     assert.equal(taskRequest('core', 'core/evil;echo'), null);
     const html = projectLayers(p, { picked: ref });
-    assert.match(html, /This task is no longer open\./);
-    assert.match(html, /id="reset-pick">Choose another open task</);
+    assert.match(html, ref === 'core/t1' ? /This task is no longer open\. A pull request for it is open\./ : /Your task is no longer open\./);
+    assert.match(html, /id="reset-pick">Use any open task</);
     assert.doesNotMatch(html, /id="cmd"|id="work"|Task 4<\/h2>/);
   }
 });
@@ -137,20 +161,19 @@ test('the page opens on the project list, one view at a time, with views and fil
     assert.ok(page.includes(`html[data-view="${view}"]`), view);
   }
   assert.match(page, /view === 'setup' \|\| hash === '#start' \|\| hash === '#requirements' \? 'setup' : 'projects'/);
-  assert.match(page, /if \(S\.tab !== 'Tasks'\) q\.set\('tab', S\.tab\.toLowerCase\(\)\);\s+else if \(S\.state !== 'o'\) q\.set\('state', stateSlugs\[S\.state\]\);/);
-  assert.doesNotMatch(page, /id="dock"|data-sort=|sample-toggle|only-sample|S\.selected = m\.projects\[0\]/);
+  for (const name of ['tab', 'state', 'runner', 'view', 'sort', 'dir', 'order']) assert.ok(page.includes(`q.set('${name}'`), name);
+  assert.doesNotMatch(page, /id="dock"|sample-toggle|only-sample|S\.selected = m\.projects\[0\]/);
   assert.match(page, /prefers-reduced-motion/);
 });
 
 test('a quiet claim stays in progress and is never offered as a task to start', () => {
   const quiet = { ...p, tasks: [{ ...tasks[2], state: 'q' }], open: 0, review: 0, merged: 0, working: 0 };
   const row = projectCard(quiet);
-  assert.match(row, /class="slice w"/);
-  assert.match(row, /<span class="status">In progress</);
-  assert.doesNotMatch(row, /All tasks done/);
+  assert.match(row, /class="sq q" data-ref="core\/t2"[^>]+aria-label="Task 2, In progress, no recent update"/);
+  assert.doesNotMatch(row, /All 1 done/);
   const html = projectLayers(quiet, { live: [{ ref: 'core/t2', status: 'Old update' }] });
-  assert.match(html, /No open tasks\./);
-  assert.match(html, /class="sq w" data-ref="core\/t2"/);
+  assert.match(html, /<h2 class="task-title">No open tasks<\/h2>/);
+  assert.match(html, /Task 2<span class="sub">No recent update<\/span>/);
   assert.doesNotMatch(html, /Old update|data-task=|id="work"|id="cmd"/);
 });
 
@@ -158,8 +181,9 @@ test('an unconfirmed task cannot appear as open, done or startable in the list o
   const stale = { ...p, tasks: [{ ...tasks[3], state: 'u' }], open: 0, merged: 0, review: 0, working: 0,
     availabilityKnown: false, reviewsUnknown: true, offline: true };
   const row = projectCard(stale);
-  assert.match(row, /<span class="status">Checking tasks</);
-  assert.doesNotMatch(row, /All tasks done|open task/);
+  assert.match(row, /Checking tasks/);
+  assert.equal(row.match(/title="Not confirmed">—/g).length, 3);
+  assert.doesNotMatch(row, /All \d+ done|data-show=/);
   for (const active of tabs) {
     const html = projectLayers(stale, { active, picked: stale.tasks[0].ref, checked: true });
     assert.doesNotMatch(html, /id="work"|id="cmd"|data-task=/);
@@ -185,10 +209,10 @@ test('a project with no open tasks points to a real pull request in that reposit
     const html = projectLayers({ ...project, ...extra }, { picked });
     return html.slice(html.indexOf('id="start-task"'), html.indexOf('class="progress"'));
   };
-  assert.match(start(), /No open tasks\. <a href="https:\/\/github.com\/org\/away\/pull\/14">Read pull request #14<\/a>/);
+  assert.match(start(), /No open tasks<\/h2>[\s\S]*<a href="https:\/\/github.com\/org\/away\/pull\/14">Read pull request #14<\/a>/);
   assert.doesNotMatch(start(), /example\.org|pull\/5|pull\/15|id="work"/);
   const empty = projectLayers({ ...project, tasks: [] }, {});
-  assert.match(empty, /No tasks yet\.<\/p><p class="links"><button type="button" class="link" data-action="suggest" data-pid="core">Suggest a task</);
+  assert.match(empty, /<p class="links"><button type="button" class="link" data-action="suggest" data-pid="core">Suggest a task</);
   assert.doesNotMatch(empty, /role="tablist"|class="progress"|id="start-task"/);
   assert.doesNotMatch(start({ availabilityKnown: false }), /Read pull request/);
   assert.doesNotMatch(projectLayers({ ...project, available: false }, {}), /Read pull request|role="tablist"/);
@@ -211,12 +235,12 @@ test('large strips use bounded columns, count every state, and never show a roun
     assert.equal(html.match(/class="bin/g).length, 144);
     const counts = {};
     for (const [, key, n] of html.matchAll(/class="slice (\w)" style="flex:(\d+)"/g)) counts[key] = (counts[key] || 0) + Number(n);
-    assert.deepEqual(counts, { m: 200, r: 200, w: 400, o: 200, u: 200 });
+    assert.deepEqual(counts, { m: 200, r: 200, w: 200, q: 200, o: 200, u: 200 });
     assert.doesNotMatch(html, /\d%</);
   }
   assert.equal(projectLayers(dense, {}).match(/class="scrub"/g).length, 1);
   assert.match(projectLayers(dense, {}), /max="1199"/);
-  assert.doesNotMatch(projectCard(dense), /class="scrub"|<input/);
+  assert.equal(projectCard(dense).match(/class="scrub"/g).length, 1);
   const almost = list.map((t, i) => ({ ...t, state: i ? 'm' : 'o' }));
   assert.match(projectLayers({ ...dense, tasks: almost, merged: 1199 }, {}), /1199 of 1200 tasks done/);
 });
@@ -245,4 +269,23 @@ test('a listed project whose open tasks are not read yet still offers the connec
   // Before the first check, and when the feed is unavailable, nothing is offered.
   assert.doesNotMatch(projectLayers(unread, {}), /id="cmd"/);
   assert.doesNotMatch(projectLayers({ ...unread, available: false }, { checked: true }), /id="cmd"/);
+});
+
+test('the overview shows the vision, next goal, pace, quota and trailer', () => {
+  const html = projectLayers({ ...p, spend: { day: 1.5, week: 4 } }, { active: 'Overview' });
+  assert.match(html, /<dt>Vision<\/dt><dd>Help build things<\/dd>/);
+  assert.match(html, /<dt>Next goal<\/dt><dd>Next release<\/dd>/);
+  assert.match(html, /Quota used: \$1\.50 today, \$4\.00 this week/);
+  assert.match(html, /data-action="trailer"[^>]*>Watch trailer</);
+  const frames = trailerFrames(p);
+  assert.equal(frames.length, 4);
+  assert.deepEqual(frames[0], ['The idea', 'Help build things']);
+  assert.match(trailerView({ ...p, name: '<img>' }), /&lt;img&gt; trailer[\s\S]*id="previous"[\s\S]*id="play"[\s\S]*id="next-slide"/);
+});
+
+test('a chosen task offers the agent request, a preview command and a link next to the connect command', () => {
+  const html = projectLayers(p, { picked: 'core/t3' });
+  assert.match(html, /data-copy="preview-request">Copy request for your agent</);
+  assert.match(html, /id="c-first">npx github:serg1210\/swarm first --repo serg1210\/swarm --task core\/t3</);
+  assert.match(html, /<code>core\/t3<\/code>/);
 });

@@ -1,7 +1,7 @@
 # Pace
 
-Pace says how fast a project is moving, in counts of merged tasks. `swarm stats`
-reports it. The module, `site/pace.mjs`, also runs in a browser.
+Pace says how fast a project is moving, in counts of merged tasks. The page and
+`swarm stats` compute it with the same module, `site/pace.mjs`, so they always agree.
 
 ## The counts
 
@@ -44,4 +44,5 @@ the [forecast](FORECAST.md).
 
 Spend is the AI usage contributed to a project, valued at API prices. It shows what
 the work cost, not how much of it landed: an expensive run can fail, and a cheap one
-can merge. `swarm stats` reports spend as dollars donated, apart from pace.
+can merge. The page shows spend under its own name, **Quota used**, for today and
+this week.

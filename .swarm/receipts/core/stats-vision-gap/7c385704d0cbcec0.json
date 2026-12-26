@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "stats-vision-gap",
+  "base": "65feaa7236c0fc165d6d092ac335a032ad20bf69",
+  "work": "8fbd50348e2c5fc963234bc299224275a8afdbe2",
+  "tree": "5ce59f543cb79cb8a5fabb32e913ff9c5c4ee59f",
+  "diffSha256": "3e52d287e24312685c6324f0f344a00dab6719a5f88d25735dba0de088c40b10",
+  "filesChanged": 2,
+  "linesChanged": 50,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 131818
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 98325,
+      "outputSha256": "275156831b21ac4c8a6b28e5f98b67c4d2c781005c37b0d8d58765b069e82c3e"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/stats-vision-gap.test.mjs",
+      "exit": 0,
+      "ms": 160,
+      "outputSha256": "6db3bc5f79377aa32038acaadb932eb78a10a4c20e8d021f7186267d4a4d8efa"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "6924188a4d3a71e95fc2fe254343f8e7d242b59f1423c53474295fbc5297cf06",
+    "approach": "One small pure function, `visionLines`, builds the lines for both views, the way `promiseLines` already does, so they cannot drift apart. It reuses the file's `plural` and `esc` helpers. The vision becomes one line with the same whitespace, control and format character replacement that src/project-view.mjs uses, and the HTML view then escapes it. No dependencies.\n\nTested with the pinned check and a new test/stats-vision-gap.test.mjs, which fails without the change. It covers which projects get the fields, where the lines go in both views, and a vision with line breaks, hidden characters or nothing visible. The existing tests that use the stats pass unchanged, and I read the output of `swarm stats` on this repository."
+  },
+  "ts": "2026-12-26T04:59:19.718Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "or5K1IPnqOVV+Yu4RdguH29JobYuI9Uhnhj8DXD5STyx0YTVt/MFXXzhUSh3SjGSQu4I0NLM41+vlD5KZBliCw=="
+}

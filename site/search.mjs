@@ -1,6 +1,7 @@
-// Search the listed projects only. Never mutate the model, change task selection or send the query to GitHub.
-export function projectSearch(input, status, registered, load = () => import('./vendor/fuse.mjs')) {
-  let entries = [], Fuse, index, loading;
+// Search the displayed catalog only. Never mutate the model, change task selection,
+// send the query to GitHub, or treat a suggested listing as an automation project.
+export function projectSearch(input, status, registered, directory, load = () => import('./vendor/fuse.mjs')) {
+  let entries = [], suggested = new Set(), Fuse, index, loading;
   const fields = p => [p.name, p.repo, p.description, p.summary,
     ...(p.tasks || []).flatMap(t => [t.ref, t.title, t.outcome])].filter(v => typeof v === 'string' && v);
 
@@ -28,15 +29,32 @@ export function projectSearch(input, status, registered, load = () => import('./
   function apply() {
     const found = matches((input.value || '').trim());
     let count = 0;
-    for (const row of registered.querySelectorAll('[data-pid]')) {
+    for (const row of registered.querySelectorAll('tr[data-pid]')) {
       row.hidden = Boolean(found && !found.has(row.dataset.pid));
       if (!row.hidden) count++;
+    }
+    let hasSuggestion = false, hasListing = false;
+    for (const row of directory.querySelectorAll('li')) {
+      const repo = row.querySelector('[data-repository]').dataset.repository;
+      row.hidden = Boolean(found && !found.has(repo));
+      if (!row.hidden) {
+        count++;
+        if (suggested.has(repo)) hasSuggestion = true;
+        else hasListing = true;
+      }
+    }
+    // A group without a match hides with its heading.
+    for (const [group, shown] of [['listed', hasListing], ['suggested', hasSuggestion]]) {
+      const heading = directory.querySelector(`[data-group-of="${group}"] h2`);
+      if (heading) heading.closest('section').hidden = !shown;
     }
     status.textContent = !found ? '' : count ? count + (count === 1 ? ' project' : ' projects') : 'No matching projects';
   }
 
-  function update(projects) {
-    entries = projects.map(p => ({ key: p.key || p.repo, fields: fields(p) }));
+  function update(projects, listings) {
+    // Registered keys include the repository and project. Public keys are deduplicated slugs.
+    entries = [...projects, ...listings].map(p => ({ key: p.key || p.repo, fields: fields(p) }));
+    suggested = new Set(listings.filter(p => p.number).map(p => p.repo));
     index = null;
     apply();
   }

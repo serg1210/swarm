@@ -96,10 +96,11 @@ function view(project, query, content, next, last) {
   const source = mode === 'boards' ? boardUrl : milestone ? root + '/milestone/' + milestone :
     root + '/' + (sources[mode] || mode);
   const paging = [page > 2 && mode !== 'boards' ? button('first', 'First page') : '', page > 1 ? button('previous', 'Previous page') : '',
-    next ? button('next', 'Next page') : '', last > page + 1 ? button('last', 'Last page') : ''].join('');
+    next ? button('next', 'Next page') : '', last > page + 1 ? button('last', 'Last page') : '', button('refresh', 'Refresh')].join('');
   return `<h2>Issues and pull requests</h2>
     <div class="seg" role="group" aria-label="Kind of work">${tabs}</div>
     ${heading ? `<h3>${esc(heading)}</h3>` : ''}
+    ${mode === 'boards' ? '<p>These boards belong to the GitHub owner and may include other repositories.</p>' : ''}
     ${content}
     <div class="work-tools">${paging}${next || page > 1 ? `<span class="muted">Page ${page}${last ? ' of ' + last : ''}</span>` : ''}${link(source, 'Open this list on GitHub')}</div>`;
 }
@@ -109,7 +110,7 @@ export function browseWork(meta, panel, request, message) {
   let query = { mode: 'all', page: 1 };
   let active, next, last;
   const cursors = [], cache = new Map();
-  async function render() {
+  async function render(refresh = false) {
     active?.abort();
     const controller = active = new AbortController();
     const path = pathFor(project, query);
@@ -118,7 +119,7 @@ export function browseWork(meta, panel, request, message) {
     panel.hidden = false;
     panel.innerHTML = view(project, query, '<p role="status">Loading GitHub items…</p>');
     try {
-      if (!page || Date.now() - page.time > 60000) {
+      if (refresh || !page || Date.now() - page.time > 60000) {
         const response = await request(path, { cache: 'no-cache', credentials: 'omit', referrerPolicy: 'no-referrer',
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         if (!response.ok) throw Error('GitHub unavailable');
@@ -142,7 +143,7 @@ export function browseWork(meta, panel, request, message) {
       panel.innerHTML = view(project, query, page.html, next, last);
     } catch {
       if (!controller.signal.aborted) panel.innerHTML = view(project, query,
-        '<p role="status">' + esc(message('Could not load GitHub items. Open this list on GitHub.')) + '</p>');
+        '<p role="status">' + esc(message('Could not load GitHub items. Refresh, or open this list on GitHub.')) + '</p>');
     }
   }
   render();
@@ -170,8 +171,8 @@ export function browseWork(meta, panel, request, message) {
       } else if (browse === 'previous' && query.page > 1) {
         if (query.mode === 'boards') query.after = cursors.pop();
         query.page--;
-      } else return;
-      render();
+      } else if (browse !== 'refresh') return;
+      render(browse === 'refresh');
       panel.focus({ preventScroll: true });
     },
   };

@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { finish } from './receipt-fixture.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-coord-')));
 process.env.SWARM_HOME = path.join(tmp, 'home'); // read when util.mjs loads, so set before the imports below
@@ -62,8 +63,7 @@ test('a worker at its claim quota takes no new task; submitted work does not cou
   assert.equal(atClaimQuota({ ...project, limits: {} }, claims), false);
   // A claim left on a finished task (its receipt is on the branch) holds no place.
   const dir = path.join(tmp, 'quota');
-  fs.mkdirSync(path.join(dir, '.swarm/receipts/p/c'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.swarm/receipts/p/c/w.json'), '{}');
+  finish(dir, 'p', 'c');
   const withIds = { ...project, id: 'p', tasks: project.tasks.map((t) => ({ ...t, id: t.ref.split('/')[1] })) };
   assert.equal(atClaimQuota(withIds, claims, dir), false);
 });
