@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "import-issue-comment-link",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "0a862ac9758b5d59efc081c7aca54af2147017e0",
+  "tree": "6628943eb006275e43be9a1cab3ef83787bb7d8f",
+  "diffSha256": "d034ba95555ecbd59a2ae78d034a95e91eeaebdadf742fdd62484de5a8495460",
+  "filesChanged": 2,
+  "linesChanged": 37,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 178247
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 152901,
+      "outputSha256": "0c5e90e493cecb374831e12a74f1c751b951bbd32d1fae6dbb3cfd235afe8b07"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/import-issue-comment-link.test.mjs",
+      "exit": 0,
+      "ms": 92,
+      "outputSha256": "c11ce924f451f72876c08f8df604797dcb863fb459b0fdae10b062a194daa399"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "5b22e02335522296ea0ed49236b3c417ac3a7c793210f089c389ecf5e896cd93",
+    "approach": "One optional group in the existing anchored URL pattern, with no new parsing step or dependency. The result was already built from the captured owner, repository and number, so the fragment never reaches the id, the url or the draft. test/import-issue-comment-link.test.mjs covers accepted fragments, a draft that records the bare url, and links that must stay refused with a fragment. Ran it with the pinned check and the existing import-issue, refill and adopt tests."
+  },
+  "ts": "2026-12-25T22:40:24.868Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "aG0I/nroBn7n3QkEIj1/q06GFoE9ahzylyH1dtaxjgfl34My40JnRG2V+cpbEhanVflW90EpO4m6/B1KXHP2CQ=="
+}

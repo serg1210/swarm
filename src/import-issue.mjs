@@ -3,7 +3,8 @@ import path from 'node:path';
 import { parseFrontmatter, run, sha256 } from './util.mjs';
 import { loadProject } from './project.mjs';
 
-const sourcePattern = /^https:\/\/github\.com\/([a-z\d][a-z\d-]{0,38})\/([\w.-]{1,100})\/issues\/([1-9]\d*)\/?$/i;
+// A comment's "Copy link" ends in a #fragment, which is allowed and ignored.
+const sourcePattern = /^https:\/\/github\.com\/([a-z\d][a-z\d-]{0,38})\/([\w.-]{1,100})\/issues\/([1-9]\d*)\/?(?:#\S*)?$/i;
 const validId = /^[a-z0-9][a-z0-9-]*$/;
 
 // Swarm's own standing check-in thread is infrastructure, even after a rename of its title.
