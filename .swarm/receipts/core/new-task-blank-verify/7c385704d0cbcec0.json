@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "new-task-blank-verify",
+  "base": "8e227f287c6abc068b916e0e62623f640037704d",
+  "work": "8946109bae94d2eb541ac898fe6910af63d385c9",
+  "tree": "d2bc40933a3afc719995e416a438d69e8538752d",
+  "diffSha256": "f3ff26d40d237d58c2447b3181abd540f22b166d5a5576053105daf84772efbe",
+  "filesChanged": 2,
+  "linesChanged": 32,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 495506
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 178565,
+      "outputSha256": "771cc123092420a4c293076f985d19346caac4bcfb6ec2126022f1e2cbe4b065"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/new-task-blank-verify.test.mjs",
+      "exit": 0,
+      "ms": 102,
+      "outputSha256": "8a124384db1b8ab02bf55a7f4751d1ab73b52e4ce01c1e500c56c5d36ac05c20"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "23b12df43a57950a41ef3b6174092ad17450a7cbc7c7693f45cae8378de333e3",
+    "approach": "One plain check in `src/task-template.mjs`, next to the existing list check and worded like the blank title, outcome and feature errors. No dependencies. It is not in the shared `stringList` helper because that would also change `paths`. New `test/new-task-blank-verify.test.mjs` covers blank entries in any position, the command itself, commands with commas and extra spaces, omitted verify and unchanged paths. The two refusal tests and the pinned check fail without the fix. Also ran the existing task template and outcome field tests."
+  },
+  "ts": "2026-12-25T22:58:51.666Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "cA8b5GUBwKjjeVYZuFOp9lMYVsN6BPO7Cn4Vrr8SGrDJLfPsSkZbfnz1WHMOrOEo6rymK10uaF2xu8JSBSlFCQ=="
+}

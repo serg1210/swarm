@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "discovery-label-words",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "56cfc4f173228481cfcc2141e88eeb4ec2805535",
+  "tree": "0e2e92070e858054cab20b3ebbab3a5dd79ec57d",
+  "diffSha256": "5456df3537cbde9d69ea62d4043809818732de067f748584662ffc2496270598",
+  "filesChanged": 3,
+  "linesChanged": 50,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-fable-5-2",
+    "version": "2.1.347"
+  },
+  "usage": {
+    "inputTokens": 167401,
+    "outputTokens": 7842,
+    "costUsd": 0.9315687999999999,
+    "turns": 24,
+    "durationMs": 74265
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 75015,
+      "outputSha256": "deff7ad9f3b2c95076accbfd87ef6a5e4ebd7e626c14a58a654d8fd017aed852"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/discovery-label-words.test.mjs",
+      "exit": 0,
+      "ms": 99,
+      "outputSha256": "7fb35e4c727ea251b7728ae50a12f73f111c11116febb13aebec20b8bfea97e2"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-fable-5-2",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.347",
+    "effort": null,
+    "tools": {
+      "Edit": 3,
+      "Glob": 4,
+      "Grep": 4,
+      "Read": 10,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "04af907e76c93532506b7c2b856947891bc8e18da644fe303b6baea088f27b3f",
+    "approach": "- No new libraries or APIs: one extra `.replace(/[\\s_-]+/g, ' ')` on the existing label normalisation line, plus `\\b…\\b` around the bug pattern. This keeps the change inside the existing label matching in `opportunities` rather than adding a second matcher.\n- The import-map hash follows the repository's rule, checked by `test/site-modules.test.mjs`: the first 12 hex characters of the module's SHA-256.\n- Tests use `node:test` and `node:assert/strict`, like the rest of the suite, and call `opportunities` directly with offline fixture issues.\n- Tested: the previous verifier run passed everything except the import-map check. I traced the new test file and the pinned `discovery-label-words` check against the code by reading. The hash is taken from that run's output, not recomputed, so it is correct only while `site/discovery.mjs` stays byte-identical."
+  },
+  "ts": "2026-12-25T06:41:58.898Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "YQXIIxBu/K+VwIDaSe9TteAVhXbRj59nDCnYJOxsx9qZFe0q2fJKR+sLvTcfmLv2/K0ws0dO3T/ZRGgZq383Bw=="
+}

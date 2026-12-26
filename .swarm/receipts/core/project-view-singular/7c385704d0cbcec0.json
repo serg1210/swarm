@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "project-view-singular",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "f26b1f8de205b41383da2d253811cf77578e6b9f",
+  "tree": "6866484df66cfbda529c1bd725a06275b24b613b",
+  "diffSha256": "dfd7965c79b909774eac8201201ce7675524100914d1fed74adf88221e8d9ed0",
+  "filesChanged": 2,
+  "linesChanged": 26,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 80461
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 60773,
+      "outputSha256": "a4ad74d74a34d737666eab45bfa9e700636b4164ac97142281e3a261ede3dd36"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/project-view-singular.test.mjs",
+      "exit": 0,
+      "ms": 73,
+      "outputSha256": "012f9fd07309706a259702e2d9d0a1094a357d85a7ebae0cdc1890516ef20b53"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "25dd14d840313fd560eaf71b6e6ae78ceb1b9dd33c77919295bea124941c1ca8",
+    "approach": "The noun is chosen inline in the existing template string, the same `=== 1` check used elsewhere in `src/`, so there is no new helper or dependency. `test/project-view-singular.test.mjs` uses `node:test` to cover one task (merged and open), zero tasks, two tasks with one or both merged, and the unchanged task and milestone lines. I ran it with the pinned check and the existing project-view tests."
+  },
+  "ts": "2026-12-25T22:35:14.671Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "3uBD3s4Qu0swOPpSxMltWYxuZHbc45ng0fRc5UsY9A/39wqsPDFRYkesC/Z8aB4J9wI0ulj/LMYaJ2VDVGXNDg=="
+}

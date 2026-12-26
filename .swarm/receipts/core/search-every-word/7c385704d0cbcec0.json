@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "search-every-word",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "aa12d77f4176ddf2a771ddcdcf9a829e17ec8eb8",
+  "tree": "0dfc33d5e7f1e28738a3c86f5f6a9c32a3c6899d",
+  "diffSha256": "12cff9f80e97cfd55425d750e4d8375bf85499b083afce0e280f906cbbaed4c9",
+  "filesChanged": 3,
+  "linesChanged": 62,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 596645
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 184161,
+      "outputSha256": "30d3d2a4a17e842fa8e85167b8601a6881bb05500ab2bcfa773d14dabdc013a8"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/search-every-word.test.mjs",
+      "exit": 0,
+      "ms": 81,
+      "outputSha256": "ccf4c1d0da1440ed61827060a6396b0db2b284cdb3bd239b928a1877bd7229e1"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "4c1df5d79f1ccf7911546359fe11415efb0db37f43db1c6009afe900d10dc98a",
+    "approach": "Plain `String.split`, `every` and `some` inside the existing `matches` function, because the page has no build step and the project takes no dependencies. The query is already trimmed by the caller, so no empty words arise.\n\n`test/search-every-word.test.mjs` uses the same small fake page as `test/project-search.test.mjs`. It covers words in different fields, order, case, tabs and repeated spaces, suggested listings, a word that only another project has, a blank query, and that the fuzzy index still receives the whole query. I also ran the pinned check, the existing search tests and the import map test."
+  },
+  "ts": "2026-12-25T22:47:38.165Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "1ktI9R8phf3ZQxHs2yB7DGkno+uW2a+iIT8vlAoO6yiYd+4sxyxjHQEYdPySbdBuD4nr24Fg7u/wJieUzWX8DQ=="
+}

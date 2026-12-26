@@ -74,6 +74,7 @@ export function renderFirst(p) {
     'Editable paths  ' + p.paths.join(', '), 'Checks  ' + p.checks.join(', '),
     ...(target ? [`Response target  @${target.reviewer} aims to reply within ${target.reviewHours} hours of PR creation.`] : []),
     ...(p.network ? ['This project requests network access for verification.'] : []),
+    ...(p.network === false ? ['Verification network off'] : []),
     '', 'Starting uses your plan for one attempt. ' + p.publication,
     'To start this task at this revision, run', p.start,
   ].map(safeText).join('\n');

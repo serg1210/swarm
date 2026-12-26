@@ -82,3 +82,23 @@ ends with one line and starts no task.
 with `gh auth status` and run `swarm doctor` again. In a Claude Code cloud session this line is
 replaced by `gh installed`: GitHub access there comes from the session's connection, for the
 repositories attached to it, and no login is needed.
+
+## `rustup could not choose a version of cargo`
+
+**What happened:** In a Rust project, the `swarm ci` job on GitHub Actions stopped at a verify
+step that runs `cargo`.
+
+**Why:** Swarm runs verify steps with a temporary `HOME` and keeps `PATH`. The `cargo` that rustup
+puts on `PATH` looks up its default toolchain in `$HOME/.rustup`, and the temporary `HOME` has none.
+
+**Fix:** In the workflow, add this line as its own step before the one that runs `swarm ci`:
+
+```sh
+echo "$(dirname "$(rustup which cargo)")" >> "$GITHUB_PATH"
+```
+
+`cargo` and `rustc` then run straight from the toolchain. Only `PATH` changes: no secret or home
+directory is passed to the check.
+
+This covers CI only. The sandboxed check on a volunteer's own machine is not covered yet; see
+[issue 398](https://github.com/serg1210/swarm/issues/398).
