@@ -490,6 +490,24 @@ test('one click before GitHub answers still starts exactly one task on a connect
   expect(board.launches).toHaveLength(1);
 });
 
+test('the list starts a task only after it says what a connected computer may do', async ({ page, board }) => {
+  // A link for one task shows its terms on the project page, so the list only opens that page.
+  await board.open('?task=core/first&runner=codex#pair=53001.' + 'c'.repeat(64));
+  await expect(page.locator('#work')).toBeVisible();
+  await page.locator('#nav-projects').click();
+  await expect(page.locator('#list-note')).toBeHidden();
+  await row(page).locator('[data-contribute]').click();
+  await expect(page.locator('#project-page .consent').first()).toBeVisible();
+  await expect(page.locator('.task-title')).toBeVisible();
+  expect(board.launches).toEqual([]);
+  // OpenCode bills a provider, so the list names the cost before the first click.
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.goto('about:blank');
+  await board.open('?runner=opencode#device=53001.' + 'd'.repeat(64));
+  await expect(page.locator('#list-note')).toContainText('OpenCode bills your provider for one attempt');
+  await expect(page.locator('#list-note')).toContainText('$3.00');
+});
+
 test('one click still reaches a connected computer when GitHub fails', async ({ page, board }) => {
   await board.open('?runner=codex');
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
@@ -541,7 +559,7 @@ test('one click copies the connect command or the plugin command', async ({ page
   const copied = () => page.evaluate(() => navigator.clipboard.readText());
   await page.locator('#agent').selectOption('codex');
   await page.locator('#pick-task').click();
-  await expect(page.locator('#join-status')).toHaveText('Command copied. Paste it in your terminal.');
+  await expect(page.locator('#join-status')).toHaveText('Command copied.');
   expect(await copied()).toBe('npx github:serg1210/swarm connect --runner codex');
   // Another agent needs another command, so the page no longer says it was copied.
   await page.locator('#runner [data-runner="claude"]').click();

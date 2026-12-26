@@ -175,6 +175,7 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .next:has(.sw) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .next .sw { display: grid; place-items: center; }
 .next ~ p { color: var(--color-text-muted); }
+.cap .sw { display: inline-block; margin-right: 6px; }
 .cap { display: flex; flex-wrap: wrap; gap: 0 20px; line-height: 24px; color: var(--color-text-muted); font-size: 14px; }
 .c-facts { color: var(--color-text-muted); font-size: 14px; }
 .prow td.c-facts { padding-top: 4px; }
@@ -315,7 +316,8 @@ a:has(+ .checks) { display: inline-block; margin-right: 12px; }
   :is(#start, #adopt) .cmd .btn { display: none; }
   .btn.send { display: flex; }
   p.send { display: block; }
-  #adopt .field { margin-top: 24px; }
+  #adopt .btn.send { margin: 8px 0 0; }
+  #adopt p.send { margin-bottom: 20px; }
 }
 #start:not([data-agent="codex"]) [data-for="codex"], #start:not([data-agent="opencode"]) [data-for="opencode"],
 #start:not([data-agent="claude"]) :is([data-for="claude"], .after:not([data-for]), #ways-title, .ways) { display: none; }
@@ -728,13 +730,13 @@ html[data-view="activity"] #bar-sync { display: none; }
   </template>
   <template id="adopt-view">
     <div id="adopt" role="group" aria-label="Add my repository">
-      <button class="btn primary send" type="button" data-copy="adopt-link">Copy link for your computer</button><code hidden id="adopt-link">https://serg1210.github.io/swarm/#adopt</code><p class="needs send">Open the link on the computer where your agent runs.</p>
       <div class="field">
         <label for="adopt-repo">GitHub repository</label>
         <input id="adopt-repo" type="text" placeholder="owner/name" aria-describedby="adopt-error"
                autocomplete="off" autocapitalize="off" spellcheck="false">
         <div role="status" id="adopt-error"></div>
         <label class="check"><input type="checkbox" id="adopt-pr"> Open a draft setup pull request</label>
+        <button class="btn primary send" type="button" data-copy="adopt-link">Copy link for your computer</button><code hidden id="adopt-link">https://serg1210.github.io/swarm/#adopt</code><p class="needs send">Open the link on the computer where your agent runs.</p>
         <div class="cmd"><code id="c-adopt"></code><button type="button" class="btn primary" id="copy-adopt" data-copy="c-adopt" disabled>Copy command</button></div>
         <p>Run it in your terminal with the GitHub CLI signed in. It suggests tasks from your open issues. <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Read the adoption guide</a></p>
       </div>
@@ -835,7 +837,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   import { whoBuildsWhat } from './story.mjs';
   import { liveProject, selectedTask, pieceTip } from './cards.mjs';
   import { elapsed } from './stream.mjs';
-  import { agentLine, runnerButtons, mapColumns, logo, selectSlice, stripTasks, sortKeys, sortProjects, projectCard, projectLayers, projectLink, tabs, pullLinks, suggestionLink, trailerFrames, trailerView } from './project-list.mjs';
+  import { agentLine, runnerButtons, mapColumns, logo, openCodeCost, selectSlice, stripTasks, sortKeys, sortProjects, projectCard, projectLayers, projectLink, tabs, pullLinks, suggestionLink, trailerFrames, trailerView } from './project-list.mjs';
   import { setupHelp, requestText } from './help.mjs';
   import { firstCard, recommendation } from './first.mjs';
   import { impactSummary } from './impact.mjs';
@@ -943,7 +945,9 @@ html[data-view="activity"] #bar-sync { display: none; }
     if (modal.open) modal.close();
     const before = S.selected || S.view;
     // A choice made before the project list loads replaces the task or project in the link.
-    Object.assign(S, changes, { missing: false, linkChecked: true, starting: null });
+    // Another project, task or agent cancels a start that waits for GitHub. A tab does not.
+    const cancels = S.starting && ['selected', 'pickedRef', 'runner'].some(name => name in changes);
+    Object.assign(S, cancels ? { starting: null, joinStatus: '' } : {}, changes, { missing: false, linkChecked: true });
     resume = null;
     const url = address();
     if (url !== location.pathname + location.search + (location.hash || '')) history[replace ? 'replaceState' : 'pushState'](null, '', url);
@@ -1170,8 +1174,11 @@ html[data-view="activity"] #bar-sync { display: none; }
     if (e.target.matches('.scrub')) inspectSlice(e.target, pressed?.input === e.target ? pressed.index : e.target.valueAsNumber);
   });
   document.addEventListener('pointerdown', e => {
-    pressed = e.target.matches('.scrub') ? { input: e.target, index: squareAt(e.target, e) } : null;
+    pressed = e.target.matches('.scrub') && !e.button ? { input: e.target, index: squareAt(e.target, e) } : null;
   });
+  document.addEventListener('pointercancel', () => { pressed = null; });
+  // The click that follows a press reads it first.
+  document.addEventListener('pointerup', () => setTimeout(() => { pressed = null; }));
   document.addEventListener('pointermove', e => {
     const input = e.target;
     if (!input.matches('.scrub') || tip.contains(document.activeElement)) return;
@@ -1214,7 +1221,10 @@ html[data-view="activity"] #bar-sync { display: none; }
     if (focusAction && !active.isConnected) restoreFocus($('tip-body').querySelector(active.localName) || $('close-tip'));
     stopFollowing?.();
     // On a map the preview sits by its square, so the way to it crosses no other square.
-    stopFollowing = followTip(el.parentElement?.querySelector?.('.at') || el, tip, paper, closeTip);
+    const at = el.parentElement?.querySelector?.('.at') || el;
+    // In the list the preview opens above the map, so it never covers the project's name and button.
+    if (el.closest?.('.prow')) at.dataset.side = 'top';
+    stopFollowing = followTip(at, tip, paper, closeTip);
   }
   function leaveTip(ev) {
     if (!anchor || ev.pointerType === 'touch' || ev.relatedTarget === anchor || tip.contains(ev.relatedTarget)) return;
@@ -1330,7 +1340,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   // Shown before the project list loads, so the page does not move.
   const isConnected = () => Boolean(pair?.device && paired && Date.now() < pair.until && S.runner === pair.runner);
   function renderConnected(connected) {
-    $('list-note').textContent = connected ? `${runnerLabels[S.runner]} is connected. It may publish a fork, a claim, updates and a pull request from your GitHub account.` : '';
+    $('list-note').textContent = connected ? `${runnerLabels[S.runner]} is connected. It may publish a fork, a claim, updates and a pull request from your GitHub account.${S.runner === 'opencode' ? ' ' + openCodeCost : ''}` : '';
     $('install-plugin').hidden = $('lead').hidden = connected;
     $('list-note').hidden = !connected;
   }
@@ -1369,7 +1379,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     // A task already sent from here is not offered again. One that stopped comes back when nothing else is open.
     const runs = savedRuns(taskStore, Date.now()).map(run => {
       const p = m.projects.find(x => x.repo === run.repo && x.id === run.ref.split('/')[0]);
-      return { key: run.repo + ' ' + run.ref, stopped: Boolean(p) && confirmLaunch(p, run).state === 'stopped' };
+      return { key: run.repo + ' ' + run.ref, stopped: Boolean(p) && ['stopped', 'closed'].includes(confirmLaunch(p, run).state) };
     });
     const without = (p, list) => recommendation([{ ...p, tasks: p.tasks.filter(t => !list.some(run => run.key === p.repo + ' ' + t.ref)) }], draw)?.preview;
     const nextFor = p => without(p, runs) || without(p, runs.filter(run => !run.stopped));
@@ -1565,7 +1575,12 @@ html[data-view="activity"] #bar-sync { display: none; }
     $('idea-form').hidden = S.from !== 'idea';
     $('from-github').hidden = S.from !== 'github';
     $('adopt-slot').hidden = S.from !== 'own';
-    if (S.from === 'own' && !$('adopt')) $('adopt-slot').append($('adopt-view').content);
+    if (S.from === 'own' && !$('adopt')) {
+      $('adopt-slot').append($('adopt-view').content);
+      // A link sent from a phone brings the repository along.
+      if (params.get('repo')) $('adopt-repo').value = params.get('repo').slice(0, 140);
+      drawAdopt();
+    }
     if (S.from === 'own' && navigator.share) $('adopt').querySelector('.btn.send').textContent = 'Send to your computer';
     put('idea-agent', runnerButtons(S.runner));
     const clean = id => ($(id).value || '').trim().replace(/\s+/g, ' ');
@@ -1653,7 +1668,9 @@ html[data-view="activity"] #bar-sync { display: none; }
       const p = m.projects.find(x => x.repo === run.repo && x.id === run.ref.split('/')[0]);
       const task = p?.tasks.find(t => t.ref === run.ref);
       if (!task) return '';
-      const { state, pr } = confirmLaunch(p, run);
+      const { state: last, pr, retryable } = confirmLaunch(p, run);
+      // Without an answer from GitHub, only a task that is already done says more than waiting.
+      const state = last !== 'unconfirmed' || retryable ? last : task.state === 'm' ? 'merged' : 'waiting';
       return `<li><a class="task" href="${esc(taskLink(run.repo, run.ref))}" data-pid="${esc(p.key)}" data-ref="${esc(run.ref)}">${logo(run.runner)}
         <span class="t">${esc(task.title)}</span><span class="meta">${runStates[state]}${pr ? ` #${pr}` : ''}</span>
         <svg class="chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a></li>`;
@@ -1665,14 +1682,15 @@ html[data-view="activity"] #bar-sync { display: none; }
   // One click from the list. A connected computer starts the task. Otherwise the command is copied.
   function contributeTo(key, ref) {
     openProjectPage(key, ref);
-    if (!$('work') && !$('cmd') && !$('desktop-link') && S.selected) {
+    if (isConnected() && !$('work') && !$('cmd') && !$('desktop-link') && S.selected) {
       // GitHub has not answered yet. The connected computer starts as soon as an open task is confirmed.
       const starting = S.starting = { key: S.selected };
       setTimeout(() => starting === S.starting && startUnconfirmed(), 8000);
       return setJoinStatus('Starts in a few seconds.');
     }
-    if ($('work')) work();
-    else if (!phone.matches) copyNow('cmd');
+    // The list says what a connected computer may do. A link for one task says it on the project page, beside its own button.
+    if ($('work')) return isConnected() ? work() : undefined;
+    if (!phone.matches) copyNow('cmd');
     else if ($('send-task')) $('send-task').click();
     else copyNow('desktop-link');
   }
@@ -1690,7 +1708,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   }
   async function copyNow(id) {
     const button = document.querySelector(`button[data-copy="${id}"]`);
-    const done = { cmd: 'Command copied. Paste it in your terminal.', 'desktop-link': 'Link copied. Open it on the computer where your agent runs.' }[id];
+    const done = { cmd: 'Command copied.', 'desktop-link': 'Link copied. Open it on the computer where your agent runs.' }[id];
     if (button && await copyFrom(button) && done) setJoinStatus(done);
   }
 
@@ -2138,14 +2156,16 @@ html[data-view="activity"] #bar-sync { display: none; }
     if (row && !el.closest('a, button, input')) openProjectPage(row.dataset.pid);
   });
 
-  $('adopt-slot').addEventListener('input', () => {
+  $('adopt-slot').addEventListener('input', drawAdopt);
+  function drawAdopt() {
     const repoInput = $('adopt-repo'), command = adoptCommand(repoInput.value);
     const invalid = !command && repoInput.value.trim() !== '';
     repoInput.setAttribute('aria-invalid', String(invalid));
     $('adopt-error').textContent = invalid ? 'Enter owner/name or https://github.com/owner/name without extra paths or options.' : '';
     $('c-adopt').textContent = command ? command + ($('adopt-pr').checked ? ' --open-pr' : '') : '';
     $('copy-adopt').disabled = !command;
-  });
+    $('adopt-link').textContent = SITE + (command ? '?repo=' + command.split(' ').at(-1) : '') + '#adopt';
+  }
 
   const copyResets = new WeakMap();
   document.addEventListener('click', ev => {

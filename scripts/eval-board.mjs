@@ -104,7 +104,7 @@ try {
   assert.match(get('stream').innerHTML, /issuecomment-98765/);
   assert.match(get('stream').innerHTML,/tester<\/a> is working on Pace<span class="sub">Claimed, agent claude starting/);
   assert.match(get('stream').innerHTML,/step 1 of 5/);
-  assert.match(get('project-rows').innerHTML,/aria-label="1 open in Test">1 open</);
+  assert.match(get('project-rows').innerHTML,/aria-label="1 open in Test"><i[^>]*><\/i>1 open</);
   assert.equal(launches,0);
   assert.equal(location.hash,'');
   assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);

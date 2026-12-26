@@ -126,13 +126,13 @@ function caption(p) {
   if (p.available === false && p.tasks.length) return `<span>${p.merged} of ${p.tasks.length} done</span><span>Data unavailable</span>`;
   const done = !p.tasks.length ? emptyText(p, 'No tasks yet') : p.tasks.some(t => t.state === 'u') ? plural(p.tasks.length, 'task')
     : p.merged === p.tasks.length ? `All ${p.merged} done` : `${p.merged} of ${p.tasks.length} done`;
-  return `<span>${done}</span>`;
+  return `<span>${p.merged && !p.tasks.some(t => t.state === 'u') ? '<i class="sw" aria-hidden="true"></i>' : ''}${done}</span>`;
 }
 
 const stateSlugs = { w: 'in-progress', r: 'in-review' };
 // Each count names a color in the map and opens the project on those tasks. A zero needs no mention.
 function count(p, n, state, known, group) {
-  const name = stateNames[state].toLowerCase(), swatch = group ? `<i class="sw ${state}" aria-hidden="true"></i>` : '';
+  const name = stateNames[state].toLowerCase(), swatch = `<i class="sw ${state}" aria-hidden="true"></i>`;
   if (!known) return `<span title="Not confirmed">${swatch}— ${name}</span>`;
   if (!n) return '';
   const slug = stateSlugs[state];
@@ -176,7 +176,7 @@ export function projectCard(p, { grouped = false, runner = 'claude', ref = null,
     <td class="c-map">${progress(p, 'row', grouped, { pick: ref })}</td>
     <td class="c-who"><a class="pname" id="row-${id}" href="${esc(projectLink(p))}" data-pid="${id}">${esc(p.name)}${chevron}</a>
       <span class="desc">${connected && task ? 'Next task: ' + esc(task.title) : esc(about(p))}</span></td>
-    <td class="c-next">${v ? `<p class="next"><b>${esc(v.title)}</b></p>${v.benefit ? `<p class="benefit">${esc(v.benefit)}</p>` : ''}${progressText ? `<p class="due">${progressText}</p>` : ''}` : ''}</td>
+    <td class="c-next">${v ? `<p class="next"><i class="sw o v" aria-hidden="true"></i><b>${esc(v.title)}</b></p>${v.benefit ? `<p class="benefit">${esc(v.benefit)}</p>` : ''}${progressText ? `<p class="due">${progressText}</p>` : ''}` : ''}</td>
     <td class="c-facts"><span class="cap">${caption(p)}</span>${counts(p)}${pace || quota ? `<p class="pace"${quota}>${pace}</p>` : ''}</td>
     <td class="c-go">${start}</td></tr>`;
 }
@@ -347,6 +347,7 @@ function runSteps(state) {
 }
 
 const publishes = 'It may publish a fork, a task claim, progress updates and a pull request under your GitHub account.';
+export const openCodeCost = 'OpenCode bills your provider for one attempt, stopped at your budget for one attempt (default $3.00).';
 const connectHelp = 'Sign in to your agent first. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if your browser asks. Your agent makes one attempt and runs the project’s checks.';
 
 export const runnerButtons = runner => Object.entries(runnerLabels).map(([k, label]) =>
@@ -355,7 +356,7 @@ export const runnerButtons = runner => Object.entries(runnerLabels).map(([k, lab
 // The next task, the agent that will do it, and the one command that connects this computer.
 function join(p, picked, runner, paired, result, checked, { chosen = Boolean(picked), others = [], draw = 0, phone = false, live = [], again = null } = {}) {
   const destination = p.repo ?? repo;
-  if (result && picked && !((result.state === 'stopped' || result.retryable) && selectedTask(p, picked))) {
+  if (result && picked && !((['stopped', 'closed'].includes(result.state) || result.retryable) && selectedTask(p, picked))) {
     const task = p.tasks.find(t => t.ref === picked);
     if (!task) return '';
     const report = result.state === 'running' && live.find(e => !e.direct && e.ref === picked && (e.repo || repo) === destination);
@@ -365,19 +366,19 @@ function join(p, picked, runner, paired, result, checked, { chosen = Boolean(pic
     return taskHeading(p, task) + runSteps(result.state) + (report ? `<p class="outcome">${esc(report.status)}${report.step && report.total ? `, step ${esc(report.step)} of ${esc(report.total)}` : ''}</p>` : '') +
       `<div class="after-start">${next}<button type="button" class="btn${next || ['waiting', 'unconfirmed', 'running'].includes(result.state) ? '' : ' primary'}" data-copy="invite-link">Copy invitation link</button></div>
       ${['waiting', 'running'].includes(result.state) ? '<p class="needs">You can close this page. To stop your agent, press Ctrl+C in the terminal.</p>' : ''}
-      ${nextTask ? `<p class="needs">Next task: ${esc(nextTask.title)}. ${publishes}</p>` : ''}
+      ${nextTask ? `<p class="needs">Next task: ${esc(nextTask.title)}. ${runner === 'opencode' ? openCodeCost + ' ' : ''}${publishes}</p>` : ''}
       <code hidden id="invite-link">https://serg1210.github.io/swarm/${esc(projectLink(p))}</code>`;
   }
   if (p.available === false || !validRepo(destination)) return '<p>Project data unavailable. Check again later.</p>';
   const next = selectedTask(p, picked);
   const command = `npx github:${repo} connect --runner ${runner}`;
   const copy = style => `<div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn ${style}" type="button" data-copy="cmd">Copy command</button></div>`;
-  const connect = `<span class="label">Run this on your computer, then open the link it prints
+  const connect = `<span class="label">Paste this in your terminal, then open the link it prints
       <button class="info" type="button" aria-label="About connecting your computer" data-info="${esc(connectHelp)}" data-side="top" aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button></span>`;
   const send = globalThis.navigator?.share ? '<button type="button" class="btn primary phone" id="send-task">Send to your computer</button>'
     : '<button type="button" class="btn primary phone" data-copy="desktop-link">Copy link for your computer</button>';
   const handoff = send + '<p class="needs handoff">Open the link on the computer where your agent runs.</p>';
-  const agent = `<div class="field"><span class="label" id="runner-label">Agent</span>
+  const agent = `<div class="field"><span class="sr" id="runner-label">Agent</span>
       <div class="seg plain" role="group" aria-labelledby="runner-label" id="runner">${runnerButtons(runner)}</div></div>`;
   const terminal = style => `<div class="field">${connect}${copy(style)}</div><p class="needs">Needs Node 20, git and the GitHub CLI, signed in.</p>`;
   if (p.availabilityKnown === false && !(paired && next)) {
@@ -415,7 +416,7 @@ function join(p, picked, runner, paired, result, checked, { chosen = Boolean(pic
   const free = chosen ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
   return `${taskHeading(p, next, free)}${steps}${agent}
     ${start}
-    <p class="consent">${runner === 'opencode' ? 'OpenCode bills your provider for one attempt, stopped at your budget for one attempt (default $3.00).' : 'Your agent keeps 20% of your quota for you.'} ${publishes}</p>
+    <p class="consent">${runner === 'opencode' ? openCodeCost : 'Your agent keeps 20% of your quota for you.'} ${publishes}</p>
     <details><summary>Other ways to start</summary>${paired || phone ? terminal('') : ''}
       <p class="links">${phone && !paired ? '' : '<button type="button" class="link" data-copy="desktop-link">Copy link to this task</button>'}
       <button type="button" class="link" data-copy="preview-request">Copy request for your agent</button>

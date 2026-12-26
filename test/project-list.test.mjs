@@ -34,7 +34,7 @@ test('a row shows the task map, every count as a link to those tasks, the next v
   assert.match(row, /<a class="pname" id="row-core" href="\?projectKey=serg1210%2Fswarm%23core" data-pid="core">Swarm core<svg class="chev"/);
   assert.equal(row.match(/class="sq /g).length, tasks.length, 'one square for each task');
   assert.match(row, /1 of 5 done/);
-  assert.ok(row.includes('aria-label="2 open in Swarm core">2 open<'));
+  assert.ok(row.includes('aria-label="2 open in Swarm core"><i class="sw o" aria-hidden="true"></i>2 open<'));
   assert.match(row, /&amp;state=in-progress"[^>]+data-show="w"\s+aria-label="1 in progress in Swarm core"/);
   assert.match(row, /&amp;state=in-review"[^>]+data-show="r"\s+aria-label="1 in review in Swarm core"/);
   assert.match(row, /\$4\.00/);

@@ -286,7 +286,7 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
     const b = await client(data, request, { storage });
     assert.equal(calls, 0);
     // A direct session counts in the project row and is named on Activity.
-    assert.match(a.get('project-rows').innerHTML, /aria-label="1 open in Core">1 open</);
+    assert.match(a.get('project-rows').innerHTML, /aria-label="1 open in Core"><i[^>]*><\/i>1 open</);
     assert.match(a.get('stream').innerHTML, /example<\/a> is working on Core<span class="sub">Codex, testing/);
     await a.sync(true);
     assert.equal(calls, 1);
