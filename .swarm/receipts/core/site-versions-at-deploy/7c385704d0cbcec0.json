@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "site-versions-at-deploy",
+  "base": "ca82de748aeadb82f515ab3cb3d2c00dc550b87b",
+  "work": "e0d0021c1db80865503be2face63465a599e45e2",
+  "tree": "c7c2dcc8ca90c5cb0cab798ed938380a3b9eefef",
+  "diffSha256": "86e719949e4f3fa1c7c2c1bd3bc6102234c28f722327743cbb6d1740742fecb8",
+  "filesChanged": 6,
+  "linesChanged": 124,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 482764
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 130400,
+      "outputSha256": "ed30569615ffa046a0bcfe717964d09fc636bffd48e3aae38a571f7d1f9ec35c"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/site-versions-at-deploy.test.mjs",
+      "exit": 0,
+      "ms": 655,
+      "outputSha256": "d096b2b02015b101e57835ab7822373598c747a5f2804938f3d6b5189a9169b1"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "86bebe1154ef7b48ddd2ff4d85811cad796ac088e293d589eab4fbfbfa0f2666",
+    "approach": "Plain Node (`node:crypto`, `node:fs`) and no new dependency. The import pattern and the hash are the ones the site test already used. The test keeps its own calculation, so it does not trust the code it checks.\n\nNew `test/site-versions-at-deploy.test.mjs` covers modules reached through others, import loops, stale entries, a repeated run, both error cases, and the real script run offline in a copy (on main and off main). It also fails if a site module is ever imported in a form the deploy would not version. The new tests fail when the deploy call, the recursion or the hash is broken. The pinned check passes."
+  },
+  "ts": "2026-12-26T04:25:05.349Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "0X51fgW5jxhtBpHGbT8uwOlOnth/6WscsrMug7ZErG4z/9WoVTrXBp4SQ56E3EDtdwTH7NocJL7wHt3lTKDOBg=="
+}
