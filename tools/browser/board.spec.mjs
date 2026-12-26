@@ -508,16 +508,77 @@ test('the list starts a task only after it says what a connected computer may do
   await expect(page.locator('#list-note')).toContainText('$3.00');
 });
 
-test('one click still reaches a connected computer when GitHub fails', async ({ page, board }) => {
+// A connected computer, a saved copy of the board from yesterday, and no answer from GitHub.
+async function withoutGitHub(page, board, change = data => data, saved = []) {
   await board.open('?runner=codex');
-  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.evaluate(runs => {
+    localStorage.clear();
+    sessionStorage.clear();
+    if (runs.length) localStorage.setItem('serg1210/swarm/runs/v1', JSON.stringify(runs));
+  }, saved);
   await page.goto('about:blank');
-  await page.route(origin + '/swarm/data.json', route => route.fulfill({ json: { ...snapshot(), activity: undefined, generatedAt: new Date(Date.now() - 864e5).toISOString() } }));
+  await page.route(origin + '/swarm/data.json', route => route.fulfill({ json: change({ ...snapshot(), activity: undefined, generatedAt: new Date(Date.now() - 864e5).toISOString() }) }));
   await page.route('https://api.github.com/repos/' + repo + '/**', route => route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: {} }));
   await page.goto(origin + '/swarm/?runner=codex#device=53001.' + 'b'.repeat(64));
+}
+
+test('one click still reaches a connected computer when GitHub fails, even after a tab change', async ({ page, board }) => {
+  await withoutGitHub(page, board);
   await row(page).locator('[data-contribute]').click();
+  await expect(page.locator('#join-status')).toHaveText('Starts in a few seconds.');
+  await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('#join-status')).toContainText('Delivered to your computer', { timeout: 12_000 });
   expect(board.launches).toHaveLength(1);
+});
+
+test('leaving the project cancels a start that waits for GitHub, and its message goes too', async ({ page, board }) => {
+  await withoutGitHub(page, board);
+  await row(page).locator('[data-contribute]').click();
+  await expect(page.locator('#join-status')).toHaveText('Starts in a few seconds.');
+  await page.locator('#nav-projects').click();
+  await row(page).locator('.pname').click();
+  await expect(page.locator('#project-name')).toBeVisible();
+  await expect(page.locator('#join-status')).toBeHidden();
+  await page.waitForTimeout(8500);
+  expect(board.launches).toEqual([]);
+});
+
+test('a contribution keeps an honest status without GitHub, and a closed one can start again', async ({ page, board }) => {
+  const run = ref => ({ repo, ref, runner: 'codex', login: 'dev', sentAt: Date.now() - 600000 });
+  await withoutGitHub(page, board, data => {
+    data.projects[0].tasks.find(t => t.ref === 'core/first').state = 'done';
+    return data;
+  }, [run('core/first')]);
+  await expect(page.locator('#runs .meta')).toHaveText('Done');
+  // The pull request was closed without merging, and its task is open again.
+  await page.unrouteAll();
+  await page.goto('about:blank');
+  const data = snapshot(), ago = ms => new Date(Date.now() - ms).toISOString();
+  data.activity.pulls.rows.push({ number: 41, created_at: ago(300000), closed_at: ago(120000), merged_at: null, updated_at: ago(120000),
+    user: { login: 'dev' }, state: 'closed', head: { ref: 'swarm/core/first/1234abcd' } });
+  await board.open('?runner=codex', false, data);
+  await expect(page.locator('#runs .meta')).toHaveText('Closed without merging #41');
+  await page.locator('#runs a').click();
+  await expect(page.locator('.steps [aria-current]')).toHaveText('Closed');
+  await expect(page.locator('#project-page [data-copy="cmd"], #project-page .phone').first()).toBeAttached();
+});
+
+test('any square in a large map opens on the first press, and another mouse button does not hold it', async ({ page, board, isMobile }) => {
+  const data = snapshot();
+  data.projects[0].tasks = Array.from({ length: 62 }, (_, i) => ({ ref: 'core/t' + i, title: 'Item ' + i, state: 'open' }));
+  await board.open(core, false, data);
+  const map = page.locator('#project-page .map'), square = await map.locator('.sq').first().boundingBox();
+  const x = square.x + square.width / 2, y = square.y + square.height / 2;
+  if (isMobile) await page.touchscreen.tap(x, y);
+  else {
+    await page.mouse.click(x, y, { button: 'right' });
+    await page.keyboard.press('Escape');
+    await page.mouse.click(x, y);
+  }
+  await expect(page.locator('#piece-title')).toHaveText('Item 0');
+  if (isMobile) return;
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#piece-title')).toHaveText('Item 1');
 });
 
 test('the idea request never makes the page wider than the screen', async ({ page, board }) => {

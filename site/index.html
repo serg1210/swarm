@@ -27,7 +27,8 @@
   --color-text-muted: #5c665e;
   --color-brand: #2a7347;
   --color-on-brand: #ffffff;
-  --color-done: #4a8a50;            /* 3.2:1 against open marks (WCAG 1.4.11) */
+  --color-done: #4a8a50;
+  --color-finished: #c6dac7;        /* open marks are 3.9:1 against it (WCAG 1.4.11) */
   --color-open: #dfe5da;
   --color-open-edge: #657562;
   --color-active: #2a6898;
@@ -199,24 +200,25 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .locate .link { font-size: 14px; }
 .locate .link[aria-pressed="true"] { text-decoration: underline; }
 
-/* One square for each task. A square's color is its state. */
+/* One square for each task. A square's color is its state. Open tasks share the color of the button that starts one. */
 .map { position: relative; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2px; max-width: calc(var(--cols) * 28px); }
 /* In the list every square has the same size, so a longer map is a bigger project. */
 .prow .map { grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); max-width: none; }
-.sq { display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; background: var(--color-done); }
+.sq { display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; background: var(--color-finished); }
 .sq.r, .sw.r { background: var(--color-review); }
 .sq.w, .sw.w { background: var(--color-active); }
-.sq.o, .sw.o { background: var(--color-surface); box-shadow: inset 0 0 0 2px var(--color-done); }
+.sq.o, .sw.o { background: var(--color-brand); }
 .sq.q, .sw.q { background: var(--color-bg); box-shadow: inset 0 0 0 2px var(--color-active); }
-.sq.u, .sw.u { background: var(--color-open); }
+.sq.u, .sw.u { background: var(--color-surface); box-shadow: inset 0 0 0 1px var(--color-open-edge); }
 .prow:has(.go:is(:hover, :focus-visible)) .sq.pick { outline: 2px solid var(--color-text); outline-offset: 1px; z-index: 1; }
 /* The slider over the map takes every pointer. */
 .map.dense .sq { pointer-events: none; }
 .sq.v::after, .sw.v::after { content: ""; width: 34%; height: 34%; background: var(--color-text); }
+:is(.sq, .sw).o.v::after { background: var(--color-surface); }
 .sw.end { background: var(--color-text-muted); }
 a:has(+ .checks) { display: inline-block; margin-right: 12px; }
 [data-group][aria-pressed="true"] { text-decoration: underline; }
-.sw { flex: none; width: 10px; height: 10px; background: var(--color-done); }
+.sw { flex: none; width: 10px; height: 10px; background: var(--color-finished); }
 
 /* Project page. The task and the command that starts it lead the page. */
 .back { display: inline-flex; align-items: center; gap: 4px; color: var(--color-text-muted); }
@@ -239,7 +241,9 @@ a:has(+ .checks) { display: inline-block; margin-right: 12px; }
 [data-note] { display: block; padding: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .links code:not([hidden]), .start > code:not([hidden]) { display: block; margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: 568px; margin: 24px 0 0; padding: 0; list-style: none; color: var(--color-text-muted); font-size: 14px; }
-.steps .sw { display: block; width: auto; height: 12px; margin-bottom: 8px; }
+.steps .sw { display: block; width: auto; height: 12px; margin-bottom: 8px; box-shadow: none; }
+.steps .sw.m { background: var(--color-done); }
+.steps .sw.u { background: var(--color-open); }
 .steps [aria-current] { color: var(--color-text); font-weight: 600; }
 .steps + .outcome { margin-top: 16px; }
 .after-start { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
@@ -559,7 +563,7 @@ html[data-view="activity"] #bar-sync { display: none; }
           <select class="btn" id="sort-by"><option value="open">Sort by open</option><option value="name">Sort by name</option><option value="progress">Sort by progress</option><option value="working">Sort by in progress</option><option value="review">Sort by in review</option><option value="quota">Sort by quota</option></select>
           <button class="btn" type="button" id="sort-dir" aria-label="Reverse order"><svg class="arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 2v8M2.5 6.5L6 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
           <button class="btn" type="button" data-group>Group by status</button>
-          <button class="info" type="button" aria-label="About the task map" data-info="Each square is one task. Green is done, and the other colors match the counts under the map. A dark center means the task belongs to the next version. A blue outline means someone started it but has not reported recently. Gray means GitHub has not confirmed it. Quota is the measured API value agents used since Monday, UTC, from signed receipts. Estimates are left out. It is not a bill." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
+          <button class="info" type="button" aria-label="About the task map" data-info="Each square is one task, and its color matches a count beside the map. A marked center means the task belongs to the next version. A blue outline means someone started it but has not reported recently. A gray outline means GitHub has not confirmed it. Quota is the measured API value agents used since Monday, UTC, from signed receipts. Estimates are left out. It is not a bill." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
         </div></details></div>
     <p class="matches" id="project-matches" role="status"></p>
     <div id="rows"><table class="table" aria-label="Projects">
@@ -1178,7 +1182,11 @@ html[data-view="activity"] #bar-sync { display: none; }
   });
   document.addEventListener('pointercancel', () => { pressed = null; });
   // The click that follows a press reads it first.
-  document.addEventListener('pointerup', () => setTimeout(() => { pressed = null; }));
+  document.addEventListener('pointerup', e => {
+    // A tap on the square the slider already stands on changes no value, so open its preview here.
+    if (pressed && e.target === pressed.input) inspectSlice(pressed.input, pressed.index);
+    setTimeout(() => { pressed = null; });
+  });
   document.addEventListener('pointermove', e => {
     const input = e.target;
     if (!input.matches('.scrub') || tip.contains(document.activeElement)) return;
@@ -1316,7 +1324,8 @@ html[data-view="activity"] #bar-sync { display: none; }
   };
   // Who and what stood behind an event, in quieter text under its sentence.
   const detail = {
-    submitted: e => String(e.details || '').replaceAll(' · ', ', '),
+    // A run without a measured cost says nothing about money.
+    submitted: e => String(e.details || '').replaceAll(' · ', ', ').replace(/(^|, )\$0\.00$/, ''),
     reviewed: e => e.model || '',
     merged: ({ receipt: r }) => r ? [r.handle, plural(r.linesChanged || 0, 'line'), r.costUsd == null ? 'cost not measured'
       : r.costEstimated ? `about ${usd(r.costUsd)}` : r.costUsd >= 0.005 && usd(r.costUsd)].filter(Boolean).join(', ') : '',
@@ -1426,7 +1435,7 @@ html[data-view="activity"] #bar-sync { display: none; }
         setJoinStatus(result.text);
         if (result.pr) $('join-status').innerHTML += ' ' + pullLinks(selected.repo, result.pr);
         if (result.worker) $('join-status').innerHTML += ` <a href="https://github.com/${esc(selected.repo)}/blob/main/.swarm/receipts/${esc(S.pickedRef)}/${result.worker}.json">Signed receipt</a>`;
-      } else if (S.joinStatus && $('join-status')) setJoinStatus(S.joinStatus);
+      } else setJoinStatus(S.joinStatus || '');
     } else S.offered = null;
 
     renderActivity(m);
@@ -1646,10 +1655,15 @@ html[data-view="activity"] #bar-sync { display: none; }
     if (choice && !started) rememberTask(taskStore, { repo: project.repo, ref: S.pickedRef }, Date.now());
   }
 
+  const commandCopied = 'Command copied.';
   function setJoinStatus(text) {
     S.joinStatus = text;
     const el = $('join-status');
-    if (el) { el.innerHTML = esc(text); el.hidden = !text; }
+    if (!el) return;
+    el.innerHTML = esc(text);
+    el.hidden = !text;
+    // The button already shows Copied, so this message is for screen readers.
+    el.classList?.toggle?.('sr', text === commandCopied);
   }
 
   function confirmLaunch(project, pending) {
@@ -1661,7 +1675,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   }
 
   // The tasks started from this browser, each with the last thing GitHub says about it.
-  const runStates = { waiting: 'Waiting for GitHub', unconfirmed: 'Start not confirmed', running: 'In progress', stopped: 'Stopped',
+  const runStates = { waiting: 'Waiting for GitHub', done: 'Done', unconfirmed: 'Start not confirmed', running: 'In progress', stopped: 'Stopped',
     submitted: 'In review', closed: 'Closed without merging', merged: 'Merged', verified: 'Merged' };
   function renderRuns(m) {
     const rows = savedRuns(taskStore, Date.now()).map(run => {
@@ -1670,7 +1684,7 @@ html[data-view="activity"] #bar-sync { display: none; }
       if (!task) return '';
       const { state: last, pr, retryable } = confirmLaunch(p, run);
       // Without an answer from GitHub, only a task that is already done says more than waiting.
-      const state = last !== 'unconfirmed' || retryable ? last : task.state === 'm' ? 'merged' : 'waiting';
+      const state = last !== 'unconfirmed' || retryable ? last : task.state === 'm' ? 'done' : 'waiting';
       return `<li><a class="task" href="${esc(taskLink(run.repo, run.ref))}" data-pid="${esc(p.key)}" data-ref="${esc(run.ref)}">${logo(run.runner)}
         <span class="t">${esc(task.title)}</span><span class="meta">${runStates[state]}${pr ? ` #${pr}` : ''}</span>
         <svg class="chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a></li>`;
@@ -1708,7 +1722,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   }
   async function copyNow(id) {
     const button = document.querySelector(`button[data-copy="${id}"]`);
-    const done = { cmd: 'Command copied.', 'desktop-link': 'Link copied. Open it on the computer where your agent runs.' }[id];
+    const done = { cmd: commandCopied, 'desktop-link': 'Link copied. Open it on the computer where your agent runs.' }[id];
     if (button && await copyFrom(button) && done) setJoinStatus(done);
   }
 
