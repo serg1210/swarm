@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "connect-returns-to-task",
+  "base": "792f17a55e163157c030eb95a41d0335d1313f69",
+  "work": "5163df1b8c07e648636bfe030bb41a44e1da72eb",
+  "tree": "0a488c2967b08ea45bce787f26a78b9dc38a316a",
+  "diffSha256": "84911b2bab05c408695f4d97dc0ef82f2680e538adeb96e9aa8181fe07a626ca",
+  "filesChanged": 3,
+  "linesChanged": 127,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 94208
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 78329,
+      "outputSha256": "e2d255be721b105ebf4ca98ad7d59e6951440c7e5c7f7bf9bf54fe5d50ea8b93"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/connect-returns-to-task.test.mjs",
+      "exit": 0,
+      "ms": 179,
+      "outputSha256": "ebe2a44afa02b5ead63cbde28d96c8429126e35b20a2ecb17cd07430374b85e6"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "66c6ceffebf28b3ddb5d5726da081bdecb90910cf41ba46c75cd746ec948476b",
+    "approach": "`site/join-resume.mjs` gains three small functions that save, read and forget the task. They reuse the repository's own `validRepo` and `validRef` checks. The page resolves the saved task through the existing `taskLink` and `resolveTarget`, so it follows the same path as a shared task link. No dependencies.\n\nTested with the pinned check, which runs the page script in several tabs sharing one storage, and with `test/connect-returns-to-task.test.mjs`. The new tests cover the 24-hour limit, what is stored, damaged and blocked storage, and saving once across redraws. The pinned check and the new tests fail without the change."
+  },
+  "ts": "2026-12-26T17:08:02.193Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "FsZaQRcwJp/yshgQwhxrAMyF+4RpRI1PFUofI1FqnXC7wC4e5oQXYSIBMf0vpfUVzhUY1WouUwzOXGyti1eTBg=="
+}
