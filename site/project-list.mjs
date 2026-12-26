@@ -79,9 +79,12 @@ export function selectSlice(input, strip, index) {
   input.parentElement.style.setProperty('--cursor', (index + 0.5) * 100 / tasks.length + '%');
 }
 
+// An empty list from a project that could not be read says nothing about its tasks or versions.
+const emptyText = (p, text) => p.available === false && !p.tasks.length ? 'Project data unavailable' : text;
+
 function progress(p, group, mode, pin) {
   const { tasks, goal } = stripTasks(p, mode);
-  if (!tasks.length) return '<span class="muted small">No tasks yet</span>';
+  if (!tasks.length) return `<span class="muted small">${emptyText(p, 'No tasks yet')}</span>`;
   const index = tasks.findIndex(t => t.ref === pin);
   const marker = index < 0 ? '' : `<i class="pin" aria-hidden="true" style="left:${(index + .5) * 100 / tasks.length}%"></i>`;
   const ratio = 100 * p.merged / tasks.length;
@@ -275,7 +278,7 @@ function taskRows(p, expanded) {
       <span class="sub">${esc(names[t.state])}${who ? ' · ' + esc(who) : ''} ${pr}</span></span>
       ${t.state === 'o' ? `<button type="button" class="btn quiet sm" data-task="${esc(t.ref)}">Work on this</button>` : ''}</li>`;
   });
-  return rows.length ? more(rows, expanded) : '<p class="pad">No tasks published yet.</p>';
+  return rows.length ? more(rows, expanded) : `<p class="pad">${emptyText(p, 'No tasks published yet')}.</p>`;
 }
 
 const stages = { playable: 'Playable', 'vertical-slice': 'Vertical slice', alpha: 'Alpha', beta: 'Beta', '1.0': '1.0' };
@@ -447,7 +450,7 @@ export function projectLayers(p, { active, picked, live = [], mode = 'radar', st
   const contents = {
     Overview: () => overview(p, live, mode),
     Tasks: () => taskRows(p, expanded),
-    Versions: () => versions.length ? more(versions, expanded) : '<p class="pad">No versions planned.</p>',
+    Versions: () => versions.length ? more(versions, expanded) : `<p class="pad">${emptyText(p, 'No versions planned')}.</p>`,
     Builders: () => story + more(people, expanded),
     Contribute: () => join(p, picked, runner, paired, result) + '<p class="small" id="join-status" role="status"></p>',
   };
@@ -462,10 +465,11 @@ export function projectLayers(p, { active, picked, live = [], mode = 'radar', st
 }
 
 export function visionView(p) {
+  const activity = p.availabilityKnown !== false ? p.open + ' open, ' + working(p) + ' working, ' + p.review + ' with an open PR.' : 'Waiting for current activity.';
   return `<p class="eyebrow">Project vision</p><h2 id="dialog-heading">${esc(p.name)}</h2>
     <p class="big">${esc(p.vision || p.description)}</p>
-    <h3>Where it stands</h3><p>${p.merged} of ${p.tasks.length} tasks done. ${p.availabilityKnown !== false ? p.open + ' open, ' + working(p) + ' working, ' + p.review + ' with an open PR.' : 'Waiting for current activity.'}</p>
-    <h3>Roadmap</h3><ul class="road">${roadmap(p).join('') || '<li>No versions planned yet.</li>'}</ul>
+    <h3>Where it stands</h3><p>${p.tasks.length ? `${p.merged} of ${p.tasks.length} tasks done. ${activity}` : emptyText(p, 'No tasks yet') + '.'}</p>
+    <h3>Roadmap</h3><ul class="road">${roadmap(p).join('') || `<li>${emptyText(p, 'No versions planned yet')}.</li>`}</ul>
     <h3>How your quota helps</h3><p>Your AI takes one task, checks the change and submits it for review. You choose when to start.</p>
     <div class="v-actions">${trailer(p)}${suggest(p)}${p.open ? contribute(p) : ''}</div>`;
 }
@@ -475,7 +479,7 @@ export function trailerFrames(p) {
   const next = selectedTask(p);
   return [
     ['The idea', p.vision || p.description],
-    ['Progress', `${p.merged} of ${p.tasks.length} tasks done${p.reviewsUnknown ? '' : ` · ${p.review} with an open PR`}`],
+    ['Progress', p.tasks.length ? `${p.merged} of ${p.tasks.length} tasks done${p.reviewsUnknown ? '' : ` · ${p.review} with an open PR`}` : emptyText(p, 'No tasks yet')],
     ['Next goal', p.current?.benefit || p.current?.title || 'Choose the next improvement together.'],
     [next ? 'One way to help' : 'Find a fix', next?.outcome || next?.title || 'Review a change or suggest a task.'],
   ];
