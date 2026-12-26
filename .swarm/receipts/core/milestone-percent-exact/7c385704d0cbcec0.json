@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "milestone-percent-exact",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "2af8aaadcfebdc2c00a94640aae4878e1d976b3f",
+  "tree": "579bb08b0fd9f1a643661e5baf4dba9919e43ae7",
+  "diffSha256": "18e5eef45fa2b3eb4711fef4c86c569a11458c34c451a62522e951d5cbc949f7",
+  "filesChanged": 2,
+  "linesChanged": 36,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 401108
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 182704,
+      "outputSha256": "a032c4791a5700edb00b82d11ca2b8f0011053914d84d4a4101c8a442f476c28"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/milestone-percent-exact.test.mjs",
+      "exit": 0,
+      "ms": 118,
+      "outputSha256": "534806ae1998d55100583fe6e7a359c6da44523a1abe41e1d28b53f64f11ff4a"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "8da2c4a0c22318b75840b0b6bf0e6ebee5df459a83e35fd95fb8259641a2462a",
+    "approach": "One expression reordered in `src/milestones.mjs`, with no new helper or dependency. Size weights are whole numbers, so the multiplication is exact and an exact fraction divides to its whole number. `test/milestone-percent-exact.test.mjs` uses node:test to check the two reported cases, a mix of task sizes, an empty version, and every version of 1 to 100 small tasks against whole-number arithmetic. The exact-fraction tests fail with the old expression and pass with the new one."
+  },
+  "ts": "2026-12-25T22:47:38.190Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "sOcFcNuuclTttfSObyq4Uyd2pAZQX7HKKwXUP7GEQ7W7nLvj96d+Hp3CU0HVnxQRGwhSCK8ryy0tfaS+YF1ICQ=="
+}
