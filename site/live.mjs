@@ -67,14 +67,18 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
     if (age > (FINAL.has(phase) ? FINAL_MS : FRESH_MS)) continue;
     const prev = latest.get(id);
     if (prev && Date.parse(prev.at) >= at) continue;
+    const step = num(doc.step);
+    const total = num(doc.total);
+    // "Step 7 of 5" says nothing a reader can use, so neither number is kept.
+    const past = step && total && step > total;
     latest.set(id, {
       ref: doc.task,
       who: str(c.user?.login) ? c.user.login : '',
       key: doc.signer.id,
       phase,
       status: line(doc.status),
-      step: num(doc.step),
-      total: num(doc.total),
+      step: past ? null : step,
+      total: past ? null : total,
       at: new Date(at).toISOString(),
       url: str(c.html_url) ? c.html_url : '',
     });
