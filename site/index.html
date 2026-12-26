@@ -206,7 +206,8 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .prow .map { grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); max-width: none; }
 .sq { display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; background: var(--color-finished); }
 .sq.r, .sw.r { background: var(--color-review); }
-.sq.w, .sw.w { background: var(--color-active); }
+/* Half full, so it differs from an open square without its color. */
+.sq.w, .sw.w { background: linear-gradient(to top, var(--color-active) 50%, var(--color-surface) 50%); box-shadow: inset 0 0 0 2px var(--color-active); }
 .sq.o, .sw.o { background: var(--color-brand); }
 .sq.q, .sw.q { background: var(--color-bg); box-shadow: inset 0 0 0 2px var(--color-active); }
 .sq.u, .sw.u { background: var(--color-surface); box-shadow: inset 0 0 0 1px var(--color-open-edge); }
@@ -244,6 +245,7 @@ a:has(+ .checks) { display: inline-block; margin-right: 12px; }
 .steps .sw { display: block; width: auto; height: 12px; margin-bottom: 8px; box-shadow: none; }
 .steps .sw.m { background: var(--color-done); }
 .steps .sw.u { background: var(--color-open); }
+.steps .sw.w { background: var(--color-active); }
 .steps [aria-current] { color: var(--color-text); font-weight: 600; }
 .steps + .outcome { margin-top: 16px; }
 .after-start { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }

@@ -565,7 +565,7 @@ test('a contribution keeps an honest status without GitHub, and a closed one can
 
 test('any square in a large map opens on the first press, and another mouse button does not hold it', async ({ page, board, isMobile }) => {
   const data = snapshot();
-  data.projects[0].tasks = Array.from({ length: 62 }, (_, i) => ({ ref: 'core/t' + i, title: 'Item ' + i, state: 'open' }));
+  data.projects[0].tasks = Array.from({ length: 200 }, (_, i) => ({ ref: 'core/t' + i, title: 'Item ' + i, state: 'open' }));
   await board.open(core, false, data);
   const map = page.locator('#project-page .map'), square = await map.locator('.sq').first().boundingBox();
   const x = square.x + square.width / 2, y = square.y + square.height / 2;
@@ -573,7 +573,7 @@ test('any square in a large map opens on the first press, and another mouse butt
   else {
     await page.mouse.click(x, y, { button: 'right' });
     await page.keyboard.press('Escape');
-    await page.mouse.click(x, y);
+    await map.locator('.scrub').focus();
   }
   await expect(page.locator('#piece-title')).toHaveText('Item 0');
   if (isMobile) return;
