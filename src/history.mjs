@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { keepTail } from './util.mjs';
 import { scrubHome } from './report.mjs';
+import { blocker } from './run-result.mjs';
 
 /** Parsed entries of a history.jsonl file. A missing file gives []; malformed lines are skipped. */
 export function readHistory(file) {
@@ -56,6 +57,34 @@ export function summarizeHistory(entries) {
   }
   for (const r of Object.values(byRunner)) r.costUsd = cents(r.costUsd);
   return { submitted: total.submitted, failed: total.failed, costUsd: cents(total.costUsd), byRunner };
+}
+
+/**
+ * What the runs of the last 24 hours produced, or what blocked them, in one line. `entries` are
+ * oldest first; `fixes` maps a runner's name to its sign-in command. Reviews, dry runs and runs
+ * that never asked an agent leave no entry, so an empty day is only "no run on record".
+ */
+export function dayLine(entries, { now = new Date(), fixes = {} } = {}) {
+  const end = now.getTime();
+  const day = entries.filter((e) => {
+    const t = Date.parse(e.ts);
+    return t > end - 24 * 3_600_000 && t <= end;
+  });
+  const last = day.at(-1);
+  if (!last) return 'Today: no run on record.';
+  const count = (matches) => day.filter(matches).length;
+  const submitted = count((e) => e.status === 'submitted');
+  const proposed = count((e) => e.status === 'proposed' || e.status === 'found');
+  const failed = count((e) => e.status === 'failed' && e.setup !== true);
+  const cost = `$${summarizeHistory(day).costUsd.toFixed(2)}`;
+  if (submitted + proposed > 0) {
+    const parts = [[submitted, 'submitted'], [proposed, 'proposed'], [failed, 'failed']].filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`);
+    return `Today: ${[...parts, cost].join(', ')}`;
+  }
+  if (last.setup === true) {
+    return `Today: nothing. ${blocker({ runner: last.runner, error: last.error, fix: fixes[last.runner] }).replace(' Nothing submitted.', '')}`;
+  }
+  return `Today: nothing submitted, ${failed} failed, ${cost}`;
 }
 
 /**
