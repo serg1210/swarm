@@ -938,7 +938,7 @@ input, textarea { min-width: 0; }
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
   import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
-  import { resumeSelection } from './join-resume.mjs';
+  import { resumeSelection, rememberTask, rememberedTask, forgetTask } from './join-resume.mjs';
   import { makeLauncher } from './join-launch.mjs';
   import { routeProject, openProject } from './route-project.mjs';
   import { taskLink, resolveTarget } from './target-links.mjs';
@@ -990,6 +990,9 @@ input, textarea { min-width: 0; }
   S.runner = Object.hasOwn(runnerLabels, params.get('runner') || '') ? params.get('runner') : 'claude';
   let tabStore;
   try { tabStore = sessionStorage; } catch { /* Storage blocked: the pairing lasts until reload. */ }
+  let taskStore;
+  try { taskStore = localStorage; } catch { /* Storage blocked: the connect link opens the plain page. */ }
+  const connecting = location.hash.startsWith('#device=') && !params.has('task');
   const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
   const unpair = () => { paired = null; forgetPair(tabStore); };
   let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair, () => { S.busy = true; });
@@ -1344,7 +1347,8 @@ input, textarea { min-width: 0; }
     tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
     if (!S.linkChecked) {
       S.linkChecked = true;
-      const target = resolveTarget(location.search, S.data.projects);
+      const chosen = connecting && rememberedTask(taskStore, Date.now());
+      const target = resolveTarget(chosen ? taskLink(chosen.repo, chosen.ref) : location.search, S.data.projects);
       if (target) Object.assign(S, { selected: target.repo + '#' + target.ref.split('/')[0], pickedRef: target.ref, layer: 'Contribute' });
     }
     const selected = m.projects.find(p => p.key === S.selected);
@@ -1363,6 +1367,7 @@ input, textarea { min-width: 0; }
       const pane = S.layer === 'Contribute' && pairMatches(selected, S.pickedRef) ? openPaired(selected, S.pickedRef) : selected;
       const next = selectedTask(pane, S.pickedRef);
       if (S.layer === 'Contribute' && next) S.pickedRef = next.ref;
+      noteChoice(selected, next);
       const result = S.layer === 'Contribute' && S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref
         ? confirmLaunch(selected) : null;
       put('dock', projectLayers(pane, {
@@ -1378,7 +1383,10 @@ input, textarea { min-width: 0; }
         if (result.pr) $('join-status').innerHTML += ' ' + pullLinks(selected.repo, result.pr);
         if (result.worker) $('join-status').innerHTML += ` · <a href="https://github.com/${esc(selected.repo)}/blob/main/.swarm/receipts/${esc(S.pickedRef)}/${result.worker}.json">Signed receipt</a>`;
       } else if (S.joinStatus && $('join-status')) setJoinStatus(S.joinStatus);
-    } else put('dock', '');
+    } else {
+      S.offered = null;
+      put('dock', '');
+    }
 
     renderFame(m);
     renderStream(m);
@@ -1541,6 +1549,17 @@ input, textarea { min-width: 0; }
       </li>`);
   }
 
+  // Save a task when the panel first shows it without a connected computer, not on every redraw:
+  // an older tab must not replace a later choice or bring back a task that was already started.
+  function noteChoice(project, next) {
+    const waiting = S.layer === 'Contribute' && S.pickedRef && !pairMatches(project, S.pickedRef);
+    const choice = waiting ? project.key + ':' + S.pickedRef : null;
+    if (choice === S.offered || (choice && !next)) return;
+    S.offered = choice;
+    const started = S.pending?.repo === project.repo && S.pending.ref === S.pickedRef;
+    if (choice && !started) rememberTask(taskStore, { repo: project.repo, ref: S.pickedRef }, Date.now());
+  }
+
   function setJoinStatus(text) {
     S.joinStatus = text;
     const el = $('join-status');
@@ -1581,6 +1600,7 @@ input, textarea { min-width: 0; }
     S.joinStatus = '';
     // Keep the pairing after a failure: the local link is single-use, so a retry cannot start twice.
     if (result.state === 'sent') {
+      forgetTask(taskStore);
       if (!pair.device) unpair(); // a connected computer stays paired for the next task
       S.pending = { ...choice, sentAt, login: S.login };
       setTimeout(render, CONFIRM_MS + 100);
