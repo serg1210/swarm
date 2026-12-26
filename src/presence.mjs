@@ -9,6 +9,10 @@ const thread = 'repos/' + repo + '/issues/120';
 const active = new RegExp(`^Swarm active (core|gtm) (${agentNames.join('|')}|other) (coding|testing|reviewing)(?: \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{3})?Z)?$`);
 const interval = 5 * 60_000;
 
+// Some hosted sessions add their own lines below every comment they post. A check-in is the
+// comment's first line alone: no text before it and none after the time on that line.
+const checkIn = body => active.exec(String(body ?? '').trim().split(/\r\n?|\n/, 1)[0].trimEnd());
+
 async function github(method, endpoint, body) {
   const args = ['api', '--hostname', 'github.com', '-X', method, endpoint];
   if (body) args.push('--input', '-');
@@ -128,10 +132,11 @@ export async function presence(args, { api = github, launch = spawn, origin = ()
 
   const endpoint = pathFor(args.session);
   const comment = await api('GET', endpoint);
-  const match = active.exec(comment.body);
+  const match = checkIn(comment.body);
   if (!match || comment.issue_url !== 'https://api.github.com/' + thread || !comment.user?.id || comment.user.id !== (await api('GET', 'user')).id) {
     throw new Error('Expected your own active check-in on Swarm issue 120. Nothing changed.');
   }
+  // Write the Swarm line alone. A host that adds lines adds them again by itself.
   const body = message(match[1], match[2], args.phase ?? match[3], action === 'stop');
   await api('PATCH', endpoint, body);
   return { session: comment.id, url: comment.html_url, active: action !== 'stop' };

@@ -1,10 +1,12 @@
 // What each working agent is on right now, read from the signed progress comments workers keep
-// editing on their task issues. Plain JavaScript with no imports, so the page and Node's tests
-// load the same file.
+// editing on their task issues. Plain JavaScript with one local import, so the page and Node's
+// tests load the same file.
 //
 // Anyone can post a comment, so an update counts only when its signer holds a live claim on
 // that task and, when the claim says who posted it, comes from that same GitHub account. The page
 // cannot check signatures; the claim's key and its author are the checks it can make.
+
+import { checkIn } from './check-in.mjs';
 
 const FRESH_MS = 15 * 60000;
 const FINAL_MS = 60 * 60000;
@@ -146,7 +148,7 @@ export function checkIns(comments, now = Date.now()) {
     const at = Date.parse(c.updated_at || c.created_at);
     if (!Number.isFinite(at) || at > now || now - at >= FRESH_MS || previous?.time >= at) continue;
     // Newer edits replace earlier versions, including a stop or a removed signal.
-    const match = /^Swarm active (core|gtm) (codex|claude|hermes|opencode|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.exec(String(c.body || '').trim());
+    const match = checkIn(c.body);
     const row = match && {
       project: match[1], direct: true, key: String(c.id), who: c.user.login,
       ref: match[1] + '/session-' + c.id, phase: match[3], status: labels[match[2]] + ' · ' + match[3],

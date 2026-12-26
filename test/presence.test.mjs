@@ -33,7 +33,7 @@ test('three agents behind one login get distinct tiles and links without earning
 
 test('only fresh, well-formed sessions in the designated thread count, using the GitHub clock', () => {
   const rows = checkIns([
-    signal(1, undefined, 15), signal(2, undefined, -1), signal(3, 'Swarm active core codex coding\nmore'),
+    signal(1, undefined, 15), signal(2, undefined, -1), signal(3, 'Swarm active core codex coding more'),
     signal(4, 'Swarm active core unknown typing'), { ...signal(5), issue_url: 'https://api.github.com/repos/other/repo/issues/120' },
     signal(6, 'Swarm active core codex coding ' + ago(-2), 20), signal(7, undefined, 14),
     signal(8, 'Swarm stopped core codex testing', 0), signal(8), signal(9, 'Swarm active gtm other testing', 1),

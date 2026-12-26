@@ -1,5 +1,7 @@
 // The Pages build and the anonymous browser fallback use exactly the same public data.
 // Never cache a whole GitHub response. Rebuild links from numeric IDs on every read.
+import { checkIn } from './check-in.mjs';
+
 const repo = 'serg1210/swarm';
 const id = n => Number.isSafeInteger(n) && n > 0;
 const timestamp = s => typeof s === 'string' && Number.isFinite(Date.parse(s));
@@ -18,8 +20,9 @@ function comment(c, scope) {
   // replacement on each successful read, so a stop or deletion removes the old row.
   let body;
   if (scope === repo && n === 120) {
-    if (!/^Swarm active (core|gtm) (codex|claude|hermes|opencode|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.test(text)) return;
-    body = text;
+    // Keep the check-in line alone. Lines a host added below it never enter the feed.
+    body = checkIn(text)?.[0];
+    if (!body) return;
   } else if (text.includes('<!-- swarm:review -->')) {
     body = '<!-- swarm:review --> ' + pick(text, /Swarm review: \w+\*\* by worker `[0-9a-f]+` using `[^`\n]{1,100}`(?: \/ `[^`\n]{1,100}`)?/);
   } else {
