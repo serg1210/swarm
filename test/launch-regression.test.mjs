@@ -143,6 +143,10 @@ test('a pairing survives a reload of the same task link until it is used or expi
   assert.deepEqual(pairFragment(tab, hash, search, now), { hash, until: now + 600000 });
   assert.equal(pairFragment(tab, '', search, now + 1000).hash, hash);
   assert.equal(pairFragment(tab, '', search + '&tab=overview&order=status', now + 1000).hash, hash);
+  // The connect command always names the project. The page leaves the home project out.
+  for (const full of ['?task=core/a&projectKey=serg1210%2Fswarm%23core', '?projectKey=serg1210/swarm%23core&task=core/a&tab=overview']) {
+    assert.equal(pairFragment(tab, '', full, now + 1000).hash, hash);
+  }
   for (const other of ['?task=core/b', search + '&runner=codex', search + '&projectKey=org/app%23core', search + '&task=core/b', '']) {
     assert.equal(pairFragment(tab, '', other, now + 1000), null, other);
   }

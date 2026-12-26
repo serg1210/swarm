@@ -1,5 +1,6 @@
 import { resumeSelection } from './join-resume.mjs';
 import { makeLauncher } from './join-launch.mjs';
+import { homeRepo } from './target-command.mjs';
 
 export async function contribute(saved, rows, authorized, launch) {
   const target = resumeSelection(saved, rows);
@@ -45,9 +46,13 @@ const paired = (hash, search, at) => isDevice(hash)
   ? { hash, until: at + DEVICE_MS, device: true, runner: new URLSearchParams(search).get('runner') }
   : { hash, until: at + PAIR_MS };
 
-// A task pairing belongs to its task and runner. The open tab or filter does not matter.
-const samePick = (a, b) => ['task', 'projectKey', 'runner'].every(name =>
-  new URLSearchParams(a).getAll(name).join() === new URLSearchParams(b).getAll(name).join());
+// A task pairing belongs to its task and runner. The open tab or filter does not matter, and
+// a task without a project key belongs to the home repository.
+const picked = search => {
+  const q = new URLSearchParams(search), task = q.getAll('task').join(), key = q.getAll('projectKey').join();
+  return JSON.stringify([task, key || (task && homeRepo + '#' + task.split('/')[0]), q.getAll('runner').join()]);
+};
+const samePick = (a, b) => picked(a) === picked(b);
 
 // Keep an unused pairing for this tab only, so a reload of the same task link does not lose it.
 // A device pairing follows the tab to any task.

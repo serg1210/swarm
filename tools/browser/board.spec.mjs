@@ -160,12 +160,31 @@ test('paired consent starts once and waits for GitHub evidence', async ({ page, 
 });
 
 test('a task pairing survives another tab and a reload', async ({ page, board }) => {
-  await board.open('?task=core/first&runner=claude#pair=53001.' + 'b'.repeat(64));
+  // The connect command prints the project key too.
+  await board.open('?task=core%2Ffirst&projectKey=serg1210%2Fswarm%23core&runner=claude#pair=53001.' + 'b'.repeat(64));
   await expect(page.locator('#work')).toBeEnabled();
   await page.locator('#tab-Overview').click();
   await page.reload();
   await expect(page.locator('#work')).toBeEnabled();
   expect(board.launches).toEqual([]);
+});
+
+test('a pairing for one task never starts another', async ({ page, board }) => {
+  await board.open('?task=core%2Ffirst&projectKey=serg1210%2Fswarm%23core&runner=claude#pair=53001.' + 'b'.repeat(64));
+  await expect(page.locator('#work')).toBeEnabled();
+  await page.locator('#project-panel [data-task="' + second + '"]').click();
+  await expect(page.locator('.task-title')).toHaveText('Observability');
+  await expect(page.locator('#work')).toHaveCount(0);
+  await expect(page.locator('#cmd')).toBeVisible();
+  // Another agent is not the one that connected either.
+  await page.goBack();
+  await expect(page.locator('#work')).toBeEnabled();
+  await page.locator('[data-runner="codex"]').click();
+  await expect(page.locator('#work')).toHaveCount(0);
+  await page.locator('[data-runner="claude"]').click();
+  await page.locator('#work').click();
+  await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref: 'core/first', runner: 'claude' }]);
 });
 
 test('views open from a task link before the project list loads', async ({ page, board }) => {

@@ -319,7 +319,7 @@ html[data-view="activity"] #bar-sync { display: none; }
 /* The table needs a laptop's width. */
 @media (max-width: 940px) {
   .narrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-  .narrow select { flex: 1 1 130px; min-width: 0; max-width: 220px; }
+  .narrow select { flex: 1 1 110px; padding: 0 8px; min-width: 0; max-width: 220px; }
   /* A project becomes a block with its counts in one line and their names above them. */
   .table, .table tbody { display: block; }
   .table thead { display: none; }
@@ -738,7 +738,9 @@ html[data-view="activity"] #bar-sync { display: none; }
   try { taskStore = localStorage; } catch { /* Storage blocked: the connect link opens the plain page. */ }
   // The link the connect command prints carries no task. Return to the one the visitor was reading.
   let resume = location.hash.startsWith('#device=') && !params.has('task') && rememberedTask(taskStore, Date.now());
-  const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
+  // A task pairing covers only the task in the link that opened the page, whatever is chosen later.
+  const opened = location.search;
+  const pair = pairFragment(tabStore, location.hash, opened, Date.now());
   const unpair = () => { paired = null; forgetPair(tabStore); };
   let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair, () => { S.busy = true; });
   if (pair?.device && Object.hasOwn(runnerLabels, pair.runner || '')) S.runner = pair.runner;
@@ -983,7 +985,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   function pairMatches(p, ref) {
     // A connected computer covers every listed task for its runner; a task link covers that task.
     if (pair?.device) return Boolean(paired) && Date.now() < pair.until && S.runner === pair.runner;
-    const choice = resolveTarget(location.search, S.data.projects);
+    const choice = resolveTarget(opened, S.data.projects);
     return Boolean(paired) && Date.now() < pair.until && choice?.repo === p.repo && choice.ref === ref && S.runner === params.get('runner');
   }
 
@@ -1407,7 +1409,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     const project = currentModel.projects.find(p => p.key === S.selected);
     if (!project || !pairMatches(project, S.pickedRef)) return;
     const catalog = entries(currentModel.projects.map(p => p === project ? openPaired(p, S.pickedRef) : p));
-    const target = routeProject(pair.device ? taskLink(project.repo, S.pickedRef) : location.search, catalog, S.runner);
+    const target = routeProject(pair.device ? taskLink(project.repo, S.pickedRef) : opened, catalog, S.runner);
     if (!target) return setJoinStatus('This task is unavailable. Choose another open task.');
     const choice = { repo: target.repo, ref: target.ref, runner: S.runner };
     const sentAt = Date.now();
