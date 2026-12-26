@@ -6,11 +6,20 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pathsOverlap, sharedPath, sameFile, planLanes, unfinishedLanes, DEFAULT_LANES, MAX_LANES, MAX_WAITING } from '../src/lanes.mjs';
-import { inTurn } from '../src/util.mjs';
+import { inTurn, slotHolder } from '../src/util.mjs';
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm.mjs');
+const SRC = (name) => JSON.stringify(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', name)).href);
+/** A module script in its own process: what another lane's process would do at the same moment. */
+const script = (code, env) => new Promise((resolve) => {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '', stderr = '';
+  child.stdout.on('data', (d) => (stdout += d));
+  child.stderr.on('data', (d) => (stderr += d));
+  child.on('close', (code) => resolve({ code, stdout, stderr }));
+});
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-lanes-')));
 const remote = path.join(tmp, 'remote.git');
 const GIT_ENV = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid', GIT_CONFIG_GLOBAL: '/dev/null' };
@@ -335,6 +344,15 @@ test('work a lane had to keep is submitted by the next run outside the lanes', (
     fs.rmSync(hook);
   }
 
+  // The project is back, but a lane does not send held work, its own included: it only writes.
+  const inLane = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    const { flushOutbox } = await import(${SRC('outbox.mjs')});
+    const { loadIdentity } = await import(${SRC('identity.mjs')});
+    console.log(JSON.stringify(await flushOutbox({ identity: loadIdentity() })));`], { env: envOf('kept', 'w1'), encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(inLane.stdout || 'null'), { submitted: [], waiting: 1, dropped: 0 }, inLane.stderr);
+  assert.equal(box().length, 1);
+  assert.equal(branches().filter((r) => r.includes('/g/')).length, 0);
+
   // That lane may never run again. The worker's ordinary run finds the work and sends it.
   const next = swarm('kept', null, ['task', 'begin', '--repo', remote, '--task', 'demo/g', '--agent', 'claude']);
   assert.deepEqual(next.json?.earlierWorkSubmitted?.map((x) => x.task), ['demo/g'], next.out);
@@ -374,4 +392,108 @@ test('a run in a lane does its task and leaves reviewing to the run outside the 
   const outside = run('bob', null, [], 'printf "Fine.\\nVERDICT: APPROVE\\n"');
   assert.match(outside.out, /Reviewing demo\/\w+ from worker .*Review posted: approve/s, outside.out);
   assert.match(outside.out, /1 reviewed, /);
+});
+
+test('a holder that lets go while the next in line is looking does not break the queue', async () => {
+  // The slot's file can go between a look at the directory and the read of it.
+  assert.equal(slotHolder(path.join(tmp, 'no-such-slot')), null);
+  write(path.join(tmp, 'a-slot'), '4242');
+  assert.equal(slotHolder(path.join(tmp, 'a-slot')), 4242);
+
+  // Six processes pass one slot around as fast as they can. Waiters in one process never meet
+  // this: only another process can remove the file in the middle of a look.
+  const root = path.join(tmp, 'pass-around');
+  const worker = `
+    import fs from 'node:fs';
+    import path from 'node:path';
+    const { inTurn } = await import(${SRC('util.mjs')});
+    const root = process.env.TURN_ROOT, mark = path.join(root, 'held');
+    let ran = 0, together = 0; const errors = [];
+    for (let i = 0; i < 200; i++) {
+      try {
+        await inTurn('pass', async () => {
+          try { fs.writeFileSync(mark, '', { flag: 'wx' }); } catch { together++; return; }
+          await new Promise((r) => setImmediate(r));
+          fs.rmSync(mark, { force: true });
+          ran++;
+        }, { root, pollMs: 1 });
+      } catch (err) { errors.push(String(err.code || err.message)); }
+    }
+    console.log(JSON.stringify({ ran, together, errors }));`;
+  const results = (await Promise.all(Array.from({ length: 6 }, () => script(worker, { ...process.env, TURN_ROOT: root })))).map((r) => JSON.parse(r.stdout || '{"errors":["no result"]}'));
+  assert.deepEqual(results.flatMap((r) => r.errors), []);
+  assert.equal(results.reduce((n, r) => n + r.ran, 0), 1200);
+  assert.equal(results.reduce((n, r) => n + r.together, 0), 0, 'one slot: never two at once');
+  assert.deepEqual(fs.readdirSync(path.join(root, 'lanes', '.turns', 'pass')), []);
+});
+
+test('processes that all meet an empty home at once end up with one key', async () => {
+  const worker = `
+    const { createIdentity } = await import(${SRC('identity.mjs')});
+    console.log(createIdentity({ handle: 'first' }).id);`;
+  for (let round = 0; round < 8; round++) {
+    const env = envOf(`fresh-${round}`);
+    const made = await Promise.all(Array.from({ length: 6 }, () => script(worker, env)));
+    assert.deepEqual(made.map((r) => r.code), [0, 0, 0, 0, 0, 0], made.map((r) => r.stderr).join('\n'));
+    assert.equal(new Set(made.map((r) => r.stdout.trim())).size, 1, 'one key, whoever wrote it');
+  }
+});
+
+test('a task parked in one lane is parked in every lane and outside them', async () => {
+  // Each process names its own clone, as a lane does: <its home>/repos/demo.
+  const worker = `
+    import path from 'node:path';
+    const { SWARM_HOME } = await import(${SRC('util.mjs')});
+    const { noteFailure, bindBase, parked } = await import(${SRC('retry-budget.mjs')});
+    const { tapFailures } = await import(${SRC('verify.mjs')});
+    const mirror = { dir: path.join(SWARM_HOME, 'repos', 'demo'), base: 'a'.repeat(40) };
+    const task = { id: 'a', ref: 'demo/a' };
+    const [project] = bindBase([{ id: 'demo', tasks: [task] }], mirror.base);
+    const step = { name: 'unit', run: 'node --test', exit: 1, failures: tapFailures("not ok 1 - same\\n  ---\\n  code: 'ERR_ASSERTION'\\n  ...") };
+    const noted = process.env.NOTE ? noteFailure(mirror, task, step, process.env.NOTE, 1) : null;
+    console.log(JSON.stringify({ noted, parked: parked(project, task, mirror.dir) }));`;
+  const at = async (lane, note) => JSON.parse((await script(worker, { ...envOf('budget', lane), ...(note ? { NOTE: note } : {}) })).stdout);
+  assert.deepEqual(await at('w1', 'first run'), { noted: false, parked: false });
+  // The second failure of the same assertion comes from another lane: together they park the task.
+  assert.deepEqual(await at('w2', 'second run'), { noted: true, parked: true });
+  assert.deepEqual(await at('w3'), { noted: null, parked: true });
+  assert.deepEqual(await at(null), { noted: null, parked: true });
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'budget')).filter((f) => f === 'retry-budget'), ['retry-budget']);
+  assert.equal(fs.existsSync(path.join(tmp, 'budget', 'lanes', 'w1', 'retry-budget')), false);
+});
+
+test('a lane that is still busy keeps its name in the plan for another repository', () => {
+  const mini = (name, ids) => {
+    const seed = path.join(tmp, `${name}-seed`);
+    write(path.join(seed, '.swarm/projects/demo/project.json'), JSON.stringify({ name: 'Demo', paths: ['src/**'], verify: [{ name: 'check', run: 'node -e 0' }] }));
+    for (const id of ids) write(path.join(seed, `.swarm/projects/demo/tasks/${id}.md`), `---\ntitle: Add module ${id}\nsize: S\npaths: ["src/${id}.mjs"]\n---\nCreate src/${id}.mjs.\n`);
+    write(path.join(seed, 'src/index.mjs'), 'export const main = () => 1;\n');
+    sh('git', ['init', '-q', '-b', 'main'], seed);
+    sh('git', ['add', '-A'], seed);
+    sh('git', ['commit', '-q', '-m', 'seed'], seed);
+    const bare = path.join(tmp, `${name}.git`);
+    sh('git', ['clone', '-q', '--bare', seed, bare], tmp);
+    return bare;
+  };
+  const one = mini('one', ['a']);
+  const two = mini('two', ['x', 'y']);
+  write(path.join(tmp, 'multi', 'config.json'), JSON.stringify({ chosen: [one, two] }));
+  // Lane w1 begins the only task of the first repository and does not finish it.
+  const begun = swarm('multi', 'w1', ['task', 'begin', '--repo', one, '--task', 'demo/a', '--agent', 'claude']);
+  assert.equal(begun.json?.task, 'demo/a', begun.out);
+  // The plan moves on to the second repository, and w1 is still named as busy there.
+  const plan = swarm('multi', null, ['lanes', '--json']);
+  assert.equal(plan.json?.repo, two, plan.out);
+  assert.deepEqual(plan.json.lanes.map((l) => [l.lane, l.task, Boolean(l.resume)]).sort(),
+    [['w1', 'demo/a', true], ['w2', plan.json.lanes[1].task, false], ['w3', plan.json.lanes[2].task, false]]);
+  assert.deepEqual(plan.json.lanes.slice(1).map((l) => l.task).sort(), ['demo/x', 'demo/y']);
+  swarm('multi', 'w1', ['task', 'abandon', '--session', begun.json.session, '--reason', 'test']);
+});
+
+test('a width that is not a number is refused, not replaced', () => {
+  for (const bad of ['many', '0', '2.5']) {
+    const r = swarm('alice', null, ['lanes', '--repo', remote, '--width', bad]);
+    assert.notEqual(r.code, 0, bad);
+    assert.match(r.out, /--width must be a whole number, 6 at most\./, bad);
+  }
 });

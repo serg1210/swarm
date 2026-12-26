@@ -48,6 +48,18 @@ function holdsTurn(file, pid) {
   if (!held) fs.rmSync(file, { force: true });
   return held;
 }
+/**
+ * The process a slot file names, or null when there is no such file. The holder may let go at any
+ * moment, also between a look at the directory and this read: a slot that is gone is free.
+ */
+export function slotHolder(file) {
+  try {
+    return Number(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
 let turnSeq = 0;
 
 /**
@@ -67,7 +79,8 @@ export async function inTurn(name, fn, { slots = 1, root = SWARM_ROOT, pollMs = 
       // Only the head of the queue reaches for a slot, so nobody is overtaken.
       for (let n = 0; n < slots && !slot && queue[0] === ticket; n++) {
         const file = path.join(dir, `slot${n}`);
-        if (fs.existsSync(file) && holdsTurn(file, Number(fs.readFileSync(file, 'utf8')))) continue;
+        const holder = slotHolder(file);
+        if (holder !== null && holdsTurn(file, holder)) continue;
         try {
           fs.writeFileSync(file, String(process.pid), { flag: 'wx' });
           slot = file;

@@ -2,7 +2,7 @@
 // runner. No network, no model.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +23,7 @@ const WRITE = `${FILE}; echo 'export const f = () => 1;' > "$f"`;
 const TOGETHER = `${FILE}; : > "$MEET/$(basename "$f")"; n=0; while [ "$(ls "$MEET" | wc -l)" -lt 2 ]; do n=$((n+1)); [ $n -gt 300 ] && exit 1; sleep 0.1; done; echo 'export const f = () => 1;' > "$f"`;
 
 /** A board with one task per entry of `tasks` ({ id: paths }), and a way to run swarm against it. */
-function board(t, tasks) {
+function board(t, tasks, limits) {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-boost-lanes-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const seed = path.join(tmp, 'seed');
@@ -31,7 +31,7 @@ function board(t, tasks) {
     fs.mkdirSync(path.dirname(path.join(seed, f)), { recursive: true });
     fs.writeFileSync(path.join(seed, f), text);
   };
-  write('.swarm/projects/demo/project.json', JSON.stringify({ name: 'Demo', paths: ['src/**', 'site/**'], protect: ['check.mjs'], verify: [{ name: 'check', run: 'node check.mjs' }], review: { quorum: 1 } }));
+  write('.swarm/projects/demo/project.json', JSON.stringify({ name: 'Demo', paths: ['src/**', 'site/**'], protect: ['check.mjs'], verify: [{ name: 'check', run: 'node check.mjs' }], review: { quorum: 1 }, ...(limits ? { limits } : {}) }));
   for (const [id, paths] of Object.entries(tasks)) write(`.swarm/projects/demo/tasks/${id}.md`, `---\ntitle: Add module ${id}\nsize: S\npaths: ${JSON.stringify(paths)}\n---\nCreate src/${id}.mjs exporting a function.\n`);
   write('check.mjs', "import fs from 'node:fs';\nfor (const f of fs.readdirSync('src')) { const m = await import('./src/' + f); if (typeof Object.values(m)[0] !== 'function') process.exit(1); }\n");
   write('src/index.mjs', 'export const main = () => 1;\n');
@@ -49,16 +49,20 @@ function board(t, tasks) {
   const home = path.join(tmp, 'home');
   const meet = path.join(tmp, 'meet');
   fs.mkdirSync(meet);
-  const swarm = (args, { lane, mock = WRITE, cost = 0 } = {}) => {
-    const env = { ...process.env, ...GIT_ENV, NO_COLOR: '1', SWARM_HOME: home, SWARM_HANDLE: 'tester', MEET: meet, SWARM_MOCK_CMD: mock, SWARM_MOCK_COST: String(cost) };
+  const envFor = ({ lane, mock = WRITE, cost = 0, extra = {} } = {}) => {
+    const env = { ...process.env, ...GIT_ENV, NO_COLOR: '1', SWARM_HOME: home, SWARM_HANDLE: 'tester', MEET: meet, SWARM_MOCK_CMD: mock, SWARM_MOCK_COST: String(cost), ...extra };
     delete env.SWARM_LANE;
     delete env.SWARM_IDENTITY;
     if (lane) env.SWARM_LANE = lane;
-    const r = spawnSync(process.execPath, [BIN, ...args, '--repo', remote, '--runner', 'mock', ...SANDBOX], { env, encoding: 'utf8', timeout: 120000 });
+    return env;
+  };
+  const argv = (args) => [BIN, ...args, '--repo', remote, '--runner', 'mock', ...SANDBOX];
+  const swarm = (args, opts) => {
+    const r = spawnSync(process.execPath, argv(args), { env: envFor(opts), encoding: 'utf8', timeout: 120000 });
     return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr };
   };
   const submitted = () => git(['for-each-ref', '--format=%(refname)', 'refs/heads/swarm'], remote).split('\n').filter(Boolean);
-  return { home, swarm, submitted };
+  return { home, meet, swarm, submitted, argv, envFor };
 }
 
 test('a wave shares what is left of a boost, and never more', () => {
@@ -138,6 +142,9 @@ test('a lane takes a boost on one task, and --lanes takes one to six', (t) => {
     assert.match(r.out, /--lanes must be a whole number from 1 to 6\./, bad);
     assert.doesNotMatch(r.out, /Syncing/, 'checked before anything is read');
   }
+  const twice = swarm(['boost', '--usd', '1', '--lanes', '9', '--lanes', '2']);
+  assert.notEqual(twice.code, 0);
+  assert.match(twice.out, /Specify --lanes only once\./);
   // One named task has nothing beside it: the boost runs it alone.
   const one = swarm(['boost', '--usd', '1', '--task', 'demo/a', '--lanes', '3', '--dry-run']);
   assert.equal(one.code, 0, one.out);
@@ -150,4 +157,52 @@ test('the connector passes lanes to a boost, and refuses them on a leftover run'
   assert.ok(!donateArgs({ boost_unlimited: true, lanes: 1 }).includes('--lanes'));
   assert.throws(() => donateArgs({ lanes: 3 }), /lanes needs boost_usd or boost_unlimited: a leftover run does one task at a time\./);
   for (const lanes of [0, 7, 2.5, '2']) assert.throws(() => donateArgs({ boost_usd: 5, lanes }), /lanes must be a whole number from 1 to 6\./, String(lanes));
+});
+
+test('every wave shares what is left then, and each lane is given its share and no more', (t) => {
+  const { swarm } = board(t, { a: ['src/a.mjs'], b: ['src/b.mjs'], c: ['src/c.mjs'], d: ['src/d.mjs'] });
+  const r = swarm(['boost', '--usd', '3', '--lanes', '2'], { cost: 0.5 });
+  assert.equal(r.code, 0, r.out);
+  // $3.00 for two lanes, then the $2.00 that is left for two lanes.
+  assert.deepEqual(r.out.match(/Side by side: .*\(up to \$\d+\.\d\d each\)/g)?.map((l) => l.match(/\$(\d+\.\d\d) each/)[1]), ['1.50', '1.00'], r.out);
+  // The amount a lane itself works under is its share, not the boost's.
+  assert.deepEqual(r.out.match(/^w\d Boost: up to \$\d+\.\d\d on task/gm)?.map((l) => l.match(/\$(\d+\.\d\d)/)[1]).sort(), ['1.00', '1.00', '1.50', '1.50'], r.out);
+  assert.match(r.out, /Boost: \$2\.00 of \$3\.00 used, 4 submitted\./);
+});
+
+test('an agent that cannot start in a lane stops the boost after that wave', (t) => {
+  const { swarm, submitted } = board(t, { a: ['src/a.mjs'], b: ['src/b.mjs'], c: ['src/c.mjs'], d: ['src/d.mjs'] });
+  const r = swarm(['boost', '--usd', '4', '--lanes', '2', '--json'], { mock: 'echo "not signed in" >&2; exit 1', extra: { SWARM_MOCK_NOT_STARTED: '1' } });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Stopping: the agent did not start on this machine\. The rest of the boost is not spent\./);
+  const result = JSON.parse(r.stdout);
+  assert.deepEqual([result.stop, result.runs, result.submitted, result.spentUsd], ['setup', 2, 0, 0], r.out);
+  assert.equal(submitted().length, 0);
+});
+
+test('a wave holds no more tasks than the project lets one worker hold', (t) => {
+  const { swarm } = board(t, { a: ['src/a.mjs'], b: ['src/b.mjs'], c: ['src/c.mjs'], d: ['src/d.mjs'] }, { claimsPerWorker: 2 });
+  const r = swarm(['boost', '--usd', '4', '--lanes', '4', '--dry-run']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.out.match(/Side by side: w1 demo\/[a-d], w2 demo\/[a-d] \(/g)?.length, 2, r.out);
+  assert.doesNotMatch(r.out, /\bw3\b/);
+});
+
+test('stopping the boost stops its lanes', async (t) => {
+  const { meet, argv, envFor } = board(t, { a: ['src/a.mjs'], b: ['src/b.mjs'] });
+  // Each mock agent leaves the number of its lane's process, then stays busy.
+  const mock = `${FILE}; echo $PPID > "$MEET/$(basename "$f")"; sleep 20`;
+  const boost = spawn(process.execPath, argv(['boost', '--usd', '2', '--lanes', '2']), { env: envFor({ mock }), stdio: 'ignore' });
+  const ended = new Promise((resolve) => boost.on('close', (code, signal) => resolve({ code, signal })));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 300 && fs.readdirSync(meet).length < 2; i++) await sleep(100);
+  const lanes = fs.readdirSync(meet).map((f) => Number(fs.readFileSync(path.join(meet, f), 'utf8')));
+  t.after(() => lanes.forEach((pid) => { try { process.kill(pid, 'SIGKILL'); } catch { /* gone, as it should be */ } }));
+  assert.equal(lanes.length, 2, 'both lanes are at work');
+  assert.ok(lanes.every(alive));
+  boost.kill('SIGTERM');
+  assert.deepEqual(await ended, { code: 143, signal: null });
+  for (let i = 0; i < 50 && lanes.some(alive); i++) await sleep(100);
+  assert.deepEqual(lanes.map(alive), [false, false]);
 });

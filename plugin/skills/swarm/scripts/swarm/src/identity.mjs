@@ -36,8 +36,25 @@ export function loadIdentity() {
   if (env) return env;
   const file = keyFile();
   if (!fs.existsSync(file)) return null;
-  const id = readJson(file);
+  const id = readKey(file);
   return { ...id, id: fingerprint(id.publicKey) };
+}
+
+/**
+ * The key file. One that another process created this moment may not be filled yet, so a file
+ * that cannot be read is read again for as long as it is new. An old one fails at once, as before.
+ */
+function readKey(file) {
+  for (let i = 0; ; i++) {
+    try {
+      return readJson(file);
+    } catch (err) {
+      let age = Infinity;
+      try { age = Date.now() - fs.statSync(file).mtimeMs; } catch { /* gone: the error below says so */ }
+      if (i >= 100 || !(age < 5000)) throw err;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
 }
 
 /** The key another process is writing right now: wait the moment it takes to land. */

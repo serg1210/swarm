@@ -96,6 +96,7 @@ ${c.bold('Volunteer')}
                                                  --unlimited runs until your plan stops it
                                                  --lanes n works on up to n tasks side by side (${MAX_LANES} at most),
                                                  on tasks that share no file, all under the one amount
+                                                 --json prints one result on stdout, and the log on stderr
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
   swarm forecast --backtest [--project <id>] [--json]   check past milestone estimates against receipts
@@ -196,7 +197,7 @@ export function parseArgs(argv) {
     if (key === 'unlimited' && inline !== undefined && inline !== 'true') {
       boostError = 'Use --unlimited or --unlimited=true for a boost with no dollar limit.';
     }
-    if (['usd', 'unlimited', 'budget-usd', 'attempts'].includes(key) && Object.hasOwn(out, key)) {
+    if (['usd', 'unlimited', 'budget-usd', 'attempts', 'lanes'].includes(key) && Object.hasOwn(out, key)) {
       boostError = `Specify --${key} only once.`;
     }
     if (BOOLEANS.has(key)) out[key] = true;
@@ -273,13 +274,34 @@ async function runOptions(args, config, project, task) {
 }
 
 /**
+ * While `work` runs, a signal that stops this process stops the lanes it started too: a lane left
+ * running would go on spending after the boost was told to stop.
+ */
+async function stoppingWith(work) {
+  const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+  const stop = (signal) => {
+    for (const child of lanesAtWork) child.kill(signal);
+    process.exit(signals[signal]);
+  };
+  for (const signal of Object.keys(signals)) process.on(signal, stop);
+  try {
+    return await work();
+  } finally {
+    for (const signal of Object.keys(signals)) process.off(signal, stop);
+  }
+}
+
+/**
  * One lane of a boost's wave: `swarm boost --task` as its own process, since a lane's clone and
  * session directory are fixed when a process starts. Its log lines are shown under the lane's
  * name as they come. Resolves to the result it printed, or null when it ended without one.
  */
+const lanesAtWork = new Set();
 function boostLane({ lane, task }, pass) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [process.argv[1], 'boost', '--task', task, ...pass, '--json'], { env: { ...process.env, SWARM_LANE: lane }, stdio: ['ignore', 'pipe', 'pipe'] });
+    lanesAtWork.add(child);
+    child.on('close', () => lanesAtWork.delete(child));
     let out = '';
     let rest = '';
     const show = (line) => line.trim() && log(`${c.dim(lane)} ${line}`);
@@ -1297,10 +1319,12 @@ const commands = {
    * nothing and starts nothing. Each lane is then one `task begin` or one `run` with SWARM_LANE set.
    */
   async lanes(args) {
+    if (args.width !== undefined && !/^[1-9]\d*$/.test(String(args.width))) throw new RangeError(`--width must be a whole number, ${MAX_LANES} at most.`);
     const config = loadConfig();
     const tier = checkTier(args.tier ?? config.tier);
-    // A lane that still holds a session resumes it, whatever task it is given: it is named first.
-    let resuming = unfinishedLanes();
+    // A lane that still holds a session resumes it, whatever task or repository it is given: it is
+    // named first in every plan, so no plan hands its name to another task.
+    const resuming = unfinishedLanes();
     let plan = null;
     for (const target of targets(args, config)) {
       const { mirror, board, repo } = await context(args, { repoSpec: target.repo });
@@ -1323,9 +1347,9 @@ const commands = {
         room: (row) => claimRoom(row.project, claims, mirror.dir),
         draw: (pool) => pickTask(pool, { siblings: rows, focus, tier }),
       }) };
-      if (!plan || plan.blocked || next.lanes.length) plan = next;
-      if (next.lanes.some((l) => !l.resume)) break;
-      resuming = [];
+      const starts = next.lanes.some((l) => !l.resume);
+      if (!plan || plan.blocked || starts) plan = next;
+      if (starts) break;
     }
     plan.limits = { lanes: MAX_LANES, default: DEFAULT_LANES, waiting: MAX_WAITING };
     if (args.json) return log(JSON.stringify(plan, null, 2));
@@ -1622,7 +1646,7 @@ const commands = {
             ...['model', 'effort', 'timeout-minutes', 'sandbox'].flatMap((k) => (args[k] === undefined ? [] : [`--${k}`, String(args[k])])),
             ...['dry-run', 'unsafe-no-sandbox'].filter((k) => args[k]).map((k) => `--${k}`),
           ];
-          const results = await Promise.all(wave.map((l) => boostLane(l, pass)));
+          const results = await stoppingWith(() => Promise.all(wave.map((l) => boostLane(l, pass))));
           let through = false;
           for (const [i, r] of results.entries()) {
             const { lane, task } = wave[i];
@@ -1654,12 +1678,12 @@ const commands = {
           }
           continue;
         }
-        const why = MAX_WAITING - waiting < 2 ? `${waiting} submissions already wait for review, so more at once would ship nothing sooner`
-          : fresh.length < 2 ? 'no two open tasks here can run side by side right now'
-          : unlimited || 20 - total.runs < 2 ? null
-          : `${fmtUsd(leftAll)} is left, and each task side by side needs at least ${fmtUsd(BOOST_MIN_USD)}`;
-        if (why && why !== saidWhy) step(`One task at a time: ${why}`);
-        saidWhy = why;
+        const [kind, why] = MAX_WAITING - waiting < 2 ? ['queue', `${waiting} submissions already wait for review, so more at once would ship nothing sooner`]
+          : fresh.length < 2 ? ['files', 'no two open tasks here can run side by side right now']
+          : unlimited || 20 - total.runs < 2 ? [null, null]
+          : ['amount', `${fmtUsd(leftAll)} is left, and each task side by side needs at least ${fmtUsd(BOOST_MIN_USD)}`];
+        if (kind && kind !== saidWhy) step(`One task at a time: ${why}`);
+        saidWhy = kind;
         fewer();
       }
 

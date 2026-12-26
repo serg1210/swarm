@@ -223,9 +223,11 @@ You are the coordinator. You plan, start the workers and report. You edit no tas
 
 1. Run `SWARM lanes --repo owner/repo --project id --json`, adding `--width n` when the user
    named a number. It claims nothing. It answers with `lanes`: at most six, four unless asked,
-   each one lane name and one task, chosen so that no two can change the same file and none
-   collides with work that is not merged yet. If this copy of Swarm has no `lanes` command, do
-   the tasks one after another instead.
+   each one lane name and one task, chosen so that no two can change the same file, and none
+   names a file that work not merged yet also names. A task that only gives a pattern, such as
+   `src/**`, is not held back by work in flight, so two of those can still meet in a file: the
+   later one is then rebased or redone. If this copy of Swarm has no `lanes` command, do the
+   tasks one after another instead.
 2. Start only what `lanes` lists. A task under `later` waits for another wave. When `lanes` is
    empty, `reason` says why (enough submissions already wait for review, nothing is open,
    nothing fits beside the work in flight): report it and stop, or offer the choices under
