@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { liveProject, pieceTip, projectLayers } from '../../../../site/cards.mjs';
+import { projectLayers as projectTabs } from '../../../../site/project-list.mjs';
 
 const now = Date.parse('2026-12-12T18:00:00Z');
 const hour = 3_600_000;
@@ -15,7 +16,9 @@ function project(meta, pulls = [], working = new Map()) {
   return { ...p, ...liveProject(p, { now, pulls, working, forecast: () => null }) };
 }
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-const views = p => [pieceTip(p.tasks[0]), projectLayers(p, { open: 'tasks' })];
+// The Tasks tab on the page. It links the pull request in the project's repository.
+const tasksTab = p => projectTabs({ ...p, repo: 'org/lib' }, { active: 'Tasks' });
+const views = p => [pieceTip(p.tasks[0]), projectLayers(p, { open: 'tasks' }), tasksTab(p)];
 
 test('the shared page preview and piece preview show an agreed response target only', async () => {
   const { firstCard } = await import('../../../../site/first.mjs');

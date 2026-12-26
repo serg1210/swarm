@@ -2,7 +2,7 @@ import { versionChecklist } from './checklist.mjs';
 import { taskLink } from './target-links.mjs';
 import { validRepo, runnerLabels } from './target-command.mjs';
 // Live implementation of the project list in design #130. All labels from GitHub are text.
-import { selectedTask, forecastText } from './cards.mjs';
+import { selectedTask, forecastText, responseTarget } from './cards.mjs';
 import { adoptCommand } from './adopt.mjs';
 import { assistantNote } from './help.mjs';
 import { dayText, keptText, promiseLine } from './promise.mjs';
@@ -269,7 +269,11 @@ function more(items, expanded, limit = 4) {
 function taskRows(p, expanded) {
   const base = 'https://github.com/' + esc(p.repo || repo);
   const rows = [...p.tasks].sort((a,b) => 'owrqum'.indexOf(a.state) - 'owrqum'.indexOf(b.state)).map(t => {
-    const pr = Number.isSafeInteger(t.pr?.n) && t.pr.n > 0 ? `<a href="${base}/pull/${t.pr.n}">${t.checkPR ? 'Check PR ' : ''}#${t.pr.n}</a>` : '';
+    // The same reminder as the task tip: only for an open PR with a valid agreement. Age is a reason
+    // to look, never evidence that the reviewer has not replied.
+    const check = t.state === 'r' && t.checkPR && responseTarget(t);
+    const note = check ? ` · <span class="review-note">@${esc(t.reviewer)} · ${esc(t.reviewHours)}h response target</span>` : '';
+    const pr = Number.isSafeInteger(t.pr?.n) && t.pr.n > 0 ? `<a href="${base}/pull/${t.pr.n}">${check ? 'Check PR ' : ''}#${t.pr.n}</a>${note}` : '';
     const who = t.pr?.who || t.claim?.who || t.receipt?.handle;
     return `<li><span class="dot ${esc(t.state)}" aria-hidden="true"></span><span class="t">${esc(t.title)}
       <span class="sub">${esc(names[t.state])}${who ? ' · ' + esc(who) : ''} ${pr}</span></span>
