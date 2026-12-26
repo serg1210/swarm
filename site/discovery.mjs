@@ -69,11 +69,12 @@ export function opportunities(repo, issues, pulls, focus) {
     if (i?.state !== 'open' || !positiveId(i.number) || i.pull_request || i.locked !== false ||
         !Array.isArray(i.assignees) || i.assignees.length || i.assignee || linked.has(i.number) || !text(i.title) ||
         typeof i.html_url !== 'string' || i.html_url.toLowerCase() !== 'https://github.com/' + repo + '/issues/' + i.number) continue;
-    const labels = (Array.isArray(i.labels) ? i.labels : []).map(l => text(l?.name || l, 80).toLowerCase());
+    // Labels such as good-first-issue and help_wanted are read as words.
+    const labels = (Array.isArray(i.labels) ? i.labels : []).map(l => text(l?.name || l, 80).toLowerCase().replace(/[\s_-]+/g, ' ').trim());
     if (labels.some(l => /\b(duplicate|invalid|wontfix|won't fix|blocked|in progress|claimed|assigned|in review|do not work|stale)\b/.test(l))) continue;
     const starter = labels.some(l => /good first|beginner|first timers|easy task/.test(l));
     const help = labels.some(l => /help wanted|up for grabs/.test(l));
-    const bug = labels.some(l => /bug|crash|regression/.test(l));
+    const bug = labels.some(l => /\b(bug|crash|regression)\b/.test(l));
     const docs = labels.some(l => /documentation|^docs$/.test(l));
     const milestone = i.milestone?.state === 'open' ? text(i.milestone.title, 100) : '';
     const score = (starter ? 10 : help ? 7 : 0) + (milestone && i.milestone.number === focus ? 8 : 0) + (docs || bug ? 2 : 0);
