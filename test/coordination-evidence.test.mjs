@@ -20,7 +20,11 @@ import { requiredQuorum, reviewableLines } from '../src/quorum.mjs';
 import { lintRepo } from '../src/lint.mjs';
 import { diffSummary, checkPolicy } from '../src/verify.mjs';
 import { pickTask, pickWeight, fitsTier, checkTier } from '../src/pick.mjs';
+import { setLogSink } from '../src/util.mjs';
 import { finish } from './receipt-fixture.mjs';
+
+// Progress lines go to stderr: on stdout they can corrupt the results `node --test` reads there.
+setLogSink((line) => process.stderr.write(line + '\n'));
 
 const task = { ref: 'p/t', id: 't', title: 'T', body: 'Handle empty input.', paths: ['src/**'], verify: [] };
 const project = () => ({ id: 'p', protect: [], verify: [{ name: 'unit-tests', run: 'node --test' }] });

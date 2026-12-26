@@ -9,6 +9,9 @@ import { spawnSync } from 'node:child_process';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-refill-'));
 process.env.SWARM_HOME = path.join(home, 'swarm');
+// Progress lines go to stderr: on stdout they can corrupt the results `node --test` reads there.
+const { setLogSink } = await import('../src/util.mjs');
+setLogSink((line) => process.stderr.write(line + '\n'));
 const { refillQueue, probeRoom, acceptFinding, probePrompt, DRAFT_ATTEMPTS, PROPOSAL_LIMIT } = await import('../src/issue-tasks.mjs');
 const { planFromIssues, mayProbe } = await import('../src/cli.mjs');
 const { draftHeld, lifetime } = await import('../src/draft-holds.mjs');

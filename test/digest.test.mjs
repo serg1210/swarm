@@ -6,6 +6,10 @@ import path from 'node:path';
 import { dailyDigest } from '../src/digest.mjs';
 import { pace } from '../src/pace.mjs';
 import { main } from '../src/cli.mjs';
+import { setLogSink } from '../src/util.mjs';
+
+// Progress lines go to stderr: on stdout they can corrupt the results `node --test` reads there.
+setLogSink((line) => process.stderr.write(line + '\n'));
 
 const now = new Date('2026-12-12T23:00:00Z');
 const r = (project, task, handle, ts) => ({ project, task, ts, signer: { handle } });

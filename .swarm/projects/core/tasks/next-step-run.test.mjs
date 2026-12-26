@@ -8,6 +8,9 @@ import { spawnSync } from 'node:child_process';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-next-step-'));
 process.env.SWARM_HOME = path.join(home, 'swarm');
+// Progress lines go to stderr: on stdout they can corrupt the results `node --test` reads there.
+const { setLogSink } = await import('../../../../src/util.mjs');
+setLogSink((line) => process.stderr.write(line + '\n'));
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 const cli = await import('../../../../src/cli.mjs');
 const { loadProject } = await import('../../../../src/project.mjs');

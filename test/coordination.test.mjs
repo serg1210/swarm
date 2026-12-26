@@ -10,6 +10,9 @@ import { finish } from './receipt-fixture.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-coord-')));
 process.env.SWARM_HOME = path.join(tmp, 'home'); // read when util.mjs loads, so set before the imports below
+// Progress lines go to stderr: on stdout they can corrupt the results `node --test` reads there.
+const { setLogSink } = await import('../src/util.mjs');
+setLogSink((line) => process.stderr.write(line + '\n'));
 const { activeRules, MAX_RULES } = await import('../src/project.mjs');
 const { lintRepo, lapsedRuleWarnings } = await import('../src/lint.mjs');
 const { buildPrompt, atClaimQuota } = await import('../src/worker.mjs');

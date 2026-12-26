@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { completedTasks } from '../src/project.mjs';
 
 // Delivered tests that fail on main because the code moved on, not because it broke. The owner decides
@@ -35,5 +36,9 @@ if (!files.length) {
   console.error(`delivered-tests: no delivered task tests found under ${root}`);
   process.exit(1);
 }
-const run = spawnSync(process.execPath, ['--test', ...files], { cwd: root, stdio: 'inherit' });
+const reporters = [
+  '--test-reporter=spec', '--test-reporter-destination=stdout',
+  `--test-reporter=${fileURLToPath(new URL('./clean-stdout.mjs', import.meta.url))}`, '--test-reporter-destination=stderr',
+];
+const run = spawnSync(process.execPath, ['--test', ...reporters, ...files], { cwd: root, stdio: 'inherit' });
 process.exit(run.status ?? 1);
