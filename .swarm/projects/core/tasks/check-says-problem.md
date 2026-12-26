@@ -18,7 +18,7 @@ When a check fails, use a sentence that states the problem, both in the on-page 
 - "Returned tasks become available again" becomes "Returned tasks stay unavailable"
 - "Join buttons fit on this screen" becomes "Join buttons do not fit on this screen"
 
-The shared result then reads "My Swarm check failed. Join buttons do not fit on this screen (narrow layout)." Keep each result's `label` and `pass`, the labels of passed checks, the "✓" and "×" marks, and the GitHub report's title, search link and body, so that new reports still match existing ones. Update the module's `?v=` hash in site/index.html.
+The shared result then reads "My Swarm check failed. Join buttons do not fit on this screen (narrow layout)." Keep each result's `label` and `pass`, the labels of passed checks, the "✓" and "×" marks, and the GitHub report's title, search link and body, so that new reports still match existing ones. Leave the `?v=` versions in site/index.html alone: the deploy writes them.
 
 ## Acceptance
 

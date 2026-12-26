@@ -16,7 +16,7 @@ For a line about a `feature` group, count the different tasks in it (two people 
 - One task: name that task, exactly as a task without a `feature` is named today: `alice shipped "Cars grip at 200 km/h"`, `alice has an open PR for "Brake curves"`, `alice's agent is working on "Brake curves"`.
 - Several tasks: give the count and the label as the maintainer wrote it, in quotes: `alice shipped 3 tasks in "Car physics"`, `alice and bob shipped 3 tasks in "Car physics"`, `alice has open PRs for 2 tasks in "Car physics"`, `alice's agent is working on 2 tasks in "Car physics"`.
 
-Lines about two or more people working on the same feature right now keep their wording ("serg1210's agent is working on car physics together with dani's agent"), because an existing test fixes it. Keep the lines for tasks without a `feature`, the returned `state`, `what` and `people` fields, the grouping, the order and the six-line limit unchanged. Update the module's `?v=` hash in site/index.html.
+Lines about two or more people working on the same feature right now keep their wording ("serg1210's agent is working on car physics together with dani's agent"), because an existing test fixes it. Keep the lines for tasks without a `feature`, the returned `state`, `what` and `people` fields, the grouping, the order and the six-line limit unchanged. Leave the `?v=` versions in site/index.html alone: the deploy writes them.
 
 ## Acceptance
 
