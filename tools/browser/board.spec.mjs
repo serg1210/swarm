@@ -5,8 +5,14 @@ import { readFile } from 'node:fs/promises';
 // address, including the paired start endpoint. Unexpected requests fail.
 const origin = 'http://127.0.0.1:53001';
 const repo = 'serg1210/swarm';
-const start = '[data-action="contribute"]';
 const second = 'core/ready';
+const core = '?projectKey=serg1210/swarm%23core';
+const row = (page, name = 'Sample tools') => page.locator('#project-rows .row').filter({ hasText: name });
+const filled = page => page.locator('.btn.primary:visible');
+const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+// Search appears once the list is too long to scan.
+const others = Array.from({ length: 8 }, (_, i) => ({ id: 'extra-' + i, name: 'Other ' + i, repoId: 1461940868, tasks: [] }));
 
 function snapshot() {
   const at = Date.now();
@@ -26,8 +32,6 @@ const test = base.extend({
   board: async ({ page }, use) => {
     const errors = [], launches = [], assets = new Set();
     page.on('pageerror', error => errors.push(error.message));
-    // Deliberately draw the second task to catch the historical first-row mismatch.
-    await page.addInitScript(() => { Math.random = () => 0.75; });
     async function open(query = '', blockVendors = false, data = snapshot()) {
       await page.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
@@ -63,54 +67,63 @@ const test = base.extend({
         return route.abort();
       });
       await page.goto(origin + '/swarm/' + query);
-      await expect(page.locator('#project-rows ' + start)).toHaveCount(1);
+      await expect(page.locator('#project-rows a.row').first()).toBeAttached();
     }
     await use({ open, launches, assets });
     expect(errors).toEqual([]);
   },
 });
 
-test('recommendation, Contribute and runner keep the same preview', async ({ page, board }) => {
+test('one click on a project shows its next task and one filled button', async ({ page, board }) => {
   await board.open();
-  await expect(page.locator('#help, #first-task, #adopt, #community-refresh, #community-status, #ask-ai, a[href="#help"]')).toHaveCount(0);
-  await expect(page.getByText('How this is calculated')).toHaveCount(0);
-  await expect(page.locator('#signals')).toBeVisible();
-  await page.locator('#project-rows ' + start).click();
-  await expect(page.locator('#cmd')).toContainText('connect --runner claude');
-  await page.locator('#runner').selectOption('codex');
-  await expect(page.locator('#cmd')).toContainText('connect --runner codex');
-  await expect(page.locator('#preview-request')).toContainText('--task ' + second);
+  await expect(page.locator('#help, #adopt')).toHaveCount(0);
+  await expect(row(page)).toContainText('2 open tasks');
+  await row(page).click();
+  await expect(page.locator('.task-title')).toHaveText('Initial task');
+  await expect(page.locator('#cmd')).toHaveText('npx github:serg1210/swarm connect --runner claude');
+  await expect(filled(page)).toHaveText(['Copy command']);
+  await expect(filled(page)).toBeInViewport({ ratio: 1 });
+  await page.locator('[data-runner="codex"]').click();
+  await expect(page.locator('#cmd')).toHaveText('npx github:serg1210/swarm connect --runner codex');
+  await expect(page.locator('.task-title')).toHaveText('Initial task');
+  await expect(page).toHaveURL(/[?&]runner=codex/);
+  await page.goBack();
+  await expect(row(page)).toBeVisible();
   expect(board.launches).toEqual([]);
 });
 
 test('shared tool links mount only the requested tool', async ({ page, board }) => {
   await board.open('#help');
   await expect(page.locator('#device-check')).toBeEnabled();
-  await expect(page.locator('#first-task, #adopt')).toHaveCount(0);
+  await expect(page.locator('#adopt')).toHaveCount(0);
+  await page.goto('about:blank');
   await page.goto(origin + '/swarm/#adopt');
   await expect(page.locator('#adopt summary')).toBeVisible();
-  await expect(page.locator('#help, #first-task')).toHaveCount(0);
+  await expect(page.locator('#help')).toHaveCount(0);
 });
 
 test('a missing deep link never silently substitutes an available task', async ({ page, board }) => {
   await board.open('?task=core/missing');
-  await expect(page.locator('#first-task')).toContainText('missing or no longer open');
-  await expect(page.locator('#dock')).toContainText('no longer open');
-  await expect(page.locator('#cmd, #work')).toHaveCount(0);
+  await expect(page.getByText(/no longer open|not listed/).filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator('#cmd, #work, .task-title')).toHaveCount(0);
   expect(board.launches).toEqual([]);
 });
 
 test('a connected computer starts the task chosen on the page and stays paired', async ({ page, board }) => {
   await board.open('?runner=codex#device=53001.' + 'b'.repeat(64));
   expect(new URL(page.url()).hash).toBe('');
-  await page.locator('#project-rows ' + start).click();
-  await expect(page.locator('#runner')).toHaveValue('codex');
+  await expect(page.locator('#list-note')).toContainText('Your computer is connected');
+  await row(page).click();
+  await expect(page.locator('[data-runner="codex"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#project-panel [data-task="' + second + '"]').click();
+  await expect(page.locator('.task-title')).toHaveText('Observability');
+  await expect(filled(page)).toHaveText(['Agree and start this task']);
   await page.locator('#work').evaluate(b => { b.click(); b.click(); });
   await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
   expect(board.launches).toEqual([{ repo, ref: second, runner: 'codex' }]);
   // A reload keeps the pairing for this tab, so the next task needs no new terminal command.
-  await page.reload();
-  await page.locator('#project-rows ' + start).click();
+  await page.goto(origin + '/swarm/');
+  await row(page).click();
   await expect(page.locator('#work')).toBeEnabled();
 });
 
@@ -127,34 +140,36 @@ test('paired consent starts once and waits for GitHub evidence', async ({ page, 
 });
 
 test('missing vendor assets preserve preview and literal search', async ({ page, board }) => {
-  await board.open('', true);
+  const data = snapshot();
+  data.projects.push(...others);
+  await board.open('', true, data);
   await page.locator('#project-search').fill('Observability');
-  await expect(page.getByRole('button', { name: 'Communications', exact: true })).toHaveCount(0);
-  await page.locator('#project-rows .sq[data-ref="core/ready"]').focus();
+  await expect(row(page, 'Communications')).toBeHidden();
+  await row(page).click();
+  await page.locator('.bar-sq .sq[data-ref="' + second + '"]').focus();
   await expect(page.locator('#task-tip')).toHaveAttribute('data-positioner', 'fallback');
-  await page.keyboard.press('Escape');
-  await page.locator('#project-rows ' + start).click();
-  await expect(page.locator('#preview-request')).toContainText('--task ' + second);
+  await page.locator('#task-tip [data-task]').click();
+  await expect(page.locator('.task-title')).toHaveText('Observability');
   expect(board.launches).toEqual([]);
 });
 
 test('@vendor fuzzy search finds the project by a misspelled task title', async ({ page, board }) => {
-  await board.open();
-  const other = page.locator('#project-rows .pname', { hasText: 'Communications' });
-  const match = page.locator('#project-rows .pname', { hasText: 'Sample tools' });
+  const data = snapshot();
+  data.projects.push(...others);
+  await board.open('', false, data);
   const search = page.locator('#project-search');
-  await expect(other).toBeVisible();
+  await expect(row(page, 'Communications')).toBeVisible();
   await search.fill('Observabilty');
-  await expect(other).toBeHidden();
-  await expect(match).toBeVisible();
+  await expect(row(page, 'Communications')).toBeHidden();
+  await expect(row(page)).toBeVisible();
   await search.clear();
-  await expect(other).toBeVisible();
+  await expect(row(page, 'Communications')).toBeVisible();
   expect(board.assets.has('vendor/fuse.mjs')).toBe(true);
 });
 
 test('@vendor task popover survives scroll and resize, then returns focus', async ({ page, board }) => {
-  await board.open();
-  const square = page.locator('#project-rows .sq[data-ref="core/ready"]');
+  await board.open(core);
+  const square = page.locator('.bar-sq .sq[data-ref="' + second + '"]');
   const tip = page.locator('#task-tip');
   await square.evaluate(el => el.scrollIntoView({ block: 'center' }));
   await square.focus();
@@ -171,19 +186,19 @@ test('@vendor task popover survives scroll and resize, then returns focus', asyn
   await expect(square).toBeFocused();
 });
 
-test('Copy and Contribute use the same task without starting a run', async ({ page, board }) => {
+test('copying the command or the task link starts nothing', async ({ page, board }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: {
       writeText: async text => { window.lastCopy = text; },
     } });
   });
   await board.open('?task=' + second);
-  await page.locator('#close-dock').click();
-  await page.locator('#ask-ai').click();
-  await expect(page.locator('#ai-status')).toContainText('Copied');
-  expect(await page.evaluate(() => window.lastCopy)).toContain('--task ' + second);
-  await page.locator('#project-rows ' + start).click();
-  await expect(page.locator('#preview-request')).toContainText('--task ' + second);
+  await expect(page.locator('.task-title')).toHaveText('Observability');
+  await page.locator('[data-copy="cmd"]').click();
+  await expect(page.locator('[data-copy="cmd"]')).toHaveText('Copied');
+  expect(await page.evaluate(() => window.lastCopy)).toBe('npx github:serg1210/swarm connect --runner claude');
+  await page.locator('[data-copy="desktop-link"]').click();
+  await expect.poll(() => page.evaluate(() => window.lastCopy)).toContain('?task=' + second);
   expect(board.launches).toEqual([]);
 });
 
@@ -247,53 +262,36 @@ for (const size of [62, 1200]) {
       ref: 'core/item-' + i, title: 'Item ' + i, state: i % 2 ? 'done' : 'open', size: 'S',
     }));
     await board.open('', false, data);
-    const row = page.locator('#project-rows .prow').filter({ hasText: 'Sample tools' });
-    const strip = row.locator('.bar-sq');
-    await expect(row.locator('.progress-text')).toContainText(size / 2 + ' / ' + size + ' done');
-    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= 34 &&
-      el.querySelector('.bin').offsetHeight >= (innerWidth <= 940 ? 24 : 22))).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    if (page.viewportSize().width >= 1200) {
-      expect(await strip.evaluate(el => el.offsetWidth)).toBeGreaterThanOrEqual(300);
-    }
+    await expect(row(page).locator('.strip')).toHaveAttribute('aria-label', size / 2 + ' of ' + size + ' tasks done');
+    expect(await fits(page)).toBe(true);
+    await row(page).click();
+    const strip = page.locator('.bar-sq');
+    await expect(page.locator('.count')).toHaveText(size / 2 + ' of ' + size + ' tasks done');
+    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= 44)).toBe(true);
+    expect(await fits(page)).toBe(true);
     const target = strip.locator('input');
     await expect(target).toHaveAttribute('max', String(size - 1));
-    expect(await target.evaluate(el => el.offsetHeight >= 24 && el.offsetWidth >= 24)).toBe(true);
-    if (size === 62) await expect(strip.locator('.slice.o').first()).not.toHaveCSS('box-shadow', 'none');
+    const tall = page.viewportSize().width < 760 ? 44 : 24;
+    expect(await target.evaluate((el, tall) => el.offsetHeight >= tall && el.offsetWidth >= 24, tall)).toBe(true);
     await target.focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#piece-title')).toHaveText('Item 1');
-    await page.keyboard.press('Escape');
-    await page.locator('#stacked').click();
-    await expect(page.locator('#stacked')).toHaveAttribute('aria-pressed', 'true');
-    await target.focus();
     await page.keyboard.press('Home');
-    await expect(page.locator('#piece-title')).toHaveText('Item 1');
+    await expect(page.locator('#piece-title')).toHaveText('Item 0');
     await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft');
     await expect(page.locator('#piece-title')).toHaveText('Item ' + (size - 2));
     await page.locator('#task-tip [data-task]').click();
-    await expect(page.locator('#preview-request')).toContainText('--task core/item-' + (size - 2));
+    await expect(page.locator('.task-title')).toHaveText('Item ' + (size - 2));
+    // A long list starts short.
+    await expect(page.locator('#project-panel .task')).toHaveCount(8);
+    await page.locator('#show-more').click();
+    await expect(page.locator('#project-panel .task')).toHaveCount(size / 2);
     expect(board.launches).toEqual([]);
   });
 }
 
-test('inline project cards filter with the row and open the exact chosen task', async ({ board, page }) => {
-  const data = snapshot();
-  data.projects[0].tasks.push({ ref: 'core/third', title: 'Third', state: 'open' });
-  await board.open('', false, data);
-  const drawer = page.locator('#project-rows .drawer');
-  await expect(drawer.locator('.assignment')).toHaveCount(2);
-  await drawer.getByText('Show 1 more').click();
-  await expect(drawer.locator('.assignment')).toHaveCount(3);
-  await page.locator('#project-search').fill('Communications');
-  await expect(drawer).toBeHidden();
-  await page.locator('#project-search').clear();
-  await drawer.locator('[data-view-task="core/third"]').click();
-  await expect(page.locator('#preview-request')).toContainText('--task core/third');
-  expect(board.launches).toEqual([]);
-});
-
-test('real check-in format streams in the drawer and collapsed row, then disappears on stop', async ({ page, board }) => {
+test('agents at work show under Activity and on their task, then disappear on stop', async ({ page, board }) => {
   const data = snapshot();
   const at = new Date(Date.now() - 5000).toISOString();
   const comment = { id: 555, created_at: at, updated_at: at, user: { login: 'example-worker' },
@@ -305,74 +303,52 @@ test('real check-in format streams in the drawer and collapsed row, then disappe
   const progress = { ...claim, id: 559, body: marker('progress', { phase: 'checking', status: 'Checking links', step: 2, total: 4 }) };
   data.activity.comments.rows = [comment, claim, progress];
   await page.clock.install();
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await board.open('', false, data);
-  const row = page.locator('#project-rows .prow').filter({ hasText: 'Sample tools' });
-  const drawer = page.locator('#project-rows .drawer');
-  await expect(drawer.locator('[data-line]')).toHaveCount(2);
-  await expect(drawer.locator('a .ll-status')).toHaveText('Codex · coding');
-  await expect(drawer.locator('.ll-task', { hasText: 'Initial task' })).toBeVisible();
-  await expect(row.locator('.pulse')).toHaveCSS('animation-name', 'beat');
-  await drawer.locator('[data-pin]').click();
-  await expect(row.locator('.pin')).toBeVisible();
-  await page.locator('#stacked').click();
-  await expect(drawer.locator('[data-pin]')).toHaveAttribute('aria-pressed', 'true');
-  await drawer.getByText('Clear highlight').click();
-  await expect(row.locator('.pin')).toHaveCount(0);
-  await row.locator('.pname').click();
-  await expect(drawer).toHaveCount(0);
-  await expect(row.locator('.ll-step')).toHaveText('step 2 of 4');
-  await expect(row.locator('.ll-task', { hasText: 'Initial task' })).toBeVisible();
-  await expect(page.locator('#dock')).not.toHaveClass(/\bon\b/);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(row.locator('.pulse')).toHaveCSS('animation-name', 'none');
+  await board.open('?view=activity', false, data);
+  const lines = page.locator('#stream [data-line]');
+  await expect(lines).toHaveCount(2);
+  await expect(lines.filter({ hasText: 'Initial task' })).toContainText('Checking links step 2 of 4');
+  await expect(lines.filter({ hasText: 'Codex, coding' })).toBeVisible();
   comment.body = 'Swarm active core codex reviewing';
   data.activity.comments.at += 1000;
   await page.clock.fastForward(11000);
-  const status = row.locator('.ll-status', { hasText: 'Codex · reviewing' });
-  await expect(status).toBeVisible();
-  expect(await status.evaluate(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(lines.filter({ hasText: 'Codex, reviewing' })).toBeVisible();
+  expect(await fits(page)).toBe(true);
+  await page.locator('#nav-projects').click();
+  await row(page).click();
+  // The next open task is offered, never the one an agent holds.
+  await expect(page.locator('.task-title')).toHaveText('Observability');
+  await page.locator('[data-state="w"]').click();
+  await expect(page.locator('#project-panel .task')).toContainText('Checking links');
   data.activity.comments.rows = [];
   data.activity.comments.at += 1000;
   await page.clock.fastForward(11000);
-  await expect(page.locator('#project-rows [data-line], #project-rows .pulse')).toHaveCount(0);
-  await row.locator('.pname').click();
-  await drawer.getByText('All tasks →').click();
-  await expect(page.locator('#tab-Tasks')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-state="w"]')).toHaveCount(0);
+  await page.locator('#nav-activity').click();
+  await expect(page.locator('#stream')).toBeHidden();
 });
 
-test('project disclosure, active reports and GitHub totals stay distinct', async ({ page, board }) => {
+test('task states stay distinct, link to their pull request and survive a reload', async ({ page, board }) => {
   const data = snapshot();
   const when = new Date(Date.now() - 10000).toISOString();
-  const tasks = data.projects[0].tasks;
-  tasks.push({ ref: 'core/manual', title: 'Manual', state: 'done', deliveredBy: 'maintainer' },
+  data.projects[0].tasks.push({ ref: 'core/manual', title: 'Manual', state: 'done', deliveredBy: 'maintainer' },
     { ref: 'core/built', title: 'Built', state: 'done' });
-  data.merges = { at: Date.now(), total: 123, tasks: [{ ref: 'core/built', n: 23, merged: when, who: 'dev' }] };
-  const user = { login: 'dev' };
-  data.activity.pulls.rows.push({ number: 41, created_at: when, user, state: 'open', head: { ref: 'swarm/core/first/1234abcd' } });
-  data.activity.comments.rows.push({ id: 3, user, created_at: when, updated_at: when, body: 'Swarm active core codex testing',
-    issue_url: 'https://api.github.com/repos/serg1210/swarm/issues/120' });
+  data.activity.pulls.rows.push({ number: 41, created_at: when, user: { login: 'dev' }, state: 'open', head: { ref: 'swarm/core/first/1234abcd' } });
   await board.open('', false, data);
-  const row = page.locator('.prow').filter({ hasText: 'Sample tools' });
-  await expect(row.locator('.progress-text')).toContainText('2 / 4 done');
-  await expect(row.locator('.breakdown')).toHaveText('1 merged · 1 by maintainer');
-  await expect(page.locator('#bar-pace')).toContainText('123 merged PRs');
-  await expect(page.locator('#report .ll-status')).toHaveText('Codex · testing');
-  const drawer = page.locator('.drawer');
-  await expect(drawer.locator('[data-line]')).toBeVisible();
-  await row.locator('.pname').click();
-  await expect(drawer).toHaveCount(0);
-  await row.locator('.pr-count').click();
-  await expect(drawer.locator('.assignment')).toHaveCount(1);
-  await expect(drawer.locator('a')).toHaveAttribute('href', 'https://github.com/serg1210/swarm/pull/41');
-  await drawer.locator('[data-pin]').click();
-  await expect(row.locator('.pin')).toBeVisible();
-  await row.locator('.sq').first().focus();
+  await expect(row(page)).toContainText('1 open task');
+  await row(page).click();
+  await expect(page.locator('.count')).toHaveText('2 of 4 tasks done');
+  const items = page.locator('#project-panel .task');
+  await expect(items).toHaveText(['Observability']);
+  await page.locator('[data-state="r"]').click();
+  await expect(items).toHaveAttribute('href', 'https://github.com/serg1210/swarm/pull/41');
+  await page.reload();
+  await expect(page.locator('[data-state="r"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(items).toHaveCount(1);
+  await page.locator('[data-state="m"]').click();
+  await expect(items).toHaveCount(2);
+  const squares = page.locator('.bar-sq .sq');
+  await squares.first().focus();
   await page.keyboard.press('End');
-  await expect(row.locator('.sq').last()).toBeFocused();
-  await page.keyboard.press('Escape');
-  await page.locator('#project-search').fill('Communications');
-  await expect(drawer).toBeHidden();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(squares.last()).toBeFocused();
+  expect(await fits(page)).toBe(true);
 });
