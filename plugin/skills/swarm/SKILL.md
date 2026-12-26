@@ -177,35 +177,45 @@ the user to `references/setup.md` for where it does run.
 
 ## Several tasks at once
 
-One task per run is the default, and the only way on a scheduled, unattended or boost run. Work
-on several tasks side by side only when all of this holds: the run is interactive, the user
-asked for more than one task or for speed ("do five", "in parallel", "as many as you can"), and
-this session can run shell commands. Never start it on your own initiative. You may offer it,
-as described next. With the connector alone, tasks go one after another: `swarm_donate` with
-`max_tasks` up to 5.
+One task per run is the default, and the only way on a scheduled or unattended run. Work on
+several tasks side by side only on an interactive run, when the user asked for more than one
+task or for speed ("do five", "in parallel", "as many as you can"), or chose it when you
+offered. Never start it on your own initiative.
 
 ### Offer it when the user wants the project to move faster
 
-Leftover runs spend quota that would otherwise be lost, one task at a time. Sometimes the user
-wants something else: the project itself to move faster. Take that as their aim when they say
-so ("speed this up", "finish this milestone", "get as much done as you can"), when they ask to
-keep going after a task, or when they ask about a boost. On an interactive run, once per
-conversation and before the next task starts:
+A leftover run spends quota that would otherwise be lost: one task, inside the leftover rules.
+A user who wants the project itself to move faster is choosing something else: to spend now.
+That choice has two parts, and they go together. **How much** is a boost: an amount they name,
+or no limit. **How many at once** is one task at a time, or several side by side. Whenever tasks
+that share no file are open, several at once is the faster way to spend the same amount.
+
+Take speed as their aim when they say so ("speed this up", "finish this milestone", "get as
+much done as you can"), when they ask to keep going after a task, or when they pick or ask
+about a boost. On an interactive run, once per conversation and before the next task starts:
 
 1. Run `SWARM lanes --repo owner/repo --project id --json`. It claims nothing.
 2. With two or more lanes that are not marked `resume`, ask one question: "One at a time, or
-   several at once?" Say how many could start now and that each is a full run on their quota.
-   Offer **Several at once** and **One at a time**. A wave starts only on that answer.
+   several at once?" Say how many could start now. Offer **Several at once** and **One at a
+   time**. Nothing starts before the answer.
 3. With no such lane because submissions wait for review, say that writing more would ship
    nothing sooner, and offer what would: **Review a change**, and for someone who maintains the
    project **Merge what is waiting** (**Maintain a project**).
-4. Otherwise, or when this copy of Swarm has no `lanes` command, do one task and do not bring
-   it up.
+4. Otherwise go one task at a time and do not bring it up.
 
-With the connector alone, offer several in a row instead. A boost and a wave do not combine: a
-boost spends its amount one task after another. So when the user is choosing a boost, say once
-that several at once is the other way to go faster. Never offer any of this on a scheduled or
-unattended run.
+With the connector alone there is no `lanes` to run: ask the same question when they choose a
+boost, and let the boost find out what can run side by side.
+
+When they choose several at once, how it runs depends on this session:
+
+- **The `claude` CLI is on this machine** (`swarm_status` lists it). Make it a boost with lanes,
+  as **Boost** describes. Swarm plans and runs the waves itself. Start no lane yourself.
+- **No agent CLI: you do the tasks.** Nothing here measures a dollar amount, so ask how many
+  tasks instead of how much, and run a wave as below.
+- **Several at once, but inside leftover quota.** Run a wave as below. Each lane is a leftover
+  run and keeps the reserve.
+
+Never offer any of this on a scheduled or unattended run.
 
 ### Run a wave
 
@@ -229,7 +239,8 @@ You are the coordinator. You plan, start the workers and report. You edit no tas
    - On the user's own computer with an agent CLI (`CLAUDE_CODE_REMOTE` is not `true`), start one
      background command per lane and read each result on stdout:
      `SWARM_LANE=<lane> SWARM run --repo owner/repo --project id --task project/task --max-tasks 1 --json`.
-     Swarm starts the boxed-in agent itself, so no subagent is needed.
+     Swarm starts the boxed-in agent itself, so no subagent is needed. Each lane is a leftover
+     run. For a boost, do not start lanes: `--lanes` on the boost does it (**Boost**).
    - Otherwise start one subagent per lane, all in one message so they run together. A subagent
      has not read this skill, so give it everything: its lane, the repository, project and
      task, the `SWARM` command written out in full, and these steps.
@@ -278,6 +289,18 @@ plan stops it" in the option text itself. Then call `swarm_donate` with `boost_u
 `boost_unlimited: true` for no limit) and `project`, `milestone`, `feature` or `task`, or run
 `SWARM boost --usd <n>` (or `--unlimited`) with `--project`, `--milestone`, `--feature` or `--task`.
 Poll `swarm_job` as for any run. Never start a boost on a scheduled run or on your own initiative.
+
+A boost skips the leftover rules, not every limit. It stops at its amount, when the plan itself
+is rate limited or a window is used up, when nothing is left open in the scope, and when two
+runs in a row do not get through.
+
+A boost works on its tasks one after another unless the user chose several at once (**Several
+tasks at once**). Then add `lanes` to `swarm_donate`, or `--lanes <n>` to `SWARM boost`: four
+unless they named a number, six at most. Swarm is the coordinator. Before each wave it picks
+open tasks that share no file, puts one agent on each in its own lane, and gives every lane an
+equal share of what is left, so the boost as a whole never spends more than its amount. When no
+two tasks can run side by side, or submissions already pile up in review, it goes one task at
+a time and says why. The job's log shows each lane's lines under its name.
 
 ## Review someone else's submission instead
 

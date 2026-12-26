@@ -60,6 +60,9 @@ run several workers side by side on one machine, under these rules.
   as the same worker. Lanes reach the remote and run their checks in turn.
 - **Lanes only write.** One coordinator plans the wave and edits nothing.
   Reviews and merges stay outside the lanes, one at a time.
+- **One amount for a boost.** `swarm boost --lanes n` is its own coordinator: it
+  plans each wave, starts one lane per task and gives every lane an equal share
+  of what is left, so the wave cannot spend more than the boost.
 
 ## Working outside a Swarm task
 

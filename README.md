@@ -202,6 +202,7 @@ are not lending capacity to other people: nobody can send your agent a task of t
 - One task per run unless you say otherwise. Asked for several at once, the skill plans a wave
   with `swarm lanes`: tasks that share no file, one worker each, four by default and six at most,
   and none while ten submissions already wait for review. A scheduled run always does one.
+  A boost can do the same under one amount: `swarm boost --usd 20 --lanes 4`.
 
 ## What can go wrong, and what stops it
 
@@ -314,7 +315,7 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 | `swarm tasks` | list tasks and their state |
 | `swarm run` | work on a task (`--task`, `--project`, `--max-tasks`, `--dry-run`); paced to quota you will not use |
 | `swarm lanes` | plan several tasks at once: open tasks that share no file, one per lane (`--width`, `--json`). Each lane then runs with `SWARM_LANE=<lane>` |
-| `swarm boost --usd <n>` | put a fixed amount (at most $500) on a project, `--milestone`, `--feature` or `--task` now, on top of leftovers |
+| `swarm boost --usd <n>` | put a fixed amount (at most $500) on a project, `--milestone`, `--feature` or `--task` now, on top of leftovers. `--lanes <n>` works on up to n tasks side by side, on tasks that share no file, under the one amount |
 | `swarm forecast --backtest` | [Check the 85% forecast against past milestones](docs/FORECAST.md) using receipt times (`--project <id>`, `--json`) |
 | `swarm stats` | progress bars, each project's next milestone with a forecast, your rank (`--json`, `--html <file>`) |
 | `swarm review` | independently verify a submission |

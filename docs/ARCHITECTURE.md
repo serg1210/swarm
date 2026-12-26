@@ -140,7 +140,10 @@ Volunteers' agents never talk to each other, so the host enforces how they work 
   plans none while ten submissions wait for review. Lanes take turns at the remote and at
   verification (`inTurn()` in `src/util.mjs`), because checks that run side by side on one machine
   slow each other down until a good change fails on a time limit. A lane only writes: reviews,
-  merges and the submitting of held work belong to the run outside the lanes. The first fleet run
+  merges and the submitting of held work belong to the run outside the lanes. A boost with
+  `--lanes` is its own coordinator: each lane is `swarm boost --task` as a separate process with
+  an equal share of what is left (`waveShares()` in `src/boost.mjs`), so a wave cannot spend more
+  than the boost, and a lane that dies without a result counts as its whole share. The first fleet run
   on this repository had none of this and showed why: with eleven workers on four processors,
   submissions came out at the pace of the verification queue, about one a minute, and all of them
   were still waiting for review when the wave ended.
