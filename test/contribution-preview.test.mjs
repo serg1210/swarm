@@ -10,7 +10,7 @@ test('the start block, its button and the terminal preview name a task by its ti
   for (const paired of [false, true]) {
     const page = projectLayers(project, { paired });
     assert.match(page, /<h2 class="task-title"[^>]*>Keep submitted changes visible after a refresh<\/h2>\s*<p class="outcome">A contributor sees the same result after a refresh<\/p>/);
-    assert.equal(page.includes('aria-label="Agree and start this task: Keep submitted changes visible after a refresh"'), paired);
+    assert.equal(page.includes('aria-label="Contribute to Swarm with Claude Code: Keep submitted changes visible after a refresh"'), paired);
     // One filled button: the command to connect, or the start once the computer is connected.
     assert.equal(page.match(/class="btn primary"/g).length, 1);
   }

@@ -141,6 +141,7 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .view-menu .info { place-self: center; margin: 0; }
 .live { display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 24px; font-size: 14px; }
 #report { min-width: 0; }
+.live > .link { flex: none; white-space: nowrap; }
 .live .ev { align-items: baseline; padding: 0; }
 .live .ev > span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .matches:not(:empty) { margin-top: 12px; font-size: 14px; color: var(--color-text-muted); }
@@ -149,8 +150,15 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 
 /* A project is one row: its tasks, what comes next, and the button that starts one. */
 .table, .table tbody { display: block; }
-.prow { display: grid; grid-template-columns: 240px minmax(0, 1fr) 176px 164px; align-items: center; gap: 40px; padding: 28px 0; border-bottom: 1px solid var(--color-border); }
+.prow { display: grid; grid-template-columns: 210px minmax(0, 1fr) 176px 164px; align-items: start; gap: 40px; padding: 28px 0; border-bottom: 1px solid var(--color-border); }
 .prow[hidden] { display: none; }
+/* The first project leads the page. Its Contribute button is the filled one. */
+@media (min-width: 1000px) {
+  .prow:first-child:is(:has(#pick-task), [aria-hidden]) { grid-template-columns: 345px minmax(0, 1fr) 176px 164px; padding: 32px 0 36px; }
+  .prow:first-child:has(#pick-task) .map.large { max-width: calc(var(--cols) * 69px); }
+  .prow:first-child:has(#pick-task) .pname { font-size: 30px; line-height: 1.2; letter-spacing: -0.02em; }
+  .prow:first-child:has(#pick-task) .next { margin-top: 20px; font-size: 18px; }
+}
 .prow td { padding: 0; overflow-wrap: anywhere; }
 .prow[data-pid] { cursor: pointer; }
 .pname { display: inline-flex; align-items: center; gap: 6px; color: inherit; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
@@ -159,10 +167,12 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .next { margin-top: 12px; }
 .next b { font-weight: 600; }
 .next span { margin-left: 4px; color: var(--color-text-muted); }
-.next .sw { display: inline-grid; place-items: center; margin-right: 6px; }
+.next:has(.sw) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.next .sw { display: grid; place-items: center; }
 .next ~ p { color: var(--color-text-muted); }
 .cap { display: flex; flex-wrap: wrap; gap: 0 20px; min-height: 21px; margin-top: 8px; color: var(--color-text-muted); font-size: 14px; }
 .c-facts { color: var(--color-text-muted); font-size: 14px; }
+.prow td.c-facts { padding-top: 4px; }
 .c-facts b { font-weight: 400; }
 .c-facts p::first-letter { text-transform: uppercase; }
 .c-facts .counts { flex-direction: column; margin-top: 0; }
@@ -185,8 +195,7 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 
 /* One square for each task. A square's color is its state. */
 .map { position: relative; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2px; max-width: calc(var(--cols) * 28px); }
-.map.large { max-width: calc(var(--cols) * 48px); gap: 3px; }
-.sq .logo { width: 40%; height: 40%; color: var(--color-text); }
+.map.large { max-width: calc(var(--cols) * 42px); gap: 3px; }
 .sq { display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; background: var(--color-done); }
 .sq.r, .sw.r { background: var(--color-review); }
 .sq.w, .sw.w { background: var(--color-active); }
@@ -197,12 +206,16 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 /* The slider over the map takes every pointer. */
 .map.dense .sq { pointer-events: none; }
 .sq.v::after, .sw.v::after { content: ""; width: 34%; height: 34%; background: var(--color-text); }
+.sw.x { background: var(--color-text-muted); }
+.checks { margin-left: 16px; }
+.links .checks { margin-left: 0; }
+[data-group][aria-pressed="true"] { text-decoration: underline; }
 .sw { flex: none; width: 10px; height: 10px; background: var(--color-done); }
 
 /* Project page. The task and the command that starts it lead the page. */
 .back { display: inline-flex; align-items: center; gap: 4px; color: var(--color-text-muted); }
 .back .chev { transform: rotate(180deg); }
-.pane h1 { margin-top: 12px; font-size: 18px; line-height: 1.3; letter-spacing: 0; }
+.pane h1 { margin-top: 12px; }
 .vision { color: var(--color-text-muted); }
 .lead-row { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 40px 72px; margin-top: 32px; }
 .start { min-width: 0; margin-top: 32px; }
@@ -210,8 +223,8 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .lead-row .cmd { max-width: 100%; }
 /* The result of a click reads right under the button that caused it. */
 .lead-row #join-status { order: 1; }
-.lead-row :is(.consent, .links, .again, details) { order: 2; }
-.task-title { overflow-wrap: anywhere; font-size: 28px; line-height: 1.2; letter-spacing: -0.012em; }
+.lead-row :is(.consent, .links, .after-start, .needs:not(.handoff), details) { order: 2; }
+.task-title { overflow-wrap: anywhere; font-size: 20px; line-height: 1.3; letter-spacing: -0.01em; }
 .outcome { margin-top: 8px; color: var(--color-text-muted); }
 .task-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 8px; color: var(--color-text-muted); }
 .closed { margin-top: 16px; }
@@ -223,7 +236,9 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .steps .sw { display: block; width: auto; height: 12px; margin-bottom: 8px; }
 .steps [aria-current] { color: var(--color-text); font-weight: 600; }
 .steps + .outcome { margin-top: 16px; }
-.start .again { gap: 8px; height: 44px; margin-top: 20px; }
+.after-start { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.after-start .btn { gap: 8px; height: 44px; }
+#start-task:has(#join-status:not([hidden])) .handoff { display: none; }
 
 .needs { margin-top: 8px; color: var(--color-text-muted); font-size: 14px; }
 .consent { margin-top: 16px; color: var(--color-text-muted); font-size: 14px; }
@@ -262,7 +277,7 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .slide-nav { display: flex; gap: 12px; }
 .slide-nav #play { min-width: 84px; }
 
-/* Activity, Set up and Add a project. */
+/* Activity, Install and Add a project. */
 .head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
 .head-row + .tabs { margin-top: 20px; }
 .sync { display: flex; align-items: center; gap: 12px; color: var(--color-text-muted); font-size: 14px; }
@@ -286,8 +301,13 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 #activity-tabs:empty { min-height: calc(var(--control) + 5px); }
 /* While a view loads, the footer waits below it. */
 :is(#view-activity, #view-project):has(.sk) { min-height: 100vh; }
+#setup-send, #setup-note { display: none; }
 #setup-send { height: 44px; margin-top: 16px; }
-#setup-send:not([hidden]) { display: flex; }
+/* A phone has no terminal, so it sends this page to a computer first. */
+@media (hover: none) and (pointer: coarse) {
+  #setup-send { display: flex; }
+  #setup-note { display: block; }
+}
 #start:not([data-agent="codex"]) [data-for="codex"], #start:not([data-agent="opencode"]) [data-for="opencode"],
 #start:not([data-agent="claude"]) :is([data-for="claude"], .after:not([data-for]), #ways-title, .ways) { display: none; }
 #start h2 { margin-top: 40px; }
@@ -297,9 +317,12 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .ways dd { margin: 0; }
 .need li { padding: 4px 0; }
 #add-from { margin-top: 16px; }
-.idea { max-width: 732px; }
+.idea { position: relative; padding-right: 428px; }
+.listing { position: absolute; top: 0; right: 0; width: 360px; overflow-wrap: anywhere; }
+.listing .cap { margin-bottom: 16px; }
+#idea-line { color: var(--color-text-muted); }
 .idea input { width: 100%; }
-.request { margin: 24px 0 16px; padding: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); }
+.request { overflow-wrap: anywhere; margin: 24px 0 16px; padding: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); }
 .add { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 360px) max-content; align-items: end; gap: 12px; }
 .add .field { margin-top: 24px; }
 .add-msg { min-height: 22px; margin-top: 8px; color: var(--color-text-muted); }
@@ -338,8 +361,11 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .sk { display: block; background: var(--color-open); }
 .sk.l1 { width: 120px; height: 18px; } .sk.l2 { width: min(360px, 80%); height: 14px; margin-top: 8px; }
 .sk.l3 { width: min(460px, 90%); height: 28px; } .sk.l4 { width: min(520px, 100%); height: 54px; margin-top: 28px; }
-.sk.l5 { height: 160px; } .sk.l6 { width: 200px; height: 15px; margin-top: 12px; } .sk.sq-map { height: 118px; } .sk.l7 { height: 44px; border-radius: var(--radius); }
+.sk.l5 { height: 160px; } .sk.l6 { width: 200px; height: 15px; margin-top: 12px; } .sk.sq-map { height: 81px; }
+.prow:first-child .sq-map { height: 135px; } .sk.l7 { height: 44px; border-radius: var(--radius); }
 .sk.line { height: 16px; margin: 14px 0; }
+li:has(> .sk.line) { display: flow-root; }
+#stream { min-height: 45px; }
 
 /* The task preview and the one dialog. */
 #task-tip { position: fixed; z-index: 12; width: min(320px, 100% - 24px); padding: 8px 0; overflow-wrap: anywhere; }
@@ -362,10 +388,12 @@ html[data-view="activity"] #bar-sync { display: none; }
   .hero .lead { flex-basis: 100%; }
   .board { grid-template-columns: minmax(0, 1fr); }
   .live { order: 1; margin-top: 16px; }
-  .prow { grid-template-columns: 220px minmax(0, 1fr); gap: 16px 28px; }
+  .prow { grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 16px 28px; }
+  .prow .c-map { grid-row: 1 / 4; }
   .prow :is(.c-facts, .c-go) { grid-column: 2; }
   .c-facts, .c-facts .counts { display: flex; flex-flow: row wrap; align-items: center; gap: 0 16px; }
-  .c-facts > p:not(.counts) { line-height: 24px; }
+  .prow td.c-facts { padding-top: 0; }
+  .c-facts > p, .c-facts .counts > * { line-height: 24px; }
   .go { width: 164px; }
   .lead-row { grid-template-columns: minmax(0, 1fr); }
   .progress { max-width: 480px; }
@@ -384,13 +412,18 @@ html[data-view="activity"] #bar-sync { display: none; }
   .actions > * { flex: 1; }
   .agent select { width: 100%; }
   /* On a phone the version leads to the button, then come the tasks and their counts. */
-  .prow { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 24px 0; }
+  .prow { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 0; padding: 24px 0; }
+  .prow .c-map { grid-row: auto; }
+  .prow:first-child:has(#pick-task) .map.large { max-width: none; }
+  #community-list .meta, .live time { display: none; }
+  .live .ev, .live .ev > span { white-space: normal; }
   .prow .c-who { display: contents; }
   .prow .c-who > * { order: -2; justify-self: start; }
   .prow .c-facts { grid-column: 1; order: 1; margin-top: 4px; }
   .prow[aria-hidden] { min-height: 498px; align-content: start; }
   .prow .c-go { grid-column: 1; order: -1; margin: 16px 0; }
-  .go { width: 100%; }
+  .go, .start .phone, #setup-send { width: 100%; }
+  .counts + .pace { display: none; }
   .gh, .new span { display: none; }
   .new { justify-content: center; width: 44px; height: 44px; margin-right: -14px; }
   .source { display: inline-flex; }
@@ -407,22 +440,25 @@ html[data-view="activity"] #bar-sync { display: none; }
   .fame .t { flex-basis: 50%; }
   .fame .meta { order: 9; flex-basis: 100%; padding-left: 84px; white-space: normal; }
   .help-work .t { flex-basis: 100%; }
-  .task-title { font-size: 22px; }
   .cmd { flex-direction: column; align-items: stretch; gap: 12px; width: auto; padding: 12px; }
   .cmd code { white-space: pre-wrap; overflow-wrap: anywhere; }
   .seg button { padding: 0 10px; font-size: 14px; }
   .discovery-split { display: block; }
   .ways > div { grid-template-columns: minmax(0, 1fr); padding: 10px 0; }
   .add { grid-template-columns: minmax(0, 1fr); }
+  .idea { padding-right: 0; }
+  .listing { position: static; width: auto; margin-top: 32px; }
   .add .field { margin-top: 12px; }
   .add .btn { margin-top: 8px; }
   dialog.dlg { padding: 24px 20px; }
 }
 /* The header stays on one line on the narrowest phones. */
-@media (max-width: 340px) {
-  .mark span { display: none; }
+@media (max-width: 380px) {
   .tabs { gap: 12px; }
   .tabs button { font-size: 14px; }
+}
+@media (max-width: 340px) {
+  .mark span { display: none; }
 }
 /* Fingers need larger targets than a mouse pointer. */
 @media (max-width: 760px), (pointer: coarse) {
@@ -436,6 +472,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   .links { gap: 0 24px; margin-top: 4px; }
   .top nav a { padding: 11px 0; }
   .new { min-height: 44px; }
+  .ev a, .ways a { display: inline-block; margin: -11px 0; padding: 11px 0; }
   .tabs button { padding: 11px 0; }
   .mark { display: inline-flex; align-items: center; min-height: 44px; }
   .gh { place-items: center; width: 44px; height: 44px; margin-right: -11px; }
@@ -475,7 +512,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   <nav aria-label="Swarm">
     <a href="./" data-nav id="nav-projects">Projects</a>
     <a href="?view=activity" data-nav id="nav-activity">Activity</a>
-    <a href="?view=setup" data-nav id="nav-setup">Set up</a>
+    <a href="?view=setup" data-nav id="nav-setup">Install</a>
   </nav>
   <a class="new" id="nav-add" href="?view=add" data-nav aria-label="Add a project"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.8"/></svg><span>Add a project</span></a>
   <a class="gh" href="https://github.com/serg1210/swarm" aria-label="Swarm on GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
@@ -487,7 +524,8 @@ html[data-view="activity"] #bar-sync { display: none; }
   <section id="view-projects">
     <div class="hero">
       <h1>Give your spare AI quota to an <span class="keep">open-source</span> project</h1>
-      <p class="lead">Your agent takes one task, runs the checks and opens a pull request under your GitHub name.</p>
+      <p class="lead" id="lead">Your agent takes one task, runs the checks and opens a pull request under your GitHub name.</p>
+      <p class="lead" id="list-note" role="status" hidden></p>
       <div class="actions">
         <span class="agent"><svg class="logo" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use id="agent-logo" href="#logo-claude"/></svg>
           <label class="sr" for="agent">Agent</label><select id="agent"><option value="claude">Claude Code</option><option value="codex">Codex</option><option value="opencode">OpenCode</option></select>
@@ -495,7 +533,6 @@ html[data-view="activity"] #bar-sync { display: none; }
         <a class="btn" id="install-plugin" href="?view=setup" data-nav>Install Swarm</a>
       </div>
     </div>
-    <p class="notice" id="list-note" role="status" hidden></p>
     <div id="first-task" hidden></div>
     <div id="yours" role="region" aria-labelledby="yours-title" hidden><h2 id="yours-title">Your contributions</h2><ul class="rows" id="runs"></ul></div>
     <div class="board">
@@ -537,7 +574,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     <div class="tabs" role="tablist" aria-label="Activity" id="activity-tabs"></div>
     <section role="tabpanel" id="panel-recent" aria-labelledby="tab-Recent">
       <h2 id="stream-h">Working now</h2>
-      <ul class="rows" id="stream" aria-labelledby="stream-h"><li aria-hidden="true"><i class="sk line"></i><i class="sk line"></i></li></ul>
+      <ul class="rows" id="stream" aria-labelledby="stream-h"><li aria-hidden="true"><i class="sk line"></i></li></ul>
       <details><summary>Your agent is not listed?</summary>
         <p>Run this next to an agent that is working in a checkout of Swarm. It posts a public check-in on GitHub until you press Ctrl+C. Use claude, codex, hermes or opencode.</p>
         <div class="cmd"><code id="c-watch">node bin/swarm.mjs presence watch --agent codex</code><button class="btn" type="button" data-copy="c-watch">Copy command</button></div>
@@ -571,7 +608,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   <section id="start" data-agent="claude">
     <h1 id="setup-title">Install Swarm for Claude Code</h1>
     <div class="seg plain" role="group" aria-label="Agent" id="setup-agent"></div>
-    <button class="btn" type="button" id="setup-send" hidden>Send to your computer</button><code hidden id="setup-link"></code><p class="needs" id="setup-note" hidden>Open the link on the computer where your agent runs.</p>
+    <button class="btn" type="button" id="setup-send" data-copy="setup-link">Copy link for your computer</button><code hidden id="setup-link"></code><p class="needs" id="setup-note">Open the link on the computer where your agent runs.</p>
     <div class="cmd" data-install="primary"><code id="c-main">claude plugin install swarm --marketplace serg1210/swarm</code><button class="btn primary" type="button" data-copy="c-main">Copy command</button></div>
     <p class="after">Then say <q>set up Swarm</q> in Claude and choose how to use your leftover quota.</p>
     <p class="after" data-for="codex">Then ask Codex to do one Swarm task. Long checks need a <a href="https://github.com/serg1210/swarm/blob/main/docs/INSTALL.md#codex">higher time limit</a>.</p>
@@ -616,6 +653,9 @@ html[data-view="activity"] #bar-sync { display: none; }
       <p class="request" id="idea-request"></p>
       <button type="submit" class="btn primary">Copy request</button>
       <p class="add-msg" id="idea-msg" role="status"></p>
+      <aside class="listing" aria-label="Preview in the project list"><span class="label">In the project list</span>
+        <div class="map large" style="--cols:5" aria-hidden="true"><i class="sq o"></i></div><p class="cap">First task</p>
+        <b class="pname" id="idea-title"></b><p class="next"><b>v0.1</b></p><p id="idea-line"></p></aside>
     </form>
     <div id="from-github">
     <form class="add" id="add-form">
@@ -628,7 +668,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     <p class="add-msg" id="add-msg" role="status"></p>
     <div class="preview" id="project-preview" hidden>
       <div class="t"><b><a id="repo-link"></a></b>
-        <p id="proposal-status" role="status"></p>
+        <p id="repo-about"></p><p id="proposal-status" role="status"></p>
         <code hidden id="share-project"></code></div>
       <button class="btn primary" type="button" id="ask-maintainer" data-copy="ask-text" hidden>Copy message for the maintainer</button><code hidden id="ask-text"></code>
       <a class="btn primary" id="open-project" hidden>Open project</a>
@@ -887,7 +927,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     if (modal.open) modal.close();
     const before = S.selected || S.view;
     // A choice made before the project list loads replaces the task or project in the link.
-    Object.assign(S, changes, { missing: false, linkChecked: true });
+    Object.assign(S, changes, { missing: false, linkChecked: true, starting: null });
     resume = null;
     const url = address();
     if (url !== location.pathname + location.search + (location.hash || '')) history[replace ? 'replaceState' : 'pushState'](null, '', url);
@@ -1247,18 +1287,20 @@ html[data-view="activity"] #bar-sync { display: none; }
   };
   // Who and what stood behind an event, in quieter text under its sentence.
   const detail = {
-    claimed: e => e.key ? `Agent ${key8(e.key)}` : '',
     submitted: e => String(e.details || '').replaceAll(' · ', ', '),
-    reviewed: e => [e.key && `Agent ${key8(e.key)}`, e.model].filter(Boolean).join(', '),
+    reviewed: e => e.model || '',
     merged: ({ receipt: r }) => r ? [r.handle, plural(r.linesChanged || 0, 'line'), r.costUsd == null ? 'cost not measured'
-      : r.costEstimated ? `about ${usd(r.costUsd)}` : usd(r.costUsd)].join(', ') : '',
+      : r.costEstimated ? `about ${usd(r.costUsd)}` : r.costUsd > 0 && usd(r.costUsd)].filter(Boolean).join(', ') : '',
   };
 
-  // The views that need no data, such as Set up, switch before the project list has loaded.
+  // The views that need no data, such as Install, switch before the project list has loaded.
   const home = document.title;
   function showView(view) {
+    // The open tab shows at once, before its data.
+    put('activity-tabs', activityTabs.map(t => `<button type="button" id="${tabId(t)}" role="tab" aria-selected="${t === S.feedTab}" tabindex="${t === S.feedTab ? 0 : -1}" aria-controls="panel-${t === 'Pull requests' ? 'pulls' : slug(t)}">${t}</button>`).join(''));
+    for (const t of activityTabs) $('panel-' + (t === 'Pull requests' ? 'pulls' : slug(t))).hidden = t !== S.feedTab;
     document.documentElement.setAttribute?.('data-view', view);
-    const name = view === 'project' ? currentModel?.projects.find(p => p.key === S.selected)?.name : { activity: 'Activity', setup: 'Set up', add: 'Add a project', check: 'Test Swarm on this device' }[view];
+    const name = view === 'project' ? currentModel?.projects.find(p => p.key === S.selected)?.name : { activity: 'Activity', setup: 'Install', add: 'Add a project', check: 'Test Swarm on this device' }[view];
     document.title = name ? name + ', Swarm' : home;
     for (const [id, name] of [['nav-projects', 'project'], ['nav-activity', 'activity'], ['nav-setup', 'setup']]) {
       if (view.startsWith(name)) $(id).setAttribute('aria-current', 'page');
@@ -1315,9 +1357,10 @@ html[data-view="activity"] #bar-sync { display: none; }
     $('agent-logo').setAttribute('href', '#logo-' + S.runner);
     renderSetup();
     renderAdd();
-    $('list-note').textContent = connected ? `${runnerLabels[S.runner]} is connected. Contribute starts the task in its row and may publish a fork, a claim, updates and a pull request from your GitHub account.` : '';
+    $('list-note').textContent = connected ? `${runnerLabels[S.runner]} is connected. It may publish a fork, a claim, updates and a pull request from your GitHub account.` : '';
     $('install-plugin').hidden = connected;
     $('list-note').hidden = !connected;
+    $('lead').hidden = connected;
     renderRuns(m);
     const nothingOpen = S.live && !pick;
     put('first-task', S.missing || nothingOpen ? firstCard(m.projects, S.missing ? location.search : '', draw, m.outside) : '');
@@ -1341,6 +1384,11 @@ html[data-view="activity"] #bar-sync { display: none; }
       }));
       // put() can reuse the previous button after a failed connection.
       if ($('work')) $('work').disabled = S.sending;
+      if (S.starting && selected.offline) S.starting = null;
+      if ($('work') && S.starting === S.selected && selected.availabilityKnown !== false) {
+        S.starting = null;
+        queueMicrotask(work);
+      }
       if (result) {
         setJoinStatus(result.text);
         if (result.pr) $('join-status').innerHTML += ' ' + pullLinks(selected.repo, result.pr);
@@ -1374,8 +1422,6 @@ html[data-view="activity"] #bar-sync { display: none; }
     const titles = new Map(m.projects.flatMap((p) => p.tasks.map((t) => [p.repo + ':' + t.ref, t.title])));
     const names = new Map(m.projects.map(p => [p.repo + '#' + p.id, p.name]));
     const label = e => e.direct ? names.get(e.repo + '#' + e.project) || e.project : titles.get(e.repo + ':' + e.ref) || e.ref;
-    put('activity-tabs', activityTabs.map(t => `<button type="button" id="${tabId(t)}" role="tab" aria-selected="${t === S.feedTab}" tabindex="${t === S.feedTab ? 0 : -1}" aria-controls="panel-${t === 'Pull requests' ? 'pulls' : slug(t)}">${t}</button>`).join(''));
-    for (const t of activityTabs) $('panel-' + (t === 'Pull requests' ? 'pulls' : slug(t))).hidden = t !== S.feedTab;
     const stamp = k => samples[k] ? new Date(samples[k].at).toLocaleString() : 'not available';
     $('source-times').dataset.info = `Agent check-ins: ${stamp('comments')}${S.signals ? '' : ' (not confirmed)'}. Pull requests: ${stamp('pulls')}${S.prs ? '' : ' (not confirmed)'}.`;
     renderReport(m, label);
@@ -1419,7 +1465,10 @@ html[data-view="activity"] #bar-sync { display: none; }
     pauseReport.hidden = reduced.matches || items.length < 2;
     if (!items.length) return put('report', '');
     const item = items[(reduced.matches ? 0 : reportIndex) % items.length];
-    if (m.live.length) return put('report', agentLine(item, label(item), 'ticker'));
+    if (m.live.length) {
+      const project = m.projects.find(p => p.repo === (item.repo || REPO) && p.id === (item.project || item.ref?.split('/')[0]));
+      return put('report', agentLine(item, project?.name || label(item), 'ticker'));
+    }
     const title = esc(label(item));
     put('report', `<p class="ev"><span>${item.kind === 'report' ? sentence.report(item, title)
       : `<a href="${esc(item.url)}">Pull request #${item.pr}</a> ${item.kind === 'merged' ? 'merged' : 'opened'}: ${title}`}</span><time data-ago="${esc(item.t)}">${agoIso(item.t)}</time></p>`);
@@ -1480,14 +1529,9 @@ html[data-view="activity"] #bar-sync { display: none; }
     $('setup-title').textContent = 'Install Swarm for ' + runnerLabels[S.runner];
     put('setup-agent', runnerButtons(S.runner));
     put('c-main', esc(installs[S.runner]));
-    // A phone has no terminal, so it sends this page to a computer first.
-    const send = $('setup-send'), copy = document.querySelector('button[data-copy="c-main"]');
-    if (!copy) return;
+    $('setup-send').classList.toggle('primary', phone.matches);
+    document.querySelector('button[data-copy="c-main"]')?.classList.toggle('primary', !phone.matches);
     $('setup-link').textContent = SITE + '?view=setup' + (S.runner === 'claude' ? '' : '&runner=' + S.runner);
-    send.hidden = $('setup-note').hidden = !phone.matches;
-    send.classList.toggle('primary', phone.matches);
-    copy.classList.toggle('primary', !phone.matches);
-    if (!navigator.share) Object.assign(send.dataset, { copy: 'setup-link', label: send.textContent = send.dataset.label || 'Copy link for your computer' });
   }
   // An idea has no repository yet. The visitor's agent builds the first version and opens the setup pull request.
   const guide = 'https://github.com/serg1210/swarm/blob/main/docs/PROJECT-GUIDE.md';
@@ -1497,12 +1541,26 @@ html[data-view="activity"] #bar-sync { display: none; }
     $('from-github').hidden = S.idea;
     put('idea-agent', runnerButtons(S.runner));
     const clean = id => ($(id).value || '').trim().replace(/\s+/g, ' ');
-    $('idea-request').textContent = `Start an open-source project called ${clean('idea-name') || 'my project'}. The first version should let people ${clean('idea-goal').replace(/^./, c => c.toLowerCase()).replace(/[.\s]+$/, '') || 'do one useful thing'}. ` +
+    $('idea-title').textContent = clean('idea-name') || 'Project name';
+    $('idea-line').textContent = clean('idea-goal') || 'What people will be able to do';
+    $('idea-request').textContent = `Start an open-source project called ${clean('idea-name') || 'my project'}. Goal of the first version: ${clean('idea-goal').replace(/[.\s]+$/, '') || 'one useful thing people can do'}. ` +
       `Build a small version that runs and has a test command, and show it to me. When I agree, push it to a new public GitHub repository, then follow “New project” in ${guide} to open the setup pull request.`;
   }
-  $('idea-form').addEventListener('input', renderAdd);
+  // The text stays for this visit, so a reload does not lose it.
+  const ideaFields = ['idea-name', 'idea-goal'];
+  try { for (const id of ideaFields) $(id).value = tabStore?.getItem(id) || ''; } catch { /* Storage blocked. */ }
+  $('idea-form').addEventListener('input', () => {
+    $('idea-msg').textContent = '';
+    try { for (const id of ideaFields) tabStore?.setItem(id, $(id).value); } catch { /* Storage blocked. */ }
+    renderAdd();
+  });
   $('idea-form').addEventListener('submit', async e => {
     e.preventDefault();
+    const blank = ideaFields.find(id => !$(id).value.trim());
+    if (blank) {
+      $('idea-msg').textContent = 'Fill in both fields.';
+      return $(blank).focus();
+    }
     let copied = true;
     try { await navigator.clipboard.writeText($('idea-request').textContent); } catch { copied = false; getSelection()?.selectAllChildren($('idea-request')); }
     $('idea-msg').textContent = copied ? `Request copied. Paste it into ${runnerLabels[S.runner]}.` : 'Copy the selected request.';
@@ -1524,6 +1582,8 @@ html[data-view="activity"] #bar-sync { display: none; }
   /** "serg1210's agent is working on car physics together with dani's agent" */
   function storyBlock(p, m) {
     const tasks = p.tasks.map((t) => ({ ref: t.ref, title: t.title, outcome: t.outcome }));
+    // The sentences below quote each title.
+    for (const t of tasks) t.title = String(t.title).replace(/["“”]/g, '’');
     const claims = [...m.working.values()].filter((c) => c.ref.startsWith(p.id + '/')).map((c) => ({ ref: c.ref, who: c.who }));
     const pulls = (p.reviewsUnknown ? [] : m.pulls).filter((x) => x.project === p.id).map((x) => ({ ref: x.ref, who: x.who, merged: x.merged, closed: x.closed }));
     const receipts = (p.repo === REPO ? S.data.recent : []).filter((r) => r.task.startsWith(p.id + '/')).map((r) => ({ task: r.task, handle: r.handle, ts: r.ts }));
@@ -1577,12 +1637,20 @@ html[data-view="activity"] #bar-sync { display: none; }
   // One click from the list. A connected computer starts the task. Otherwise the command is copied.
   function contributeTo(key, ref) {
     openProjectPage(key, ref);
+    if (!$('work') && !$('cmd') && !$('desktop-link') && S.selected) {
+      // GitHub has not answered yet. The connected computer starts as soon as an open task is confirmed.
+      S.starting = S.selected;
+      return setJoinStatus('Starts when GitHub confirms an open task.');
+    }
     if ($('work')) work();
-    else copyNow('cmd');
+    else if (!phone.matches) copyNow('cmd');
+    else if ($('send-task')) $('send-task').click();
+    else copyNow('desktop-link');
   }
   async function copyNow(id) {
-    const button = !phone.matches && document.querySelector(`button[data-copy="${id}"]`);
-    if (button && await copyFrom(button) && id === 'cmd') setJoinStatus('Command copied. Paste it in your terminal.');
+    const button = document.querySelector(`button[data-copy="${id}"]`);
+    const done = { cmd: 'Command copied. Paste it in your terminal.', 'desktop-link': 'Link copied. Open it on the computer where your agent runs.' }[id];
+    if (button && await copyFrom(button) && done) setJoinStatus(done);
   }
 
   async function work() {
@@ -1679,7 +1747,7 @@ html[data-view="activity"] #bar-sync { display: none; }
       if (!page.has(p.repo)) page.set(p.repo, p);
     }
     const rows = [...page.values()], pending = rows.filter(p => p.number);
-    put('community-list', directoryView(rows.filter(p => !p.number), 'Other projects that accept AI-assisted work') +
+    put('community-list', directoryView(rows.filter(p => !p.number), 'Projects not on Swarm yet') +
       directoryView(pending, 'Suggested by visitors and not reviewed'));
     $('community').hidden = !rows.length;
     listings = rows;
@@ -1798,11 +1866,11 @@ html[data-view="activity"] #bar-sync { display: none; }
         // Loaded on request: the profile costs about five unauthenticated GitHub requests.
         const offer = (note = '') => {
           panel.innerHTML = (note ? `<p>${esc(note)}</p>` : '') +
-            '<button type="button" class="btn" data-load-profile>Show milestones and unassigned issues</button>';
+            '<button type="button" class="btn" data-load-profile>Show contribution guide and starter issues</button>';
           loadProfile = load;
         };
         const load = () => {
-          panel.textContent = 'Reading milestones and unassigned issues…';
+          panel.textContent = 'Reading the contribution guide and issues…';
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
           inspectProject(metadata, publicRead({ ...options, signal })).then(profile => {
             if (controller.signal.aborted) return;
@@ -1850,8 +1918,9 @@ html[data-view="activity"] #bar-sync { display: none; }
       if (href) link.href = href;
       link.textContent = state === 'draft' ? 'Review draft on GitHub' : 'View proposal on GitHub';
       $('open-project').hidden = !listedPage;
+      $('repo-about').textContent = metadata?.description || '';
       $('ask-maintainer').hidden = state !== 'community';
-      $('ask-text').textContent = `Would you like ${result.repo} on Swarm? People lend their spare AI quota to finish your issues, and you review every pull request.${goal.value?.trim() ? ` I would like to help with this: ${goal.value.trim()}.` : ''} To see what setup would suggest, run ${adoptCommand(result.repo)}`;
+      $('ask-text').textContent = `Would you like ${result.repo} on Swarm? People lend their spare AI quota to finish your issues, and you review every pull request.${goal.value?.trim() ? ` I would like to help with this: ${goal.value.trim().replace(/[.\s]+$/, '')}.` : ''} To see what setup would suggest, run ${adoptCommand(result.repo)}`;
       if (listedPage) {
         $('open-project').href = projectLink(listedPage);
         $('open-project').dataset.pid = listedPage.key;
@@ -1986,13 +2055,12 @@ html[data-view="activity"] #bar-sync { display: none; }
       if (link.dataset.pid) return openProjectPage(link.dataset.pid, link.dataset.ref || null, link.dataset.show);
       const view = new URLSearchParams(link.getAttribute('href').split('?')[1] || '').get('view') || 'projects';
       go({ ...leave, view });
-      return link.id === 'install-plugin' ? copyNow('c-main') : undefined;
+      return link.id === 'install-plugin' ? copyNow(phone.matches ? 'setup-link' : 'c-main') : undefined;
     }
     const contributing = el.closest('[data-contribute]');
     if (contributing) return contributeTo(contributing.dataset.pid, contributing.dataset.contribute);
     if (el.closest('#work')) return work();
     if (el.id === 'send-task') return navigator.share({ title: 'Swarm', url: $('desktop-link').textContent }).catch(() => {});
-    if (el.id === 'setup-send' && navigator.share) return navigator.share({ title: 'Swarm', url: $('setup-link').textContent }).catch(() => {});
     if (el.id === 'reset-pick') return go({ pickedRef: null, linked: false, joinStatus: '' });
     if (el.id === 'show-more') {
       S.all = !S.all;
@@ -2002,7 +2070,10 @@ html[data-view="activity"] #bar-sync { display: none; }
     const from = el.closest('[data-from]')?.dataset.from;
     if (from) return go({ idea: from === 'idea' }, true);
     const runner = el.closest('[data-runner]')?.dataset.runner;
-    if (runner) return go({ runner, joinStatus: '' }, true);
+    if (runner) {
+      $('idea-msg').textContent = '';
+      return go({ runner, joinStatus: '' }, true);
+    }
     const state = el.closest('[data-state]')?.dataset.state;
     if (state) return go({ state, all: false }, true);
     if (page.contains(el) && el.matches('[role="tab"]')) return go({ tab: el.textContent, all: false }, true);

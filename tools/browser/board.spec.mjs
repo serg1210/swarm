@@ -142,7 +142,7 @@ test('a connected computer starts the task chosen on the page and stays paired',
   await expect(page.locator('#runner [data-runner=\"codex\"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#project-panel [data-task="' + second + '"]').click();
   await expect(page.locator('.task-title')).toHaveText('Observability');
-  await expect(filled(page)).toHaveText(['Agree and start this task']);
+  await expect(filled(page)).toHaveText(['Contribute']);
   await page.locator('#work').evaluate(b => { b.click(); b.click(); });
   await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
   expect(board.launches).toEqual([{ repo, ref: second, runner: 'codex' }]);
@@ -452,6 +452,35 @@ test('task states stay distinct, link to their pull request and survive a reload
 });
 
 // Everything below is reached from the first screen, at every size the suite runs.
+test('one click before GitHub answers still starts exactly one task on a connected computer', async ({ page, board }) => {
+  let answer;
+  const reads = new Promise(done => { answer = done; });
+  await board.open('?runner=codex');
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.goto('about:blank');
+  // A saved copy without recent GitHub reads: nothing is confirmed until GitHub answers.
+  await page.route(origin + '/swarm/data.json', route => route.fulfill({ json: { ...snapshot(), activity: undefined, generatedAt: new Date(Date.now() - 864e5).toISOString() } }));
+  await page.route('https://api.github.com/repos/' + repo + '/**', async route => { await reads; await route.fallback(); });
+  await page.goto(origin + '/swarm/?runner=codex#device=53001.' + 'b'.repeat(64));
+  await row(page).locator('[data-contribute]').click();
+  await expect(page.locator('#join-status')).toContainText('Starts when GitHub confirms an open task.');
+  expect(board.launches).toEqual([]);
+  answer();
+  await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
+  expect(board.launches).toHaveLength(1);
+});
+
+test('the idea request never makes the page wider than the screen', async ({ page, board }) => {
+  await board.open('?view=add&from=idea');
+  expect(await fits(page)).toBe(true);
+  await page.locator('#idea-name').fill('x'.repeat(200));
+  expect(await fits(page)).toBe(true);
+  await page.locator('#idea-goal').fill('Build a cabin');
+  await page.locator('#idea-name').fill('   ');
+  await page.locator('#idea-form button[type="submit"]').click();
+  await expect(page.locator('#idea-msg')).toHaveText('Fill in both fields.');
+});
+
 test('one click on a connected computer starts the named task, and its status survives a reload', async ({ page, board }) => {
   await board.open('?runner=codex#device=53001.' + 'b'.repeat(64));
   await expect(page.locator('#agent')).toHaveValue('codex');
@@ -498,14 +527,15 @@ test('one click copies the connect command or the plugin command', async ({ page
   expect(board.launches).toEqual([]);
 });
 
-test('one click picks a small open task with its command ready', async ({ page, board, isMobile }) => {
+test('one click picks a small open task with its command ready', async ({ page, board, context, isMobile }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   await board.open();
   await expect(filled(page)).toHaveText(['Contribute']);
   await expect(filled(page)).toBeInViewport({ ratio: 1 });
   await expect(page.locator('.actions a[href="?view=setup"]')).toBeInViewport({ ratio: 1 });
   await filled(page).click();
   await expect(page.locator('.task-title')).toHaveText(/Initial task|Observability/);
-  await expect(filled(page)).toHaveText([isMobile ? start(true) : 'Copied']);
+  await expect(filled(page)).toHaveText(['Copied']);
   await expect(page).toHaveURL(/[?&]task=core\//);
   await page.goto(origin + '/swarm/');
   await expect(page.locator('#nav-add')).toBeInViewport({ ratio: 1 });
@@ -525,9 +555,10 @@ test('a search and a project idea survive a reload', async ({ page, board }) => 
   await page.locator('[data-from="idea"]').click();
   await page.locator('#idea-name').fill('Little Wilds');
   await page.locator('#idea-goal').fill('Build a cabin with a friend.');
-  await expect(page.locator('#idea-request')).toContainText('called Little Wilds. The first version should let people build a cabin with a friend. Build a small version');
+  await expect(page.locator('#idea-request')).toContainText('called Little Wilds. Goal of the first version: Build a cabin with a friend. Build a small version');
   await page.reload();
   await expect(page.locator('#idea-form')).toBeVisible();
+  await expect(page.locator('#idea-name')).toHaveValue('Little Wilds');
   await expect(filled(page)).toHaveText(['Copy request']);
   expect(await fits(page)).toBe(true);
   expect(board.launches).toEqual([]);

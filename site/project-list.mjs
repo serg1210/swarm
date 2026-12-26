@@ -22,7 +22,7 @@ const working = p => p.working + (p.sessions?.length || 0);
 export function pullLinks(repo, n) {
   if (!validRepo(repo) || !Number.isSafeInteger(n) || n < 1) return '';
   const url = `https://github.com/${repo}/pull/${n}`;
-  return `<a href="${url}">Read pull request #${n}</a><a href="${url}/checks">Checks</a>`;
+  return `<a href="${url}">Read pull request #${n}</a> <a class="checks" href="${url}/checks">Checks</a>`;
 }
 
 const chevron = '<svg class="chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
@@ -57,7 +57,8 @@ export function stripTasks(p, grouped = false) {
 export function versionTasks(p) {
   const refs = new Set(p.current?.tasks?.map(t => t.ref));
   const tasks = p.tasks.filter(t => refs.has(t.ref));
-  return tasks.length ? { ...p, tasks, current: null } : p;
+  const n = state => tasks.filter(t => shown(t) === state).length;
+  return tasks.length ? { ...p, tasks, current: null, open: n('o'), working: n('w'), review: n('r') } : p;
 }
 
 // Draw the map wider than tall, whatever the number of tasks.
@@ -75,7 +76,7 @@ export function selectSlice(input, strip, index) {
 }
 
 // The list and the project page show the same map: one square for each task.
-function progress(p, group, grouped, { pin, pick, runner, large = false } = {}) {
+function progress(p, group, grouped, { pin, pick, large = false } = {}) {
   const { tasks, goal } = stripTasks(p, grouped);
   if (!tasks.length) return '';
   const id = 'sq-' + group + '-' + (p.key ? esc(p.key) + '-' : '');
@@ -87,7 +88,7 @@ function progress(p, group, grouped, { pin, pick, runner, large = false } = {}) 
   const squares = dense ? tasks.map(t => `<i class="${look(t)}"></i>`).join('') +
     `<input type="range" class="scrub" id="${id}cursor" min="0" max="${tasks.length - 1}" value="0" step="1"
       data-ref="${esc(tasks[0].ref)}" aria-label="${label}" aria-valuetext="${esc(taskLabel(tasks[0], goal))}" ${attrs}>`
-    : tasks.map((t, i) => `<button type="button" id="${id}${esc(t.ref)}" class="${look(t)}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(taskLabel(t, goal))}" ${attrs}>${large && t.ref === pick ? logo(runner) : ''}</button>`).join('');
+    : tasks.map((t, i) => `<button type="button" id="${id}${esc(t.ref)}" class="${look(t)}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(taskLabel(t, goal))}" ${attrs}></button>`).join('');
   return `<div class="map${dense ? ' dense' : ''}${large ? ' large' : ''}" style="--cols:${mapColumns(tasks.length)}" role="group" aria-label="${label}">${squares}</div>`;
 }
 
@@ -144,8 +145,13 @@ function count(p, n, state, known, group) {
   return `<a id="count-${group}${state}-${esc(p.key || p.id)}" href="${esc(projectLink(p) + (slug ? '&state=' + slug : ''))}" data-pid="${esc(p.key || p.id)}" data-show="${state}"
     aria-label="${n} ${name} in ${esc(p.name)}">${swatch}${n} ${name}</a>`;
 }
-const counts = (p, group = '') => p.available === false || (p.availabilityKnown === false && p.offline && p.reviewsUnknown) ? '' : `<p class="counts">${count(p, p.open, 'o', p.availabilityKnown !== false, group)}${
-  count(p, working(p), 'w', !p.offline, group)}${count(p, p.review, 'r', !p.reviewsUnknown, group)}</p>`;
+// Work without a task has no square, so it is listed under In progress and not counted here.
+const counts = (p, group = '') => {
+  if (p.available === false || (p.availabilityKnown === false && p.offline && p.reviewsUnknown)) return '';
+  const text = `${count(p, p.open, 'o', p.availabilityKnown !== false, group)}${
+  count(p, p.working, 'w', !p.offline, group)}${count(p, p.review, 'r', !p.reviewsUnknown, group)}`;
+  return text && `<p class="counts">${text}</p>`;
+};
 
 export const logo = runner => Object.hasOwn(runnerLabels, runner || '') ? `<svg class="logo" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="#logo-${runner}"/></svg>` : '';
 
@@ -172,11 +178,11 @@ export function projectCard(p, { grouped = false, runner = 'claude', ref = null,
   const pace = paceLine(p), expected = v?.forecast?.likely > 0 ? `<p>Expected ${esc(v.forecast.likelyText)}</p>` : '';
   const quota = p.spend?.week ? ` title="${dollars(p.spend.week)} of quota this week"` : '';
   return `<tr class="prow" data-pid="${id}">
-    <td class="c-map">${progress(version, 'row', grouped, { pick: ref, runner, large: Boolean(v) && version.tasks.length <= 11 })}
+    <td class="c-map">${progress(version, 'row', grouped, { pick: ref, large: version.tasks.length <= 11 })}
       <span class="cap">${v && p.available !== false && !p.tasks.some(t => t.state === 'u') ? `<span>${esc(v.done)} of ${esc(v.total)} done</span>` : caption(p)}</span></td>
     <td class="c-who"><a class="pname" id="row-${id}" href="${esc(projectLink(p))}" data-pid="${id}">${esc(p.name)}${chevron}</a>
       <span class="desc">${connected && task ? 'Next task: ' + esc(task.title) : esc(oneLine(p))}</span>${v ? `<p class="next"><b>${esc(v.title)}</b></p>${v.benefit ? `<p class="benefit">${esc(v.benefit)}</p>` : ''}` : ''}</td>
-    <td class="c-facts">${expected}${counts(p)}${pace || quota ? `<p${quota}>${pace}</p>` : ''}</td>
+    <td class="c-facts">${expected}${counts(version)}${pace || quota ? `<p class="pace"${quota}>${pace}</p>` : ''}</td>
     <td class="c-go">${start}</td></tr>`;
 }
 
@@ -306,7 +312,9 @@ function checklistControl(ms, index) {
   </span>`;
 }
 
-const roadmap = p => [...(p.milestones || [])].sort((a, b) => priority(p, a) - priority(p, b)).map((ms, index) => {
+// Numbered versions run from newest to oldest. Others keep the order their project gives them.
+const versionNumber = m => /^v(\d+(?:\.\d+)*)\b/.exec(m.title)?.[1] || '';
+const roadmap = p => [...(p.milestones || [])].sort((a, b) => priority(p, a) - priority(p, b) || versionNumber(b).localeCompare(versionNumber(a), 'en', { numeric: true })).map((ms, index) => {
   const stage = typeof ms.stage === 'string' && Object.hasOwn(stages, ms.stage) ? stages[ms.stage] + ' ' : '';
   const details = [ms.benefit ? esc(ms.benefit) : '', esc(mergeTiming(ms)), ms.forecast?.likely > 0 ? '' : effortLine(ms), ...deliveryLines(ms)].filter(Boolean);
   return `<li><span class="task version"><span class="t"><b>${esc(stage)}${esc(ms.title)}</b>
@@ -336,9 +344,11 @@ const steps = ['Sent', 'Claimed', 'Pull request', 'Merged'];
 const reached = { waiting: 0, unconfirmed: 0, running: 1, stopped: 1, submitted: 2, closed: 2, merged: 3, verified: 3 };
 function runSteps(state) {
   const at = reached[state] ?? 0, done = at === 3;
-  return `<ol class="steps">${steps.map((name, i) => `<li${i === at ? ' aria-current="step"' : ''}><i class="sw ${i < at || done ? 'm' : i > at ? 'u' : at === 2 ? 'r' : 'w'}" aria-hidden="true"></i>${name}</li>`).join('')}</ol>`;
+  const end = { closed: 'Closed', stopped: 'Stopped' }[state];
+  return `<ol class="steps">${steps.map((name, i) => `<li${i === at ? ' aria-current="step"' : ''}><i class="sw ${i < at || done ? 'm' : i > at ? 'u' : end ? 'x' : at === 2 ? 'r' : 'w'}" aria-hidden="true"></i>${i === at && end || name}</li>`).join('')}</ol>`;
 }
 
+const publishes = 'It may publish a fork, a task claim, progress updates and a pull request under your GitHub account.';
 const connectHelp = 'Sign in to your agent first. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if your browser asks.';
 
 export const runnerButtons = runner => Object.entries(runnerLabels).map(([k, label]) =>
@@ -353,8 +363,11 @@ function join(p, picked, runner, paired, result, checked, { chosen = Boolean(pic
     const report = result.state === 'running' && live.find(e => !e.direct && e.ref === picked && (e.repo || repo) === destination);
     const next = again && ['submitted', 'closed', 'merged', 'verified'].includes(result.state)
       ? `<button type="button" class="btn primary again" data-contribute="${esc(again)}" data-pid="${esc(p.key || p.id)}">${logo(runner)}Contribute again</button>` : '';
+    const nextTask = next && p.tasks.find(t => t.ref === again);
     return taskHeading(p, task) + runSteps(result.state) + (report ? `<p class="outcome">${esc(report.status)}${report.step && report.total ? `, step ${esc(report.step)} of ${esc(report.total)}` : ''}</p>` : '') +
-      `${next}<p class="links"><button type="button" class="link" data-copy="invite-link">Copy invitation link</button></p>
+      `<div class="after-start">${next}<button type="button" class="btn${next ? '' : ' primary'}" data-copy="invite-link">Copy invitation link</button></div>
+      ${['waiting', 'running'].includes(result.state) ? '<p class="needs">You can close this page. To stop your agent, press Ctrl+C in the terminal.</p>' : ''}
+      ${nextTask ? `<p class="needs">Next task: ${esc(nextTask.title)}. ${publishes}</p>` : ''}
       <code hidden id="invite-link">https://serg1210.github.io/swarm/${esc(projectLink(p))}</code>`;
   }
   if (p.available === false || !validRepo(destination)) return '<p>Project data unavailable. Check again later.</p>';
@@ -365,7 +378,7 @@ function join(p, picked, runner, paired, result, checked, { chosen = Boolean(pic
       <button class="info" type="button" aria-label="About connecting your computer" data-info="${esc(connectHelp)}" data-side="top" aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button></span>`;
   const send = globalThis.navigator?.share ? '<button type="button" class="btn primary phone" id="send-task">Send to your computer</button>'
     : '<button type="button" class="btn primary phone" data-copy="desktop-link">Copy link for your computer</button>';
-  const handoff = send + '<p class="needs">Open the link on the computer where your agent runs.</p>';
+  const handoff = send + '<p class="needs handoff">Open the link on the computer where your agent runs.</p>';
   const agent = `<div class="field"><span class="label" id="runner-label">Agent</span>
       <div class="seg plain" role="group" aria-labelledby="runner-label" id="runner">${runnerButtons(runner)}</div></div>`;
   const terminal = style => `<div class="field">${connect}${copy(style)}</div><p class="needs">Needs Node 20, git and the GitHub CLI, signed in.</p>`;
@@ -396,15 +409,15 @@ function join(p, picked, runner, paired, result, checked, { chosen = Boolean(pic
   const address = new URL(taskLink(destination, next.ref), 'https://serg1210.github.io/swarm/');
   if (runner !== 'claude') address.searchParams.set('runner', runner);
   // A phone hands the task to a computer or to an agent in the cloud.
-  const start = paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">${logo(runner)}Agree and start this task</button>
+  const start = paired ? `<button type="button" class="btn primary" id="work" aria-label="Contribute to ${esc(p.name)} with ${runnerLabels[runner]}: ${esc(next.title)}">${logo(runner)}Contribute</button>
       ${p.availabilityKnown === false ? '<p class="consent">Your computer checks that the task is open before it starts.</p>' : ''}`
     : phone ? handoff
     : terminal('primary');
+  const steps = result ? runSteps(result.state) : '';
   const free = chosen ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
-  return `${taskHeading(p, next, free)}${agent}
+  return `${taskHeading(p, next, free)}${steps}${agent}
     ${start}
-    <p class="consent">${runner === 'opencode' ? 'OpenCode bills your provider for one attempt, stopped at your budget for one attempt (default $3.00).' : 'Your agent makes one attempt and runs the project’s checks.'} It may publish a fork, a task claim,
-    progress updates and a pull request under your GitHub account.</p>
+    <p class="consent">${runner === 'opencode' ? 'OpenCode bills your provider for one attempt, stopped at your budget for one attempt (default $3.00).' : 'Your agent keeps 20% of your quota for you, makes one attempt and runs the project’s checks.'} ${publishes}</p>
     <details><summary>Other ways to start</summary>${paired || phone ? terminal('') : ''}
       <p class="links">${phone && !paired ? '' : '<button type="button" class="link" data-copy="desktop-link">Copy link to this task</button>'}
       <button type="button" class="link" data-copy="preview-request">Copy request for your agent</button>

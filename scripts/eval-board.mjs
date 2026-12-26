@@ -108,13 +108,13 @@ try {
   assert.equal(launches,0);
   assert.equal(location.hash,'');
   assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);
-  assert.match(get('project-page').innerHTML,/<h2 class="task-title">Try<\/h2>.*Agree and start this task/s);
+  assert.match(get('project-page').innerHTML,/<h2 class="task-title">Try<\/h2>.*id="work"/s);
   assert.equal(get('project-page').innerHTML.match(/class="btn primary"/g).length, 1);
   // With the read budget used up, the project page still offers the paired task from the snapshot,
   // says the computer checks that it is open, and the start goes through without GitHub reads.
   boardTest.samples.pulls.failed = true;
   boardTest.render();
-  assert.match(get('project-page').innerHTML,/<h2 class="task-title">Try<\/h2>.*Agree and start this task.*Your computer checks that the task is open before it starts/s);
+  assert.match(get('project-page').innerHTML,/<h2 class="task-title">Try<\/h2>.*id="work".*Your computer checks that the task is open before it starts/s);
   assert.doesNotMatch(get('project-page').innerHTML,/data-task=/);
   assert.match(get('project-rows').innerHTML,/<span class="cap"><span>2 tasks</);
   const timer = globalThis.setTimeout;
@@ -126,7 +126,7 @@ try {
   assert.equal(launches,1);
   assert.equal(tab.size,0);
   assert.match(get('join-status').innerHTML,/Waiting for GitHub/);
-  assert.doesNotMatch(get('project-page').innerHTML,/Agree and start/);
+  assert.doesNotMatch(get('project-page').innerHTML,/id="work"/);
   console.log('Paired page waited for consent, sent the selected Codex task once, and waited for GitHub.');
   phase='edit';
   await refreshTest();

@@ -717,6 +717,6 @@ test('paired external previews, claims and fork PRs stay separate from the same 
     assert.equal(groups.get(local).projects[0].tasks[0].receipt, receipt);
     assert.equal(groups.get(repo).projects[0].tasks[0].receipt, undefined);
     assert.equal(groups.get(repo).projects[0].merged, 1);
-    assert.match(tab.get('join-status').innerHTML, /Merged.*matching signed receipt/);
+    assert.match(tab.get('join-status').innerHTML, /Merged\./);
   }
 });

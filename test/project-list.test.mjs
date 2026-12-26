@@ -37,13 +37,14 @@ test('a row shows the task map, every count as a link to those tasks, the next v
   const all = projectCard({ ...p, current: null });
   assert.equal(all.match(/class="sq /g).length, tasks.length);
   assert.match(all, /1 of 5 done/);
-  assert.ok(row.includes('aria-label="2 open in Swarm core">2 open<'));
-  assert.match(row, /&amp;state=in-progress"[^>]+data-show="w"\s+aria-label="1 in progress in Swarm core"/);
-  assert.match(row, /&amp;state=in-review"[^>]+data-show="r"\s+aria-label="1 in review in Swarm core"/);
+  assert.ok(row.includes('>1 open<'), 'the counts match the squares');
+  assert.ok(all.includes('aria-label="2 open in Swarm core">2 open<'));
+  assert.match(all, /&amp;state=in-progress"[^>]+data-show="w"\s+aria-label="1 in progress in Swarm core"/);
+  assert.match(all, /&amp;state=in-review"[^>]+data-show="r"\s+aria-label="1 in review in Swarm core"/);
   assert.match(row, /\$4\.00/);
   assert.doesNotMatch(projectCard({ ...p, spend: { week: 0 } }), /of quota/);
   assert.match(row, /data-action="suggest" data-pid="core">Suggest a task</, 'nothing to start yet');
-  assert.match(projectCard({ ...p, sessions: [{}, {}] }), /3 in progress</, 'an agent working without a task counts as in progress');
+  assert.match(projectCard({ ...p, current: null, sessions: [{}, {}] }), /1 in progress</, 'only work with a square is counted');
   assert.match(projectCard(finished), /All 1 done/);
   assert.match(projectCard({ ...p, available: false }), /1 of 5 done<\/span><span>Data unavailable/);
   const empty = projectCard({ ...finished, tasks: [], merged: 0 });
@@ -135,7 +136,7 @@ test('a project page has one filled button and leads with the next open task', (
   assert.match(projectLayers(p, { picked: 'core/t3' }), /<h2 class="task-title">Task 3<\/h2>/);
   assert.match(projectLayers(p, {}), /id="cmd">npx github:serg1210\/swarm connect --runner claude</);
   assert.match(projectLayers(p, { runner: 'codex' }), /connect --runner codex</);
-  assert.match(projectLayers(p, { paired: true }), /id="work" aria-label="Agree and start this task: Task 4"><svg class="logo"[^>]+><use href="#logo-claude"\/><\/svg>Agree and start this task</);
+  assert.match(projectLayers(p, { paired: true }), /id="work" aria-label="Contribute to Swarm core with Claude Code: Task 4"><svg class="logo"[^>]+><use href="#logo-claude"\/><\/svg>Contribute</);
 });
 
 test('task lists show one state at a time, capped at eight with a Show more control', () => {

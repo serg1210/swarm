@@ -39,7 +39,7 @@ the same computer within ten minutes. Keep Terminal open and allow local network
 access if asked. The connection listens only on loopback and expires after one use.
 Never share the private link. To cancel before starting, press Ctrl+C in Terminal.
 
-Review the paths, checks and public actions. **Agree and start this task** spends
+Review the paths, checks and public actions. **Contribute** spends
 quota and can publish under your GitHub login. The CLI checks the revision, task,
 sandbox and quota again. A changed or unavailable task stops the attempt.
 Respond to any permission requests in Terminal. The board waits for GitHub to
