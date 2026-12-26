@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "progress-status-emoji",
+  "base": "8e227f287c6abc068b916e0e62623f640037704d",
+  "work": "b4315329d8f29fd0ba9526d160f8be245e65fc56",
+  "tree": "c29f5a8523f0b053540f6ba400e5dee345cd3eb6",
+  "diffSha256": "3ccb4869047913ca358c58c8b8132e6012165304b0419f007b764dc77fef55a5",
+  "filesChanged": 2,
+  "linesChanged": 38,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 458261
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 151168,
+      "outputSha256": "09510bdde3c72d576940e85d23d3edafa707128ecc27a54bc2bc0a0d17f2d402"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/progress-status-emoji.test.mjs",
+      "exit": 0,
+      "ms": 210,
+      "outputSha256": "a41a53add736767331a16ebc6f7c8ed49116103ffb7ee5f86c88c4f86d4c73af"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "36818c03d706cf5df8093977486267571f7e9622ae41f707068a4e4ff4b78ffa",
+    "approach": "One `replace(/[\\uD800-\\uDBFF]$/, '')` after the existing `slice`, the same pattern `inviteMessage` in src/invite.mjs and the issue titles in src/sponsor.mjs already use. No new dependencies. The fix is in the shared `line` helper, so the claimed, writing, checking and failed lines all get it.\n\ntest/progress-status-emoji.test.mjs covers an emoji on the cut, one that just fits before it, a line of exactly 80 characters ending in an emoji, and long runner and check names in the other lines. The tests for an emoji on the cut fail without the change. The pinned check and the progress-board tests pass."
+  },
+  "ts": "2026-12-25T22:52:34.629Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "/8mOHyuoP0WRz6dzkDxlQxCviKKHFF7M1yOqZta38QabT+PVeQE2zs8Kys9SwU/Q46XDSXDD8ANU4ujucin+Bw=="
+}
