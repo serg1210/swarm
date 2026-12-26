@@ -1833,6 +1833,9 @@ html[data-view="activity"] #bar-sync { display: none; }
     if (!button || button.disabled) return;
     const note = !button.dataset.copy && button.closest('.help-work').querySelector('[data-note]');
     if (note) note.textContent = requestText(button.dataset);
+    // The copied command belongs to the task on screen, even in a tab opened before a later choice.
+    const shownProject = button.dataset.copy === 'cmd' && S.pickedRef && currentModel?.projects.find(p => p.key === S.selected);
+    if (shownProject) rememberTask(taskStore, { repo: shownProject.repo, ref: S.pickedRef }, Date.now());
     const code = note || $(button.dataset.copy);
     const text = code.textContent;
     const status = button.closest('.version-copy')?.querySelector('[role="status"]');

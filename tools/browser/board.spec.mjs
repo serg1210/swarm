@@ -198,6 +198,7 @@ test('copying the command or the task link starts nothing', async ({ page, board
   await page.locator('[data-copy="cmd"]').click();
   await expect(page.locator('[data-copy="cmd"]')).toHaveText('Copied');
   expect(await page.evaluate(() => window.lastCopy)).toBe('npx github:serg1210/swarm connect --runner claude');
+  expect(await page.evaluate(() => localStorage.getItem('serg1210/swarm/chosen-task/v1'))).toContain(second);
   await page.locator('[data-copy="desktop-link"]').click();
   await expect.poll(() => page.evaluate(() => window.lastCopy)).toContain('?task=' + second);
   expect(board.launches).toEqual([]);
