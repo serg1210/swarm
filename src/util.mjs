@@ -84,6 +84,9 @@ export function run(cmd, args = [], opts = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     if (onSpawn) onSpawn(child);
+    // Decoded as one stream: a character that arrives split between two pieces is still that character.
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -94,13 +97,12 @@ export function run(cmd, args = [], opts = {}) {
       return buf;
     };
     let late = ''; // the end of output that went over the limit: a test run's summary comes last
-    child.stdout.on('data', (d) => {
-      const s = d.toString();
+    child.stdout.on('data', (s) => {
       if (stdout.length >= maxBuffer) late = (late + s).slice(-256 * 1024);
       stdout = cap(stdout, s);
       if (onStdout) onStdout(s, child);
     });
-    child.stderr.on('data', (d) => (stderr = cap(stderr, d.toString())));
+    child.stderr.on('data', (d) => (stderr = cap(stderr, d)));
     // A command can exit before reading all its input. Keep its actual exit
     // status and diagnostics, but surface unrelated failures writing to stdin.
     let inputError;

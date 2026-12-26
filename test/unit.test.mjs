@@ -518,6 +518,13 @@ test('a step stopped at its time limit takes the processes it started with it', 
   assert.ok(Date.now() - again < 15000, 'returned at the limit');
 });
 
+test('a character that arrives in two pieces is read as that character', async () => {
+  // U+017F is the bytes c5 bf. A Mac opens `receipt` + U+017F as `receipts`, so `swarm ci` has to see the letter.
+  const halves = "const out = process.argv[1] === 'err' ? process.stderr : process.stdout; out.write(Buffer.from([0x61, 0xc5])); setTimeout(() => out.write(Buffer.from([0xbf, 0x62])), 300);";
+  assert.equal((await run(process.execPath, ['-e', halves, 'out'])).stdout, 'a\u017fb');
+  assert.equal((await run(process.execPath, ['-e', halves, 'err'])).stderr, 'a\u017fb');
+});
+
 test('output over the limit keeps its end, where a test run lists what failed', async () => {
   const big = await run(process.execPath, ['-e', "process.stdout.write('x'.repeat(900000) + '\\n✖ failing tests:\\nEND\\n')"], { maxBuffer: 1000 });
   assert.ok(big.stdout.length < 500000, 'still cut');
