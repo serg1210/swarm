@@ -1,0 +1,72 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "gtm",
+  "task": "first-run-walkthrough",
+  "base": "ca82de748aeadb82f515ab3cb3d2c00dc550b87b",
+  "work": "80e492d1a6091bfbbf4e7434fed08663a557c3f0",
+  "tree": "d50bd833413af1ffa9f05f8bc5b4a40d41515675",
+  "diffSha256": "6d437acb192bb65804b4ebce6a62c10c206a449596fe13bc13d5170dcf28f00a",
+  "filesChanged": 3,
+  "linesChanged": 89,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 345534
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "harness-tests",
+      "run": "node --test gtm/test/*.test.mjs",
+      "exit": 0,
+      "ms": 172,
+      "outputSha256": "eb66edfb1120c47df223216fac89aad2dfda9ddfa3228e7fb00a03bd018147f2"
+    },
+    {
+      "name": "asset-checks",
+      "run": "node gtm/verify.mjs",
+      "exit": 0,
+      "ms": 57,
+      "outputSha256": "56cec1f8e9534f87522e21f7fc88d91ca0a8316ebed96c5b47cf5ab3ad9ac420"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/gtm/tasks/first-run-walkthrough.test.mjs",
+      "exit": 0,
+      "ms": 154,
+      "outputSha256": "f8dc8df582fd17eb6c0eababdad8ae09cb6feddc858e289f58fb33da463aa6a2"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "3221b9448b3513044abc0a5c2c94c3e8f7b95a214a0b629f111c0177dc2cfc1a",
+    "approach": "Plain Markdown and JSON in the shape of the existing gtm assets, channels and rubrics, so the current harness checks them with no code change and no dependency. Statements were checked against gtm/facts.json, docs/FIRST-CONTRIBUTION.md, README.md and the code of the `first` command. `help`, `doctor`, `first` and `first --runner codex` were run in a cloud session to compare their output with the text. The start command was read in the code, not run.\n\nTested with the pinned first-run-walkthrough check, `node --test gtm/test/*.test.mjs` and `node gtm/verify.mjs`; all pass."
+  },
+  "ts": "2026-12-26T04:22:44.927Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "DhHt3tVxlYuXXXqfAjX5INUC1KV/sMCSP1zQoNWuza3UOW/+tqC3gaJum8MmgfLuBjes2tJd9fB7m1D9U4EfCw=="
+}

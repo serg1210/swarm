@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { stampModules } from '../scripts/site-modules.mjs';
 
 const site = new URL('../site/', import.meta.url);
 const page = readFileSync(new URL('index.html', site), 'utf8');
 
-test('the page requests the matching version of every local module', async () => {
+test('the deployed page requests the matching version of every local module', async (t) => {
   const map = page.match(/<script type="importmap">([\s\S]*?)<\/script>/);
   assert.ok(map && map.index < page.indexOf('<script type="module">'), 'load the import map before the module script');
-  const { imports } = JSON.parse(map[1]);
+  assert.ok(JSON.parse(map[1]).imports, 'the committed import map must be valid JSON');
   const expected = {};
   async function visit(source) {
     for (const [, names, path] of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"](\.\/[^'"]+\.mjs)['"]/g)) {
@@ -25,5 +29,13 @@ test('the page requests the matching version of every local module', async () =>
   }
   await visit(page);
   assert.ok(Object.keys(expected).length, 'expected local module imports');
-  assert.deepEqual(imports, expected, 'Update the import map in site/index.html to ' + JSON.stringify(expected, null, 2));
+
+  // The committed versions may be old: the deploy writes the real ones. Run it on a copy.
+  const copy = mkdtempSync(join(tmpdir(), 'site-modules-'));
+  t.after(() => rmSync(copy, { recursive: true, force: true }));
+  cpSync(site, copy, { recursive: true });
+  const dir = pathToFileURL(copy + sep);
+  stampModules(dir);
+  const stamped = readFileSync(new URL('index.html', dir), 'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/);
+  assert.deepEqual(JSON.parse(stamped[1]).imports, expected);
 });

@@ -887,8 +887,8 @@ input, textarea { min-width: 0; }
   </div>
 </div>
 
-<!-- Pages caches the HTML and each module independently. The version is the first
-     12 hex characters of the file's SHA-256. The site test prints any needed updates. -->
+<!-- Pages caches the HTML and each module independently. The deploy writes the real versions
+     here (scripts/site-modules.mjs). Do not update them by hand. -->
 <script type="importmap">
 {
   "imports": {
