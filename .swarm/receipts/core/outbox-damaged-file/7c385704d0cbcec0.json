@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "outbox-damaged-file",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "dffbfcae137caea7dc7c2696bc9a33b0a15c16bc",
+  "tree": "32a9f4029de40e6b4b34da5b3d319b3c879a3def",
+  "diffSha256": "937582d34a4a4505b113deed9778c317ff1da21176e9b7be3ba35201a74af249",
+  "filesChanged": 2,
+  "linesChanged": 56,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 404788
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 233790,
+      "outputSha256": "b96f7dd9926c0d49fff3637b911ec345c6d8fea0637e50dade449b24d46ea036"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/outbox-damaged-file.test.mjs",
+      "exit": 0,
+      "ms": 250,
+      "outputSha256": "d151f2ae20c9a9b16b3fb6cf9457cf07834d65f64fccef027d5f9a1b85f72062"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "566fccc726a8eecbad34fd063135eea6af498a620470eebb1b09a34f5867c416",
+    "approach": "A small local `readEntry` wraps the existing `readJson` helper and returns null on failure. `held` already filtered out null entries. `readJson` is unchanged, because its other callers rely on the error. No new libraries.\n\ntest/outbox-damaged-file.test.mjs uses `node:test` with a temporary `SWARM_HOME` and covers an empty file, a cut-off entry and plain text next to good entries, a missing outbox, a file with another extension, and `flushOutbox` with a damaged file present. The two tests with damaged files fail on the old code. The pinned check and test/overlap-hold.test.mjs also pass."
+  },
+  "ts": "2026-12-25T22:44:27.532Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "buhsXkZ7NnqIAHIMB5zuT0oKnC1R5dGqzjRWr0Gujh451inPnaPxo7qkq69vAGx3ixVp7zVRH7hrPVdlQS6UAw=="
+}

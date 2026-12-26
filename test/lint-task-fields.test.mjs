@@ -48,7 +48,9 @@ test('lint reports a verify that is not a list of commands or { name, run } step
   });
   assert.deepEqual(problemsOf(root, 'text'), ['verify must be a list of commands or { name, run } steps']);
   assert.deepEqual(problemsOf(root, 'object'), ['verify must be a list of commands or { name, run } steps']);
-  for (const id of ['number', 'blank', 'norun', 'noname']) assert.deepEqual(problemsOf(root, id), ['verify[0] must be a command or a { name, run } step'], id);
+  for (const id of ['number', 'blank']) assert.deepEqual(problemsOf(root, id), ['verify[0] must be a command or a { name, run } step'], id);
+  assert.deepEqual(problemsOf(root, 'norun'), ['verify[0] is missing "run"']);
+  assert.deepEqual(problemsOf(root, 'noname'), ['verify[0] is missing "name"']);
   for (const id of ['list', 'steps', 'empty', 'none']) assert.deepEqual(problemsOf(root, id), [], id);
 });
 

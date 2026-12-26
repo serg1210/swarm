@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pilot-live-inventory",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "41b4fb9713a2e650684b5ab4942434aa24ee6c44",
+  "tree": "14211bb7405d04a3e4317709e5ed1522c5cb9192",
+  "diffSha256": "796ccf51f9f600e408094241d9af48858c7c1d32cf623831ee1adb87796a8289",
+  "filesChanged": 1,
+  "linesChanged": 19,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 1084423
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 181498,
+      "outputSha256": "9cb63099a68099452043db3a6a083cd28f09b158e9758543497a999b4cccba11"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pilot-live-inventory.test.mjs",
+      "exit": 0,
+      "ms": 119,
+      "outputSha256": "baa1c02a5688cc5fb60f73f57ff636014d75832be30af4757e217adc655ec445"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "0471e2fd17cd2ff39fe7f09cfde45bade52ef2c0c7991d969f0dd237faeaadfc",
+    "approach": "Documentation only, in `docs/PILOT.md`. The statements were checked against `src/pilot.mjs`, `src/starter-count.mjs`, `src/refill-queue.mjs` and the `supply` and `pilot` commands in `src/cli.mjs`, and by running both commands against the live board. The replenishing advice links to the existing `docs/EMPTY-QUEUE-INTAKE.md` instead of repeating it. Tested with the pinned task test and the existing `test/pilot*.test.mjs` files. No tests were added because the task allows only this one file."
+  },
+  "ts": "2026-12-25T22:55:43.618Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "oCNe3vVRf+PeIetccJ0pCZ+xLcB5NnZLVbYtahvxP5kRQO4nd7Kc7k8h4iUoE2Yq6FyYVVY6In4PA5UKbEkODQ=="
+}

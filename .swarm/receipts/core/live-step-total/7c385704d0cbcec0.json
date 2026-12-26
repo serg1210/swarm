@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "live-step-total",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "76dd473990daf660adc083a5e46f1a894436e574",
+  "tree": "dd9beca429f1f732971341053f4c3f7fc940f23f",
+  "diffSha256": "67a195330bf91ad843a0c8a42d1c20ec06580441b337dff2d12eae069c64b84e",
+  "filesChanged": 3,
+  "linesChanged": 49,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 412911
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 234953,
+      "outputSha256": "f1b9456a7ecae69cae6bf62ac6e7b9fddad649d0c730c2b00f1e1a613c8efecb"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/live-step-total.test.mjs",
+      "exit": 0,
+      "ms": 174,
+      "outputSha256": "f07d7441a5c82e1e090b9ef9ceb118886566c0d1edd308ab4a41c65af824a446"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "5e44f67cad248c0314932a40e233414017bfc1eb31420db99a70a11a4c52f39f",
+    "approach": "Plain JavaScript in the existing function, no new dependencies. The two numbers are still checked by the existing `num` helper first and then compared once, only when both are valid, so a comment with just one usable number behaves as before. The pages already leave out the counter when either number is missing, so no rendering code changed.\n\ntest/live-step-total.test.mjs follows a comment through `liveFeed` to the HTML of `agentLine`. It covers a step past its total, the first and last valid steps, and one missing or invalid number. The step-past-total test fails without the change. The pinned check and the site-modules, task-activity and progress-board tests pass."
+  },
+  "ts": "2026-12-25T22:44:27.392Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "hMYtqyZsc0xQyr45wklQXu+AhXRfE86Y4joFiXeavlPCdYqae9NJ8DxTx92+DGzGtnc+aJrs15U3m9inDmpUAw=="
+}

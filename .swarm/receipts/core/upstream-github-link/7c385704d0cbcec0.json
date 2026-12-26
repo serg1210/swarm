@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "upstream-github-link",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "cd614776f80b2b4eff9faaaec7211803b5b1e86d",
+  "tree": "a3635ca80cbfd50e384ee6766bcaa09598f53c29",
+  "diffSha256": "6760445de25bd4e6765f0629d2c6f94066ae42b35afbdaf4bcafc212400612a4",
+  "filesChanged": 3,
+  "linesChanged": 58,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 178788
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 152601,
+      "outputSha256": "fd63f13b6e5313db86c9befa9361c3491d34d3614edf07d7600e28db294acad5"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/upstream-github-link.test.mjs",
+      "exit": 0,
+      "ms": 204,
+      "outputSha256": "74f37a27f3b0a0adc1f244dca459ead713d06dede09ecc95f0c7bfd4ceb27a28"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "9971670d6079f9d5f290ee44cb529f5ec34a01726a86845caefbcd85aec10929",
+    "approach": "A small lookup table beside the existing `modes` table in `site/upstream.mjs` maps each issue or pull request tab to its GitHub path. `view` reads it where it already built the link, so no new function or dependency was needed.\n\n`test/upstream-github-link.test.mjs` drives `browseWork` with a stub request, using only `node:test`. It checks that each tab lists and links to the same state, and also covers the first view, a failed request, a single milestone, and user and organization boards. The three tests for the changed links fail on the old module. The pinned check and `test/site-modules.test.mjs` also pass."
+  },
+  "ts": "2026-12-25T22:40:26.987Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "iNMjGNCWo1wSJaeadunvC5TXoHgbE3vMVykD+Be4qOZduslf3zgrLd5kj6OhQJVqUBiqWpP7qY3tmyh4ZypCAQ=="
+}

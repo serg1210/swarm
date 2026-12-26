@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "plan-line",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "a9449da4bfeb4fef9a1d2a1a74a62254069dbdcf",
+  "tree": "e679b6a44e77ddb4aed6913a9ece69c75036e76a",
+  "diffSha256": "ed422f3c909cb421946b561d4cc8b80c6b9207755fa7007f97bcab10bbcc889f",
+  "filesChanged": 2,
+  "linesChanged": 167,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 1270178
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 174168,
+      "outputSha256": "e787a907f4e4179250596ad4413e3519f0cc085b78433e067300dc163596580c"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/plan-line.test.mjs",
+      "exit": 0,
+      "ms": 225,
+      "outputSha256": "fa1e26ff28efdabb016d41de5bc1d746a514f87cb2178d3c511fd5a41a050633"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "3a5f755753f2482e9db5c3412297f0f6c3c36ffb37fe06c543370861156bd3c1",
+    "approach": "Plain regular expressions grouped by reason, `kindsIn` from `src/secrets.mjs` for known credential formats, and Node's built-in `URL` parser for links, so `..`, `%2e%2e` and `user@host` tricks resolve as they do in a browser. No dependencies. `src/secrets.mjs` is unchanged: its patterns are deliberately narrow because they block real code, while a refused plan line costs little.\n\n`test/plan-line.test.mjs` holds ordinary lines that must pass and a red-team list of over 100 lines that must not, with links, paths and secrets also tried mid-line. Secret shapes are built at run time. The task's protected test passes too."
+  },
+  "ts": "2026-12-25T22:58:44.972Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "IVXzoglaHF25hyQp9yxmHWejYBnC6on6yYIWIzxzRFp8ha0z/hMAv/fW420Duz9deotl6iOvgkcVrEuedrB4Ag=="
+}
