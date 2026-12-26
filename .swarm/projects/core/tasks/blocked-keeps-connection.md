@@ -13,7 +13,7 @@ verify: ["node --test .swarm/projects/core/tasks/blocked-keeps-connection.test.m
 
 For a `#device=` connection, keep the connection after a `TypeError`, so the start button stays and a second click works in the same tab and after a reload. A 410 answer still ends it. For a `#pair=` link nothing changes: it covers one start, so a refused connection still ends it.
 
-When a start on a connected computer (`#device=`) fails and the connection is kept, `work()` in site/index.html must say what to do in both cases: allow local network access for this page and try again, or, if the terminal is closed, run `swarm connect` again. It must not say that the link expired or was used. Keep the message for a computer that is still running a task, and the messages for `#pair=` links. Update the module's `?v=` hash in site/index.html.
+When a start on a connected computer (`#device=`) fails and the connection is kept, `work()` in site/index.html must say what to do in both cases: allow local network access for this page and try again, or, if the terminal is closed, run `swarm connect` again. It must not say that the link expired or was used. Keep the message for a computer that is still running a task, and the messages for `#pair=` links. Leave the `?v=` versions in site/index.html alone: the deploy writes them.
 
 ## Acceptance
 
