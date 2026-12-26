@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "stats-tokens-left",
+  "base": "2559f179ad38e3efaeb42a4111379a780e62c8d8",
+  "work": "33a78c0376d685d866252ecd9d9b4aba55e732ee",
+  "tree": "17c7a7b7ec373ac403f2cdf791070a486fdc7495",
+  "diffSha256": "662d1b06e01893548a64809ad0eeb65bdf22871a995e8487268e6b1b4134c491",
+  "filesChanged": 2,
+  "linesChanged": 56,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 132934
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 87093,
+      "outputSha256": "4cda59a05344c64ab1b38d40d78b85dc8a42d09b7810a54c952ab68c27e92628"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/stats-tokens-left.test.mjs",
+      "exit": 0,
+      "ms": 162,
+      "outputSha256": "2b5e49dad35732b347b14d92943a02e0808ff1047fd633b2ca8283c63d510bc1"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "ad1aa358721be32a550d0375671beedecb0f1c6375c72e6d8b8601779fe0d261",
+    "approach": "One small pure function in `src/stats.mjs`, `tokensLeftLine`, is used by `renderStats` and `statsHtml`, with the same guard as `effortLine` on the project page. Rounding uses `toPrecision(3)` and separators use `toLocaleString('en-US')`, as elsewhere in the repository. No dependencies.\n\n`test/stats-tokens-left.test.mjs` checks the position of the line in both views, that removing it gives the previous output exactly, a milestone without a pace or a benefit, figures that must show nothing, and that the stats data keeps the exact figure and gains no field. The tests for the new line failed before the change and pass after it. The pinned check and the neighbouring stats and effort tests pass, and `swarm stats` on this repository shows the line."
+  },
+  "ts": "2026-12-26T17:38:22.426Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "lTVuKKjlbfBUzQU6HpNjzwzXjcAylk1iGMqahU/GglDLnZln+btNpU+OaL5tSY3JGMZO8of6gip2uQCKw9h7Bw=="
+}

@@ -78,6 +78,12 @@ function visionLines(p) {
   return [vision && `Vision: ${vision}`, p.backlog > 0 && `${plural(p.backlog, 'unfinished task')} in no milestone`].filter(Boolean);
 }
 
+/** The estimated tokens the current milestone still needs, to three significant digits, or ''. */
+function tokensLeftLine({ effort }) {
+  if (!Number.isFinite(effort?.tokens) || effort.tokens <= 0) return '';
+  return `About ${Number(effort.tokens.toPrecision(3)).toLocaleString('en-US')} tokens left to 100%`;
+}
+
 /** The stats as plain text, for a terminal or a code block. */
 export function renderStats(stats) {
   const lines = [`Swarm: ${plural(stats.totals.tasks, 'task')} merged by ${plural(stats.totals.workers, 'worker')}, ${usd(stats.totals.costUsd)} donated`, `This week: ${plural(stats.week.tasks, 'task')} merged`];
@@ -91,6 +97,8 @@ export function renderStats(stats) {
     else {
       lines.push(`${p.name.padEnd(width)}  ${bar(m.percent / 100)}  ${m.percent}% ${m.title}`);
       lines.push(`${' '.repeat(width)}  ${m.eta || 'no pace yet'}${m.benefit ? `. At 100%: ${m.benefit}` : ''}`);
+      const tokensLeft = tokensLeftLine(m);
+      if (tokensLeft) lines.push(`${' '.repeat(width)}  ${tokensLeft}`);
       if (m.forecast?.basis?.[0]) lines.push(`${' '.repeat(width)}  ${m.forecast.basis[0]}`);
     }
     for (const line of promiseLines(p)) lines.push(`${' '.repeat(width)}  ${line}`);
@@ -109,11 +117,12 @@ export function statsHtml(stats) {
   const rows = stats.projects
     .map((p) => {
       const m = p.milestone;
+      const tokensLeft = m && tokensLeftLine(m);
       return `<section><h2>${esc(p.name)}</h2>
 ${
         m
           ? `<p><progress value="${esc(m.percent)}" max="100">${esc(m.percent)}%</progress> <span>${esc(m.percent)}% ready: ${esc(m.title)}</span></p>
-<p class="m">${esc(m.eta || 'no pace yet')}${m.benefit ? `. At 100%: ${esc(m.benefit)}` : ''}</p>
+<p class="m">${esc(m.eta || 'no pace yet')}${m.benefit ? `. At 100%: ${esc(m.benefit)}` : ''}</p>${tokensLeft ? `\n<p class="m">${esc(tokensLeft)}</p>` : ''}
 ${m.forecast?.basis?.[0] ? `<p class="m">${esc(m.forecast.basis[0])}</p>` : ''}
 <p><span>${p.done} of ${p.total} tasks merged in the whole project</span></p>`
           : `<p><progress value="${p.done}" max="${p.total}">${p.done} of ${p.total}</progress> <span>${p.done} of ${p.total} tasks merged</span></p>`
