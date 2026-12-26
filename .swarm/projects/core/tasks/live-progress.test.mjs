@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { progressStatus, shouldPublish } from '../../../../src/progress.mjs';
 import { liveFeed } from '../../../../site/live.mjs';
-import { projectCard } from '../../../../site/cards.mjs';
+import { projectCard } from '../../../../site/project-list.mjs';
 
 test('statuses are the fixed one-line sentences', () => {
   assert.equal(progressStatus({ kind: 'writing', runner: 'claude', attempt: 2 }), 'Agent claude writing, attempt 2');
@@ -93,7 +93,7 @@ test('the board reads and writes progress markers', () => {
 });
 
 const card = {
-  id: 'core', name: 'Swarm core', vision: 'Leftover quota becomes verified work', working: 1, merged: 15, review: 1,
+  id: 'core', name: 'Swarm core', vision: 'Leftover quota becomes verified work', working: 1, merged: 15, review: 1, open: 0,
   tasks: [
     { ref: 'core/codex-quota', title: 'Read Codex rate-limit windows', outcome: 'Codex volunteers keep a reserve', state: 'r' },
     { ref: 'core/live-progress', title: 'Stream what each working agent is doing', outcome: 'Visitors watch agents work', state: 'w' },
@@ -103,22 +103,24 @@ const card = {
 };
 card.current = card.milestones[0];
 
-test('a closed card shows agents working outside its current version', () => {
+// The page renders each project as a row of site/project-list.mjs. Its lines name the task by title.
+test('a closed row shows agents working outside its current version', () => {
   const live = [{ ref: 'core/live-progress', who: 'serg1210', key: 'aaaaaaaaaaaaaaaa', phase: 'checking', status: 'Running check: unit-tests', step: 6, total: 7, at: ago(1), url: 'https://github.com/x' }];
-  const html = projectCard(card, { live });
-  const block = (html.match(/class="[^"]*\bc-live\b[^"]*"[\s\S]*$/) || [])[0];
-  assert.ok(block, 'the card has a c-live block');
-  assert.match(block, /class="piece w"/);
+  const html = projectCard(card, live);
+  const block = (html.match(/class="live-lines"[\s\S]*$/) || [])[0];
+  assert.ok(block, 'the row has a live-lines block');
+  assert.equal(block.match(/data-line=/g).length, 1);
   const t = block.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   assert.match(t, /serg1210/);
-  assert.match(t, /Visitors watch agents work/);
+  assert.match(t, /Stream what each working agent is doing/);
   assert.match(t, /Running check: unit-tests/);
   assert.match(t, /6 of 7/);
 });
 
 test('no live entries, no live block; values are escaped', () => {
-  assert.ok(!/\bc-live\b/.test(projectCard(card)));
-  assert.ok(!/\bc-live\b/.test(projectCard(card, { live: [] })));
-  const html = projectCard(card, { live: [{ ref: 'core/live-progress', who: '<img src=x>', status: '<b>x</b>', step: 1, total: 7, at: ago(1) }] });
+  assert.ok(!/\blive-lines\b/.test(projectCard(card)));
+  assert.ok(!/\blive-lines\b/.test(projectCard(card, [])));
+  const html = projectCard(card, [{ ref: 'core/live-progress', who: '<img src=x>', status: '<b>x</b>', step: 1, total: 7, at: ago(1) }]);
+  assert.match(html, /class="live-lines"/);
   assert.ok(!html.includes('<img src=x>') && !html.includes('<b>x</b>'));
 });

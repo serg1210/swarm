@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { accept, freshness, openPulls, pageForReuse, projectRows, readActivity, retryAt } from '../site/activity.mjs';
 import { activeClaims, checkIns, workingNow, taskActivity } from '../site/live.mjs';
 import { firstCard } from '../site/first.mjs';
-import { liveProject, projectCard, pieceTip, selectedTask, projectLayers } from '../site/cards.mjs';
+import { liveProject, pieceTip, selectedTask } from '../site/cards.mjs';
+import { projectCard, projectLayers, tabs } from '../site/project-list.mjs';
 import { impactSummary } from '../site/impact.mjs';
 
 const now = Date.parse('2026-12-12T20:00:00Z');
@@ -49,14 +50,19 @@ test('finished, silent and held tasks do not glow or reopen, a fresh pulse resto
   for (const phase of ['submitted', 'released', 'held', 'checking', null]) {
     const updates = phase ? [{ ...update, phase }] : [];
     const working = workingNow(claims, updates, now);
-    const p = liveProject({ id: 'core', tasks: [{ ref, state: 'open' }] }, { working, now, forecast: () => ({}) });
+    const project = { id: 'core', name: 'Core', tasks: [{ ref, title: 'A', state: 'open' }] };
+    const p = liveProject(project, { working, now, forecast: () => ({}) });
     const current = phase === 'checking';
     assert.equal(p.working, current ? 1 : 0);
     assert.equal(p.open, 0);
     assert.equal(p.tasks[0].state, current ? 'w' : 'q');
-    const live = taskActivity(p.tasks, updates).filter(e => p.tasks.some(t => t.ref === e.ref && t.state === 'w'));
+    const reports = taskActivity(p.tasks, updates);
+    const live = reports.filter(e => p.tasks.some(t => t.ref === e.ref && t.state === 'w'));
     assert.equal(live.length, current ? 1 : 0);
-    assert.equal(projectCard(p, { live }).includes('class="piece w"'), current);
+    // The row gets every report and pulses only for a task that is being worked on.
+    const row = projectCard({ ...project, ...p }, reports);
+    assert.equal(row.includes('class="pulse"'), current);
+    assert.equal(row.includes('data-line='), current);
   }
 });
 
@@ -118,9 +124,11 @@ test('stale PRs and missing claim data never offer the two tasks from the Pages 
     assert.doesNotMatch(firstCard([stale]), /--task/);
     assert.match(pieceTip(stale.tasks[0]), /Availability unknown/);
     assert.doesNotMatch(pieceTip(stale.tasks[0]), /Work on this/);
-    const layers = projectLayers(stale);
-    assert.match(layers, /unconfirmed/);
-    assert.doesNotMatch(layers, /Open now|id="work"|id="cmd"/);
+    for (const active of tabs) {
+      const pane = projectLayers(stale, { active });
+      assert.match(pane, /Availability unknown/);
+      assert.doesNotMatch(pane, /id="work"|id="cmd"|Work on this/);
+    }
   }
   assert.equal(board(false, true, reviews).review, 2);
   assert.equal(board(true, true, reviews).open, 0);

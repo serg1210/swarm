@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { presence, reviewPresence, trackPresence } from '../src/presence.mjs';
 import { checkIns, otherPulls } from '../site/live.mjs';
-import { projectCard } from '../site/cards.mjs';
+import { projectCard } from '../site/project-list.mjs';
 import { progressReporter } from '../src/worker.mjs';
 
 const now = Date.parse('2026-12-12T12:00:00Z');
@@ -14,19 +14,20 @@ const signal = (id, body = 'Swarm active core codex coding', mins = 1) => ({
 });
 const origin = () => 'git@github.com:serg1210/swarm.git';
 
-test('three agents behind one login get distinct tiles and links without earning task credit', () => {
+test('three agents behind one login get distinct lines and links without earning task credit', () => {
   const comments = [signal(1), signal(2), signal(3, 'Swarm active core claude reviewing'), signal(1)];
   const sessions = checkIns(comments, now);
   assert.equal(sessions.length, 3);
   assert.equal(new Set(sessions.map(e => e.url)).size, 3);
   assert.equal(sessions[2].status, 'Claude · reviewing');
   const tasks = [{ ref: 'core/a', title: 'A', state: 'm' }, { ref: 'core/b', title: 'B', state: 'o' }];
-  const html = projectCard({ id: 'core', tasks, sessions }, { live: sessions });
-  assert.equal(html.match(/class="signal w"/g).length, 3);
+  const html = projectCard({ id: 'core', name: 'Swarm core', tasks, merged: 1, open: 1, working: 0, review: 0, sessions }, sessions);
+  assert.equal(html.match(/data-line=/g).length, 3);
   assert.equal(html.match(/data-ref=/g).length, 2);
+  assert.match(html, /1 \/ 2 done/);
   assert.match(html, /50%/);
-  assert.match(html, /<b>3<\/b> working now/);
-  assert.match(html, /3 agents outside the queue/);
+  assert.match(html, /<span class="n-work">3<\/span>/);
+  assert.match(html, /3 active/);
   assert.match(html, /issuecomment-3/);
   assert.equal(tasks[1].state, 'o');
 });

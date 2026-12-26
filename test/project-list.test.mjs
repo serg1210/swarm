@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sortProjects, projectCard, projectLayers, tabs, taskRequest, projectProposal, suggestionLink,
+import { sortProjects, projectCard, projectLayers, tabs, taskRequest, suggestionLink,
   visionView, trailerView, trailerFrames } from '../site/project-list.mjs';
 
 const tasks = ['m','r','w','o','o'].map((state, i) => ({ ref: 'core/t' + i, title: 'Task ' + i, state }));
@@ -75,16 +75,7 @@ test('the exact task command never silently falls back to another open task', ()
   }
 });
 
-test('project links and one-sentence ideas create reviewable GitHub drafts with no submission', () => {
-  for (const invalid of [null, 'http://evil.com/x/y', 'https://github.com/a/b/issues', 'a/b?n=x', 'a/..', 'a/b#foo']) {
-    assert.equal(projectProposal(invalid), null);
-  }
-  for (const input of ['owner/repo', 'github.com/owner/repo', 'https://github.com/owner/repo/']) {
-    const proposal = projectProposal(input);
-    assert.equal(proposal.url, 'https://github.com/owner/repo');
-    assert.match(proposal.share, /\?project=owner%2Frepo/);
-    assert.match(proposal.draft, /^https:\/\/github.com\/serg1210\/swarm\/issues\/new\?/);
-  }
+test('one-sentence ideas create reviewable GitHub drafts with no submission', () => {
   assert.equal(suggestionLink(p, ' ', 'why'), null);
   assert.equal(suggestionLink(p, 'x'.repeat(141), ''), null);
   const url = new URL(suggestionLink(p, 'Fix links &labels=x', 'Easier to share'));

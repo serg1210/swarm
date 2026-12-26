@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { forecast } from '../site/forecast.mjs';
-import { liveProject, projectCard, projectLayers } from '../site/cards.mjs';
+import { liveProject } from '../site/cards.mjs';
+import { projectLayers } from '../site/project-list.mjs';
 
 const now = Date.parse('2026-12-12T12:00:00Z');
 const ago = (hours) => new Date(now - hours * 3600000).toISOString();
 const task = (id, size = 'S', state = 'open') => ({ ref: 'core/' + id, title: id, state, size });
-const version = (title, tasks) => ({ title, tasks, forecast: { likely: 99, likelyText: 'stale' } });
+const version = (title, tasks) => ({ id: title, title, tasks, forecast: { likely: 99, likelyText: 'stale' } });
 const render = (p, board = {}) => ({ ...p, ...liveProject(p, { forecast, now, ...board }) });
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+// The two tabs of the open project that show a forecast.
+const panes = (p) => ['Overview', 'Versions'].map((active) => projectLayers(p, { active }));
 
 test('the live board uses one completion per task, preferring the confirmed GitHub merge time', () => {
   const done = task('done', 'L', 'done');
@@ -58,43 +61,40 @@ test('review and claim times reach the estimator, earlier work carries forward a
   assert.equal(p.milestones[2].percent, 50);
   assert.deepEqual(p.milestones[2].forecast, estimate([...active, c]));
   assert.deepEqual(p.forecast, estimate([...active, c, d]));
-  for (const html of [projectCard(p), projectLayers(p, { open: 'versions' })]) {
+  for (const html of panes(p)) {
     const line = text(html);
     assert.ok(line.includes('likely ' + p.current.forecast.likelyText));
-    assert.ok(line.includes('85% ' + p.current.forecast.conservativeText));
-    assert.ok(line.includes(p.current.forecast.basis[0]));
     assert.doesNotMatch(line, /stale/);
   }
-  assert.ok(text(projectCard(p)).includes('Whole project, likely ' + p.forecast.likelyText));
 });
 
-test('older snapshots use recent receipts for this project and cold starts explain the missing estimate', () => {
+test('older snapshots use recent receipts for this project and a cold start shows no pace yet', () => {
   const task1 = task('a', 'M');
   const task2 = task('b', 'L', 'done');
   const p = { id: 'core', tasks: [task1, task2], milestones: [version('One', [task1])] };
   const receipts = new Map([['other/a', { task: 'other/a', ts: ago(0.5) }]]);
   const cold = render(p, { receipts });
-  for (const html of [projectCard(cold), projectLayers(cold)]) {
+  for (const html of panes(cold)) {
     assert.match(text(html), /no pace yet/);
-    assert.ok(text(html).includes(cold.current.forecast.basis[0]));
     assert.doesNotMatch(text(html), /ready now|likely null|85%|stale/);
   }
   receipts.set(task2.ref, { task: task2.ref, ts: ago(6) });
   const legacy = render({ ...p, milestones: [] }, { receipts });
   assert.deepEqual(legacy.forecast, forecast({ tasks: [task1], history: [{ ref: task2.ref, size: 'L', mergedAt: ago(6) }], now }));
-  assert.ok(text(projectCard(legacy)).includes(legacy.forecast.basis[0]));
+  // With no version planned, the overview gives the forecast for the whole project.
+  assert.ok(text(panes(legacy)[0]).includes('Merge forecast likely ' + legacy.forecast.likelyText));
   assert.equal(legacy.backlog, 1);
   const done = render({ ...p, milestones: [] }, { receipts, pulls: [{ ref: task1.ref, merged: ago(1) }] });
   assert.equal(done.backlog, 0);
   assert.equal(done.forecast.likely, 0);
 });
 
-test('cards and versions escape forecast text and only show the first reason', () => {
+test('the overview and versions escape forecast text', () => {
   const a = task('a');
   const result = { likely: 2, conservative: 3, likelyText: '<b>2h</b>', conservativeText: '<i>3h</i>', basis: ['<img src=x>', 'second reason'] };
   const p = render({ id: 'core', tasks: [a], milestones: [version('One', [a])] }, { forecast: () => result });
-  for (const html of [projectCard(p), projectLayers(p)]) {
-    assert.match(html, /&lt;img src=x&gt;/);
+  for (const html of panes(p)) {
+    assert.match(html, /likely &lt;b&gt;2h&lt;\/b&gt;/);
     assert.doesNotMatch(html, /<img|<b>2h|<i>3h|second reason/);
   }
 });

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reviewTarget } from '../src/project.mjs';
-import { liveProject, pieceTip, projectLayers, responseTarget, swarmMap } from '../site/cards.mjs';
+import { liveProject, pieceTip, responseTarget } from '../site/cards.mjs';
+import { projectCard, projectLayers } from '../site/project-list.mjs';
 import { firstCard } from '../site/first.mjs';
 
 const ref = 'demo/fix';
@@ -10,10 +11,12 @@ const now = Date.parse('2026-03-05T08:30:00Z');
 const pr = { ref, n: 44, created: '2026-03-03T08:30:00Z', url: 'https://github.com/org/lib/pull/44', who: 'volunteer' };
 
 function board(meta, pulls = [], time = now) {
-  const p = { id: 'demo', tasks: [{ ref, title: 'Fix', size: 'S', state: 'open', ...meta }] };
+  const p = { id: 'demo', name: 'Demo', repo: 'org/lib', tasks: [{ ref, title: 'Fix', size: 'S', state: 'open', ...meta }] };
   return { ...p, ...liveProject(p, { pulls, now: time, forecast: ({ tasks }) => tasks }) };
 }
-const views = p => [pieceTip(p.tasks[0]), projectLayers(p, { open: 'tasks' })];
+const tip = p => pieceTip(p.tasks[0]);
+const list = p => projectLayers(p, { active: 'Tasks' });
+const views = p => [tip(p), list(p)];
 
 test('the page accepts the same response agreements as the CLI', () => {
   const examples = [{}, Object.create(target), { reviewer: 'Jo' }, { reviewHours: 24 },
@@ -43,17 +46,14 @@ test('refreshing across the target keeps the same current PR, forecast inputs an
   const at = board(target, pulls);
   assert.deepEqual(at.forecast, before.forecast);
   assert.equal(at.tasks[0].pr, pr);
-  assert.match(swarmMap(at.tasks), /role="button" tabindex="0".*aria-controls="task-tip"/);
-  for (const p of [before, at]) {
-    assert.match(projectLayers(p, { open: 'tasks' }), /<a id="task-pr-44" href=/);
-    assert.doesNotMatch(pieceTip(p.tasks[0]), /id="task-pr-44"/);
-  }
+  assert.match(projectCard(at), /<button [^>]*data-ref="demo\/fix" tabindex="0"[^>]*aria-controls="task-tip"/);
   for (const html of views(before)) assert.doesNotMatch(html, /Check PR/);
   for (const html of views(at)) {
     assert.equal(html.split(pr.url).length, 2);
     assert.ok(html.includes('href="' + pr.url + '">Check PR #44</a>'));
-    assert.match(html, /@Jo-dev.*48h response target/);
   }
+  // The Tasks list has the link. Only the tip names the reviewer and the target beside it.
+  assert.match(tip(at), /@Jo-dev.*48h response target/);
 });
 
 test('dates that coerce, lack a time or roll forward cannot trigger a check', () => {
@@ -64,8 +64,13 @@ test('dates that coerce, lack a time or roll forward cannot trigger a check', ()
 
 test('a long-open PR still needs a safe link and escaped author', () => {
   const unsafe = { ...pr, url: 'javascript:alert(1)', who: '<img src=x>' };
-  for (const html of views(board(target, [unsafe]))) {
-    assert.doesNotMatch(html, /javascript:|<img|<a [^>]*>Check PR/);
-    assert.match(html, /#44.*&lt;img src=x&gt;/);
+  const p = board(target, [unsafe]);
+  for (const html of views(p)) {
+    assert.doesNotMatch(html, /javascript:|<img/);
+    assert.match(html, /&lt;img src=x&gt;/);
   }
+  assert.doesNotMatch(tip(p), /<a [^>]*>Check PR/);
+  assert.match(tip(p), /#44.*&lt;img src=x&gt;/);
+  // The list never reads the snapshot's URL. It links the pull request in the project's repository.
+  assert.match(list(p), /<a href="https:\/\/github\.com\/org\/lib\/pull\/44">Check PR #44<\/a>/);
 });

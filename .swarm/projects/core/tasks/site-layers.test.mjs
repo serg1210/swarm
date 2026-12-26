@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { projectCard, projectLayers } from '../../../../site/cards.mjs';
+import { projectCard, projectLayers, tabs } from '../../../../site/project-list.mjs';
 
+// The page drew this design with cards and <details> layers from site/cards.mjs. It now draws a row
+// per project and one tab at a time from site/project-list.mjs. These tests follow what the page shows.
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 const task = (n, state) => ({ ref: `core/t${n}`, title: `Task ${n}`, outcome: `Outcome ${n}`, state, size: 'S' });
@@ -23,77 +25,71 @@ const project = (over) => {
     tasks, merged: 3, review: 3, working: 3, open: 3,
     milestones: [shipped, version(), later],
     stats: { workers: [{ id: 'abc', handle: 'serg1210', runners: ['claude'], tasks: 3, linesChanged: 100, costUsd: 1 }] },
-    pace: { day: 0, week: 0, dayPace: 0, weekPace: 0 }, weekAgents: 1, backlog: 0,
     ...over,
   };
   if (!('current' in (over || {}))) p.current = p.milestones.find((m) => !m.complete) || null;
   return p;
 };
+const pane = (p, active, options) => projectLayers(p, { active, ...options });
 
-test('card shows the next version at a glance', () => {
-  const html = projectCard(project());
-  const t = text(html);
-  assert.match(t, /25% ready/);
-  assert.match(t, /v0\.5 Ledger and timers/);
-  assert.match(t, /likely in about 6 days/);
-  assert.match(t, /See what the swarm shipped in any date range/);
-  assert.match(t, /1 of 4 tasks merged/);
-  assert.match(t, /2 in review/);
+test('the open project shows the next version at a glance', () => {
+  const overview = text(pane(project(), 'Overview'));
+  assert.match(overview, /See what the swarm shipped in any date range/);
+  assert.match(overview, /likely in about 6 days/);
+  const versions = text(pane(project(), 'Versions'));
+  assert.match(versions, /Next goal v0\.5 Ledger and timers · 1\/4 done/);
+  assert.match(versions, /See what the swarm shipped in any date range/);
+  assert.match(versions, /likely in about 6 days/);
 });
 
-test('card is one control that says whether it is open', () => {
+test('a project row is one control that says whether it is open', () => {
   const closed = projectCard(project());
-  assert.equal((closed.match(/data-id="core"/g) || []).length, 1);
-  assert.match(closed, /<button[^>]*|role="button"/);
-  assert.match(closed, /aria-expanded="false"/);
-  assert.match(projectCard(project(), { expanded: true }), /aria-expanded="true"/);
+  assert.equal((closed.match(/id="project-core"/g) || []).length, 1);
+  assert.match(closed, /<button[^>]*id="project-core" aria-expanded="false"/);
+  assert.match(projectCard(project(), [], false, 'radar', { expanded: true }), /id="project-core" aria-expanded="true"/);
 });
 
 test('shipped and unplanned projects', () => {
-  const done = text(projectCard(project({ milestones: [shipped], current: null })));
-  assert.match(done, /Shipped/);
-  assert.match(done, /v0\.3 Volunteer basics/);
-  const none = text(projectCard(project({ milestones: [], current: null, merged: 3, tasks })));
-  assert.match(none, /No version planned yet/);
-  assert.match(none, /25%/);
+  const done = text(pane(project({ milestones: [shipped], current: null }), 'Versions'));
+  assert.match(done, /Done v0\.3 Volunteer basics · 10\/10 done/);
+  const none = project({ milestones: [], current: null });
+  assert.match(text(pane(none, 'Versions')), /No versions planned/);
+  assert.match(text(projectCard(none)), /3 \/ 12 done/);
+  assert.match(projectCard(none), /width:25%/);
 });
 
 test('values from the project are escaped', () => {
-  const html = projectCard(project({ name: '<script>x</script>', milestones: [version({ title: '<b>v1</b>' })] }));
-  assert.ok(!html.includes('<script>x'));
-  assert.ok(!html.includes('<b>v1</b>'));
-});
-
-const layers = (html) => [...html.matchAll(/<details\b([^>]*)>([\s\S]*?)<\/details>/g)];
-const attr = (attrs, name) => (attrs.match(new RegExp(`${name}="([^"]*)"`)) || [])[1];
-
-test('details come as closed layers with one-line summaries', () => {
-  const html = projectLayers(project());
-  const found = layers(html);
-  const names = found.map((m) => attr(m[1], 'data-layer'));
-  for (const name of ['versions', 'tasks', 'people', 'join']) assert.ok(names.includes(name), `layer ${name}`);
-  for (const m of found) {
-    assert.ok(!/\bopen\b/.test(m[1].replace(/data-layer="[^"]*"/, '')), `layer ${attr(m[1], 'data-layer')} starts closed`);
-    const summary = (m[2].match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/) || [])[1];
-    assert.ok(summary, `layer ${attr(m[1], 'data-layer')} has a summary`);
-    const line = text(summary);
-    assert.ok(line.length > 0 && line.length <= 80, `summary "${line}" is one short line`);
+  const p = project({ name: '<script>x</script>', milestones: [version({ title: '<b>v1</b>' })] });
+  for (const html of [projectCard(p), ...tabs.map((active) => pane(p, active))]) {
+    assert.ok(!html.includes('<script>x'));
+    assert.ok(!html.includes('<b>v1</b>'));
   }
+  assert.match(pane(p, 'Versions'), /&lt;b&gt;v1&lt;\/b&gt;/);
 });
 
-test('only the requested layer opens', () => {
-  const found = layers(projectLayers(project(), { open: 'tasks' }));
-  const open = found.filter((m) => /\bopen\b/.test(m[1].replace(/data-layer="[^"]*"/, '')));
-  assert.deepEqual(open.map((m) => attr(m[1], 'data-layer')), ['tasks']);
+test('details come as named tabs', () => {
+  for (const name of ['Versions', 'Tasks', 'Builders', 'Contribute']) assert.ok(tabs.includes(name), `tab ${name}`);
+  const html = pane(project(), 'Overview');
+  for (const name of tabs) assert.match(html, new RegExp(`<button[^>]*id="tab-${name}" role="tab"[^>]*>${name}</button>`));
 });
 
-test('the tasks layer is short until asked', () => {
-  const tasksLayer = (html) => layers(html).find((m) => attr(m[1], 'data-layer') === 'tasks')[2];
-  const short = tasksLayer(projectLayers(project(), { open: 'tasks' }));
-  assert.ok((short.match(/<li\b/g) || []).length <= 8);
+test('only the requested tab opens', () => {
+  for (const active of tabs) {
+    const html = pane(project(), active);
+    const open = [...html.matchAll(/id="tab-(\w+)" role="tab" aria-selected="true"/g)].map((m) => m[1]);
+    assert.deepEqual(open, [active]);
+    assert.equal((html.match(/role="tabpanel"/g) || []).length, 1);
+  }
+  assert.doesNotMatch(text(pane(project(), 'Tasks')), /v0\.5 Ledger and timers/);
+  assert.doesNotMatch(text(pane(project(), 'Versions')), /Work on this/);
+});
+
+test('the tasks tab is short until asked', () => {
+  const rows = (html) => (html.match(/<li\b/g) || []).length;
+  const short = pane(project(), 'Tasks');
+  assert.ok(rows(short) <= 8);
   assert.match(text(short), /Show all/);
-  const all = tasksLayer(projectLayers(project(), { open: 'tasks', showAll: true }));
-  assert.ok((all.match(/<li\b/g) || []).length >= 12);
+  assert.ok(rows(pane(project(), 'Tasks', { expanded: true })) >= 12);
 });
 
 const page = readFileSync(new URL('../../../../site/index.html', import.meta.url), 'utf8');

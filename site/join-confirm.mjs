@@ -22,10 +22,6 @@ function latestSignal(selection, events, now) {
   return last ? { state: states[last.kind], event: last } : { state: fallback };
 }
 
-export function joinState(selection, events, now) {
-  return latestSignal(selection, events, now).state;
-}
-
 // A 202 confirms delivery to the local launcher. Match the author's submission
 // first, then use the exact PR number to follow merge events (which lack a login).
 export function joinResult(selection, events, now, { active = false, syncedAt = 0 } = {}) {

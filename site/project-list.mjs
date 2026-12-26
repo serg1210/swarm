@@ -3,7 +3,6 @@ import { taskLink } from './target-links.mjs';
 import { validRepo, runnerLabels } from './target-command.mjs';
 // Live implementation of the project list in design #130. All labels from GitHub are text.
 import { selectedTask, forecastText } from './cards.mjs';
-import { adoptCommand } from './adopt.mjs';
 import { assistantNote } from './help.mjs';
 import { dayText, keptText, promiseLine } from './promise.mjs';
 import { pullLinks, taskGoal } from './first.mjs';
@@ -491,16 +490,6 @@ export function trailerView(p) {
 
 function issue(title, body) {
   return base + '/issues/new?' + new URLSearchParams({ title, body });
-}
-
-export function projectProposal(input) {
-  const command = adoptCommand(typeof input === 'string' ? input.trim().replace(/^github\.com\//i, 'https://github.com/') : input);
-  if (!command) return null;
-  const slug = command.split(' ').at(-1);
-  const url = 'https://github.com/' + slug;
-  return { slug, url, draft: issue('Add project · ' + slug,
-    'Please consider adding ' + url + ' to Swarm.\n\nWhat volunteers could help with\n\nSuggested first issue\n\nMaintainer contact (optional)'),
-    share: 'Take a look at ' + url + ' and help propose it for Swarm. ' + 'https://serg1210.github.io/swarm/?project=' + encodeURIComponent(slug) };
 }
 
 export function suggestionLink(p, what, why) {

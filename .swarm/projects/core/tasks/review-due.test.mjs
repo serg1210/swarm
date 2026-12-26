@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liveProject, pieceTip, projectLayers } from '../../../../site/cards.mjs';
+import { liveProject, pieceTip } from '../../../../site/cards.mjs';
+import { projectLayers } from '../../../../site/project-list.mjs';
 
 const now = Date.parse('2026-12-12T18:00:00Z');
 const hour = 3_600_000;
@@ -15,7 +16,9 @@ function project(meta, pulls = [], working = new Map()) {
   return { ...p, ...liveProject(p, { now, pulls, working, forecast: () => null }) };
 }
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-const views = p => [pieceTip(p.tasks[0]), projectLayers(p, { open: 'tasks' })];
+const tip = p => pieceTip(p.tasks[0]);
+// The Tasks tab links the pull request in the project's repository.
+const views = p => [tip(p), projectLayers({ ...p, repo: 'org/lib' }, { active: 'Tasks' })];
 
 test('the shared page preview and piece preview show an agreed response target only', async () => {
   const { firstCard } = await import('../../../../site/first.mjs');
@@ -43,10 +46,13 @@ test('the current open PR gets a local reminder at the exact target, even after 
         if (offset < 0) assert.doesNotMatch(text(html), /check PR/i);
         else {
           assert.match(text(html), /check PR/i);
-          assert.match(text(html), /@Jo-dev/);
-          assert.match(text(html), new RegExp(reviewHours + '\\s*h', 'i'));
           assert.doesNotMatch(text(html), /unreviewed|overdue|missed deadline/i);
         }
+      }
+      // The Tasks tab shows the hint on the PR link. The tip also names who and when.
+      if (offset >= 0) {
+        assert.match(text(tip(p)), /@Jo-dev/);
+        assert.match(text(tip(p)), new RegExp(reviewHours + '\\s*h', 'i'));
       }
     }
   }
