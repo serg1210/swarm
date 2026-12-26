@@ -23,7 +23,7 @@
 //
 // Volunteers without push access work from their own fork.
 import { hasProtocolReference, protocolUrl, startHere, guideBody, guideMarker, guideTitle } from '../protocol.mjs';
-import { must, run } from '../util.mjs';
+import { must, run, warn } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
 import { issueSource } from '../import-issue.mjs';
 import { waitsOn } from '../project.mjs';
@@ -128,12 +128,34 @@ export class GitHubBoard {
     this.issues = new Map();
   }
 
-  /** One REST call. `body` is sent as JSON. Returns the parsed response (or null for 204). */
-  async api(method, endpoint, body) {
+  wait(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /**
+   * One REST call. `body` is sent as JSON. Returns the parsed response (or null for 204).
+   * When GitHub is briefly unavailable the call is repeated up to three times, unless `retry` is
+   * false. A secondary rate limit is a refusal: nothing was done, so any call may be repeated.
+   * After a 5xx a write may have been made all the same, so only a read is.
+   */
+  async api(method, endpoint, body, { retry = true } = {}) {
     const args = ['api', '-X', method, endpoint, '-H', 'Accept: application/vnd.github+json'];
     if (body !== undefined) args.push('--input', '-');
-    const out = await must('gh', args, body !== undefined ? { input: JSON.stringify(body) } : {});
-    return out.trim() ? JSON.parse(out) : null;
+    for (let tries = 0; ; tries++) {
+      let out;
+      try {
+        out = await must('gh', args, body !== undefined ? { input: JSON.stringify(body) } : {});
+      } catch (err) {
+        const refused = /secondary rate limit/i.test(err.message);
+        const down = method === 'GET' && /HTTP 50[0234]\b/.test(err.message);
+        const seconds = refused ? [20, 40, 60] : down ? [1, 2, 4] : [];
+        if (!retry || tries >= seconds.length) throw err;
+        if (refused) warn(`GitHub asked for fewer requests. Trying again in ${seconds[tries]}s.`);
+        await this.wait(seconds[tries] * 1000);
+        continue;
+      }
+      return out.trim() ? JSON.parse(out) : null;
+    }
   }
 
   get repoPath() {
@@ -235,8 +257,8 @@ export class GitHubBoard {
     throw new Error(`Your fork ${name} was requested but is not ready yet. Wait a minute and run again.`);
   }
 
-  #pages(path) {
-    return readPages(path, endpoint => this.api('GET', endpoint));
+  #pages(path, options) {
+    return readPages(path, endpoint => this.api('GET', endpoint, undefined, options));
   }
 
   /** Task issues opened by a maintainer (or by the repository's own Actions bot), by task ref. */
@@ -253,8 +275,8 @@ export class GitHubBoard {
   }
 
   /** The comments on a task issue, oldest first, each marked with whether a maintainer wrote it. */
-  async #log(number) {
-    const comments = await this.#pages(`${this.repoPath}/issues/${number}/comments?per_page=100`);
+  async #log(number, options) {
+    const comments = await this.#pages(`${this.repoPath}/issues/${number}/comments?per_page=100`, options);
     return comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, trusted: isTrusted(c), login: c.user?.login }));
   }
 
@@ -403,6 +425,7 @@ export class GitHubBoard {
     this.progressLog ??= new WeakMap();
     const entry = this.progressLog.get(handle) || { id: null, queue: Promise.resolve() };
     this.progressLog.set(handle, entry);
+    const once = { retry: false }; // a newer update follows, so never wait to send this one
     const write = async () => {
       const claimId = handle.commentId;
       // A shell or restarted connector gets a fresh board. Only resume this
@@ -411,7 +434,7 @@ export class GitHubBoard {
         // Older releases did not store the claim ID. A new shell process
         // cannot safely identify that run, so never post a fresh comment for it.
         if (!Number.isSafeInteger(claimId) || claimId <= 0) return;
-        const log = await this.#log(handle.issue.number);
+        const log = await this.#log(handle.issue.number, once);
         const claim = log.find(c => c.id === claimId);
         const original = parseMarker(claim?.body, handle.task);
         if (original?.kind !== 'claim' || original.signer.id !== this.identity.id || !claim.login) return;
@@ -424,8 +447,8 @@ export class GitHubBoard {
       const doc = signDoc({ kind: 'progress', task: handle.task, ...(claimId && { claimId }), ...(agent && { agent }), phase, status, step, total, ts: new Date().toISOString() }, this.identity);
       const counter = step && total ? ` (step ${step} of ${total})` : '';
       const body = `Swarm worker \`${this.identity.id}\`: ${status}${counter}\n\n<!-- swarm:progress ${encode(doc)} -->`;
-      if (entry.id) await this.api('PATCH', `${this.repoPath}/issues/comments/${entry.id}`, { body });
-      else entry.id = (await this.api('POST', `${this.repoPath}/issues/${handle.issue.number}/comments`, { body }))?.id ?? null;
+      if (entry.id) await this.api('PATCH', `${this.repoPath}/issues/comments/${entry.id}`, { body }, once);
+      else entry.id = (await this.api('POST', `${this.repoPath}/issues/${handle.issue.number}/comments`, { body }, once))?.id ?? null;
     };
     entry.queue = entry.queue.then(write).catch(() => {});
     return entry.queue;
