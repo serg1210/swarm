@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "stats-week-future",
+  "base": "ca82de748aeadb82f515ab3cb3d2c00dc550b87b",
+  "work": "41f0e32925948539d36a4ece0065149bced7288c",
+  "tree": "abdb4fc73bc8ab798d66c905d3db77fcb7461064",
+  "diffSha256": "086d2ba2bca4a3ffcebdf04e84828a0b6cdbcb4bd5e7a1d5a978519b0041377f",
+  "filesChanged": 2,
+  "linesChanged": 48,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 198844
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 157050,
+      "outputSha256": "d724956d96d0e9da519fb941f93e6f72dbc720afef348e74a69829fef5963fb1"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/stats-week-future.test.mjs",
+      "exit": 0,
+      "ms": 77,
+      "outputSha256": "f8924154296337050e4f8c4ebe9a296e2c3390873c3be142dec06e34f635939a"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "b5aa12a24108c87c91501bb7b0510d8626eb0d1922625c342f87b563937fd4f0",
+    "approach": "- Plain JavaScript in the existing loop in `src/stats.mjs`, with no new dependency or helper. The upper limit follows the rule in docs/PACE.md that times in the future are ignored.\n- `test/stats-week-future.test.mjs` uses `node:test`. It covers a bucket that starts exactly now, one millisecond ahead, the next hour, a year ahead, both sides of the seven-day start and an unreadable hour. It also passes a receipt dated a year ahead through `leaderboard()` and checks that the week and pace lines agree while the total still includes it.\n- Both new tests fail without the change to `src/stats.mjs` and pass with it. The pinned check and the other stats tests pass."
+  },
+  "ts": "2026-12-26T04:20:13.490Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "SlgeEcDl69BpXyGYoUsV1bZ8G7Bbqo8FfUna9YjPWUVrMSFRigDGyGImVt2Y4Q5rw6C5jK/R9d6FVnDHqTofAA=="
+}
