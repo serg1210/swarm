@@ -13,7 +13,7 @@ A computer connected with `swarm connect --runner <name>` can start one task aft
 
 When `result.state` is `submitted`, `verified` or `merged` and the project has another open task (`state` `o`, not the one just worked on), add a button "Choose another task" below the task's name. Give it the id `reset-pick`: the page already handles that button and opens the Contribute panel on an open task, which a connected computer can then start. It only shows the task. Starting still takes a click on "Agree and start this task".
 
-Show no such button while a run is waiting, unconfirmed or running, after a pull request was closed without merging (its task is open again, so the button could lead back to it), when no other task is open, or when the project's data is unavailable. The `stopped` and retryable states, the "Use any open task" button and every other view stay unchanged. Update the module's `?v=` hash in site/index.html.
+Show no such button while a run is waiting, unconfirmed or running, after a pull request was closed without merging (its task is open again, so the button could lead back to it), when no other task is open, or when the project's data is unavailable. The `stopped` and retryable states, the "Use any open task" button and every other view stay unchanged. Leave the `?v=` versions in site/index.html alone: the deploy writes them.
 
 ## Acceptance
 
