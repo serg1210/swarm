@@ -78,9 +78,16 @@ function choose(open, draw) {
   return pool[Math.floor(draw * pool.length)];
 }
 
-// Contribute chooses the same task without rendering a separate preview card.
+// Work on the next version comes first, because that is what the project list shows.
+function nextVersionOnly(p) {
+  const refs = new Set(p.current?.tasks?.map(t => t.ref));
+  const tasks = (p.tasks || []).filter(t => t.state === 'o' && refs.has(t.ref));
+  return tasks.length ? { ...p, tasks } : p;
+}
+
+// Contribute chooses a task without rendering a separate preview card.
 export function recommendation(projects, draw) {
-  const pick = choose(openTasks(projects), draw);
+  const pick = choose(openTasks(projects.map(nextVersionOnly)), draw);
   return pick ? { repo: pick.project.repo || homeRepo, preview: pick.task.ref } : null;
 }
 

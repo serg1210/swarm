@@ -8,7 +8,6 @@ const read = {
 };
 const unread = { ...read, available: false, availabilityKnown: false, reviewsUnknown: true, offline: true };
 const progress = p => trailerFrames(p)[1];
-const count = (html, words) => html.split(words).length - 1;
 
 test('each view of an unread project says its data is unavailable instead of guessing', () => {
   assert.match(projectCard(unread), /<span class="cap"><span>Project data unavailable<\/span>/);
@@ -18,7 +17,7 @@ test('each view of an unread project says its data is unavailable instead of gue
     assert.doesNotMatch(html, /No tasks|No versions|0 of 0/, active);
   }
   assert.deepEqual(progress(unread), ['Progress', 'Project data unavailable']);
-  assert.equal(count(projectCard(unread), '—'), 4, 'the unknown counts stay');
+  assert.doesNotMatch(projectCard(unread), /class="counts"|data-show=/, 'no count is guessed');
 });
 
 test('an empty project that was read is empty, even while its activity is unknown', () => {

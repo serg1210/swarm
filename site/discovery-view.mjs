@@ -16,6 +16,7 @@ const chevron = '<svg class="chev" viewBox="0 0 16 16" width="16" height="16" ar
 export function directoryView(rows, heading) {
   if (!rows.length) return '';
   return `<section data-group-of="${rows[0].number ? 'suggested' : 'listed'}"><h2>${esc(heading)}</h2><ul class="list">` + rows.map(row => `<li><a class="row" href="?project=${encodeURIComponent(row.repo)}&amp;repositoryId=${row.id}" data-repository="${esc(row.repo)}" data-repo-id="${row.id}">
+      <img class="owner" src="https://github.com/${esc(row.repo.split('/')[0])}.png?size=64" alt="" width="32" height="32" loading="lazy">
       <span class="who"><b>${esc(row.name || row.repo)}</b></span>${chevron}</a>${row.number ? link(row.url, 'Suggestion #' + row.number) : ''}</li>`).join('') + '</ul></section>';
 }
 

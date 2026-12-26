@@ -286,7 +286,7 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
     const b = await client(data, request, { storage });
     assert.equal(calls, 0);
     // A direct session counts in the project row and is named on Activity.
-    assert.match(a.get('project-rows').innerHTML, /aria-label="1 open in Core">1</);
+    assert.match(a.get('project-rows').innerHTML, /aria-label="1 open in Core">1 open</);
     assert.match(a.get('stream').innerHTML, /example<\/a> is working on Core<span class="sub">Codex, testing/);
     await a.sync(true);
     assert.equal(calls, 1);
@@ -515,7 +515,9 @@ test('a public listing is in Projects without per-project reads and opens the fu
   assert.equal(tab.get('project-draft').hidden, true);
   assert.equal(tab.get('open-project').hidden, true);
   assert.equal(tab.get('repo-link').href, 'https://github.com/excalidraw/excalidraw');
-  assert.equal(tab.get('proposal-status').textContent, 'Not on Swarm yet. You can browse its public work below. Agents work on it through Swarm only after its maintainer agrees.');
+  assert.equal(tab.get('proposal-status').textContent, 'Not on Swarm yet. Its maintainer has to add it before agents can work on it.');
+  assert.equal(tab.get('ask-maintainer').hidden, false);
+  assert.match(tab.get('ask-text').textContent, /npx github:serg1210\/swarm adopt \S+\/\S+$/);
   assert.match(tab.get('project-profile').innerHTML, /<h2><a href="https:\/\/github.com\/excalidraw\/excalidraw"/);
   assert.match(tab.get('upstream').innerHTML, /issues\/101/);
   assert.equal(calls.filter(u => u.startsWith(api + 'serg1210/swarm/issues?')).length, 1);
@@ -614,7 +616,8 @@ test('older project proposals remain discoverable after the first 300 open Swarm
 
 test('a connected computer starts each chosen task with one click and stays paired', async () => {
   const data = base();
-  data.projects[0].tasks.push({ ref: 'core/next', state: 'open', title: 'Next', size: 'S' });
+  data.projects[0].tasks.push({ ref: 'core/next', state: 'open', title: 'Next', size: 'S' },
+    { ref: 'core/later', state: 'open', title: 'Later', size: 'S' });
   const launches = [];
   const tab = await client(data, async (url, opts) => {
     if (url !== 'http://127.0.0.1:53001/start') return response([]);
@@ -631,8 +634,11 @@ test('a connected computer starts each chosen task with one click and stays pair
     await settle();
   }
   assert.deepEqual(launches, ['core/fix', 'core/next'].map(ref => ({ repo: 'serg1210/swarm', ref, runner: 'codex' })));
+  // Both runs stay listed on the project list.
+  assert.equal(tab.get('yours').hidden, false);
+  assert.equal(tab.get('runs').innerHTML.match(/Waiting for GitHub/g).length, 2);
   // Another runner was never checked on this computer, so it gets setup instead of a start button.
-  Object.assign(tab.S, { runner: 'claude', pickedRef: 'core/fix', pending: null });
+  Object.assign(tab.S, { runner: 'claude', pickedRef: 'core/later', pending: null });
   tab.render();
   assert.doesNotMatch(tab.get('project-page').innerHTML, /id="work"/);
   assert.match(tab.get('project-page').innerHTML, /connect --runner claude/);

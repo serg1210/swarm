@@ -11,6 +11,9 @@ const row = (page, name = 'Sample tools') => page.locator('#project-rows .prow')
 const open = (page, name) => row(page, name).locator('.pname').click();
 const count = (page, state) => row(page).locator('[data-show="' + state + '"]');
 const filled = page => page.locator('.btn.primary:visible');
+// A phone has no terminal. It offers the task's link first and keeps the command under Other ways to start.
+const start = isMobile => isMobile ? 'Copy link for your computer' : 'Copy command';
+const showCommand = async (page, isMobile) => { if (isMobile) await page.locator('.start summary').click(); };
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 const others = Array.from({ length: 8 }, (_, i) => ({ id: 'extra-' + i, name: 'Other ' + i, repoId: 1461940868, tasks: [] }));
@@ -48,6 +51,8 @@ const test = base.extend({
               ['/issues', '/pulls', '/issues/comments'].some(p => path === '/repos/' + repo + p)) {
             return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
           }
+          // Only the owner's picture loads from GitHub, without a referrer or cookies to this fixture.
+          if (url.origin === 'https://github.com' && /^\/[\w-]+\.png$/.test(path)) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
           if (url.origin === origin && path === '/swarm/data.json') return route.fulfill({ json: data });
           if (url.origin === origin && /^\/swarm\/(?:(?:vendor\/)?[\w.-]+\.(?:mjs|css))?$/.test(path)) {
             const file = path.slice('/swarm/'.length) || 'index.html';
@@ -75,16 +80,16 @@ const test = base.extend({
   },
 });
 
-test('one click on a project shows its next task and one filled button', async ({ page, board }) => {
+test('one click on a project shows its next task and one filled button', async ({ page, board, isMobile }) => {
   await board.open();
   await expect(page.locator('#help, #adopt')).toHaveCount(0);
-  await expect(count(page, 'o')).toHaveText('2');
+  await expect(count(page, 'o')).toHaveText('2 open');
   await open(page);
   await expect(page.locator('.task-title')).toHaveText('Initial task');
   await expect(page.locator('#cmd')).toHaveText('npx github:serg1210/swarm connect --runner claude');
-  await expect(filled(page)).toHaveText(['Copy command']);
+  await expect(filled(page)).toHaveText([start(isMobile)]);
   await expect(filled(page)).toBeInViewport({ ratio: 1 });
-  await page.locator('[data-runner="codex"]').click();
+  await page.locator('#runner [data-runner=\"codex\"]').click();
   await expect(page.locator('#cmd')).toHaveText('npx github:serg1210/swarm connect --runner codex');
   await expect(page.locator('.task-title')).toHaveText('Initial task');
   await expect(page).toHaveURL(/[?&]runner=codex/);
@@ -132,9 +137,9 @@ test('a missing deep link never silently substitutes an available task', async (
 test('a connected computer starts the task chosen on the page and stays paired', async ({ page, board }) => {
   await board.open('?runner=codex#device=53001.' + 'b'.repeat(64));
   expect(new URL(page.url()).hash).toBe('');
-  await expect(page.locator('#list-note')).toContainText('Your computer is connected');
+  await expect(page.locator('#list-note')).toContainText('Codex is connected');
   await open(page);
-  await expect(page.locator('[data-runner="codex"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#runner [data-runner=\"codex\"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#project-panel [data-task="' + second + '"]').click();
   await expect(page.locator('.task-title')).toHaveText('Observability');
   await expect(filled(page)).toHaveText(['Agree and start this task']);
@@ -169,19 +174,20 @@ test('a task pairing survives another tab and a reload', async ({ page, board })
   expect(board.launches).toEqual([]);
 });
 
-test('a pairing for one task never starts another', async ({ page, board }) => {
+test('a pairing for one task never starts another', async ({ page, board, isMobile }) => {
   await board.open('?task=core%2Ffirst&projectKey=serg1210%2Fswarm%23core&runner=claude#pair=53001.' + 'b'.repeat(64));
   await expect(page.locator('#work')).toBeEnabled();
   await page.locator('#project-panel [data-task="' + second + '"]').click();
   await expect(page.locator('.task-title')).toHaveText('Observability');
   await expect(page.locator('#work')).toHaveCount(0);
+  await showCommand(page, isMobile);
   await expect(page.locator('#cmd')).toBeVisible();
   // Another agent is not the one that connected either.
   await page.goBack();
   await expect(page.locator('#work')).toBeEnabled();
-  await page.locator('[data-runner="codex"]').click();
+  await page.locator('#runner [data-runner=\"codex\"]').click();
   await expect(page.locator('#work')).toHaveCount(0);
-  await page.locator('[data-runner="claude"]').click();
+  await page.locator('#runner [data-runner=\"claude\"]').click();
   await page.locator('#work').click();
   await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
   expect(board.launches).toEqual([{ repo, ref: 'core/first', runner: 'claude' }]);
@@ -265,7 +271,7 @@ test('@vendor task popover survives scroll and resize, then returns focus', asyn
   await expect(square).toBeFocused();
 });
 
-test('copying the command or the task link starts nothing', async ({ page, board }) => {
+test('copying the command or the task link starts nothing', async ({ page, board, isMobile }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: {
       writeText: async text => { window.lastCopy = text; },
@@ -273,11 +279,13 @@ test('copying the command or the task link starts nothing', async ({ page, board
   });
   await board.open('?task=' + second);
   await expect(page.locator('.task-title')).toHaveText('Observability');
+  await showCommand(page, isMobile);
   await page.locator('[data-copy="cmd"]').click();
   await expect(page.locator('[data-copy="cmd"]')).toHaveText('Copied');
   expect(await page.evaluate(() => window.lastCopy)).toBe('npx github:serg1210/swarm connect --runner claude');
   expect(await page.evaluate(() => localStorage.getItem('serg1210/swarm/chosen-task/v1'))).toContain(second);
-  await page.locator('[data-copy="desktop-link"]').click();
+  if (!isMobile) await page.getByText('Other ways to start').click();
+  await page.locator('[data-copy="desktop-link"]').first().click();
   await expect.poll(() => page.evaluate(() => window.lastCopy)).toContain('?task=' + second);
   expect(board.launches).toEqual([]);
 });
@@ -336,7 +344,7 @@ base('Claude project board follows the current run and explores tasks inline', a
 });
 
 for (const size of [62, 1200]) {
-  test('horizontal progress and exact task inspection at ' + size + ' tasks', async ({ page, board }) => {
+  test('the task map fits and reaches each task at ' + size + ' tasks', async ({ page, board }) => {
     const data = snapshot();
     data.projects[0].tasks = Array.from({ length: size }, (_, i) => ({
       ref: 'core/item-' + i, title: 'Item ' + i, state: i % 2 ? 'done' : 'open', size: 'S',
@@ -345,9 +353,9 @@ for (const size of [62, 1200]) {
     await expect(row(page).locator('.cap')).toContainText(size / 2 + ' of ' + size + ' done');
     expect(await fits(page)).toBe(true);
     await open(page);
-    const strip = page.locator('#project-page .bar-sq');
+    const strip = page.locator('#project-page .map');
     await expect(page.locator('.count > span').first()).toHaveText(size / 2 + ' of ' + size + ' tasks done');
-    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= 44)).toBe(true);
+    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= el.offsetWidth)).toBe(true);
     expect(await fits(page)).toBe(true);
     const target = strip.locator('input');
     await expect(target).toHaveAttribute('max', String(size - 1));
@@ -361,8 +369,16 @@ for (const size of [62, 1200]) {
     await page.keyboard.press('End');
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('#piece-title')).toHaveText('Item ' + (size - 2));
+    // Up and down move one line. A press picks the square under the pointer.
+    await page.keyboard.press('ArrowUp');
+    const cols = await strip.evaluate(el => Number(getComputedStyle(el).getPropertyValue('--cols')));
+    await expect(page.locator('#piece-title')).toHaveText('Item ' + (size - 2 - cols));
+    await page.keyboard.press('Escape');
+    const at = size - 2, box = await strip.locator('.sq').nth(at).boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('#piece-title')).toHaveText('Item ' + at);
     await page.locator('#task-tip [data-task]').click();
-    await expect(page.locator('.task-title')).toHaveText('Item ' + (size - 2));
+    await expect(page.locator('.task-title')).toHaveText('Item ' + at);
     // A long list starts short.
     await expect(page.locator('#project-panel .task')).toHaveCount(8);
     await page.locator('#show-more').click();
@@ -415,8 +431,8 @@ test('task states stay distinct, link to their pull request and survive a reload
     { ref: 'core/built', title: 'Built', state: 'done' });
   data.activity.pulls.rows.push({ number: 41, created_at: when, user: { login: 'dev' }, state: 'open', head: { ref: 'swarm/core/first/1234abcd' } });
   await board.open('', false, data);
-  await expect(count(page, 'o')).toHaveText('1');
-  await expect(count(page, 'r')).toHaveText('1');
+  await expect(count(page, 'o')).toHaveText('1 open');
+  await expect(count(page, 'r')).toHaveText('1 in review');
   await open(page);
   await expect(page.locator('.count > span').first()).toHaveText('2 of 4 tasks done');
   const items = page.locator('#project-panel .task');
@@ -436,19 +452,84 @@ test('task states stay distinct, link to their pull request and survive a reload
 });
 
 // Everything below is reached from the first screen, at every size the suite runs.
-test('one click picks a small open task with its command ready', async ({ page, board }) => {
+test('one click on a connected computer starts the named task, and its status survives a reload', async ({ page, board }) => {
+  await board.open('?runner=codex#device=53001.' + 'b'.repeat(64));
+  await expect(page.locator('#agent')).toHaveValue('codex');
+  await expect(row(page).locator('.desc')).toHaveText(/^Next task: (Initial task|Observability)$/);
+  const title = (await row(page).locator('.desc').textContent()).replace('Next task: ', '');
+  await row(page).locator('[data-contribute]').click();
+  await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref: title === 'Initial task' ? 'core/first' : second, runner: 'codex' }]);
+  await page.reload();
+  await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
+  await page.locator('#nav-projects').click();
+  await expect(page.locator('#runs li')).toHaveCount(1);
+  await expect(page.locator('#runs')).toContainText(title);
+  // The task just sent is not offered again.
+  await expect(row(page).locator('[data-contribute]')).toHaveAttribute('data-contribute', title === 'Initial task' ? second : 'core/first');
+  await page.locator('#runs a').click();
+  await expect(page.locator('.task-title')).toHaveText(title);
+  expect(await fits(page)).toBe(true);
+  expect(board.launches).toHaveLength(1);
+});
+
+test('one click copies the connect command or the plugin command', async ({ page, board, context, isMobile }) => {
+  test.skip(isMobile, 'A phone has no terminal to paste into.');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   await board.open();
-  await expect(filled(page)).toHaveText(['Pick a task for me']);
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await page.locator('#agent').selectOption('codex');
+  await page.locator('#pick-task').click();
+  await expect(page.locator('#join-status')).toHaveText('Command copied. Paste it in your terminal.');
+  expect(await copied()).toBe('npx github:serg1210/swarm connect --runner codex');
+  // Another agent needs another command, so the page no longer says it was copied.
+  await page.locator('#runner [data-runner="claude"]').click();
+  await expect(page.locator('#join-status')).toBeHidden();
+  await page.locator('#runner [data-runner="codex"]').click();
+  await page.locator('#nav-projects').click();
+  await page.locator('#install-plugin').click();
+  await expect(page.locator('[data-copy="c-main"]')).toHaveText('Copied');
+  // The command follows the chosen agent.
+  expect(await copied()).toBe('npm install -g github:serg1210/swarm && codex mcp add swarm -- swarm mcp');
+  await expect(page.locator('#start .ways dt:visible')).toHaveCount(0);
+  await page.locator('#setup-agent [data-runner="claude"]').click();
+  await expect(page.locator('#c-main')).toHaveText('claude plugin install swarm --marketplace serg1210/swarm');
+  await expect(page.locator('#start h1')).toHaveText('Install Swarm for Claude Code');
+  expect(board.launches).toEqual([]);
+});
+
+test('one click picks a small open task with its command ready', async ({ page, board, isMobile }) => {
+  await board.open();
+  await expect(filled(page)).toHaveText(['Contribute']);
   await expect(filled(page)).toBeInViewport({ ratio: 1 });
   await expect(page.locator('.actions a[href="?view=setup"]')).toBeInViewport({ ratio: 1 });
   await filled(page).click();
   await expect(page.locator('.task-title')).toHaveText(/Initial task|Observability/);
-  await expect(filled(page)).toHaveText(['Copy command']);
+  await expect(filled(page)).toHaveText([isMobile ? start(true) : 'Copied']);
   await expect(page).toHaveURL(/[?&]task=core\//);
   await page.goto(origin + '/swarm/');
+  await expect(page.locator('#nav-add')).toBeInViewport({ ratio: 1 });
   await page.locator('.actions a[href="?view=setup"]').click();
   await expect(page.locator('#start h1')).toBeVisible();
-  await expect(filled(page)).toHaveText(['Copy command']);
+  await expect(filled(page)).toHaveText([isMobile ? start(true) : 'Copy command']);
+  expect(board.launches).toEqual([]);
+});
+
+test('a search and a project idea survive a reload', async ({ page, board }) => {
+  await board.open();
+  await page.locator('#project-search').fill('Observability');
+  await expect(page).toHaveURL(/[?&]q=Observability/);
+  await page.reload();
+  await expect(page.locator('#project-search')).toHaveValue('Observability');
+  await page.locator('#nav-add').click();
+  await page.locator('[data-from="idea"]').click();
+  await page.locator('#idea-name').fill('Little Wilds');
+  await page.locator('#idea-goal').fill('Build a cabin with a friend.');
+  await expect(page.locator('#idea-request')).toContainText('called Little Wilds. The first version should let people build a cabin with a friend. Build a small version');
+  await page.reload();
+  await expect(page.locator('#idea-form')).toBeVisible();
+  await expect(filled(page)).toHaveText(['Copy request']);
+  expect(await fits(page)).toBe(true);
   expect(board.launches).toEqual([]);
 });
 
@@ -458,8 +539,9 @@ test('projects sort and group from the page and keep it in the address', async (
   await board.open('', false, data);
   const names = page.locator('#project-rows .pname');
   await expect(names).toHaveText(['Sample tools', 'Communications']);
-  if (await page.locator('#sort-by').isVisible()) await page.locator('#sort-by').selectOption('name');
-  else await page.locator('[data-sort="name"]').click();
+  const menu = page.locator('#view-options summary');
+  await menu.click();
+  await page.locator('#sort-by').selectOption('name');
   await expect(page).toHaveURL(/[?&]sort=name/);
   await expect(names).toHaveText(['Communications', 'Sample tools']);
   await expect(page.locator('#project-rows .sq').first()).toHaveClass(/\bo\b/);
@@ -467,11 +549,12 @@ test('projects sort and group from the page and keep it in the address', async (
   await expect(page.locator('#project-rows .sq').first()).toHaveClass(/\bm\b/);
   await page.reload();
   await expect(names).toHaveText(['Communications', 'Sample tools']);
-  await expect(page.locator('#view-projects [data-group]:visible')).toHaveText('Show in task order');
+  await menu.click();
+  await expect(page.locator('#view-projects [data-group]:visible')).toHaveAttribute('aria-pressed', 'true');
   expect(await fits(page)).toBe(true);
 });
 
-test('a count opens those tasks, and a task can be highlighted in the strip', async ({ page, board }) => {
+test('a count opens those tasks, and a task can be highlighted in the map', async ({ page, board }) => {
   const data = snapshot();
   data.activity.pulls.rows.push({ number: 41, draft: true, created_at: new Date(Date.now() - 10000).toISOString(), user: { login: 'dev' }, state: 'open', head: { ref: 'swarm/core/first/1234abcd' } });
   await board.open('', false, data);
@@ -509,15 +592,17 @@ test('the overview explains the project and plays its trailer', async ({ page, b
   await expect(slide).toBeHidden();
 });
 
-test('a redrawn list keeps focus on a count, and phones keep the color key', async ({ page, board }) => {
+test('a redrawn list keeps focus on a count, and the menu closes on Escape', async ({ page, board }) => {
   await board.open();
   await count(page, 'o').focus();
   await page.evaluate(() => { document.activeElement.closest('tr').dataset.old = ''; });
   await page.locator('#sort-by').evaluate(el => { el.value = 'name'; el.dispatchEvent(new Event('change')); });
   await expect(page.locator('tr[data-old]')).toHaveCount(0);
   await expect(count(page, 'o')).toBeFocused();
-  expect(await page.locator('#rows .sw.r:visible').count()).toBeGreaterThan(0);
-  expect(await page.locator('#view-projects .info:visible').count()).toBeGreaterThan(0);
+  await page.locator('#view-options summary').click();
+  await expect(page.locator('#view-options .info')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#view-options .info')).toBeHidden();
   expect(await fits(page)).toBe(true);
 });
 

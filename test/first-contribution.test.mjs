@@ -23,7 +23,7 @@ test('the start block names the task, its goal, what one attempt does and what i
     assert.ok(html.includes('id="desktop-link">https://serg1210.github.io/swarm/' + taskLink(repo, ref).replaceAll('&', '&amp;') + '<'));
   }
   assert.match(projectLayers(project, { active: 'Versions' }), /Upload &lt;photos&gt;/);
-  assert.doesNotMatch(projectLayers({ ...project, availabilityKnown: false }, {}), /Fix upload<\/h2>|id="cmd"|id="work"/);
+  assert.doesNotMatch(projectLayers({ ...project, availabilityKnown: false }, {}), /Fix upload<\/h2>|--task|id="work"/);
 });
 
 test('delivered, running and submitted retain the selection and do not invite a duplicate run', () => {

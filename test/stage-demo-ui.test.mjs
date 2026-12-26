@@ -15,7 +15,7 @@ test('stages precede the escaped title in Versions, with the demo marked unverif
     const html = versions({ stage, demo });
     assert.ok(html.includes('<b>' + label + ' Level &lt;1&gt;</b>'));
     assert.match(html, /Unverified demo\. <a href="https:\/\/example.org\/demo\?a=1&amp;b=2" rel="noopener">Try it<\/a>/);
-    assert.match(html, /<span class="meta">(Next goal, )?2 of 2 tasks done<\/span>/);
+    assert.match(html, /<span class="meta">(Next version, )?2 of 2 tasks done<\/span>/);
     assert.doesNotMatch(html, /Shipped|is available| · /);
   }
 });

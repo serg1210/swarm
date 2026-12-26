@@ -104,7 +104,7 @@ try {
   assert.match(get('stream').innerHTML, /issuecomment-98765/);
   assert.match(get('stream').innerHTML,/tester<\/a> is working on Pace<span class="sub">Claimed, agent claude starting/);
   assert.match(get('stream').innerHTML,/step 1 of 5/);
-  assert.match(get('project-rows').innerHTML,/aria-label="1 open in Test">1</);
+  assert.match(get('project-rows').innerHTML,/aria-label="1 open in Test">1 open</);
   assert.equal(launches,0);
   assert.equal(location.hash,'');
   assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);
@@ -116,7 +116,7 @@ try {
   boardTest.render();
   assert.match(get('project-page').innerHTML,/<h2 class="task-title">Try<\/h2>.*Agree and start this task.*Your computer checks that the task is open before it starts/s);
   assert.doesNotMatch(get('project-page').innerHTML,/data-task=/);
-  assert.match(get('project-rows').innerHTML,/Checking tasks/);
+  assert.match(get('project-rows').innerHTML,/<span class="cap"><span>2 tasks</);
   const timer = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...args) => ms === 60100 ? undefined : timer(fn,ms,...args);
   await Promise.all([boardTest.work(),boardTest.work()]);
@@ -151,7 +151,7 @@ try {
   assert.match(get('repo-pulls').innerHTML, /GitHub has not confirmed the open pull requests/);
   assert.doesNotMatch(get('repo-pulls').innerHTML, /pull\/14[56]/);
   assert.match(get('stream').innerHTML, /Codex, testing/);
-  assert.match(get('project-rows').innerHTML, /Checking tasks/);
+  assert.match(get('project-rows').innerHTML, /<span class="cap"><span>2 tasks</);
   samples.pulls.failed = false;
   samples.comments.at -= 130000;
   render();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { firstCard } from '../site/first.mjs';
+import { firstCard, recommendation } from '../site/first.mjs';
 
 const fix = (ref, size = 'S', state = 'o') => ({ ref, title: 'Fix ' + ref, size, state });
 const board = tasks => [{ id: 'a', name: 'Library', tasks }];
@@ -62,4 +62,15 @@ test('the preview precedes impact and setup, and the install panel has no second
   assert.ok(first > 0 && first < html.indexOf('id="impact"'));
   const install = html.match(/<section[^>]+id="start"[\s\S]*?<\/section>/)[0];
   assert.doesNotMatch(install, /swarm first|c-first/);
+});
+
+test('Contribute picks from the next version while it has an open task', () => {
+  const task = (ref, size = 'S', state = 'o') => ({ ref, size, state, title: ref });
+  const p = { id: 'core', repo: 'serg1210/swarm', availabilityKnown: true, tasks: [task('core/later'), task('core/now', 'M'), task('core/soon', 'M'), task('core/taken', 'S', 'w')],
+    current: { tasks: [{ ref: 'core/now' }, { ref: 'core/soon' }, { ref: 'core/taken' }] } };
+  const picks = project => [0, 0.5, 0.99].map(draw => recommendation([project], draw).preview);
+  assert.deepEqual(picks(p), ['core/now', 'core/soon', 'core/soon']);
+  // With none open there, any open task will do.
+  assert.deepEqual(picks({ ...p, current: { tasks: [{ ref: 'core/taken' }] } }), ['core/later', 'core/later', 'core/later']);
+  assert.deepEqual(picks({ ...p, current: null }), ['core/later', 'core/later', 'core/later']);
 });

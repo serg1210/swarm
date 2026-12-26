@@ -117,7 +117,6 @@ test('stale PRs and missing claim data never offer the two tasks from the Pages 
     assert.equal(selectedTask(stale, tasks[0].ref), null);
     // The page keeps the connect command, which needs no task, and names no task from the snapshot.
     for (const checked of [false, true]) assert.doesNotMatch(projectPage(stale, { checked }), /id="work"|class="task-title">core|Copy link to this task/);
-    assert.doesNotMatch(projectPage(stale, {}), /id="cmd"/);
     assert.match(projectPage(stale, { checked: true }), /<h2 class="task-title">Connect your computer<\/h2>[\s\S]*id="cmd"/);
     assert.match(pieceTip(stale.tasks[0]), /Not confirmed/);
     assert.doesNotMatch(pieceTip(stale.tasks[0]), /Choose this task/);
