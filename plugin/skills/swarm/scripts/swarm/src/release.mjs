@@ -5,7 +5,8 @@ import { dayText, marginText } from '../site/promise.mjs';
 const HOUR = 3_600_000;
 const LAST_DATE = 8.64e15; // Maximum JS Date. A draft has no ship time to use as a cutoff.
 const count = n => `${n} task${n === 1 ? '' : 's'}`;
-const tokens = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n);
+// From 999,500 thousands would round to "1000k".
+const tokens = n => n >= 999_500 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n);
 const amount = n => Number.isFinite(n) && n >= 0 ? n : 0;
 const handle = value => String(value ?? '').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 39) || 'anon';
 // Imported titles can contain Markdown, newlines or GitHub mentions.

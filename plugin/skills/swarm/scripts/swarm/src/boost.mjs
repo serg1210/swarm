@@ -30,6 +30,20 @@ export function splitRun(leftUsd, attempts, perRunCap) {
   return { attempts: n, budgetUsd: Math.min(perRunCap, Math.floor(Math.round(leftUsd * 100) / n) / 100) };
 }
 
+/**
+ * How a wave shares what is left of a boost among up to `lanes` tasks running side by side: an
+ * equal share each in whole cents, at most what one run may spend, and fewer lanes when a share
+ * would be under BOOST_MIN_USD. The shares never add up to more than `leftUsd`, so a wave cannot
+ * spend more than the boost. With no limit, every lane gets what one run may spend.
+ */
+export function waveShares(leftUsd, lanes, { attempts = 2, perRunCap = 3 } = {}) {
+  const most = perRunCap * attempts;
+  if (leftUsd === Infinity) return { lanes, usd: most };
+  const cents = Math.floor(leftUsd * 100 + 1e-6);
+  const n = Math.max(1, Math.min(lanes, Math.floor(cents / Math.round(BOOST_MIN_USD * 100))));
+  return { lanes: n, usd: Math.min(most, Math.floor(cents / n) / 100) };
+}
+
 // Use the same measured costs as the ledger. Estimated token prices cannot fund a boost.
 export function medianUnitCost(project, receipts, now = new Date()) {
   const sizes = new Map(project.tasks.map((t) => [t.id, t.size]));

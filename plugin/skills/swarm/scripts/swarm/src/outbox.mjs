@@ -6,7 +6,7 @@
 // next run, before anything new is started. The volunteer is never asked to push it by hand.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, readJson, writeJson, ok, warn, removeTree } from './util.mjs';
+import { SWARM_HOME, SWARM_ROOT, SWARM_LANE, LANE_NAME, ensureDir, readJson, writeJson, ok, warn, removeTree } from './util.mjs';
 import { findTask, completedTasks } from './project.mjs';
 import { openRepo } from './open.mjs';
 import { record } from './worker.mjs';
@@ -15,7 +15,15 @@ import { git } from './verify.mjs';
 
 const MAX_AGE_MS = 7 * 24 * 3_600_000;
 const dir = () => path.join(SWARM_HOME, 'outbox');
-const fileOf = (id) => path.join(dir(), `${id}.json`);
+// Work a lane had to keep waits in that lane's own folder, and a lane may never run again. So the
+// run outside the lanes sees and submits what every lane kept; a lane only counts its own.
+function boxes() {
+  const lanes = path.join(SWARM_ROOT, 'lanes');
+  if (SWARM_LANE || !fs.existsSync(lanes)) return [dir()];
+  return [dir(), ...fs.readdirSync(lanes).filter((lane) => LANE_NAME.test(lane)).map((lane) => path.join(lanes, lane, 'outbox'))];
+}
+const kept = new WeakMap(); // entry -> the file it was read from
+const fileOf = (entry) => kept.get(entry) || path.join(dir(), `${entry.id}.json`);
 const firstLine = (err) => String(err?.message || err).trim().split('\n')[0].slice(0, 200);
 
 /** Keep a verified, signed change for a later submit. Returns the stored entry. */
@@ -38,21 +46,37 @@ export function hold({ repoSpec, taskRef, workDir, branch, claim, receipt, summa
     lastError: firstLine(error),
   };
   ensureDir(dir());
-  writeJson(fileOf(entry.id), entry);
+  writeJson(fileOf(entry), entry);
   return entry;
 }
 
+// A run stopped while writing an entry leaves a cut-off file. Skip it and leave it on disk, so one
+// damaged file does not hide the rest.
+function readEntry(file) {
+  try {
+    return readJson(file, null);
+  } catch {
+    return null;
+  }
+}
+
+/** Every readable entry that is waiting to be submitted. */
 export function held() {
-  if (!fs.existsSync(dir())) return [];
-  return fs
-    .readdirSync(dir())
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => readJson(path.join(dir(), f), null))
-    .filter(Boolean);
+  const entries = [];
+  for (const box of boxes()) {
+    if (!fs.existsSync(box)) continue;
+    for (const f of fs.readdirSync(box).filter((f) => f.endsWith('.json'))) {
+      const entry = readEntry(path.join(box, f));
+      if (!entry) continue;
+      kept.set(entry, path.join(box, f));
+      entries.push(entry);
+    }
+  }
+  return entries;
 }
 
 function drop(entry, { removeWork = true } = {}) {
-  fs.rmSync(fileOf(entry.id), { force: true });
+  fs.rmSync(fileOf(entry), { force: true });
   if (removeWork && entry.workDir) removeTree(entry.workDir);
 }
 
@@ -64,6 +88,9 @@ function drop(entry, { removeWork = true } = {}) {
  */
 export async function flushOutbox({ identity, now = Date.now() } = {}) {
   const out = { submitted: [], waiting: 0, dropped: 0 };
+  // One process at a time submits kept work: the run outside the lanes. Two lanes starting
+  // together would otherwise both send the same change.
+  if (SWARM_LANE) return { ...out, waiting: held().length };
   for (const entry of held()) {
     try {
       // An overlapping PR disappearing is not authorization to replay a claim.
@@ -116,7 +143,7 @@ export async function flushOutbox({ identity, now = Date.now() } = {}) {
         continue;
       }
       if (err?.code === 'SWARM_DIRECT_OVERLAP') entry.reconcile = true;
-      writeJson(fileOf(entry.id), { ...entry, tries: (entry.tries || 0) + 1, lastError: firstLine(err) });
+      writeJson(fileOf(entry), { ...entry, tries: (entry.tries || 0) + 1, lastError: firstLine(err) });
       warn(`Earlier work on ${entry.taskRef} is still waiting to be submitted: ${firstLine(err)}`);
       out.waiting++;
     }

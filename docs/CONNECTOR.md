@@ -57,6 +57,10 @@ Scope it to a project, milestone, feature or task. Choose exactly one boost opti
 - `boost_usd` sets a positive API-equivalent dollar budget up to $500.
 - `boost_unlimited: true` removes the dollar limit. The run stops on plan limits, an empty
   scope, two consecutive failures or manual cancellation.
+- `lanes` (2 to 6) with either of them works on that many tasks side by side instead of one
+  after another: one agent per task, on tasks that share no file. The amount is shared, so the
+  boost as a whole never spends more than it. A regular donation refuses `lanes`, and so does an
+  unattended call.
 
 ## Connector mode
 

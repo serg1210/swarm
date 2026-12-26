@@ -3,7 +3,7 @@ import { parked, noteFailure, PARK_REASON } from './retry-budget.mjs';
 // in the sandbox, sign a receipt, submit.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree } from './util.mjs';
+import { SWARM_HOME, SWARM_ROOT, SWARM_LANE, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree } from './util.mjs';
 import { completedTasks, protectedGlobs, verifySteps, receiptPath, projectContext, activeRules, waitsOn } from './project.mjs';
 import { payload, next } from './dispatch.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
@@ -14,6 +14,7 @@ import { buildReport } from './report.mjs';
 import { saveTail } from './history.mjs';
 import { plainLine } from './run-result.mjs';
 import { makeWorkDir } from './repo.mjs';
+import { holdTask, dropHold } from './lanes.mjs';
 import { requiredQuorum, reviewableLines, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
 import { ClaimLostError } from './board/claim-error.mjs';
@@ -93,6 +94,8 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
         : agentShell
           ? "- Use your shell only to read and edit files in the current directory. It has no network, and you must not use web search. Do not run the project's code or its tests, and do not commit: Swarm runs the checks and commits. Read the code carefully instead of guessing."
           : '- You cannot run commands. Read the code carefully instead of guessing.',
+    // A lane's session is found only with the lane named, and lanes share the machine's checks.
+    ...(mode === 'shell' && SWARM_LANE ? [`- This session belongs to lane ${SWARM_LANE}, one of several workers on this machine. Set SWARM_LANE=${SWARM_LANE} on every Swarm CLI command for it. Run task finish from outside ${workDir}, which a successful finish removes, and allow it ten minutes: lanes run their checks in turn.`] : []),
     `- ${verification}`,
     '- When you finish, an automated verifier runs these steps:',
     ...steps.map((s) => `    - ${s.name}: ${s.run}`),
@@ -153,12 +156,17 @@ export function buildPrompt({ project, task, feedback, hints, mode = 'cli', work
  * left on a task that is finished (on GitHub it lasts until the task's issue is closed). Unset: no cap.
  */
 export function atClaimQuota(project, claims, mirrorDir) {
+  return claimRoom(project, claims, mirrorDir) <= 0;
+}
+
+/** How many more unfinished claims this worker may hold in the project. Infinity when it sets no cap. */
+export function claimRoom(project, claims, mirrorDir) {
   const cap = Number(project?.limits?.claimsPerWorker);
-  if (!Number.isInteger(cap) || cap < 1) return false;
+  if (!Number.isInteger(cap) || cap < 1) return Infinity;
   const done = mirrorDir ? completedTasks(mirrorDir, project.id) : new Set();
   let held = 0;
   for (const task of project.tasks || []) if (!done.has(task.id)) held += (claims.get(task.ref) || []).filter((c) => c.mine && !c.submitted).length;
-  return held >= cap;
+  return Math.max(0, cap - held);
 }
 
 /**
@@ -216,14 +224,30 @@ export async function sealWork({ workDir, project, task, base, branch, diff, age
 }
 
 export function record(entry) {
-  ensureDir(SWARM_HOME);
-  fs.appendFileSync(path.join(SWARM_HOME, 'history.jsonl'), JSON.stringify({ ts: new Date().toISOString(), ...entry }) + '\n');
+  // One history for the worker, whichever lane did the work. Each entry is one short appended line.
+  ensureDir(SWARM_ROOT);
+  fs.appendFileSync(path.join(SWARM_ROOT, 'history.jsonl'), JSON.stringify({ ts: new Date().toISOString(), ...entry }) + '\n');
 }
 
 /**
  * Work on one task. Returns { status: 'submitted' | 'held' | 'failed' | 'lost-claim' | 'dry-run', ... }.
  */
-export async function workOn({ repo, mirror, board, identity, runner, project, task, opts }) {
+export async function workOn(job) {
+  if (job.opts.dryRun) return work(job);
+  // On this machine one worker holds a task, whatever the board says: see holdTask().
+  const held = await holdTask({ repo: job.repo.slug, task: job.task });
+  if (!held.ok) {
+    warn(`Not starting ${job.task.ref} here: ${held.reason}.`);
+    return { status: 'lost-claim', reason: held.reason };
+  }
+  try {
+    return await work(job);
+  } finally {
+    dropHold();
+  }
+}
+
+async function work({ repo, mirror, board, identity, runner, project, task, opts }) {
   const branch = board.branchFor(task);
   const workDir = await makeWorkDir(repo, mirror, { name: `${project.id}-${task.id}`, commit: mirror.base, branch });
   const keep = () => warn(`Work directory kept for inspection (removed after 7 days): ${workDir}`);

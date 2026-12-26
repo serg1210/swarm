@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SWARM_HOME, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
+import { SWARM_ROOT, SWARM_LANE, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
 import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
 import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
@@ -13,7 +14,11 @@ import { GitHubBoard } from './board/github.mjs';
 import { projectSnapshot, projectView } from './project-view.mjs';
 import { projectHtml } from './project-app.mjs';
 import { runResult, plainLine, sessionCounts, countOutcome } from './run-result.mjs';
-import { workOn, openTasks, atClaimQuota, record } from './worker.mjs';
+import { workOn, openTasks, atClaimQuota, claimRoom, record } from './worker.mjs';
+import { planLanes, unfinishedLanes, DEFAULT_LANES, MAX_LANES, MAX_WAITING } from './lanes.mjs';
+
+/** The lanes that still hold a session, each marked when its task is in another repository than `repo`. */
+const busyLanes = (repo) => unfinishedLanes().map((r) => ({ ...r, elsewhere: resolveRepo(r.repo).slug !== repo.slug }));
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
@@ -24,8 +29,8 @@ import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
 import { pairTask, pairDevice } from './connect.mjs';
 import { pilotPlan, pilotScore, renderPilot } from './pilot.mjs';
-import { pickTask, checkTier } from './pick.mjs';
-import { BOOST_MIN_USD, nextRunBudget, splitRun, boostTargets, medianUnitCost, parseBoostAmount } from './boost.mjs';
+import { pickTask, checkTier, fitsTier } from './pick.mjs';
+import { BOOST_MIN_USD, nextRunBudget, splitRun, waveShares, boostTargets, medianUnitCost, parseBoostAmount } from './boost.mjs';
 import { reviewSubmission, alreadyReviewed } from './review.mjs';
 import { mergeIfReady, needsNoReview, withdrawIfRejected } from './merge.mjs';
 import { recheck } from './recover.mjs';
@@ -45,13 +50,13 @@ import { promisesKept } from './promise.mjs';
 import { milestoneNotes } from './release.mjs';
 import { lintRepo, overlapWarnings, agentOverlapWarnings, lapsedRuleWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
-import { readHistory, summarizeHistory } from './history.mjs';
+import { readHistory, summarizeHistory, dayLine } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
 import { deliveredNotices } from './ship-notice.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
-import { previewAdoption, renderAdoption } from './adopt.mjs';
-import { adoptionKit, setupPull, openSetupPull } from './adopt-kit.mjs';
+import { previewAdoption, renderAdoption, repository } from './adopt.mjs';
+import { adoptionKit, setupPull, openSetupPull, requireChecks } from './adopt-kit.mjs';
 import { roadmap, milestoneLine, versionFocus } from './milestones.mjs';
 import { backtest, pullTimes, receiptHistory } from './forecast.mjs';
 import { hallOfFame } from './fame.mjs';
@@ -65,7 +70,7 @@ import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr', 'require-checks', 'today']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
@@ -85,13 +90,19 @@ ${c.bold('Volunteer')}
   swarm sponsor-work read|finish|abandon|patch --session <id>   finish requires --changes <json-file>
   swarm sponsor <owner/name> [--dry-run] [--json]  preview issues or save a signed local snapshot
   swarm tasks [--repo <repo>]                    list tasks and their state
+  swarm lanes [--width n] [--json]               plan a parallel run: open tasks that share no file, one per lane
+                                                 (${DEFAULT_LANES} by default, ${MAX_LANES} at most); claims and starts nothing
   swarm run [--task <project/task>] [--json] [options]    review waiting work (all of it if you maintain the repo), then do a task
-  swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project]
+  swarm boost --usd <n> | --unlimited [--task|--milestone|--feature|--project] [--lanes n]
                                                  spend $${BOOST_MIN_USD.toFixed(2)} to $500 now, on top of leftovers.
                                                  Small amounts allow fewer attempts.
                                                  --unlimited runs until your plan stops it
+                                                 --lanes n works on up to n tasks side by side (${MAX_LANES} at most),
+                                                 on tasks that share no file, all under the one amount
+                                                 --json prints one result on stdout, and the log on stderr
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
+  swarm history --today                          one line: what your runs did in the last 24 hours, or what blocked them
   swarm forecast --backtest [--project <id>] [--json]   check past milestone estimates against receipts
   swarm project [--repo owner/name] [--project id] [--task project/task] [--html file]   explore project progress
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
@@ -107,13 +118,18 @@ ${c.bold('For an agent that does the task itself')} (cloud sessions, any host wi
   swarm presence start|watch [--agent ${agentNames.join('|')}|other]      publicly check in on serg1210/swarm#120
   swarm presence pulse|stop --session <number>                 refresh or end your check-in
   swarm task abandon --session <id> [--reason <text>]          give the task back
+  SWARM_LANE=<lane> swarm task begin --task <project/task>     one of several workers side by side: each lane from
+                                                 swarm lanes keeps its own session and clone, and only writes.
+                                                 A lane is given its task, and takes none that shares a file
+                                                 with another lane's
 
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
   swarm adopt <owner/name|https://github.com/owner/name> [--json]
                                                  preview issues and checks before setting up a public project
   swarm adopt <repo> --open-pr                   open a draft setup pull request in your repository:
-                                                 the project file, draft tasks from those issues and a checklist
+                                                 the project file, the pinned checks, draft tasks and a checklist
+  swarm adopt <repo> --require-checks            after merging it: require verify and swarm-review on the default branch
   swarm adopt <repo> --plan FILE --json          print proposed setup files and a PR checklist
   swarm readiness --project <id> [--reviewers <count>] [--json]   check a local project before listing
   swarm pilot [--repo <repo>] [--project <id>] [--json]   prepare up to five distinct task previews
@@ -173,8 +189,8 @@ export function parseArgs(argv) {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s);
-    if (out._[0] === 'adopt' && (key in out || (key === 'json' && inline !== undefined))) {
-      throw new Error('Specify each adopt option once and use --json without a value.');
+    if (out._[0] === 'adopt' && (key in out || (['json', 'open-pr', 'require-checks'].includes(key) && inline !== undefined))) {
+      throw new Error('Specify each adopt option once and use --json, --open-pr and --require-checks without a value.');
     }
     if (out._[0] === 'import-issue' && key === 'save-draft') {
       if (inline !== undefined || Object.hasOwn(out, key)) throw new Error('Use --save-draft once without a value.');
@@ -187,9 +203,11 @@ export function parseArgs(argv) {
     if (key === 'unlimited' && inline !== undefined && inline !== 'true') {
       boostError = 'Use --unlimited or --unlimited=true for a boost with no dollar limit.';
     }
-    if (['usd', 'unlimited', 'budget-usd', 'attempts'].includes(key) && Object.hasOwn(out, key)) {
+    if (['usd', 'unlimited', 'budget-usd', 'attempts', 'lanes'].includes(key) && Object.hasOwn(out, key)) {
       boostError = `Specify --${key} only once.`;
     }
+    // Two widths are two plans: the last one given must not win without a word.
+    if (key === 'width' && Object.hasOwn(out, key)) throw new Error('Specify --width only once.');
     if (BOOLEANS.has(key)) out[key] = true;
     else if (inline !== undefined) out[key] = inline;
     else if (i + 1 < argv.length) out[key] = argv[++i];
@@ -212,7 +230,8 @@ export async function defaultHandle() {
   return /^[A-Za-z0-9-]{1,39}$/.test(login) ? login : 'anon';
 }
 
-const configFile = () => path.join(SWARM_HOME, 'config.json');
+// The chosen projects and settings are the worker's, whichever lane reads them.
+const configFile = () => path.join(SWARM_ROOT, 'config.json');
 export const loadConfig = () => readJson(configFile(), {});
 export const saveConfig = (config) => writeJson(configFile(), config);
 
@@ -260,6 +279,77 @@ async function runOptions(args, config, project, task) {
     timeoutMinutes: Number(args['timeout-minutes'] ?? 30),
     dryRun: Boolean(args['dry-run']),
   };
+}
+
+/**
+ * While `work` runs, a signal that stops this process stops the lanes it started too: a lane left
+ * running would go on spending after the boost was told to stop.
+ */
+async function stoppingWith(work) {
+  const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+  let stopping = false;
+  const stop = (signal) => {
+    if (stopping) return;
+    stopping = true;
+    // This process ends after its lanes have: one that outlived it would still hold its turn at
+    // the checks, and nobody would be left to collect it.
+    const leave = () => process.exit(signals[signal]);
+    const ended = () => lanesAtWork.size || leave();
+    for (const child of lanesAtWork) {
+      child.once('close', ended);
+      stopLane(child, signal);
+    }
+    setTimeout(() => lanesAtWork.forEach((child) => stopLane(child, 'SIGKILL')), 5000);
+    setTimeout(leave, 7000);
+    ended();
+  };
+  for (const signal of Object.keys(signals)) process.on(signal, stop);
+  try {
+    return await work();
+  } finally {
+    for (const signal of Object.keys(signals)) process.off(signal, stop);
+  }
+}
+
+/**
+ * One lane of a boost's wave: `swarm boost --task` as its own process, since a lane's clone and
+ * session directory are fixed when a process starts. Its log lines are shown under the lane's
+ * name as they come. Resolves to the result it printed, or null when it ended without one.
+ */
+const lanesAtWork = new Set();
+// A lane leads its own process group, so stopping it stops its agent and its checks with it.
+const OWN_GROUP = process.platform !== 'win32';
+const stopLane = (child, signal) => {
+  try {
+    if (OWN_GROUP) process.kill(-child.pid, signal);
+    else child.kill(signal);
+  } catch { /* it has ended */ }
+};
+function boostLane({ lane, task }, pass) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [process.argv[1], 'boost', '--task', task, ...pass, '--json'], { env: { ...process.env, SWARM_LANE: lane }, stdio: ['ignore', 'pipe', 'pipe'], detached: OWN_GROUP });
+    lanesAtWork.add(child);
+    child.on('close', () => lanesAtWork.delete(child));
+    let out = '';
+    let rest = '';
+    const show = (line) => line.trim() && log(`${c.dim(lane)} ${line}`);
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => {
+      const lines = (rest + d).split('\n');
+      rest = lines.pop();
+      lines.forEach(show);
+    });
+    child.on('error', () => resolve(null));
+    child.on('close', () => {
+      show(rest);
+      try {
+        const result = JSON.parse(out.trim().split('\n').pop());
+        resolve(result && typeof result === 'object' ? result : null);
+      } catch {
+        resolve(null);
+      }
+    });
+  });
 }
 
 /**
@@ -930,7 +1020,7 @@ const commands = {
     if (args.tier) config.tier = checkTier(args.tier);
     writeJson(configFile(), config);
     ok(`Worker ${c.bold(identity.id)} (${identity.handle})`);
-    log(c.dim(`  Key stored in ${path.join(SWARM_HOME, 'identity.json')}. It signs your receipts and never leaves this machine.`));
+    log(c.dim(`  Key stored in ${path.join(SWARM_ROOT, 'identity.json')}. It signs your receipts and never leaves this machine.`));
     log(`\nNext: ${c.bold('swarm doctor')}, then ${c.bold('swarm tasks')} and ${c.bold('swarm run')}.`);
   },
 
@@ -1103,9 +1193,18 @@ const commands = {
 
   async adopt(args) {
     const setup = args.plan !== undefined;
-    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan', 'open-pr'].includes(k)) ||
-        (setup && (!args.json || !args.plan || args.plan.startsWith('--') || args['open-pr']))) {
-      throw new Error('Use swarm adopt <repo> [--json], swarm adopt <repo> --open-pr or swarm adopt <repo> --plan FILE --json');
+    if (args._.length !== 1 || Object.keys(args).some(k => !['_', 'json', 'plan', 'open-pr', 'require-checks'].includes(k)) ||
+        (setup && (!args.json || !args.plan || args.plan.startsWith('--') || args['open-pr'])) || (args['require-checks'] && (setup || args['open-pr']))) {
+      throw new Error('Use swarm adopt <repo> [--json], swarm adopt <repo> --open-pr, swarm adopt <repo> --require-checks or swarm adopt <repo> --plan FILE --json');
+    }
+    if (args['require-checks']) {
+      process.env.GH_HOST = 'github.com';
+      const repo = repository(args._[0]);
+      const done = await requireChecks(repo, (...call) => new GitHubBoard({ repo }).api(...call));
+      if (args.json) return log(JSON.stringify(done, null, 2));
+      ok(done.created ? 'verify and swarm-review are now required on the default branch of ' + repo + '.' : 'The rule is already there: nothing changed.');
+      if (!done.mergeCommits) warn('Merge commits are off for this repository. Swarm merges with one: allow them in the repository settings.');
+      return;
     }
     let plan;
     if (setup) {
@@ -1119,11 +1218,15 @@ const commands = {
     if (args['open-pr']) {
       process.env.GH_HOST = 'github.com'; // the preview read github.com: the writes below go nowhere else
       const api = (...call) => new GitHubBoard({ repo: preview.repo }).api(...call);
-      const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha);
+      // A personal repository set up by its owner: their own approval has to be able to pass the gate.
+      const owner = (await api('GET', 'repos/' + preview.repo)).owner;
+      const solo = owner?.type === 'User' && owner.id === (await api('GET', 'user')).id;
+      const kit = setupPull(preview, (await api('GET', 'repos/' + PKG.swarm.defaultRepo + '/commits/main')).sha, { solo });
       const url = await openSetupPull(kit, api);
-      if (args.json) return log(JSON.stringify({ url, files: Object.keys(kit.files) }, null, 2));
+      const added = Object.keys(kit.committed ? { ...kit.files, ...kit.workflows } : kit.files);
+      if (args.json) return log(JSON.stringify({ url, files: added, solo }, null, 2));
       ok('Draft setup pull request opened: ' + url);
-      return log('It adds ' + Object.keys(kit.files).length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
+      return log('It adds ' + added.length + ' files and offers nothing to volunteers yet. Follow its checklist to publish your first task.');
     }
     log(args.json ? JSON.stringify(preview, null, 2) : renderAdoption(preview));
   },
@@ -1239,6 +1342,52 @@ const commands = {
     else log();
   },
 
+  /**
+   * Plan a parallel run: open tasks that cannot change the same file, one per lane. It claims
+   * nothing and starts nothing. Each lane is then one `task begin` with SWARM_LANE set, or one lane
+   * of a boost.
+   */
+  async lanes(args) {
+    if (args.width !== undefined && !(/^[1-9]\d*$/.test(String(args.width)) && Number(args.width) <= MAX_LANES)) throw new RangeError(`--width must be a whole number, ${MAX_LANES} at most.`);
+    const config = loadConfig();
+    const tier = checkTier(args.tier ?? config.tier);
+    let plan = null;
+    for (const target of targets(args, config)) {
+      const { mirror, board, repo } = await context(args, { repoSpec: target.repo });
+      const base = { repo: repo.github || repo.url, project: target.project || null };
+      // Nobody's quota goes into tasks whose results could not be submitted from here.
+      const access = await board.access();
+      if (!access.ok) {
+        plan ??= { ...base, lanes: [], later: [], width: 0, waiting: 0, blocked: true, reason: `Cannot submit from here: ${access.reason}. Start no lane.` };
+        continue;
+      }
+      const claims = await board.claims(mirror.projects);
+      const rows = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, unpublished: board.unpublished, rejected: board.rejected });
+      const waiting = (await board.submissions()).filter((sub) => !target.project || sub.taskRef.split('/')[0] === target.project).length;
+      const focus = versionFocus(mirror.projects, rows);
+      const next = { ...base, ...planLanes(rows.filter((r) => r.state === 'open' && fitsTier(r, tier)), {
+        width: args.width,
+        waiting,
+        // A lane that still holds a session resumes it, whatever task or repository it is given: it
+        // is named first in every plan, so no plan hands its name to another task.
+        resuming: busyLanes(repo),
+        inFlight: rows.filter((r) => r.state === 'claimed'),
+        room: (row) => claimRoom(row.project, claims, mirror.dir),
+        draw: (pool) => pickTask(pool, { siblings: rows, focus, tier }),
+      }) };
+      const starts = next.lanes.some((l) => !l.resume);
+      if (!plan || plan.blocked || starts) plan = next;
+      if (starts) break;
+    }
+    plan.limits = { lanes: MAX_LANES, default: DEFAULT_LANES, waiting: MAX_WAITING };
+    if (args.json) return log(JSON.stringify(plan, null, 2));
+    log(`\n${c.bold(plan.repo)}${plan.project ? c.dim(` (${plan.project})`) : ''}  ${plan.waiting} in review`);
+    for (const l of plan.lanes) log(`  ${c.green(l.lane.padEnd(4))} ${l.task.padEnd(34)} ${l.resume ? c.yellow(`unfinished session ${l.session}: finish or abandon it first`) : `${c.dim(`[${l.size}]`)} ${l.title}`}`);
+    for (const l of plan.later) log(c.dim(`  later ${l.task.padEnd(33)} ${l.reason}`));
+    if (plan.reason) warn(plan.reason);
+    else log(c.dim(`\nStart each lane with SWARM_LANE=<lane> and its task: swarm task begin --task <project/task>. With an amount, swarm boost --lanes <n> starts the lanes itself.`));
+  },
+
   async run(args) {
     const ctx = await context(args);
     // A signed-out agent starts nothing. That is this run's result, not a crash: a scheduled run
@@ -1301,9 +1450,9 @@ const commands = {
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
-      // A maintainer's run first clears what is waiting: every open submission is reviewed and
-      // merged or closed, and pull requests that are not submissions (a release) are named.
       if (!args['dry-run'] && (await here.board.canPush?.())) {
+        // A maintainer's run first clears what is waiting: every open submission is reviewed and
+        // merged or closed, and pull requests that are not submissions (a release) are named.
         step(`You maintain ${here.repo.github || here.repo.url}: clearing waiting submissions first`);
         // `--force` on a run skips the quota check; it must never force a merge.
         const done = await maintainPass(here, runner, { ...args, force: false }, { projectId: target.project });
@@ -1417,6 +1566,10 @@ const commands = {
     const { unlimited, totalUsd } = parseBoostAmount({ usd: args.usd, unlimited: args.unlimited });
     const attempts = Number(args.attempts ?? 2);
     if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('--attempts must be a positive integer.');
+    // --lanes n: up to n tasks side by side. One named task has nothing beside it, so it runs alone.
+    const width = args.lanes === undefined ? 1 : /^[1-9]\d*$/.test(String(args.lanes)) ? Number(args.lanes) : NaN;
+    if (!(width <= MAX_LANES)) throw new RangeError(`--lanes must be a whole number from 1 to ${MAX_LANES}.`);
+    if (SWARM_LANE && width > 1) throw new RangeError('A lane holds one task. Use --lanes without SWARM_LANE.');
     const explicitCap = args['budget-usd'] === undefined ? undefined : checkBoostBudget(Number(args['budget-usd']));
     // One repository per boost: the one named, else the first chosen project.
     const config = loadConfig();
@@ -1441,15 +1594,24 @@ const commands = {
       ? `Boost: no limit on ${scope}. This spends your plan quota now, until your plan stops it.`
       : `Boost: up to ${fmtUsd(totalUsd)} on ${scope}. This spends your plan quota now, beyond leftovers.`);
 
+    const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
+    const tasks = []; // what each run came to
+    let stop = null; // what ended the boost early: 'blocked', 'plan', 'setup' or 'failures'
+    // With --json this is the command's whole output: a wave reads it from each of its lanes.
+    const result = () => ({ spentUsd: Math.round(total.spent * 1e4) / 1e4, submitted: total.submitted, runs: total.runs, stop, tasks });
     if (!args['dry-run']) {
       const access = await here.board.access({ prepare: true });
-      if (!access.ok) return warn(`Cannot submit from here: ${access.reason}. Nothing was spent.`);
+      if (!access.ok) {
+        warn(`Cannot submit from here: ${access.reason}. Nothing was spent.`);
+        stop = 'blocked';
+        return result();
+      }
     }
     // A boost promises a dollar amount, so every run must report what it cost.
     if (!['claude', 'mock'].includes(runner.name)) throw new Error(`A boost needs a runner that reports what each run costs. ${runner.name} cost is not measured by the plan, so boosts are Claude-only: use --runner claude.`);
-    showShipped(here, target, args);
-    const total = { spent: 0, submitted: 0, runs: 0, failedInARow: 0 };
+    if (!SWARM_LANE) showShipped(here, target, args);
     const tried = new Set(); // a task is tried once per boost: a second try would fail the same way
+    let saidWhy = null; // the last reason given for working on one task when several were asked for
     // A window at 100% stops a boost with no limit before the plan has to refuse a run.
     const usedUp = (rl) => [rl?.fiveHour, rl?.weekly].some((w) => typeof w?.utilization === 'number' && w.utilization >= 1);
     const planStopped = (rl) => rl?.status === 'rejected' || (unlimited && usedUp(rl));
@@ -1466,11 +1628,14 @@ const commands = {
         break;
       }
       const split = unlimited ? { attempts, budgetUsd: perRunCap } : splitRun(left, attempts, perRunCap);
-      if (split.attempts < attempts) log(`${fmtUsd(left)} left: ${split.attempts} attempt(s) instead of ${attempts}, since each needs at least ${fmtUsd(BOOST_MIN_USD)}.`);
-      if (runner.name !== 'mock') {
+      const fewer = () => split.attempts < attempts && log(`${fmtUsd(left)} left: ${split.attempts} attempt(s) instead of ${attempts}, since each needs at least ${fmtUsd(BOOST_MIN_USD)}.`);
+      if (width === 1) fewer();
+      // A lane's boost was started by one that has just asked the plan.
+      if (runner.name !== 'mock' && !SWARM_LANE) {
         const rl = await runner.probeQuota().catch(() => null);
         if (planStopped(rl)) {
           warn(rl.status === 'rejected' ? 'Stopping: your plan is rate limited right now. The rest of the boost is not spent.' : 'Stopping: a window of your plan is used up.');
+          stop = 'plan';
           break;
         }
       }
@@ -1482,7 +1647,71 @@ const commands = {
         break;
       }
       const tier = args.task ? null : checkTier(args.tier ?? here.config.tier);
-      const pick = pickTask(candidates, { siblings: rows, focus: versionFocus(here.mirror.projects, rows), tier });
+      const draw = (pool) => pickTask(pool, { siblings: rows, focus: versionFocus(here.mirror.projects, rows), tier });
+
+      if (width > 1 && !args.task) {
+        // Side by side: each lane is a boost on one task with its share of what is left, so the
+        // wave as a whole cannot spend more than the boost.
+        const waiting = (await here.board.submissions()).filter((sub) => !target.project || sub.taskRef.split('/')[0] === target.project).length;
+        const plan = planLanes(candidates.filter((r) => fitsTier(r, tier)), {
+          width, waiting, draw, resuming: busyLanes(here.repo),
+          inFlight: rows.filter((r) => r.state === 'claimed'),
+          room: (row) => claimRoom(row.project, claims, here.mirror.dir),
+        });
+        const fresh = plan.lanes.filter((l) => !l.resume);
+        const leftAll = nextRunBudget(totalUsd, total.spent, { perRunCap: Infinity });
+        const share = waveShares(leftAll, Math.min(fresh.length, unlimited ? MAX_LANES : 20 - total.runs), { attempts, perRunCap });
+        if (share.lanes >= 2) {
+          const wave = fresh.slice(0, share.lanes);
+          log(`\nSide by side: ${wave.map((l) => `${l.lane} ${l.task}`).join(', ')}${unlimited ? '' : ` (up to ${fmtUsd(share.usd)} each)`}`);
+          const pass = [
+            ...(unlimited ? ['--unlimited'] : ['--usd', share.usd.toFixed(2)]),
+            '--repo', target.repo, '--runner', runner.name, '--attempts', String(attempts), '--budget-usd', String(perRunCap),
+            ...['model', 'effort', 'timeout-minutes', 'sandbox'].flatMap((k) => (args[k] === undefined ? [] : [`--${k}`, String(args[k])])),
+            ...['dry-run', 'unsafe-no-sandbox'].filter((k) => args[k]).map((k) => `--${k}`),
+          ];
+          const results = await stoppingWith(() => Promise.all(wave.map((l) => boostLane(l, pass))));
+          let through = false;
+          for (const [i, r] of results.entries()) {
+            const { lane, task } = wave[i];
+            total.runs++;
+            tried.add(task);
+            if (!r) {
+              // A lane that died cannot say what it spent. It could not spend more than its share.
+              total.spent += share.usd;
+              warn(`Lane ${lane} ended without a result. Its whole share (${fmtUsd(share.usd)}) is counted as spent.`);
+              tasks.push({ task, lane, status: 'interrupted' });
+              continue;
+            }
+            const ran = r.tasks?.[0];
+            total.spent += Number(r.spentUsd) || 0;
+            total.submitted += Number(r.submitted) || 0;
+            tasks.push({ task, lane, status: ran?.status || 'none', ...(ran?.where ? { where: ran.where } : {}) });
+            if (['submitted', 'dry-run', 'held'].includes(ran?.status)) through = true;
+            if (r.stop === 'plan' || r.stop === 'setup') stop ??= r.stop;
+          }
+          if (stop) {
+            warn(stop === 'plan' ? 'Stopping: your plan stopped a lane. The rest of the boost is not spent.' : 'Stopping: the agent did not start on this machine. The rest of the boost is not spent.');
+            break;
+          }
+          total.failedInARow = through ? 0 : total.failedInARow + results.length;
+          if (total.failedInARow >= 2) {
+            warn('Stopping: a whole wave did not get through. The rest of the boost is not spent.');
+            stop = 'failures';
+            break;
+          }
+          continue;
+        }
+        const [kind, why] = MAX_WAITING - waiting < 2 ? ['queue', `${waiting} submissions already wait for review, so more at once would ship nothing sooner`]
+          : fresh.length < 2 ? ['files', 'no two open tasks here can run side by side right now']
+          : unlimited || 20 - total.runs < 2 ? [null, null]
+          : ['amount', `${fmtUsd(leftAll)} is left, and each task side by side needs at least ${fmtUsd(BOOST_MIN_USD)}`];
+        if (kind && kind !== saidWhy) step(`One task at a time: ${why}`);
+        saidWhy = kind;
+        fewer();
+      }
+
+      const pick = draw(candidates);
       if (!pick) {
         warn(`Nothing open in this scope fits tier ${tier}.`);
         break;
@@ -1492,20 +1721,24 @@ const commands = {
       const res = await workOn({ ...here, runner, project: pick.project, task: pick.task, opts });
       total.runs++;
       total.spent += res.usage?.costUsd || 0;
+      tasks.push({ task: pick.task.ref, status: res.status, ...(res.submission?.where ? { where: res.submission.where } : {}) });
       if (res.status === 'submitted' || res.status === 'dry-run' || res.status === 'held') {
         if (res.status === 'submitted') total.submitted++;
         total.failedInARow = 0;
       } else total.failedInARow++;
       if (planStopped(res.rateLimit)) {
         warn(res.rateLimit.status === 'rejected' ? 'Stopping: your plan is rate limited right now. The rest of the boost is not spent.' : 'Stopping: a window of your plan is used up.');
+        stop = 'plan';
         break;
       }
       if (res.setupError) {
         warn(`Stopping: the agent did not start on this machine (${res.setupError}). The rest of the boost is not spent.`);
+        stop = 'setup';
         break;
       }
       if (total.failedInARow >= 2) {
         warn('Stopping: two runs in a row did not get through. The rest of the boost is not spent.');
+        stop = 'failures';
         break;
       }
       if (args.task) break;
@@ -1513,10 +1746,12 @@ const commands = {
     log(unlimited
       ? `\nBoost: ${fmtUsd(total.spent)} used, no limit, ${total.submitted} submitted.`
       : `\nBoost: ${fmtUsd(total.spent)} of ${fmtUsd(totalUsd)} used, ${total.submitted} submitted.`);
+    return result();
   },
 
   async history(args) {
-    const entries = readHistory(path.join(SWARM_HOME, 'history.jsonl'));
+    const entries = readHistory(path.join(SWARM_ROOT, 'history.jsonl'));
+    if (args.today) return log(dayLine(entries, { fixes: Object.fromEntries(agentNames.map((n) => [n, getRunner(n).loginCommand])) }));
     const summary = summarizeHistory(entries);
     if (args.json) return log(JSON.stringify(summary, null, 2));
     log(`${c.bold('Donated')}: ${summary.submitted} submitted, ${summary.failed} failed, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);
@@ -1937,7 +2172,20 @@ export async function main(argv) {
     process.exitCode = 2;
     return;
   }
-  if (name === 'run' && args.json) {
+  // A lane holds one writing worker. A name Swarm cannot use must stop here: falling back to the
+  // shared directory would put two workers in one checkout.
+  if (process.env.SWARM_LANE && name !== 'help') {
+    if (!SWARM_LANE) throw new Error('SWARM_LANE must be a short name of lowercase letters, digits and dashes, such as w1.');
+    // A leftover run asks once whether the plan has quota to spare, for one task. Lanes start
+    // together, so each would get the same answer and the reserve would be passed once per lane.
+    if (name === 'run') throw new Error('A leftover run does one task at a time: it checks your reserve once, for one task. Run it without SWARM_LANE. For several side by side, name an amount: `swarm boost --lanes <n>`.');
+    // A lane is given its task. Left to pick one, two lanes could take the same task, or two that
+    // change the same file. A boost starts its own lanes (--lanes), each a boost on one task.
+    if (name === 'boost' && typeof args.task !== 'string') throw new Error('In a lane a boost works on one task: add --task <project/task>. For several side by side, run `swarm boost --lanes <n>` without SWARM_LANE.');
+    if (name === 'task' && args._[0] === 'begin' && typeof args.task !== 'string') throw new Error('A lane is given its task: add --task <project/task>, as `swarm lanes` lists it.');
+    if (!['task', 'boost'].includes(name)) throw new Error(`A lane only writes: SWARM_LANE works with \`swarm task\`. Run \`swarm ${name}\` without it.`);
+  }
+  if ((name === 'run' || name === 'boost') && args.json) {
     const restore = setLogSink(line => process.stderr.write(line + '\n'));
     try {
       const result = await cmd(args);

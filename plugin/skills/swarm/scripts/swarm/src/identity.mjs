@@ -1,11 +1,12 @@
 // Worker identity: an ed25519 keypair generated locally. The private key never leaves
 // ~/.swarm. The public key fingerprint is the worker id that appears in receipts.
+// The key lives in SWARM_ROOT, not in a lane: workers running side by side are one worker.
 import { generateKeyPairSync, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, readJson, sha256, canonicalJson } from './util.mjs';
+import { SWARM_ROOT, ensureDir, readJson, sha256, canonicalJson } from './util.mjs';
 
-const keyFile = () => path.join(SWARM_HOME, 'identity.json');
+const keyFile = () => path.join(SWARM_ROOT, 'identity.json');
 
 export function fingerprint(publicKeyB64) {
   return sha256(Buffer.from(publicKeyB64, 'base64')).slice(0, 16);
@@ -35,8 +36,39 @@ export function loadIdentity() {
   if (env) return env;
   const file = keyFile();
   if (!fs.existsSync(file)) return null;
-  const id = readJson(file);
+  const id = readKey(file);
   return { ...id, id: fingerprint(id.publicKey) };
+}
+
+/**
+ * The key file. One that another process created this moment may not be filled yet, so a file
+ * that cannot be read is read again for as long as it is new. An old one fails at once, as before.
+ */
+function readKey(file) {
+  for (let i = 0; ; i++) {
+    try {
+      return readJson(file);
+    } catch (err) {
+      let age = Infinity;
+      try { age = Date.now() - fs.statSync(file).mtimeMs; } catch { /* gone: the error below says so */ }
+      if (i >= 100 || !(age < 5000)) throw err;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+}
+
+/** The key another process is writing right now: wait the moment it takes to land. */
+function firstKey() {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const id = loadIdentity();
+      if (id?.publicKey && id.privateKey) return id;
+    } catch {
+      // half written: look again
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  throw new Error(`Could not read the worker key in ${keyFile()}. Remove it if it is damaged, and run again.`);
 }
 
 export function createIdentity({ handle } = {}) {
@@ -49,8 +81,14 @@ export function createIdentity({ handle } = {}) {
     privateKey: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
     createdAt: new Date().toISOString(),
   };
-  ensureDir(SWARM_HOME);
-  fs.writeFileSync(keyFile(), JSON.stringify(record, null, 2) + '\n', { mode: 0o600 });
+  ensureDir(SWARM_ROOT);
+  try {
+    // Created, never replaced: two lanes starting at the same moment must end up with one key.
+    fs.writeFileSync(keyFile(), JSON.stringify(record, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    return firstKey();
+  }
   return { ...record, id: fingerprint(record.publicKey) };
 }
 

@@ -43,6 +43,33 @@ verification loop send their own heartbeats. A pulse never extends a claim.
 An exited shell cannot send updates by itself. GitHub outages can delay or
 drop progress. The website can only show reports it receives for tracked projects.
 
+### Several tasks at once
+
+One task at a time is the default. A host that a person asked to go faster may
+run several workers side by side on one machine, under these rules.
+
+- **One worker per task.** A worker does its whole task. Never put two agents on
+  one task or split one between a planner, a coder and a tester.
+- **No shared file.** `swarm lanes --json` plans a wave: open tasks that cannot
+  change the same file, and none that names a file that work not merged yet
+  also names. Start only what it lists. It claims nothing.
+- **A bounded wave.** Four lanes unless asked, six at most, and no new wave while
+  ten submissions already wait for review.
+- **One lane each.** Every worker sets `SWARM_LANE` to its lane name on
+  `swarm task` and is given its task with `--task`. A lane has its own session
+  and clone and signs as the same worker. Lanes reach the remote and run their
+  checks in turn. Swarm refuses a lane a task that another worker on the machine
+  holds, or one that could change a file another lane's task could change.
+- **Not on leftover quota.** A leftover run checks the reserve once, for one
+  task, so it runs one at a time and never in a lane. Several at once is a boost
+  with an amount, or a number of tasks a person named to the session that does
+  the work.
+- **Lanes only write.** One coordinator plans the wave and edits nothing.
+  Reviews and merges stay outside the lanes, one at a time.
+- **One amount for a boost.** `swarm boost --lanes n` is its own coordinator: it
+  plans each wave, starts one lane per task and gives every lane an equal share
+  of what is left, so the wave cannot spend more than the boost.
+
 ## Working outside a Swarm task
 
 Follow the target repository's authorized check-in process. In **serg1210/swarm**

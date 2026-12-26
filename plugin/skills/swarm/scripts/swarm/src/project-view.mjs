@@ -71,7 +71,7 @@ export function projectView(snapshot, { task, run, github } = {}) {
   const mine = merged.filter(t => t.mine).length;
   const m = snapshot.milestone;
   const text = [
-    `${snapshot.name} · ${merged.length} of ${tasks.length} tasks merged · ${mine} yours`,
+    `${snapshot.name} · ${merged.length} of ${tasks.length} task${tasks.length === 1 ? '' : 's'} merged · ${mine} yours`,
     focus && [focus.title, status || ({ review: 'In review', working: 'In progress', open: 'Open', other: 'Unavailable' })[focus.state], focusPr && snapshot.repo && `https://github.com/${snapshot.repo}/pull/${focusPr}`].filter(Boolean).join(' · '),
     m && `${m.title} · ${m.percent}% ready` + (m.estimate ? ' · estimated ' + m.estimate : ''),
   ].filter(Boolean).join('\n');
