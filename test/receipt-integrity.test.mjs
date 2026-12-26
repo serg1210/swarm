@@ -199,6 +199,17 @@ test('a pull request that adds or edits a receipt is checked as a submission wha
   assert.equal(many.status, 1, many.out.slice(0, 2000));
   assert.ok(many.out.includes('adds or edits a receipt (.swarm/receipts/demo/one/copy.json)'), many.out.slice(0, 2000));
 
+  // Another repository linked in as a task's receipt folder, with the setting that hides it from a diff.
+  git('reset', '-q', '--hard', merged);
+  write('.gitmodules', '[submodule "two"]\n\tpath = .swarm/receipts/demo/two\n\turl = https://example.org/two.git\n\tignore = all\n');
+  git('add', '.gitmodules');
+  git('update-index', '--add', '--cacheinfo', `160000,${merged},.swarm/receipts/demo/two`);
+  git('commit', '-qm', 'Link a repository');
+  assert.deepEqual((await diffSummary(cwd, merged, 'HEAD')).files.map((f) => f.file).sort(), ['.gitmodules', '.swarm/receipts/demo/two']);
+  const linked = from(merged, 'Fix a typo');
+  assert.equal(linked.status, 1, linked.out);
+  assert.ok(linked.out.includes('adds or edits a receipt (.swarm/receipts/demo/two)'), linked.out);
+
   // `.swarm` moved aside with a link in its place: the folder the readers open is no longer in the diff.
   git('reset', '-q', '--hard', merged);
   git('mv', '.swarm', 'dotswarm');
