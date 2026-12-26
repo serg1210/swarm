@@ -23,7 +23,7 @@ export function valueOf(task) {
 const STATES = ['working', 'finishing', 'shipped'];
 const VERB = {
   working: ['is working on', 'are working on'],
-  finishing: ['has an open PR for', 'have open PRs for'],
+  finishing: ['has an open pull request for', 'have open pull requests for'],
   shipped: ['shipped', 'shipped'],
 };
 

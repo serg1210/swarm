@@ -61,22 +61,21 @@ function pullDetails(task, { inList = false } = {}) {
   return `${link}${inList ? ' ' : ' by '}${esc(pr.who)}${note}`;
 }
 
-/** Content for the single task preview shared by both maps. */
+const TIP = { u: 'Not confirmed', q: 'In progress', m: 'Done', r: 'In review', w: 'In progress', o: 'Open' };
+
+/** Content for the task preview that opens from a mark in the progress strip. */
 export function pieceTip(task) {
   const state = stateOf(task);
-  const size = task.size === 'S' ? 'small' : task.size === 'L' ? 'large' : 'medium';
-  const label = state === 'm' && task.pr ? 'Merged' : state === 'm' && task.deliveredBy === 'maintainer'
-    ? 'Done by maintainer' : state === 'r' && task.pr?.draft ? 'Draft PR' : LABEL[state];
   const target = task.state === 'o' && responseTarget(task);
   const who = task.pr ? pullDetails(task)
-    : task.claim ? `Claimed by ${esc(task.claim.who)}`
+    : task.claim ? `Started by ${esc(task.claim.who)}`
     : task.receipt?.handle ? `By ${esc(task.receipt.handle)}` : '';
-  return `<div class="tip-meta"><i aria-hidden="true" class="piece ${state}"></i><b>${label}</b> · ${size}</div>
+  return `<div class="tip-meta"><i aria-hidden="true" class="sw ${state === 'q' ? 'w' : state}"></i>${TIP[state]}</div>
     <strong id="piece-title">${esc(task.title)}</strong>
     ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
     ${target ? `<p>${esc(target)}</p>` : ''}
     ${who ? `<div class="tip-who">${who}</div>` : ''}
-    ${task.state === 'o' ? `<button type="button" data-task="${esc(task.ref)}">Work on this</button>` : ''}`;
+    ${task.state === 'o' ? `<button type="button" class="btn" data-task="${esc(task.ref)}">Choose this task</button>` : ''}`;
 }
 
 function remainingTask({ ref, size, state, pr, claim }) {
