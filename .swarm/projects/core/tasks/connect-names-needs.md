@@ -17,7 +17,7 @@ In the "Connect your computer" section, above the command, say what that command
 - the selected AI by its name in `runnerLabels`; for Codex also the oldest version Swarm accepts, 0.131.0
 - the two sign-in commands, each in a `<code>` element: `gh auth login`, and `claude auth login`, `codex login` or `opencode auth login` for the selected AI only
 
-Keep the rest of the instruction, with its current wording from "open the private link it prints" to "Allow local network access if prompted." Keep the command, the consent text, the start button of a connected computer and all other tabs unchanged. A panel that shows no connect command (unavailable data, a task that is taken, a run in progress) must not show the new text either. Update the module's `?v=` hash in site/index.html.
+Keep the rest of the instruction, with its current wording from "open the private link it prints" to "Allow local network access if prompted." Keep the command, the consent text, the start button of a connected computer and all other tabs unchanged. A panel that shows no connect command (unavailable data, a task that is taken, a run in progress) must not show the new text either. Leave the `?v=` versions in site/index.html alone: the deploy writes them.
 
 ## Acceptance
 

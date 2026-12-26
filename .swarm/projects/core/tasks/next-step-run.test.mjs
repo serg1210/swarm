@@ -10,6 +10,11 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-next-step-'));
 process.env.SWARM_HOME = path.join(home, 'swarm');
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 const cli = await import('../../../../src/cli.mjs');
+/** cli.mayPlanStep, or a failed assertion while it is not there yet. */
+const mayPlanStep = (...args) => {
+  assert.equal(typeof cli.mayPlanStep, 'function', 'src/cli.mjs must export mayPlanStep');
+  return cli.mayPlanStep(...args);
+};
 const { loadProject } = await import('../../../../src/project.mjs');
 const { runResult } = await import('../../../../src/run-result.mjs');
 const { buildBriefing } = await import('../../../../src/briefing.mjs');
@@ -93,16 +98,16 @@ test('a project with only a vision gets a task in the same run', async () => {
   assert.doesNotMatch(issue.body, /defect|Swarm found this/i);
   assert.match(issue.body, /<!-- swarm:found w1 -->$/);
   // Its own open suggestion stops the next one: one step at a time.
-  assert.equal(await cli.mayPlanStep(here, target), false);
+  assert.equal(await mayPlanStep(here, target), false);
 });
 
 test('a step nobody could prove costs one agent run a week, and has its own hold', async () => {
   const here = world();
   const runner = agent({ step: 'passes' });
-  assert.equal(await cli.mayPlanStep(here, target), true);
+  assert.equal(await mayPlanStep(here, target), true);
   assert.deepEqual((await refill(here, runner)).map((o) => o.status), ['failed', 'failed']);
   assert.equal(here.board.filed.length, 0);
-  assert.equal(await cli.mayPlanStep(here, target), false);
+  assert.equal(await mayPlanStep(here, target), false);
   assert.deepEqual(await refill(here, runner), []);
   assert.deepEqual(runner.seen, ['probe', 'step']);
 });
@@ -121,7 +126,7 @@ test('no step without a vision, for a volunteer, on an unread board, or after a 
     const runner = agent({ step: 'writes' });
     await refill(here, runner);
     assert.ok(!runner.seen.includes('step'));
-    assert.equal(await cli.mayPlanStep(here, target), false);
+    assert.equal(await mayPlanStep(here, target), false);
     assert.equal(here.board.filed.length, 0);
   }
   const offline = world();
