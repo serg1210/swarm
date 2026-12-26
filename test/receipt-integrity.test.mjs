@@ -187,6 +187,18 @@ test('a pull request that adds or edits a receipt is checked as a submission wha
     assert.ok(r.out.includes(`adds or edits a receipt (${name})`), r.out);
   }
 
+  // A receipt among so many changed names that the list passes what a command's output is cut at.
+  git('reset', '-q', '--hard', merged);
+  const empty = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd, env, input: '', encoding: 'utf8' }).stdout.trim();
+  const deep = `${'a'.repeat(250)}/`.repeat(15);
+  const pad = (dir, n) => Array.from({ length: n }, (_, i) => `100644 ${empty}\t${dir}/${deep}${i}\n`).join('');
+  const names = `${pad('-pad', 2400)}100644 ${blob}\t.swarm/receipts/demo/one/copy.json\n${pad('zpad', 100)}`; // git lists by byte order: the receipt lands past 8 MB
+  assert.equal(spawnSync('git', ['update-index', '--index-info'], { cwd, env, input: names, encoding: 'utf8' }).status, 0);
+  git('commit', '-qm', 'Many files');
+  const many = from(merged, 'Fix a typo');
+  assert.equal(many.status, 1, many.out.slice(0, 2000));
+  assert.ok(many.out.includes('adds or edits a receipt (.swarm/receipts/demo/one/copy.json)'), many.out.slice(0, 2000));
+
   // `.swarm` moved aside with a link in its place: the folder the readers open is no longer in the diff.
   git('reset', '-q', '--hard', merged);
   git('mv', '.swarm', 'dotswarm');

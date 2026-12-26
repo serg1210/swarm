@@ -1735,7 +1735,7 @@ const commands = {
     // in its place moves the folder out of this diff.
     // shortcut: Windows short names such as RECEIP~1 are not folded, add them if Windows checkouts read the ledger.
     const folded = (name) => name.normalize('NFKD').replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '').toLowerCase();
-    const changed = (await git(cwd, ['diff', '--name-status', '--no-renames', '-z', base, 'HEAD'])).split('\0');
+    const changed = (await git(cwd, ['diff', '--name-status', '--no-renames', '-z', base, 'HEAD'], { maxBuffer: 64 * 1024 * 1024 })).split('\0');
     const credit = changed.filter((name, i) => i % 2 && changed[i - 1] !== 'D' && /^\.swarm(\/receipts(\/|$)|$)/.test(folded(name)));
     const titled = /^\[swarm\] /.test(args.title || '');
     const isSwarm = titled || credit.length > 0;

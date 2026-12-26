@@ -136,7 +136,7 @@ export function run(cmd, args = [], opts = {}) {
   });
 }
 
-/** Like run(), but throws when the command exits non-zero. */
+/** Like run(), but throws when the command exits non-zero, or printed more than was kept: a caller reads the answer as whole. */
 export async function must(cmd, args = [], opts = {}) {
   const res = await run(cmd, args, opts);
   if (res.code !== 0) {
@@ -147,6 +147,7 @@ export async function must(cmd, args = [], opts = {}) {
     const detail = (res.stderr || res.stdout).trim().split('\n').slice(-6).join('\n');
     throw new Error(`${cmd} ${args.join(' ')} failed (exit ${res.code})\n${detail}`);
   }
+  if (res.cut) throw new Error(`${cmd} ${args.join(' ').slice(0, 200)} printed more than Swarm keeps, so its answer is incomplete`);
   return res.stdout;
 }
 
