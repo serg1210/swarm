@@ -247,6 +247,15 @@ const taskHeading = task => `<h2 class="task-title">${esc(task.title)}</h2>
 
 const connectHelp = 'Sign in to the GitHub CLI and your agent first. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if your browser asks.';
 
+// Why a listed task cannot be started, by its state on the board.
+const closedReasons = new Map([
+  ['w', "is no longer open. Someone's AI is working on it now."],
+  ['q', 'is no longer open. It is claimed, with no recent signal.'],
+  ['r', 'is no longer open. A pull request for it is open.'],
+  ['m', 'is no longer open. It is already done.'],
+  ['u', 'is not confirmed as available right now.'],
+]);
+
 // The next task, the agent that will do it, and the one command that connects this computer.
 function join(p, picked, runner, paired, result, checked) {
   const destination = p.repo ?? repo;
@@ -272,7 +281,7 @@ function join(p, picked, runner, paired, result, checked) {
   if (!next || !request) {
     if (picked) {
       const task = p.tasks.find(t => t.ref === picked);
-      return (task ? taskHeading(task) : '') + `<p>This task is no longer open. ${pullLinks(destination, task?.pr?.n)}</p>
+      return (task ? taskHeading(task) : '') + `<p>This task ${esc(closedReasons.get(task?.state) || 'is no longer open.')} ${pullLinks(destination, task?.pr?.n)}</p>
         <p class="links"><button type="button" class="link" id="reset-pick">Choose another open task</button></p>`;
     }
     return `<p>No open tasks. ${reviewLink(p)}</p>`;

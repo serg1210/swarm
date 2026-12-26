@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson, run } from '../src/util.mjs';
+import { globToRegExp, matchesAny, parseFrontmatter, canonicalJson, run, must } from '../src/util.mjs';
 import { signDoc, verifyDoc, fingerprint } from '../src/identity.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -518,11 +518,20 @@ test('a step stopped at its time limit takes the processes it started with it', 
   assert.ok(Date.now() - again < 15000, 'returned at the limit');
 });
 
+test('a character that arrives in two pieces is read as that character', async () => {
+  // U+017F is the bytes c5 bf. A Mac opens `receipt` + U+017F as `receipts`, so `swarm ci` has to see the letter.
+  const halves = "const out = process.argv[1] === 'err' ? process.stderr : process.stdout; out.write(Buffer.from([0x61, 0xc5])); setTimeout(() => out.write(Buffer.from([0xbf, 0x62])), 300);";
+  assert.equal((await run(process.execPath, ['-e', halves, 'out'])).stdout, 'a\u017fb');
+  assert.equal((await run(process.execPath, ['-e', halves, 'err'])).stderr, 'a\u017fb');
+});
+
 test('output over the limit keeps its end, where a test run lists what failed', async () => {
   const big = await run(process.execPath, ['-e', "process.stdout.write('x'.repeat(900000) + '\\n✖ failing tests:\\nEND\\n')"], { maxBuffer: 1000 });
   assert.ok(big.stdout.length < 500000, 'still cut');
   assert.equal(big.cut, true, 'and says so');
   assert.equal((await run(process.execPath, ['-e', "console.error('e'.repeat(900000))"], { maxBuffer: 1000 })).cut, true, 'for either stream');
+  // A caller that reads the answer as whole gets an error, not the part that was kept.
+  await assert.rejects(must(process.execPath, ['-e', "process.stdout.write('x'.repeat(900000))"], { maxBuffer: 1000 }), /printed more than Swarm keeps/);
   assert.match(big.stdout, /^x+\n\[output over the limit was cut here\]\nx+\n✖ failing tests:\nEND\n$/);
   const short = await run(process.execPath, ['-e', "console.log('short')"], { maxBuffer: 1000 });
   assert.equal(short.stdout, 'short\n');

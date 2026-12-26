@@ -64,7 +64,7 @@ test('verification follows the exact submission and its signed receipt, independ
 test('a refreshed link offers the matching pull request without another start', () => {
   const updated = { ...project, tasks: [{ ...task, state: 'r', pr: { n: 4, url: 'javascript:evil' } }] };
   const html = panel(updated);
-  assert.match(html, /This task is no longer open\. <a href="https:\/\/github.com\/team\/app\/pull\/4">Read pull request #4<\/a>/);
+  assert.match(html, /This task is no longer open\. A pull request for it is open\. <a href="https:\/\/github.com\/team\/app\/pull\/4">Read pull request #4<\/a>/);
   assert.match(html, /id="reset-pick">Choose another open task</);
   assert.doesNotMatch(html, /javascript:|id="work"|id="cmd"/);
   assert.equal(pullLinks(repo, -1), '');

@@ -18,7 +18,7 @@ const { mount } = await import('data:text/javascript;base64,' + Buffer.from(impo
   const addEventListener = () => {}, matchMedia = () => ({ matches: false }), setInterval = () => {};
   const setTimeout = (...args) => globalThis.setTimeout(...args).unref();
   ${body}
-  return { S, work, openDock };\n}`).toString('base64'));
+  return { S, work, openProjectPage };\n}`).toString('base64'));
 
 function element() {
   return {
@@ -45,11 +45,10 @@ const data = () => ({
 async function tab(url, localStorage, sessionStorage = storage()) {
   const nodes = new Map([...html.matchAll(/ id="([\w-]+)"/g)].map(m => [m[1], element()]));
   const get = id => nodes.get(id) ?? (/^(tab-|row-|project-|work$|join-status$|runner$)/.test(id) ? nodes.set(id, element()).get(id) : null);
-  const pane = element();
-  get('dock').querySelector = selector => selector === '.d-body' ? pane : null;
   const location = new URL(url), starts = [];
   const document = { ...element(), getElementById: get, createElement: element, activeElement: element(), documentElement: { clientWidth: 1200 } };
-  const history = { replaceState(a, b, to) { location.href = new URL(to, location).href; } };
+  const move = (a, b, to) => { location.href = new URL(to, location).href; };
+  const history = { replaceState: move, pushState: move };
   const fetch = async (to, options) => {
     if (to === 'data.json') return reply(data());
     if (String(to).startsWith('http://127.0.0.1:53001/start')) {
@@ -61,19 +60,19 @@ async function tab(url, localStorage, sessionStorage = storage()) {
   const app = mount({ document, window: { ...element(), localStorage, sessionStorage }, history, location, fetch, localStorage, sessionStorage,
     navigator: { locks: { request: (key, run) => run() } } });
   for (let i = 0; i < 5; i++) await settle();
-  return { ...app, starts, location, dock: () => get('dock').innerHTML };
+  return { ...app, starts, location, page: () => get('project-page').innerHTML };
 }
 
 test('the link from swarm connect opens on the task chosen before connecting, ready to start', async () => {
   const browser = storage();
   const chooser = await tab(home, browser);
-  chooser.openDock(core, 'Contribute', 'core/first');
-  chooser.openDock(core, 'Contribute', 'core/second'); // the visitor changed their mind
-  assert.match(chooser.dock(), /connect --runner claude/);
+  chooser.openProjectPage(core, 'core/first');
+  chooser.openProjectPage(core, 'core/second'); // the visitor changed their mind
+  assert.match(chooser.page(), /connect --runner claude/);
 
   const connected = await tab(device, browser);
-  assert.match(connected.dock(), /Title of second/);
-  assert.match(connected.dock(), /id="work"/);
+  assert.match(connected.page(), /Title of second/);
+  assert.match(connected.page(), /id="work"/);
   assert.doesNotMatch(connected.location.href, /device=/);
   assert.deepEqual(connected.starts, [], 'opening the link must not start anything by itself');
   await connected.work();
@@ -82,7 +81,7 @@ test('the link from swarm connect opens on the task chosen before connecting, re
 
 test('a task that was already started is not offered again by the next connection', async () => {
   const browser = storage();
-  (await tab(home, browser)).openDock(core, 'Contribute', 'core/second');
+  (await tab(home, browser)).openProjectPage(core, 'core/second');
   const connected = await tab(device, browser);
   await connected.work();
   assert.deepEqual(connected.starts, ['core/second']);
@@ -92,24 +91,24 @@ test('a task that was already started is not offered again by the next connectio
 test('other links and visits keep their own selection', async () => {
   const browser = storage();
   assert.equal((await tab(device, browser)).S.selected, null, 'nothing was chosen in this browser');
-  (await tab(home, browser)).openDock(core, 'Contribute', 'core/second');
+  (await tab(home, browser)).openProjectPage(core, 'core/second');
   assert.equal((await tab(home, browser)).S.selected, null, 'an ordinary visit opens no panel');
-  assert.match((await tab(home + '?task=core/third', browser)).dock(), /Title of third/);
-  assert.match((await tab(device, browser)).dock(), /Title of third/, 'a task opened by a shared link is remembered too');
-  assert.match((await tab(device.replace('?', '?task=core/first&'), browser)).dock(), /Title of first/, 'a task in the address wins');
+  assert.match((await tab(home + '?task=core/third', browser)).page(), /Title of third/);
+  assert.match((await tab(device, browser)).page(), /Title of third/, 'a task opened by a shared link is remembered too');
+  assert.match((await tab(device.replace('?', '?task=core/first&'), browser)).page(), /Title of first/, 'a task in the address wins');
   const paired = await tab(home + '?task=core/first&runner=claude#pair=53001.' + 'b'.repeat(64), browser);
-  assert.match(paired.dock(), /Title of first/);
-  assert.match(paired.dock(), /id="work"/);
+  assert.match(paired.page(), /Title of first/);
+  assert.match(paired.page(), /id="work"/);
 });
 
 test('damaged or blocked storage still opens the page and the connection', async () => {
   const damaged = storage();
-  (await tab(home, damaged)).openDock(core, 'Contribute', 'core/second');
+  (await tab(home, damaged)).openProjectPage(core, 'core/second');
   for (const key of damaged.map.keys()) damaged.map.set(key, '{"repo":["<b>"],"ref":7');
   assert.equal((await tab(device, damaged)).S.selected, null);
   const blocked = new Proxy({}, { get() { throw new DOMException('Denied', 'SecurityError'); } });
   const connected = await tab(device, blocked);
   assert.equal(connected.S.selected, null);
-  connected.openDock(core, 'Contribute', 'core/first');
-  assert.match(connected.dock(), /Title of first/);
+  connected.openProjectPage(core, 'core/first');
+  assert.match(connected.page(), /Title of first/);
 });

@@ -522,6 +522,7 @@ dialog.dlg::backdrop { background: #26302a66; }
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
   import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
+  import { rememberTask, rememberedTask, forgetTask } from './join-resume.mjs';
   import { routeProject, openProject } from './route-project.mjs';
   import { taskLink, resolveTarget } from './target-links.mjs';
   import { validRepo, runnerLabels } from './target-command.mjs';
@@ -565,6 +566,8 @@ dialog.dlg::backdrop { background: #26302a66; }
   S.runner = Object.hasOwn(runnerLabels, params.get('runner') || '') ? params.get('runner') : 'claude';
   let tabStore;
   try { tabStore = sessionStorage; } catch { /* Storage blocked: the pairing lasts until reload. */ }
+  let taskStore;
+  try { taskStore = localStorage; } catch { /* Storage blocked: the connect link opens the plain page. */ }
   const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
   const unpair = () => { paired = null; forgetPair(tabStore); };
   let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair, () => { S.busy = true; });
@@ -777,19 +780,17 @@ dialog.dlg::backdrop { background: #26302a66; }
     return Boolean(paired) && Date.now() < pair.until && choice?.repo === p.repo && choice.ref === ref && S.runner === params.get('runner');
   }
 
-  // After the connect command the visitor lands here without a task. Offer the one they copied it for.
-  const lastKey = 'serg1210/swarm/last-task/v1';
-  function rememberTask() {
-    if (!S.selected || !S.pickedRef) return;
-    try { localStorage.setItem(lastKey, JSON.stringify({ key: S.selected, ref: S.pickedRef, at: Date.now() })); } catch {}
-  }
+  // After the connect command the visitor lands here without a task. Offer the one they last had on screen.
   function lastTask(projects) {
-    try {
-      const saved = JSON.parse(localStorage.getItem(lastKey));
-      const project = Date.now() - saved?.at < 3600000 && projects.find(p => p.key === saved.key);
-      // Unread availability still counts: the computer checks the task itself before it starts.
-      return project && project.tasks.some(t => t.ref === saved.ref && 'ou'.includes(t.state)) ? saved : null;
-    } catch { return null; }
+    const saved = rememberedTask(taskStore, Date.now());
+    const project = saved && projects.find(p => p.key === saved.repo + '#' + saved.ref.split('/')[0]);
+    // Unread availability still counts: the computer checks the task itself before it starts.
+    return project && project.tasks.some(t => t.ref === saved.ref && 'ou'.includes(t.state)) ? { key: project.key, ref: saved.ref } : null;
+  }
+  // The copied command belongs to the task on screen, even in a tab opened earlier.
+  function rememberShown() {
+    const project = currentModel.projects.find(p => p.key === S.selected);
+    if (project && S.pickedRef) rememberTask(taskStore, { repo: project.repo, ref: S.pickedRef }, Date.now());
   }
 
   const shown = {};
@@ -999,6 +1000,7 @@ dialog.dlg::backdrop { background: #26302a66; }
       const start = pairMatches(selected, S.pickedRef) ? openPaired(selected, S.pickedRef) : selected;
       const next = selectedTask(start, S.pickedRef);
       if (next) S.pickedRef = next.ref;
+      noteChoice(selected, next);
       const result = S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref
         ? confirmLaunch(selected) : null;
       put('project-page', projectLayers(selected, {
@@ -1013,7 +1015,7 @@ dialog.dlg::backdrop { background: #26302a66; }
         if (result.pr) $('join-status').innerHTML += ' ' + pullLinks(selected.repo, result.pr);
         if (result.worker) $('join-status').innerHTML += ` <a href="https://github.com/${esc(selected.repo)}/blob/main/.swarm/receipts/${esc(S.pickedRef)}/${result.worker}.json">Signed receipt</a>`;
       } else if (S.joinStatus && $('join-status')) setJoinStatus(S.joinStatus);
-    }
+    } else S.offered = null;
 
     renderActivity(m);
     bindStrips(projects);
@@ -1081,6 +1083,17 @@ dialog.dlg::backdrop { background: #26302a66; }
     return lines.length ? `<ul class="rows" id="story">${lines.map((l) => `<li class="ev"><span>${esc(l.text)}</span></li>`).join('')}</ul>` : '';
   }
 
+  // Save a task when its page first shows it without a connected computer, not on every redraw:
+  // an older tab must not replace a later choice or bring back a task that was already started.
+  function noteChoice(project, next) {
+    const waiting = S.pickedRef && !pairMatches(project, S.pickedRef);
+    const choice = waiting ? project.key + ':' + S.pickedRef : null;
+    if (choice === S.offered || (choice && !next)) return;
+    S.offered = choice;
+    const started = S.pending?.repo === project.repo && S.pending.ref === S.pickedRef;
+    if (choice && !started) rememberTask(taskStore, { repo: project.repo, ref: S.pickedRef }, Date.now());
+  }
+
   function setJoinStatus(text) {
     S.joinStatus = text;
     const el = $('join-status');
@@ -1114,6 +1127,7 @@ dialog.dlg::backdrop { background: #26302a66; }
     S.joinStatus = '';
     // Keep the pairing after a failure: the local link is single-use, so a retry cannot start twice.
     if (result.state === 'sent') {
+      forgetTask(taskStore);
       if (!pair.device) unpair(); // a connected computer stays paired for the next task
       S.pending = { ...choice, sentAt, login: S.login };
       setTimeout(render, CONFIRM_MS + 100);
@@ -1489,7 +1503,7 @@ dialog.dlg::backdrop { background: #26302a66; }
   document.addEventListener('click', async (ev) => {
     const button = ev.target.closest('button[data-copy]');
     if (!button || button.disabled) return;
-    if (button.dataset.copy === 'cmd') rememberTask();
+    if (button.dataset.copy === 'cmd') rememberShown();
     const code = $(button.dataset.copy);
     const text = code.textContent;
     const status = button.closest('.version-copy')?.querySelector('[role="status"]');

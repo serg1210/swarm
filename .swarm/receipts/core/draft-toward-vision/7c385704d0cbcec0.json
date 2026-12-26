@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "draft-toward-vision",
+  "base": "65feaa7236c0fc165d6d092ac335a032ad20bf69",
+  "work": "6dc382d181a88e85fa4263297f84844a591f3c29",
+  "tree": "623b76265c59c6a7dcb26bfaefb2914cf7ac5dba",
+  "diffSha256": "452d55791c4f702f5cb536f488a19eb5879f92d5ec98b60d19138396811f80ac",
+  "filesChanged": 2,
+  "linesChanged": 64,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 152772
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 99235,
+      "outputSha256": "d4202f393a011e5a8364137bb00a6aa5b41b83505474bcd1bea23dba2fba8e4e"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/draft-toward-vision.test.mjs",
+      "exit": 0,
+      "ms": 104,
+      "outputSha256": "6c156734b574a8bbce4fe483f1258398c90c767f1c50ae8796b8d359a1d58386"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "429443050b44c53ed24b3e3c8e22c9ee34aad78e2fa883f86bd2c444910567e5",
+    "approach": "The context comes from `projectContext` in src/project.mjs, which already formats it for the solving agent and the reviewer. One small helper, `towardVision`, adds it and the request to both prompts. No dependencies were added. test/draft-toward-vision.test.mjs covers the position and wording of the context, a project with only a description, a project with neither, and an issue whose body holds a tilde line and a false \"Vision\" line, which stays inside the longer fence. Three of its five tests fail without the change; the other two guard behaviour that must not change. The pinned check and the existing tests for drafting, the fence and the empty queue also pass."
+  },
+  "ts": "2026-12-26T04:59:42.198Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "plo4C+mEFh7r6N+kDYmJuXdOWNRtExDwuw7Jk3kzr5JRjZ5jsDBKIvdaN70+9DVudhvc6QNY+rgVDP9ztP+QBg=="
+}

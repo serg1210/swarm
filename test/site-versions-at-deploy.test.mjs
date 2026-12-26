@@ -13,7 +13,8 @@ const MAP = /<script type="importmap">([\s\S]*?)<\/script>/;
 const versioned = (name, text) => name + '?v=' + createHash('sha256').update(text).digest('hex').slice(0, 12);
 
 function folder(t, files = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-versions-'));
+  // The real path: on macOS the temporary folder is a symlink, and a script run through one is not seen as the entry file.
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'site-versions-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
   return { dir, url: pathToFileURL(dir + path.sep), page: () => fs.readFileSync(path.join(dir, 'index.html'), 'utf8') };

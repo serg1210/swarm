@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { removeTree } from '../src/util.mjs';
 import { lintRepo, overlapWarnings, parseOverlapVerdict, agentOverlapWarnings } from '../src/lint.mjs';
 import * as mock from '../src/runners/mock.mjs';
+import { finish } from './receipt-fixture.mjs';
 
 function repo(tasks, doneIds = []) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-overlap-'));
@@ -15,10 +16,7 @@ function repo(tasks, doneIds = []) {
   for (const [id, title, paths, goal] of tasks) {
     fs.writeFileSync(path.join(root, `.swarm/projects/p/tasks/${id}.md`), `---\ntitle: ${title}\npaths: ${JSON.stringify(paths)}\n---\n## Goal\n\n${goal}\n\n## Acceptance\n\n- done\n`);
   }
-  for (const id of doneIds) {
-    fs.mkdirSync(path.join(root, `.swarm/receipts/p/${id}`), { recursive: true });
-    fs.writeFileSync(path.join(root, `.swarm/receipts/p/${id}/w.json`), '{}');
-  }
+  for (const id of doneIds) finish(root, 'p', id);
   return root;
 }
 
