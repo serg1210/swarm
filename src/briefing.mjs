@@ -4,12 +4,11 @@
 // The wording is deliberately blunt: numbers first, seven words a line at most, nothing to skim
 // past. `steps` is the run as a checklist; jobProgress() says which step a running job is on.
 import { fmtDuration } from './util.mjs';
-import { momentum } from './pick.mjs';
+import { pickWeight } from './pick.mjs';
 import { BOOST_CHOICES_USD, nextOffers } from './offers.mjs';
 import { boostEffect } from './boost.mjs';
 
 const SIZE_WORD = { S: 'small', M: 'medium', L: 'large' };
-const SIZE_ORDER = { S: 0, M: 1, L: 2 };
 const pct = (n) => Math.round(n * 100);
 const short = (text, max) => (text.length <= max ? text : text.slice(0, max - 1).trimEnd() + '…');
 /** A task title cut to its first few words, for one line of a checklist. */
@@ -98,13 +97,14 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
   const projects = [...byId.values()].map((p) => {
     const rows = tasksByRepo[p.repo];
     const reachable = Array.isArray(rows);
-    // Open tasks in the order a run takes them: the feature already moving first, then the smallest.
+    // Open tasks by the weight a run gives them, heaviest first: current milestone, moving feature, size.
     const mine = reachable ? rows.filter((r) => r.project === p.project).map((r) => ({ task: { ref: r.ref, feature: r.feature, size: r.size }, state: r.state, r })) : [];
-    const pull = new Map(mine.map((x) => [x.r, momentum(x, mine)]));
+    const focus = { current: new Set(boostInputs[p.id]?.tasks.map((t) => t.ref)), next: new Set() };
+    const weight = new Map(mine.map((x) => [x.r, pickWeight(x, mine, { focus })]));
     const open = mine
       .filter((x) => x.state === 'open')
       .map((x) => x.r)
-      .sort((a, b) => pull.get(b) - pull.get(a) || (SIZE_ORDER[a.size] ?? 9) - (SIZE_ORDER[b.size] ?? 9) || a.ref.localeCompare(b.ref));
+      .sort((a, b) => weight.get(b) - weight.get(a) || a.ref.localeCompare(b.ref));
     return {
       id: p.id,
       name: p.name,

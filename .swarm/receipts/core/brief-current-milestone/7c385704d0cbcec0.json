@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "brief-current-milestone",
+  "base": "792f17a55e163157c030eb95a41d0335d1313f69",
+  "work": "f82a637ffe113391571216780f6df0cda71baff3",
+  "tree": "31d44c68fbecb117fbf372a3179807391c8621db",
+  "diffSha256": "49fd0081b740fbead89a8ba3e2d395d9b99501afcad9fcd41e9170753859103f",
+  "filesChanged": 2,
+  "linesChanged": 45,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 125674
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 57899,
+      "outputSha256": "e583e31c0c1c1ae431e4da2cbb96847077710a2e1522361958c5f70b78a63a19"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/brief-current-milestone.test.mjs",
+      "exit": 0,
+      "ms": 74,
+      "outputSha256": "bfceae7072c3285c30fc65a39c6007f6c5659f348089fe296614747f9699380b"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "fa173e1ef247e71bd89b48c893eb3501d05195067458ef4b4fbda47e62d18e23",
+    "approach": "It reuses `pickWeight` from src/pick.mjs, the function behind a run's draw, instead of keeping a second set of ordering rules, so the size table and the momentum import in src/briefing.mjs are no longer needed. No dependencies.\n\nThe briefing is given only the current milestone, so the smaller preference a run has for the milestone after it (1.5 times) is not part of this order.\n\nTested with the pinned check and a new test/brief-current-milestone.test.mjs, which fails without the change. It compares the order with the weights from `pickWeight` for tasks that differ in size, momentum and milestone, and checks that one project's milestone does not reorder another project. The existing tests that use the briefing pass unchanged."
+  },
+  "ts": "2026-12-26T05:03:26.249Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "z081eED1pX+3PMRFSEBe796N9yYjRRWq9Uf8qUmRpSEDWE19sg9ROotLDHUi7elUTFxHR8hjtEWAXgWf1ON7CQ=="
+}
