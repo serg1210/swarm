@@ -50,16 +50,14 @@ const base = () => ({
 async function client(data, request, { url = home, storage = new Map() } = {}) {
   const nodes = new Map([...html.matchAll(/ id="([\w-]+)"/g)].map(m => [m[1], element()]));
   const get = id => nodes.get(id);
-  get('first-task').parentNode = { prepend() {} };
-  get('add-form').before = () => {};
-  const pane = element();
-  get('dock').querySelector = selector => selector === '.d-body' ? pane : null;
+  // The start block is rendered into the project page, so its controls are not in the static markup.
   for (const id of ['work', 'join-status']) nodes.set(id, element());
   get('help-actions').querySelectorAll = () => [get('device-check'), get('share-help')];
   const location = new URL(url), window = element();
   const document = { ...element(), getElementById: get, createElement: element, activeElement: element(),
-    documentElement: { clientWidth: 360 } };
-  const history = { replaceState(a,b,url) { location.href = new URL(url, location).href; } };
+    documentElement: { clientWidth: 360, setAttribute(k, v) { this[k] = v; } } };
+  const go = (a, b, url) => { location.href = new URL(url, location).href; };
+  const history = { replaceState: go, pushState: go };
   const localStorage = { getItem: k => storage.get(k) ?? null, setItem: (k,v) => storage.set(k,v) };
   const navigator = { locks: { request: (k, fn) => fn() } };
   const fetch = async (url, options) => url === 'data.json' ? response(data) : request(url, options);
@@ -112,12 +110,16 @@ test('a single draft handoff, cancellation, page two, empty storage and registry
   approved.projects.push({ id: 'core', repo: 'org/app', repoId: 72, name: 'App', tasks: [] });
   const c = await client(approved, request, { url });
   assert.match(c.get('proposal-status').textContent, /listed/);
-  assert.equal(c.get('project-draft').href, 'https://github.com/org/app');
-  assert.equal(c.get('project-draft').textContent, 'View repository on GitHub');
-  assert.match(c.get('project-rows').innerHTML, /project=org%2Fapp&amp;repositoryId=72.*All GitHub work/);
-  c.get('cancel-project').fire('click');
-  assert.equal(c.location.href, home);
+  // A listed project opens on this site. The repository heading is the link to GitHub.
+  assert.equal(c.get('project-draft').hidden, true);
   assert.equal(c.get('project-draft').href, undefined);
+  assert.equal(c.get('open-project').hidden, false);
+  assert.equal(c.get('open-project').href, '?projectKey=org%2Fapp%23core');
+  assert.equal(c.get('repo-link').href, 'https://github.com/org/app');
+  assert.equal(c.document.documentElement['data-view'], 'add');
+  c.get('cancel-project').fire('click');
+  assert.equal(c.location.href, home + '?view=add');
+  assert.equal(c.get('open-project').hidden, true);
 });
 
 test('a failed read blocks new drafts, retry preserves input, edits discard late results', async () => {
@@ -246,7 +248,8 @@ test('proposal lookups share GitHub cooldowns and still recognize the host catal
   assert.equal(a.get('project-goal').value, 'Fix links');
   assert.equal(a.get('project-draft').href, undefined);
   const b = await client(data, limited, { storage, url: home + '?project=serg1210%2Fswarm' });
-  assert.equal(b.get('project-draft').href, 'https://github.com/serg1210/swarm');
+  assert.equal(b.get('open-project').href, '?projectKey=serg1210%2Fswarm%23core');
+  assert.equal(b.get('project-draft').hidden, true);
   assert.match(b.get('proposal-status').textContent, /listed/);
   b.get('add-url').value = 'other/app';
   b.submit();
@@ -282,21 +285,24 @@ test('two tabs respect a shared throttle and recover a stopped agent through Pag
     const a = await client(data, request, { storage });
     const b = await client(data, request, { storage });
     assert.equal(calls, 0);
-    assert.match(a.get('project-rows').innerHTML, /Codex · testing/);
+    // A direct session counts in the project row and is named on Activity.
+    assert.match(a.get('project-rows').innerHTML, />1 open task</);
+    assert.match(a.get('stream').innerHTML, /example<\/a> is working on Core<span class="sub">Codex, testing/);
+    assert.equal(a.get('stream').hidden, false);
     await a.sync(true);
     assert.equal(calls, 1);
-    assert.doesNotMatch(a.get('project-rows').innerHTML, /Codex · testing/);
+    assert.doesNotMatch(a.get('stream').innerHTML, /Codex, testing/);
     await b.sync(true);
     assert.equal(calls, 1);
-    assert.doesNotMatch(b.get('project-rows').innerHTML, /Codex · testing/);
+    assert.doesNotMatch(b.get('stream').innerHTML, /Codex, testing/);
     await settle();
     data.activity.comments = { at: Date.now(), rows: [] };
     await a.poll();
     await b.poll();
     for (const tab of [a, b]) {
       assert.equal(tab.S.live, true);
-      assert.doesNotMatch(tab.get('project-rows').innerHTML, /Codex · testing/);
-      assert.match(tab.get('bar-work').innerHTML, /No active signals/);
+      assert.equal(tab.get('stream').innerHTML, '');
+      assert.equal(tab.get('stream').hidden, true);
     }
     assert.equal(calls, 1);
   }
@@ -360,7 +366,8 @@ test('organization to published suggestion to a different browser and the correc
   await settle();
   assert.equal(a.get('project-draft').href, suggestion.html_url);
   assert.match(a.get('community-list').innerHTML, /Swarm suggestion #211/);
-  assert.match(a.get('community-list').innerHTML, /Visitor suggestions · not reviewed[\s\S]*Visitor suggestion · GitHub owner/);
+  assert.match(a.get('community-list').innerHTML, /<h2>Suggested by visitors and not reviewed<\/h2>/);
+  assert.doesNotMatch(a.get('community-list').innerHTML, / · /);
   const b = await client(base(), request);
   b.window.fire('load');
   await settle();
@@ -376,9 +383,8 @@ test('organization to published suggestion to a different browser and the correc
   panel.fire('click');
   await settle();
   const profile = panel.innerHTML;
-  assert.match(profile, /Default branch · bleed/);
   assert.match(profile, /milestone\/36.*Next Release/);
-  assert.match(profile, /4 open · 12 closed/);
+  assert.match(profile, /4 open, 12 closed/);
   assert.match(profile, /bleed\/CONTRIBUTING\.md/);
   assert.match(profile, /https:\/\/github\.com\/example\/example\/issues\/22689/);
   assert.doesNotMatch(profile, /22631|22651|swarm first|data-task|localhost/);
@@ -428,7 +434,7 @@ test('unverified profiles, hostile text, failed reads and changed identities do 
   assert.match(markup, /Milestones are unavailable/);
   const empty = profileView(await inspectProject(example, async () => []));
   assert.match(empty, /No open milestones/);
-  assert.match(empty, /No unassigned candidates/);
+  assert.match(empty, /No unassigned issues found\./);
   const c = await client(base(), async () => response({ ...example,id:123 }),
     { url:home + '?project=example%2Fexample&repositoryId=930022' });
   assert.match(c.get('add-msg').textContent, /identity changed/);
@@ -466,7 +472,11 @@ async function browse(tab, browse, number) {
 
 test('a public listing is in Projects without per-project reads and opens the full upstream backlog', async () => {
   const calls = [], writes = [];
-  assert.match(html, /<table class="plist" id="rows"[^>]*>[\s\S]*?<tbody id="project-rows">[^\n]*\n\s*<tbody id="community-list"[^>]*><\/tbody>\s*<\/table>/);
+  // Listed projects are the landing view. Public repositories that are not on Swarm sit under Add a project.
+  const section = id => html.slice(html.indexOf('<section id="' + id + '">'));
+  assert.ok(section('view-projects').indexOf('id="project-rows"') < section('view-projects').indexOf('</section>'));
+  assert.ok(html.indexOf('id="community-list"') > html.indexOf('<section id="view-add">'));
+  assert.ok(html.indexOf('id="community-list"') < html.indexOf('<section id="view-check">'));
   const request = async (url, opts) => {
     calls.push(url);
     if (opts.credentials !== 'omit' || (opts.method || 'GET') !== 'GET') writes.push(url);
@@ -492,8 +502,8 @@ test('a public listing is in Projects without per-project reads and opens the fu
   await settle();
   const list = tab.get('community-list');
   assert.match(list.innerHTML, /excalidraw\/excalidraw/);
-  assert.match(list.innerHTML, /GitHub owner · <a href="https:\/\/github\.com\/excalidraw"/);
-  assert.equal(list.innerHTML.match(/<tr /g).length, 1);
+  assert.match(list.innerHTML, /<a class="row" href="\?project=excalidraw%2Fexcalidraw&amp;repositoryId=231283452"/);
+  assert.equal(list.innerHTML.match(/class="row"/g).length, 1);
   assert.doesNotMatch(list.innerHTML, /repositoryId=42|data-action|data-task/);
   assert.equal(calls.length, 1);
   assert.ok(calls[0].startsWith(api + 'serg1210/swarm/issues?'));
@@ -504,9 +514,11 @@ test('a public listing is in Projects without per-project reads and opens the fu
   tab.get('project-profile').fire('click');
   await settle();
   assert.equal(tab.location.href, upstreamLink);
-  assert.equal(tab.get('project-draft').href, 'https://github.com/excalidraw/excalidraw');
-  assert.match(tab.get('proposal-status').textContent, /Community listing only.*require approval/);
-  assert.match(tab.get('project-profile').innerHTML, /GitHub owner · <a href="https:\/\/github.com\/excalidraw"/);
+  assert.equal(tab.get('project-draft').hidden, true);
+  assert.equal(tab.get('open-project').hidden, true);
+  assert.equal(tab.get('repo-link').href, 'https://github.com/excalidraw/excalidraw');
+  assert.equal(tab.get('proposal-status').textContent, 'Not on Swarm yet.');
+  assert.match(tab.get('project-profile').innerHTML, /<h2><a href="https:\/\/github.com\/excalidraw\/excalidraw"/);
   assert.match(tab.get('upstream').innerHTML, /issues\/101/);
   assert.equal(calls.filter(u => u.startsWith(api + 'serg1210/swarm/issues?')).length, 1);
   assert.match(tab.get('upstream').innerHTML, /Page 1 of 3/);
@@ -515,13 +527,13 @@ test('a public listing is in Projects without per-project reads and opens the fu
   assert.match(await browse(tab,'next'), /issues\/51/);
   const last = await browse(tab,'next');
   assert.match(last, /pull\/1/);
-  assert.match(last, /Pull request · merged · locked · Next Release · @alex/);
+  assert.match(last, /<small>Pull request, merged, locked, Next Release, @alex<\/small>/);
   assert.match(last, /&lt;tag&gt; finished/);
   assert.doesNotMatch(last, /data-browse="next"|<tag>|data-task/);
   const count = calls.length;
   assert.match(await browse(tab,'previous'), /issues\/51/);
   assert.equal(calls.length, count);
-  assert.match(await browse(tab,'milestones'), /closed · 4 open · 12 closed/);
+  assert.match(await browse(tab,'milestones'), /<small>Milestone closed\. 4 open, 12 closed<\/small>/);
   assert.match(await browse(tab,'milestone','36'), /issues\/77/);
   assert.match(calls.at(-1), /state=all.*page=1&milestone=36/);
   assert.equal(tab.S.data.projects.length, 1);
@@ -573,7 +585,8 @@ test('a failed or superseded upstream read cannot silently erase work or cross p
   const bad = await browse(tab,'closed');
   assert.match(bad, /Could not load GitHub items/);
   assert.doesNotMatch(bad, /No public items/);
-  assert.match(await browse(tab,'refresh'), /No public items/);
+  // Choosing the filter again retries the read.
+  assert.match(await browse(tab,'closed'), /No public items/);
   resolve(response([workItem(102)]));
   await settle();
   assert.doesNotMatch(tab.get('upstream').innerHTML, /issues\/102/);
@@ -612,9 +625,10 @@ test('a connected computer starts each chosen task with one click and stays pair
   }, { url: home + '?runner=codex#device=53001.' + 'b'.repeat(64) });
   assert.equal(tab.location.href, home + '?runner=codex'); // the private part never stays in the address
   for (const ref of ['core/fix', 'core/next']) {
-    Object.assign(tab.S, { selected: 'serg1210/swarm#core', pickedRef: ref, layer: 'Contribute', pending: null });
+    Object.assign(tab.S, { selected: 'serg1210/swarm#core', pickedRef: ref, pending: null });
     tab.render();
-    assert.match(tab.get('dock').innerHTML, /id="work"/);
+    assert.match(tab.get('project-page').innerHTML, /id="work"/);
+    assert.equal(tab.get('project-page').innerHTML.match(/class="btn primary"/g).length, 1);
     await Promise.all([tab.work(), tab.work()]);
     await settle();
   }
@@ -622,8 +636,8 @@ test('a connected computer starts each chosen task with one click and stays pair
   // Another runner was never checked on this computer, so it gets setup instead of a start button.
   Object.assign(tab.S, { runner: 'claude', pickedRef: 'core/fix', pending: null });
   tab.render();
-  assert.doesNotMatch(tab.get('dock').innerHTML, /id="work"/);
-  assert.match(tab.get('dock').innerHTML, /connect --runner claude/);
+  assert.doesNotMatch(tab.get('project-page').innerHTML, /id="work"/);
+  assert.match(tab.get('project-page').innerHTML, /connect --runner claude/);
 });
 
 test('paired external previews, claims and fork PRs stay separate from the same local task and PR number', async () => {
@@ -658,16 +672,17 @@ test('paired external previews, claims and fork PRs stay separate from the same 
   for (const bad of [query + '&projectKey=org%2Fapp%23core', query + '&task=core/fix', query.replace('org', 'gone'),
     taskLink(repo, 'core/missing')]) {
     const tab = await open(bad, 'codex');
-    assert.doesNotMatch(tab.get('first-task').innerHTML, /data-preview=/);
-    assert.doesNotMatch(tab.get('dock').innerHTML, /id="work"|id="cmd"/);
+    assert.doesNotMatch(tab.get('project-page').innerHTML, /id="work"|id="cmd"/);
     await tab.work();
   }
   assert.deepEqual(launches, []);
   for (const runner of ['claude', 'codex']) {
     const tab = await open(query, runner);
     assert.equal(tab.S.selected, repo + '#core');
-    assert.match(tab.get('first-task').innerHTML, /first --repo org\/app --task core\/fix/);
-    assert.ok(tab.get('dock').innerHTML.includes('connect --runner ' + runner));
+    assert.equal(tab.document.documentElement['data-view'], 'project');
+    assert.match(tab.get('project-page').innerHTML, /<h2 class="task-title">External fix<\/h2>/);
+    assert.match(tab.get('project-page').innerHTML, /id="work"/);
+    assert.ok(tab.get('project-page').innerHTML.includes('connect --runner ' + runner));
     await Promise.all([tab.work(), tab.work()]);
     await settle();
     assert.deepEqual(launches.splice(0), [{ repo, ref, runner }]);

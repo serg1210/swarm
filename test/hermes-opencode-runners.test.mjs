@@ -336,5 +336,5 @@ test('public check-ins accept the new agents', () => {
     id: i + 1, issue_url: 'https://api.github.com/repos/serg1210/swarm/issues/120', user: { login: 'me' },
     body: body(agent), created_at: '2026-12-13T11:59:00Z',
   })), now);
-  assert.deepEqual(rows.map((r) => r.status).sort(), ['Hermes · coding', 'OpenCode · coding']);
+  assert.deepEqual(rows.map((r) => r.status).sort(), ['Hermes, coding', 'OpenCode, coding']);
 });

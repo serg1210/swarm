@@ -34,7 +34,7 @@ import { reviewStatus } from './review-status.mjs';
 import { checkSubmission, readLedger } from './receipt.mjs';
 import { resolveSpec } from './practices.mjs';
 import { git, runVerify, describeFailure, practiceReport } from './verify.mjs';
-import { leaderboard, renderLeaderboard, receiptImpact, personalLedgerNote } from './ledger.mjs';
+import { leaderboard, renderLeaderboard, personalLedgerNote } from './ledger.mjs';
 import { ledgerMarkdown } from './ledger-markdown.mjs';
 import { filterReceipts } from './ledger-filter.mjs';
 import { badgeSvg } from './badge.mjs';
@@ -1869,7 +1869,7 @@ const commands = {
     const local = projectSummaries(root, receipts);
     const projects = args.cwd || !fs.existsSync(path.join(root, 'src/registry.json')) ? local
       : await buildCatalog(registryFile(), local);
-    const data = { ...board, impact: receiptImpact(receipts), projects, fame: hallOfFame(board) };
+    const data = { ...board, projects, fame: hallOfFame(board) };
     if (args.out) {
       writeJson(path.resolve(args.out), data);
       return ok(`Wrote ${args.out}`);

@@ -8,11 +8,11 @@ const shipped = (...handles) => handles.map((handle) => ({ task: 'core/a', handl
 const pulls = (...who) => who.map((w) => ({ ref: 'core/a', who: w }));
 const claims = pulls;
 
-test('open PRs join two people with "and" and three with commas then "and"', () => {
+test('open pull requests join two people with "and" and three with commas then "and"', () => {
   assert.equal(whoBuildsWhat({ tasks, pulls: pulls('alice', 'bob'), now })[0].text,
-    'alice and bob have open PRs for "Write the glossary"');
+    'alice and bob have open pull requests for "Write the glossary"');
   assert.equal(whoBuildsWhat({ tasks, pulls: pulls('alice', 'bob', 'carol'), now })[0].text,
-    'alice, bob and carol have open PRs for "Write the glossary"');
+    'alice, bob and carol have open pull requests for "Write the glossary"');
 });
 
 test('shipped work joins the last name with "and"', () => {
@@ -24,7 +24,7 @@ test('shipped work joins the last name with "and"', () => {
 
 test('one-person and working-agent lines are unchanged', () => {
   assert.equal(whoBuildsWhat({ tasks, receipts: shipped('alice'), now })[0].text, 'alice shipped "Write the glossary"');
-  assert.equal(whoBuildsWhat({ tasks, pulls: pulls('alice'), now })[0].text, 'alice has an open PR for "Write the glossary"');
+  assert.equal(whoBuildsWhat({ tasks, pulls: pulls('alice'), now })[0].text, 'alice has an open pull request for "Write the glossary"');
   assert.equal(whoBuildsWhat({ tasks, claims: claims('alice'), now })[0].text, 'alice\'s agent is working on "Write the glossary"');
   assert.equal(whoBuildsWhat({ tasks, claims: claims('alice', 'bob'), now })[0].text,
     'alice\'s agent is working on "Write the glossary" together with bob\'s agent');

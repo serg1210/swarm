@@ -11,7 +11,7 @@ const base = 'https://github.com/' + repo;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 // One word per task state on every surface. A quiet claim is still someone's task.
-export const stateNames = { o: 'Open', w: 'In progress', r: 'In review', m: 'Done', u: 'Not confirmed' };
+const stateNames = { o: 'Open', w: 'In progress', r: 'In review', m: 'Done', u: 'Not confirmed' };
 const shown = t => t.state === 'q' ? 'w' : Object.hasOwn(stateNames, t.state) ? t.state : 'u';
 const working = p => p.working + (p.sessions?.length || 0);
 export function pullLinks(repo, n) {
@@ -42,11 +42,6 @@ function status(p) {
 const order = 'mrwou';
 const taskLabel = t => t.title + ', ' + stateNames[shown(t)];
 
-// The strip keeps the catalog order, including across state changes.
-export function stripTasks(p) {
-  return { tasks: p.tasks };
-}
-
 // Beyond individual mark widths, show the state mix in each column.
 function columns(tasks) {
   const n = Math.min(tasks.length, 144);
@@ -63,13 +58,14 @@ function columns(tasks) {
   return html;
 }
 
-export function selectSlice(input, strip, index) {
-  const task = strip.tasks[index];
+// The strip keeps the catalog order, including across state changes.
+export function selectSlice(input, tasks, index) {
+  const task = tasks[index];
   if (!task) return;
   input.value = index;
   input.dataset.ref = task.ref;
   input.setAttribute('aria-valuetext', taskLabel(task));
-  input.parentElement.style.setProperty('--cursor', (index + 0.5) * 100 / strip.tasks.length + '%');
+  input.parentElement.style.setProperty('--cursor', (index + 0.5) * 100 / tasks.length + '%');
 }
 
 const doneText = p => `${p.merged} of ${p.tasks.length} tasks done`;
@@ -86,8 +82,9 @@ function progress(p) {
   const id = 'sq-' + (p.key ? esc(p.key) + '-' : '');
   const attrs = 'aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"';
   const label = `Tasks in ${esc(p.name)}. Use arrow keys to move.`;
-  // Below 24px a mark is too small to press, so one slider addresses every task.
-  const dense = tasks.length > 24;
+  // Below 24px a mark is too small to press. On a 320px screen that is 12 tasks or more,
+  // so from there one slider addresses every task.
+  const dense = tasks.length > 11;
   const pieces = dense ? columns(tasks) +
     `<input type="range" class="scrub" id="${id}cursor" min="0" max="${tasks.length - 1}" value="0" step="1"
       data-ref="${esc(tasks[0].ref)}" aria-label="${label}" aria-valuetext="${esc(taskLabel(tasks[0]))}" ${attrs}>`
@@ -136,7 +133,7 @@ function more(items, expanded, limit = 8) {
 }
 
 // The filter is also the key to the strip's colours. A state with no tasks is left out.
-export function stateFilter(p, state) {
+function stateFilter(p, state) {
   const present = Object.keys(stateNames).filter(s => p.tasks.some(t => shown(t) === s));
   const active = present.includes(state) ? state : present[0];
   return { active, html: present.length > 1 ? `<div class="seg" role="group" aria-label="Task state">${present.map(s =>
@@ -251,7 +248,7 @@ const taskHeading = task => `<h2 class="task-title">${esc(task.title)}</h2>
 const connectHelp = 'Sign in to the GitHub CLI and your agent first. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if your browser asks.';
 
 // The next task, the agent that will do it, and the one command that connects this computer.
-function join(p, picked, runner, paired, result) {
+function join(p, picked, runner, paired, result, checked) {
   const destination = p.repo ?? repo;
   if (result && picked && !((result.state === 'stopped' || result.retryable) && selectedTask(p, picked))) {
     const task = p.tasks.find(t => t.ref === picked);
@@ -259,7 +256,18 @@ function join(p, picked, runner, paired, result) {
   }
   if (p.available === false || !validRepo(destination)) return '<p>Project data is unavailable. Check again later.</p>';
   const next = selectedTask(p, picked);
-  if (p.availabilityKnown === false && !next) return `<p>Checking which tasks are open on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
+  const command = `npx github:${repo} connect --runner ${runner}`;
+  const copy = style => `<div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn ${style}" type="button" data-copy="cmd">Copy command</button></div>`;
+  const connect = `<span class="label">Run this on your computer, then open the link it prints
+      <button class="info" type="button" aria-label="About connecting your computer" data-info="${esc(connectHelp)}" data-side="top" aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button></span>`;
+  const agent = `<div class="field"><span class="label" id="runner-label">Agent</span>
+      <div class="seg plain" role="group" aria-labelledby="runner-label" id="runner">${Object.entries(runnerLabels).map(([k, label]) =>
+        `<button type="button" data-runner="${k}" aria-pressed="${runner === k}">${label}</button>`).join('')}</div></div>`;
+  if (p.availabilityKnown === false && !(paired && next)) {
+    // A snapshot never offers a task GitHub has not confirmed. Connecting needs no task, so it stays available.
+    if (checked && !paired && !picked) return `<h2 class="task-title">Connect your computer</h2>${agent}<div class="field">${connect}${copy('primary')}</div>`;
+    return `<p>Checking which tasks are open on <a href="https://github.com/${esc(destination)}/pulls">GitHub</a>.</p>`;
+  }
   const request = taskRequest(p.id, picked, destination);
   if (!next || !request) {
     if (picked) {
@@ -269,27 +277,21 @@ function join(p, picked, runner, paired, result) {
     }
     return `<p>No open tasks. ${reviewLink(p)}</p>`;
   }
-  const command = `npx github:${repo} connect --runner ${runner}`;
   const address = new URL(taskLink(destination, next.ref), 'https://serg1210.github.io/swarm/');
   if (runner !== 'claude') address.searchParams.set('runner', runner);
-  const copy = style => `<div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn ${style}" type="button" data-copy="cmd">Copy command</button></div>`;
-  const connect = `<span class="label">Run this on your computer, then open the link it prints
-      <button class="info" type="button" aria-label="About connecting your computer" data-info="${esc(connectHelp)}" data-side="top" aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button></span>`;
-  return `${taskHeading(next)}
-    <div class="field"><span class="label" id="runner-label">Agent</span>
-      <div class="seg plain" role="group" aria-labelledby="runner-label" id="runner">${Object.entries(runnerLabels).map(([k, label]) =>
-        `<button type="button" data-runner="${k}" aria-pressed="${runner === k}">${label}</button>`).join('')}</div></div>
-    ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>`
+  return `${taskHeading(next)}${agent}
+    ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>
+      ${p.availabilityKnown === false ? '<p class="consent">Your computer checks that the task is open before it starts.</p>' : ''}`
       : `<div class="field">${connect}${copy('primary')}</div>`}
-    ${p.availabilityKnown === false ? '<p class="consent">Your computer checks that the task is open before it starts.</p>' : ''}
-    <p class="consent">${runner === 'opencode' ? 'OpenCode bills your provider for one attempt, stopped at your budget for one attempt (default $3.00).' : 'Your agent makes one attempt and runs the project’s checks.'} It may publish a fork, a task claim, progress updates and a pull request under your GitHub account.</p>
+    <p class="consent">${runner === 'opencode' ? 'OpenCode bills your provider for one attempt, stopped at your budget for one attempt (default $3.00).' : 'Your agent makes one attempt and runs the project’s checks.'} It may publish a fork, a task claim,
+    progress updates and a pull request under your GitHub account.</p>
     ${paired ? `<details><summary>Connect again</summary><div class="field">${connect}${copy('')}</div></details>` : ''}
     <p class="links"><button type="button" class="link" data-copy="desktop-link">Copy link to this task</button></p>
     <code hidden id="desktop-link">${esc(address.href)}</code>`;
 }
 
 export const tabs = ['Tasks', 'Versions', 'Contributors'];
-export function projectLayers(p, { start = p, active = 'Tasks', state = 'o', picked, live = [], story = '', expanded = false, runner = 'claude', paired = false, result = null }) {
+export function projectLayers(p, { start = p, active = 'Tasks', state = 'o', picked, live = [], story = '', expanded = false, runner = 'claude', paired = false, result = null, checked = false }) {
   const slug = validRepo(p.repo) ? p.repo.toLowerCase() : '';
   const upstream = slug && slug !== repo && Number.isSafeInteger(p.repoId) && p.repoId > 0
     ? `<p class="links"><a href="?project=${encodeURIComponent(slug)}&amp;repositoryId=${p.repoId}" data-repository="${esc(slug)}" data-repo-id="${p.repoId}">Browse issues and pull requests in ${esc(p.repo)}</a></p>` : '';
@@ -304,7 +306,7 @@ export function projectLayers(p, { start = p, active = 'Tasks', state = 'o', pic
   // Tabs and progress appear once there are tasks to show.
   const body = p.available === false ? '<p class="start">Project data is unavailable. Check again later.</p>'
     : !p.tasks.length ? `<p class="start empty">No tasks yet.</p><p class="links">${suggest(p)}</p>`
-    : `<section class="start" id="start-task" aria-label="Start a task">${join(start, picked, runner, paired, result)}
+    : `<section class="start" id="start-task" aria-label="Start a task">${join(start, picked, runner, paired, result, checked)}
       <p id="join-status" role="status" hidden></p></section>
     <div class="progress">${progress(p)}</div>
     <div class="tabs" role="tablist" aria-label="Project">${tabs.map(t => `<button type="button" id="tab-${t}" role="tab" aria-selected="${tab === t}" tabindex="${tab === t ? 0 : -1}" aria-controls="project-panel">${t}</button>`).join('')}</div>

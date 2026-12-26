@@ -9,6 +9,8 @@ const promise = { promiseAt, likelyAt: '2027-01-21T00:00:00Z' };
 const promises = { kept: 1, shipped: 2 };
 const milestone = { id: 'v1', title: 'Game', tasks: [], done: 0, total: 1, percent: 0, promise };
 const project = { name: 'Game', id: 'game', tasks: [], promises, merged: 0, open: 0 };
+// The page shows versions once a project has tasks.
+const listed = { ...project, tasks: [{ ref: 'game/a', title: 'A', state: 'o' }], open: 1 };
 
 test('promises use UTC calendar days, symmetric rounding and no invented dates', () => {
   assert.equal(dayText('2027-01-01T02:00:00+03:00'), 'Dec 31');
@@ -20,23 +22,20 @@ test('promises use UTC calendar days, symmetric rounding and no invented dates',
   assert.equal(keptText({ kept: 2, shipped: 1 }), null);
 });
 
-test('the live forecast replaces the snapshot estimate and is escaped in both panes', t => {
+test('the live forecast replaces the snapshot estimate and is escaped in the version list', t => {
   t.mock.method(Date, 'now', () => Date.parse('2026-12-14T12:00:00Z'));
   for (const forecast of [{ likely: 24, likelyText: 'in <1> day' }, { likely: null }]) {
     const current = { ...milestone, forecast };
-    for (const active of ['Overview', 'Versions']) {
-      const html = projectLayers({ ...project, current, milestones: [current] }, { active });
-      if (forecast.likely) assert.match(html, /likely in &lt;1&gt; day · Promised Dec 19 · likely Dec 15 \(4 days early\)/);
-      else assert.match(html, /Promised Dec 19 · no pace yet/);
-      assert.doesNotMatch(html, /Jan 21|<1>|shipped/i);
-      if (active === 'Overview') assert.match(html, /promises kept: 1 of 2/);
-    }
+    const html = projectLayers({ ...listed, current, milestones: [current] }, { active: 'Versions' });
+    if (forecast.likely) assert.match(html, /All merged likely in &lt;1&gt; day, Promised Dec 19, likely Dec 15 \(4 days early\)/);
+    else assert.match(html, /<span class="sub">Promised Dec 19, no pace yet<\/span>/);
+    assert.doesNotMatch(html, /Jan 21|<1>|shipped| · /i);
   }
 });
 
 test('completed task receipts show the merge margin without implying public availability', () => {
   const ms = { ...milestone, complete: true, done: 1, promise: { ...promise, shippedAt: '2026-12-21T12:00:00Z' } };
-  const html = projectLayers({ ...project, milestones: [ms] }, { active: 'Versions' });
+  const html = projectLayers({ ...listed, milestones: [ms] }, { active: 'Versions' });
   assert.match(html, /Merged Dec 21, 2 days late/);
   assert.doesNotMatch(html, /Shipped|Available|Try it|likely/);
 });

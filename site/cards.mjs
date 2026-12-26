@@ -36,7 +36,7 @@ function hasTarget(task) {
 }
 
 export function responseTarget(task) {
-  return hasTarget(task) ? `@${task.reviewer} aims to respond within ${task.reviewHours} hours of PR creation.` : '';
+  return hasTarget(task) ? `@${task.reviewer} aims to respond within ${task.reviewHours} hours after a pull request opens.` : '';
 }
 
 // GitHub supplies UTC timestamps. Reject dates that Date.parse would silently roll forward.
@@ -53,11 +53,11 @@ function pullDetails(task, { inList = false } = {}) {
   const check = task.state === 'r' && task.checkPR && hasTarget(task);
   // The list restores keyboard focus by id after a refresh. The map has its own focus handling.
   const id = inList ? ` id="task-pr-${esc(pr.n)}"` : '';
-  let link = `${check ? 'Check PR ' : ''}#${esc(pr.n)}`;
+  let link = `${check ? 'Check pull request' : 'Pull request'} #${esc(pr.n)}`;
   try {
     if (new URL(pr.url).protocol === 'https:') link = `<a${id} href="${esc(pr.url)}">${link}</a>`;
   } catch { /* Keep the number even when the snapshot has no usable URL. */ }
-  const note = check ? `<span class="review-note">@${esc(task.reviewer)} · ${task.reviewHours}h response target</span>` : '';
+  const note = check ? `<span class="review-note">@${esc(task.reviewer)} aimed to respond within ${task.reviewHours} hours.</span>` : '';
   return `${link}${inList ? ' ' : ' by '}${esc(pr.who)}${note}`;
 }
 

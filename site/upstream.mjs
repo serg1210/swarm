@@ -60,7 +60,7 @@ function workRow(item, project, query) {
   if (query.mode === 'milestones') {
     if (!positiveId(item?.number) || !item.title || !['open', 'closed'].includes(item.state)) return null;
     return `<li>${link(root + '/milestone/' + item.number, item.title)}
-      <small>${esc(item.open_issues)} open, ${esc(item.closed_issues)} closed</small>
+      <small>${item.state === 'closed' ? 'Milestone closed. ' : ''}${esc(item.open_issues)} open, ${esc(item.closed_issues)} closed</small>
       ${button('milestone', 'Show issues', 'data-number="' + item.number + '"')}</li>`;
   }
   if (query.mode !== 'boards') return issueRow(item, repo, query.mode);

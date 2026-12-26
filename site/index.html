@@ -60,7 +60,7 @@ code { font: 13px var(--font-mono); }
 .top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
 .mark { font-size: 22px; font-weight: 600; margin-right: 12px; }
 .mark:hover, .top nav a:hover { text-decoration: none; }
-.top nav { display: flex; gap: 24px; margin-right: auto; }
+.top nav { display: flex; gap: 24px; margin-right: auto; white-space: nowrap; }
 .top nav a { color: var(--color-text-muted); padding: 6px 0; border-bottom: 2px solid transparent; }
 .gh { display: grid; color: var(--color-text); }
 html[data-view="projects"] #nav-projects, html[data-view="project"] #nav-projects,
@@ -123,6 +123,8 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .rows + .link, .list + .link { margin-top: 12px; }
 .ev { display: flex; gap: 16px; padding: 10px 0; font-size: 14px; }
 .ev > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Agents working now sit apart from the dated history. */
+#stream { margin-bottom: 24px; }
 
 /* One square mark per task, in flat colour. */
 .strip { display: flex; gap: 1px; height: 20px; }
@@ -260,9 +262,16 @@ dialog.dlg::backdrop { background: #26302a66; }
   dialog.dlg { padding: 24px 20px; }
   .sk.l6 { justify-self: start; }
 }
+/* The header stays on one line on the narrowest phones. */
+@media (max-width: 340px) {
+  .mark { font-size: 20px; }
+  .top .wrap, .top nav { gap: 10px; }
+}
 /* Fingers need larger targets than a mouse pointer. */
 @media (max-width: 760px), (pointer: coarse) {
   :root { --control: 44px; }
+  /* iOS zooms into a field set below 16px. */
+  input, textarea { font-size: 16px; }
   .link, .links > a, .back, footer a { display: inline-flex; align-items: center; min-height: 44px; }
   .start summary, .discovery summary { padding: 11px 0; }
   .start details { margin-top: 0; }
@@ -272,7 +281,7 @@ dialog.dlg::backdrop { background: #26302a66; }
   .tabs button { padding: 11px 0; }
   .mark { display: inline-flex; align-items: center; min-height: 44px; }
   .gh { place-items: center; width: 44px; height: 44px; margin-right: -11px; }
-  .scrub { height: 44px; }
+  .bar-sq { height: 44px; }
   .info { position: relative; }
   .info::after { content: ""; position: absolute; inset: -10px; }
   footer { gap: 0 24px; align-items: center; }
@@ -409,10 +418,10 @@ dialog.dlg::backdrop { background: #26302a66; }
   <!-- Mounted by shared links only: #help and #adopt. -->
   <template id="device-view">
     <div id="help">
-      <h1 id="device-title">Check Swarm on this device</h1>
+      <h1>Test Swarm on this device</h1>
       <p class="lead">Runs in your browser. Results stay here unless you share them.</p>
       <div class="links" id="help-actions">
-        <button class="btn primary" id="device-check" type="button" aria-controls="check-result" disabled>Run the check</button>
+        <button class="btn primary" id="device-check" type="button" aria-controls="check-result" disabled>Test on my device</button>
         <button class="btn" id="share-help" type="button" disabled>Invite a friend</button>
       </div>
       <noscript>Enable JavaScript to run the check. <a href="https://github.com/serg1210/swarm/issues">Browse issues</a></noscript>
@@ -426,7 +435,7 @@ dialog.dlg::backdrop { background: #26302a66; }
         <p role="status" id="result-status"></p>
         <textarea rows="4" readonly hidden aria-label="Result to copy" id="manual-result"></textarea>
         <div id="report-help" hidden>
-          <p>Run the check again. If it still fails, <a id="report-existing">look for an existing report</a> first.</p>
+          <p>Run the test again. If it still fails, <a id="report-existing">look for an existing report</a> first.</p>
           <details><summary>Read the report</summary><pre id="report-body"></pre></details>
           <p><a id="report-draft">Review a draft report on GitHub</a></p>
         </div>
@@ -474,7 +483,7 @@ dialog.dlg::backdrop { background: #26302a66; }
     "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
     "./activity.mjs": "./activity.mjs?v=c4bc646bc68e",
     "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
-    "./cards.mjs": "./cards.mjs?v=430c896121f6",
+    "./cards.mjs": "./cards.mjs?v=d0cd86b61dd8",
     "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
     "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
     "./discovery-view.mjs": "./discovery-view.mjs?v=55c8e483ee78",
@@ -485,9 +494,9 @@ dialog.dlg::backdrop { background: #26302a66; }
     "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
     "./join-project.mjs": "./join-project.mjs?v=cb9a6c5611e7",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
-    "./live.mjs": "./live.mjs?v=50bc2ed555c4",
+    "./live.mjs": "./live.mjs?v=0bd09b42e4f6",
     "./position.mjs": "./position.mjs?v=74ca584d1abb",
-    "./project-list.mjs": "./project-list.mjs?v=85af05bae859",
+    "./project-list.mjs": "./project-list.mjs?v=0122d3eeb108",
     "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
     "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
@@ -499,13 +508,13 @@ dialog.dlg::backdrop { background: #26302a66; }
     "./route-project.mjs": "./route-project.mjs?v=eb58689b1613",
     "./search.mjs": "./search.mjs?v=f2028ed09e74",
     "./story.mjs": "./story.mjs?v=82367ece5af7",
-    "./stream.mjs": "./stream.mjs?v=8389880f9887",
+    "./stream.mjs": "./stream.mjs?v=f663f63e3c98",
     "./submit-project.mjs": "./submit-project.mjs?v=b3603ba0deaf",
     "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
     "./target-command.mjs": "./target-command.mjs?v=724e31c2616b",
     "./target-links.mjs": "./target-links.mjs?v=b378a2c42347",
     "./track-project.mjs": "./track-project.mjs?v=128b6cfea2a1",
-    "./upstream.mjs": "./upstream.mjs?v=47074bbffd2d"
+    "./upstream.mjs": "./upstream.mjs?v=53b57324a839"
   }
 }
 </script>
@@ -529,8 +538,8 @@ dialog.dlg::backdrop { background: #26302a66; }
   import { adoptCommand } from './adopt.mjs';
   import { whoBuildsWhat } from './story.mjs';
   import { liveProject, selectedTask, pieceTip } from './cards.mjs';
-  import { connectStreams, elapsed } from './stream.mjs';
-  import { agentLine, stripTasks, selectSlice, sortProjects, projectCard, projectLayers, projectLink, tabs, pullLinks, suggestionLink } from './project-list.mjs';
+  import { elapsed } from './stream.mjs';
+  import { agentLine, selectSlice, sortProjects, projectCard, projectLayers, projectLink, tabs, pullLinks, suggestionLink } from './project-list.mjs';
   import { setupHelp } from './help.mjs';
   import { forecast } from './forecast.mjs';
   import { feeds, freshFor, accept, readActivity, pageForReuse, retryAt, freshness, submissionDetails } from './activity.mjs';
@@ -726,7 +735,7 @@ dialog.dlg::backdrop { background: #26302a66; }
     const direct = projects.flatMap(p => p.sessions);
     const reports = taskActivity(tasks, S.signals ? updates : []);
     // Preserve final reports as dated events after a claim closes. Never
-    // spin a live indicator for a submitted, held or released task.
+    // list a submitted, held or released task as being worked on.
     for (const e of reports) if (!working.has(e.ref)) {
       events.push({ t: e.at, kind: 'report', ref: e.ref, who: e.who, status: e.status, url: e.url });
     }
@@ -798,12 +807,12 @@ dialog.dlg::backdrop { background: #26302a66; }
   function bindStrips(projects) {
     for (const input of document.querySelectorAll('.scrub')) {
       const pid = input.closest('[data-pid]').dataset.pid;
-      const strip = stripTasks(projects.find(p => p.key === pid));
-      strips.set(input, strip);
+      const tasks = projects.find(p => p.key === pid).tasks;
+      strips.set(input, tasks);
       const ref = anchor?.id === input.id ? anchor.dataset.ref : input.dataset.ref;
-      const index = strip.tasks.findIndex(t => t.ref === ref);
+      const index = tasks.findIndex(t => t.ref === ref);
       if (index < 0 && anchor?.id === input.id) closeTip();
-      selectSlice(input, strip, Math.max(index, 0));
+      selectSlice(input, tasks, Math.max(index, 0));
     }
   }
   function inspectSlice(input, index) {
@@ -817,12 +826,11 @@ dialog.dlg::backdrop { background: #26302a66; }
     const input = e.target;
     if (e.pointerType === 'touch' || e.buttons || !input.matches('.scrub') || tip.contains(document.activeElement)) return;
     const rect = input.getBoundingClientRect();
-    const n = strips.get(input).tasks.length;
+    const n = strips.get(input).length;
     const index = Math.max(0, Math.min(n - 1, Math.floor(n * (e.clientX - rect.left) / rect.width)));
     if (anchor !== input || input.valueAsNumber !== index) inspectSlice(input, index);
   });
   let currentModel;
-  const syncStreams = connectStreams(document, matchMedia('(prefers-reduced-motion: reduce)'));
   let tasks = new Map(), anchor = null, hideTimer, restoringFocus = false;
   // Restoring focus after Escape or a refresh must not reopen a dismissed preview.
   function restoreFocus(el) {
@@ -988,17 +996,14 @@ dialog.dlg::backdrop { background: #26302a66; }
     if (selected) {
       // A paired task can start without fresh GitHub reads. Its local start checks the board itself.
       // Only the start block uses it, so the task list never shows unchecked availability.
-      // The same holds when GitHub cannot be read at all: the first unconfirmed task is offered, so a visitor can still connect.
-      const unread = S.checked && selected.availabilityKnown === false;
-      if (unread && !S.pickedRef) S.pickedRef = selected.tasks.find(t => t.state === 'u')?.ref ?? null;
-      const start = unread || pairMatches(selected, S.pickedRef) ? openPaired(selected, S.pickedRef) : selected;
+      const start = pairMatches(selected, S.pickedRef) ? openPaired(selected, S.pickedRef) : selected;
       const next = selectedTask(start, S.pickedRef);
       if (next) S.pickedRef = next.ref;
       const result = S.pending && selected.repo === S.pending.repo && S.pickedRef === S.pending.ref
         ? confirmLaunch(selected) : null;
       put('project-page', projectLayers(selected, {
         start, active: S.tab, state: S.state, picked: S.pickedRef, live: m.live, expanded: S.all, result,
-        runner: S.runner, paired: pairMatches(selected, next?.ref),
+        runner: S.runner, paired: pairMatches(selected, next?.ref), checked: S.checked,
         story: storyBlock(selected, m.groups.get(selected.repo)),
       }));
       // put() can reuse the previous button after a failed connection.
@@ -1011,7 +1016,6 @@ dialog.dlg::backdrop { background: #26302a66; }
     }
 
     renderActivity(m);
-    syncStreams();
     bindStrips(projects);
     if (anchor) showTip(sameSquare(anchor));
     if (!focused.isConnected) {
@@ -1187,7 +1191,6 @@ dialog.dlg::backdrop { background: #26302a66; }
     put('community-list', directoryView(rows.filter(p => !p.number), 'Projects that accept AI-assisted work') +
       directoryView(pending, 'Suggested by visitors and not reviewed'));
     $('community').hidden = !rows.length;
-    search.update(S.data?.projects || []);
   }
   drawDirectory();
   async function refreshSuggestions(more = false) {
@@ -1344,16 +1347,19 @@ dialog.dlg::backdrop { background: #26302a66; }
         }
       }
       const match = openProject(S.data?.projects, result.repo, result.id);
-      // The repository name above already links to GitHub. A listed project opens here instead.
+      // The repository name above already links to GitHub. A listed project opens here instead,
+      // on the project with open tasks when the repository has more than one.
+      const here = (currentModel?.projects || []).filter(p => p.repo?.toLowerCase() === result.repo && p.repoId === result.id);
+      const listedPage = state === 'listed' ? here.find(p => p.open) || here[0] : null;
       const link = $('project-draft');
       const href = state === 'listed' || state === 'community' ? null : prior.url || (state === 'draft' ? result.url : null);
       link.hidden = !href;
       if (href) link.href = href;
       link.textContent = state === 'draft' ? 'Review draft on GitHub' : 'View proposal on GitHub';
-      $('open-project').hidden = !match;
-      if (match) {
-        $('open-project').href = projectLink(match);
-        $('open-project').dataset.pid = match.key;
+      $('open-project').hidden = !listedPage;
+      if (listedPage) {
+        $('open-project').href = projectLink(listedPage);
+        $('open-project').dataset.pid = listedPage.key;
       }
       $('proposal-status').textContent = {
         pending: 'Saved on GitHub. Awaiting maintainer review.',
@@ -1629,6 +1635,7 @@ dialog.dlg::backdrop { background: #26302a66; }
           return { ...p, repo, project: p.id, key: repo + '#' + p.id, available: p.available !== false };
         });
         S.data = data;
+        search.update(data.projects);
         drawDirectory();
       }
       if (newer || changed) render();

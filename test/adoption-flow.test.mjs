@@ -46,7 +46,7 @@ test('the documented draft enters the queue only after activation and keeps its 
 
   const created = new Date(now - reviewHours * 3600000).toISOString();
   const pull = { ref: selected.task, n: 17, who: 'worker', created, url: 'https://github.com/' + repo + '/pull/17' };
-  assert.match(pieceTip(board([pull]).tasks[0]), /Check PR/);
+  assert.match(pieceTip(board([pull]).tasks[0]), /Check pull request/);
   const merged = new Date(now).toISOString();
-  assert.doesNotMatch(pieceTip(board([{ ...pull, merged, closed: merged }]).tasks[0]), /Check PR/);
+  assert.doesNotMatch(pieceTip(board([{ ...pull, merged, closed: merged }]).tasks[0]), /Check pull request/);
 });

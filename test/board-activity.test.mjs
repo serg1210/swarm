@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accept, freshness, openPulls, pageForReuse, projectRows, readActivity, retryAt } from '../site/activity.mjs';
 import { activeClaims, checkIns, workingNow, taskActivity } from '../site/live.mjs';
-import { firstCard } from '../site/first.mjs';
 import { liveProject, projectCard, pieceTip, selectedTask, projectLayers } from '../site/cards.mjs';
-import { impactSummary } from '../site/impact.mjs';
+import { projectLayers as projectPage } from '../site/project-list.mjs';
 
 const now = Date.parse('2026-12-12T20:00:00Z');
 const ago = m => new Date(now - m * 60000).toISOString();
@@ -20,9 +19,6 @@ test('every open PR counts once, including older PRs, drafts and multiple submis
   const pulls = projectRows('pulls', [pr(44), pr(44), { ...pr(13), draft: true }, { ...pr(14), ...mapped },
     { ...pr(15), ...mapped }, { ...pr(16), state: 'closed', merged_at: ago(1) }]);
   assert.deepEqual(openPulls(pulls).map(p => p.number), [44, 15, 14, 13]);
-  const projects = [{ review: 1, open: 2 }];
-  assert.equal(impactSummary({ projects, live: true, openPRs: openPulls(pulls).length }).review, '4');
-  assert.equal(impactSummary({ projects, live: false, openPRs: 4 }).review, '4 last seen');
   assert.equal(checkIns(pulls, now).length, 0);
   const recent = Array.from({ length: 100 }, (_, i) => ({ ...pr(i + 2), state: 'closed', closed_at: ago(2) }));
   const rows = await readActivity('pulls', async url => url.includes('state=all') ? recent : [pr(1)], now);
@@ -115,9 +111,12 @@ test('stale PRs and missing claim data never offer the two tasks from the Pages 
     assert.equal(stale.review, 0);
     assert.equal(selectedTask(stale), null);
     assert.equal(selectedTask(stale, tasks[0].ref), null);
-    assert.doesNotMatch(firstCard([stale]), /--task/);
-    assert.match(pieceTip(stale.tasks[0]), /Availability unknown/);
-    assert.doesNotMatch(pieceTip(stale.tasks[0]), /Work on this/);
+    // The page keeps the connect command, which needs no task, and names no task from the snapshot.
+    for (const checked of [false, true]) assert.doesNotMatch(projectPage(stale, { checked }), /id="work"|class="task-title">core|Copy link to this task/);
+    assert.doesNotMatch(projectPage(stale, {}), /id="cmd"/);
+    assert.match(projectPage(stale, { checked: true }), /<h2 class="task-title">Connect your computer<\/h2>[\s\S]*id="cmd"/);
+    assert.match(pieceTip(stale.tasks[0]), /Not confirmed/);
+    assert.doesNotMatch(pieceTip(stale.tasks[0]), /Choose this task/);
     const layers = projectLayers(stale);
     assert.match(layers, /unconfirmed/);
     assert.doesNotMatch(layers, /Open now|id="work"|id="cmd"/);

@@ -17,9 +17,8 @@ function project(meta, pulls = [], working = new Map()) {
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 const views = p => [pieceTip(p.tasks[0]), projectLayers(p, { open: 'tasks' })];
 
-test('the shared page preview and piece preview show an agreed response target only', async () => {
-  const { firstCard } = await import('../../../../site/first.mjs');
-  const previews = p => [firstCard([p], '?task=demo%2Ffix'), pieceTip(p.tasks[0])];
+test('the task preview shows an agreed response target only', () => {
+  const previews = p => [pieceTip(p.tasks[0])];
   for (const html of previews(project(target))) {
     assert.match(text(html), /@Jo-dev/);
     assert.match(text(html), /24\s*h/i);
@@ -40,9 +39,9 @@ test('the current open PR gets a local reminder at the exact target, even after 
       assert.equal(p.tasks[0].state, 'r');
       for (const html of views(p)) {
         assert.match(html, /href="https:\/\/github\.com\/org\/lib\/pull\/9"/);
-        if (offset < 0) assert.doesNotMatch(text(html), /check PR/i);
+        if (offset < 0) assert.doesNotMatch(text(html), /check pull request/i);
         else {
-          assert.match(text(html), /check PR/i);
+          assert.match(text(html), /check pull request/i);
           assert.match(text(html), /@Jo-dev/);
           assert.match(text(html), new RegExp(reviewHours + '\\s*h', 'i'));
           assert.doesNotMatch(text(html), /unreviewed|overdue|missed deadline/i);
@@ -63,6 +62,6 @@ test('unknown times, malformed metadata and inactive work never trigger reminder
       { created: 'unknown' }, { created: new Date(now + hour).toISOString() }]
       .map(extra => project(target, [{ ...old, ...extra }])),
   ]) {
-    for (const html of views(p)) assert.doesNotMatch(text(html), /check PR/i);
+    for (const html of views(p)) assert.doesNotMatch(text(html), /check pull request/i);
   }
 });

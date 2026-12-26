@@ -6,11 +6,9 @@ import { reservePage, nextRead } from '../site/refresh-board.mjs';
 import { buildCatalog } from '../src/publish-catalog.mjs';
 import { supply } from '../src/refill-queue.mjs';
 import { projectLayers } from '../site/project-list.mjs';
-import { firstCard } from '../site/first.mjs';
 import { taskLink } from '../site/target-links.mjs';
 import { routeProject } from '../site/route-project.mjs';
 import { pairedLauncher, contribute, pairFragment, forgetPair, openPaired } from '../site/join-project.mjs';
-import { assistantNote } from '../site/help.mjs';
 
 test('the website renders current GitHub activity and handles partial refreshes', () => {
   // The page harness installs browser globals. Keep them out of the other tests.
@@ -68,11 +66,12 @@ test('registry additions and removals isolate duplicate task IDs and preserve lo
   const query = taskLink(other, ref);
   assert.equal(routeProject(query, await buildCatalog({ projects: [projects[0]] }, [local], load), 'claude'), null);
   const cards = rows.map(p => ({ ...p, tasks: [{ ...task, state: 'o' }] }));
-  assert.match(firstCard(cards, query), /first --repo org\/app --task core\/fix/);
-  assert.match(assistantNote(ref, other), /first --repo org\/app --task core\/fix/);
-  assert.match(projectLayers(cards[1], { active: 'Contribute', picked: ref, runner: 'codex' }), /connect --runner codex/);
+  assert.equal(routeProject(query, rows.map(p => ({ ...p, project: p.id, available: true })), 'codex').repo, other);
+  const page = projectLayers(cards[1], { picked: ref, runner: 'codex' });
+  assert.match(page, /connect --runner codex/);
+  assert.ok(page.includes('id="desktop-link">https://serg1210.github.io/swarm/' + query.replaceAll('&', '&amp;') + '&amp;runner=codex<'));
   for (const p of cards) {
-    const html = projectLayers({ ...p, tasks: [{ ...task, state: 'r', pr: { n: 7 } }] }, { active: 'Tasks' });
+    const html = projectLayers({ ...p, tasks: [{ ...task, state: 'r', pr: { n: 7 } }] }, {});
     assert.ok(html.includes('https://github.com/' + p.repo + '/pull/7'));
   }
 });
@@ -115,8 +114,8 @@ test('the home project is recognized without an issue-feed request', async () =>
 test('the empty queue points to an open review in the selected repository only', () => {
   const task = n => ({ ref: 'core/t' + n, state: 'r', pr: { n, url: 'https://example.org/' } });
   const tasks = [{ ...task(4), pr: { n: 4, draft: true } }, task(8)];
-  const panel = fields => projectLayers({ id: 'core', name: 'Tools', repo: 'team/tools', tasks, ...fields },
-    { active: 'Contribute' });
+  const panel = fields => projectLayers({ id: 'core', name: 'Tools', repo: 'team/tools', tasks, ...fields }, {})
+    .split('<div class="progress">')[0];
   assert.ok(panel({}).includes('https://github.com/team/tools/pull/8'));
   assert.doesNotMatch(panel({}), /example\.org|pull\/4|id="work"/);
   assert.doesNotMatch(panel({ reviewsUnknown: true }), /Read pull request/);
@@ -176,11 +175,11 @@ test('a pairing survives a reload of the same task link until it is used or expi
 test('a paired task can start when the hourly GitHub read budget is used up', () => {
   const p = { id: 'core', repo: 'org/app', availabilityKnown: false,
     tasks: [{ ref: 'core/a', title: 'Fix A', state: 'u' }, { ref: 'core/b', title: 'Fix B', state: 'w' }] };
-  const panel = (project, paired) => projectLayers(project, { active: 'Contribute', picked: project.tasks[0].ref, runner: 'codex', paired });
-  assert.match(panel(p, false), /Checking task availability/);
+  const panel = (project, paired) => projectLayers(project, { picked: project.tasks[0].ref, runner: 'codex', paired });
+  assert.match(panel(p, false), /Checking which tasks are open/);
   assert.doesNotMatch(panel(p, false), /id="work"/);
-  assert.match(panel(openPaired(p, 'core/a'), true), /id="work"[^>]*Fix A.*checks availability before starting/s);
-  assert.doesNotMatch(panel({ ...p, availabilityKnown: true, tasks: [{ ref: 'core/a', title: 'Fix A', state: 'o' }] }, true), /checks availability/);
+  assert.match(panel(openPaired(p, 'core/a'), true), /id="work"[^>]*Fix A.*Your computer checks that the task is open before it starts\./s);
+  assert.doesNotMatch(panel({ ...p, availabilityKnown: true, tasks: [{ ref: 'core/a', title: 'Fix A', state: 'o' }] }, true), /checks that the task is open/);
   // Only the paired task opens, and stale evidence that a task is taken still wins.
   assert.deepEqual(openPaired(p, 'core/a').tasks.map(t => t.state), ['o', 'w']);
   assert.deepEqual(openPaired(p, 'core/b').tasks.map(t => t.state), ['u', 'w']);
