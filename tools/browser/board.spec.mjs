@@ -108,6 +108,26 @@ test('shared tool links mount only the requested tool', async ({ page, board }) 
   await expect(page.locator('#help')).toHaveCount(0);
 });
 
+test('Add a project opens on your own repository without a reload, and each choice has an address', async ({ page, board }) => {
+  await board.open();
+  await page.evaluate(() => { globalThis.kept = true; });
+  await page.locator('#nav-add').click();
+  await expect(page).toHaveURL(origin + '/swarm/#adopt');
+  await page.locator('#adopt-repo').fill('org/app');
+  await expect(page.locator('#c-adopt')).toHaveText(/ adopt org\/app$/);
+  await page.locator('#adopt-pr').check();
+  await expect(page.locator('#c-adopt')).toHaveText(/ adopt org\/app --open-pr$/);
+  await page.locator('[data-from="github"]').click();
+  await expect(page.locator('#add-url')).toBeVisible();
+  await expect(page.locator('#adopt-repo')).toBeHidden();
+  await expect(page).toHaveURL(origin + '/swarm/?view=add');
+  await page.locator('[data-from="own"]').click();
+  await expect(page.locator('#adopt-repo')).toHaveValue('org/app');
+  await page.goBack();
+  await expect(row(page)).toBeVisible();
+  expect(await page.evaluate(() => globalThis.kept)).toBe(true);
+});
+
 test('the device test opens from a project, and leaving it clears the address', async ({ page, board }) => {
   await board.open(core);
   await Promise.all([page.waitForEvent('load'), page.locator('footer a[href="#help"]').click()]);
@@ -463,7 +483,7 @@ test('one click before GitHub answers still starts exactly one task on a connect
   await page.route('https://api.github.com/repos/' + repo + '/**', async route => { await reads; await route.fallback(); });
   await page.goto(origin + '/swarm/?runner=codex#device=53001.' + 'b'.repeat(64));
   await row(page).locator('[data-contribute]').click();
-  await expect(page.locator('#join-status')).toContainText('Starts when GitHub confirms an open task.');
+  await expect(page.locator('#join-status')).toContainText('Starts in a few seconds.');
   expect(board.launches).toEqual([]);
   answer();
   await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');

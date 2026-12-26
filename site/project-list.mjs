@@ -53,14 +53,6 @@ export function stripTasks(p, grouped = false) {
   return { tasks, goal: new Set(p.current?.tasks?.map(t => t.ref)) };
 }
 
-// The project list shows the next version, because that is the work a contribution moves forward.
-export function versionTasks(p) {
-  const refs = new Set(p.current?.tasks?.map(t => t.ref));
-  const tasks = p.tasks.filter(t => refs.has(t.ref));
-  const n = state => tasks.filter(t => shown(t) === state).length;
-  return tasks.length ? { ...p, tasks, current: null, scope: versionNumber(p.current), open: n('o'), working: n('w'), review: n('r') } : p;
-}
-
 // Draw the map wider than tall, whatever the number of tasks.
 export const mapColumns = n => Math.max(3, Math.ceil(Math.sqrt(n * 2.4)));
 
@@ -76,7 +68,7 @@ export function selectSlice(input, strip, index) {
 }
 
 // The list and the project page show the same map: one square for each task.
-function progress(p, group, grouped, { pin, pick, large = false } = {}) {
+function progress(p, group, grouped, { pin, pick } = {}) {
   const { tasks, goal } = stripTasks(p, grouped);
   if (!tasks.length) return '';
   const id = 'sq-' + group + '-' + (p.key ? esc(p.key) + '-' : '');
@@ -89,7 +81,7 @@ function progress(p, group, grouped, { pin, pick, large = false } = {}) {
     `<input type="range" class="scrub" id="${id}cursor" min="0" max="${tasks.length - 1}" value="0" step="1"
       data-ref="${esc(tasks[0].ref)}" aria-label="${label}" aria-valuetext="${esc(taskLabel(tasks[0], goal))}" ${attrs}>`
     : tasks.map((t, i) => `<button type="button" id="${id}${esc(t.ref)}" class="${look(t)}" data-ref="${esc(t.ref)}" tabindex="${i ? -1 : 0}" aria-label="${esc(taskLabel(t, goal))}" ${attrs}></button>`).join('');
-  return `<div class="map${dense ? ' dense' : ''}${large ? ' large' : ''}" style="--cols:${mapColumns(tasks.length)}" role="group" aria-label="${label}">${squares}</div>`;
+  return `<div class="map${dense ? ' dense' : ''}" style="--cols:${mapColumns(tasks.length)}" role="group" aria-label="${label}">${squares}</div>`;
 }
 
 function doneText(p) {
@@ -116,6 +108,8 @@ const action = (p, kind, label, style = 'link') =>
   `<button type="button" class="${style}" data-action="${kind}" data-pid="${esc(p.key || p.id)}">${label}</button>`;
 const suggest = p => action(p, 'suggest', 'Suggest a task');
 const oneLine = p => p.repo && p.repo !== repo ? p.repo : ({ __proto__: null, core: 'Turn spare AI quota into tested open-source changes.', gtm: 'Help people discover Swarm with clear, verified examples.' })[p.id] || p.description || p.vision;
+// A repository that only repeats the project's name says nothing.
+const about = p => { const line = oneLine(p); return line?.split('/')[1] === p.name ? p.description || p.vision || '' : line; };
 
 // Counts only: see docs/PACE.md. The last merge time ticks on the page between refreshes.
 function paceLine(p) {
@@ -143,7 +137,7 @@ function count(p, n, state, known, group) {
   if (!n) return '';
   const slug = stateSlugs[state];
   return `<a id="count-${group}${state}-${esc(p.key || p.id)}" href="${esc(projectLink(p) + (slug ? '&state=' + slug : ''))}" data-pid="${esc(p.key || p.id)}" data-show="${state}"
-    aria-label="${n} ${name} in ${esc(p.name)}">${swatch}${n} ${name}${p.scope ? ' in v' + p.scope : ''}</a>`;
+    aria-label="${n} ${name} in ${esc(p.name)}">${swatch}${n} ${name}</a>`;
 }
 // Work without a task has no square, so it is listed under In progress and not counted here.
 const counts = (p, group = '') => {
@@ -174,15 +168,16 @@ export function projectCard(p, { grouped = false, runner = 'claude', ref = null,
     : p.availabilityKnown === false && p.tasks.some(t => t.state === 'u') ? `<button type="button" class="btn go${primary ? ' primary' : ''}"${primary ? ' id="pick-task"' : ''} data-contribute="" data-pid="${id}"
         aria-label="Contribute to ${esc(p.name)} with ${runnerLabels[runner]}">${logo(runner)}Contribute</button>`
     : `<button type="button" class="btn go" data-action="suggest" data-pid="${id}">Suggest a task</button>`;
-  const version = versionTasks(p), v = version !== p ? p.current : null;
-  const pace = paceLine(p), expected = v?.forecast?.likely > 0 ? `<p>Expected ${esc(v.forecast.likelyText)}</p>` : '';
+  const v = p.available === false ? null : p.current, pace = paceLine(p);
   const quota = p.spend?.week ? ` title="${dollars(p.spend.week)} of quota this week"` : '';
+  const known = !p.tasks.some(t => t.state === 'u');
+  const progressText = [known && `${esc(v?.done)} of ${esc(v?.total)} done`, v?.forecast?.likely > 0 && `expected ${esc(v.forecast.likelyText)}`].filter(Boolean).join(', ');
   return `<tr class="prow" data-pid="${id}">
-    <td class="c-map">${progress(version, 'row', grouped, { pick: ref, large: version.tasks.length <= 11 })}
-      <span class="cap">${v && p.available !== false && !p.tasks.some(t => t.state === 'u') ? `<span>${esc(v.done)} of ${esc(v.total)} done</span>` : caption(p)}</span></td>
+    <td class="c-map">${progress(p, 'row', grouped, { pick: ref })}</td>
     <td class="c-who"><a class="pname" id="row-${id}" href="${esc(projectLink(p))}" data-pid="${id}">${esc(p.name)}${chevron}</a>
-      <span class="desc">${connected && task ? 'Next task: ' + esc(task.title) : esc(oneLine(p))}</span>${v ? `<p class="next"><b>${esc(v.title)}</b></p>${v.benefit ? `<p class="benefit">${esc(v.benefit)}</p>` : ''}` : ''}</td>
-    <td class="c-facts">${expected}${counts(version)}${pace || quota ? `<p class="pace"${quota}>${pace}</p>` : ''}</td>
+      <span class="desc">${connected && task ? 'Next task: ' + esc(task.title) : esc(about(p))}</span></td>
+    <td class="c-next">${v ? `<p class="next"><b>${esc(v.title)}</b></p>${v.benefit ? `<p class="benefit">${esc(v.benefit)}</p>` : ''}${progressText ? `<p class="due">${progressText}</p>` : ''}` : ''}</td>
+    <td class="c-facts"><span class="cap">${caption(p)}</span>${counts(p)}${pace || quota ? `<p class="pace"${quota}>${pace}</p>` : ''}</td>
     <td class="c-go">${start}</td></tr>`;
 }
 
@@ -300,7 +295,10 @@ function mergeTiming(ms) {
   return [forecast, line].filter(Boolean).join(', ');
 }
 
-const priority = (p, m) => m.id === p.current?.id ? 0 : m.delivery ? 1 : 2;
+// The next version comes first, then the later ones in order, then the finished ones from the newest.
+const priority = (p, m) => m.id === p.current?.id ? 0 : m.complete ? 2 : 1;
+const byVersion = (p, a, b) => priority(p, a) - priority(p, b) ||
+  (a.complete ? -1 : 1) * versionNumber(a).localeCompare(versionNumber(b), 'en', { numeric: true });
 function checklistControl(ms, index) {
   const text = !ms.complete && versionChecklist(ms);
   if (!text) return '';
@@ -312,9 +310,9 @@ function checklistControl(ms, index) {
   </span>`;
 }
 
-// Numbered versions run from newest to oldest. Others keep the order their project gives them.
+// Versions without a number keep the order their project gives them.
 const versionNumber = m => /^v(\d+(?:\.\d+)*)\b/.exec(m.title)?.[1] || '';
-const roadmap = p => [...(p.milestones || [])].sort((a, b) => priority(p, a) - priority(p, b) || versionNumber(b).localeCompare(versionNumber(a), 'en', { numeric: true })).map((ms, index) => {
+const roadmap = p => [...(p.milestones || [])].sort((a, b) => byVersion(p, a, b)).map((ms, index) => {
   const stage = typeof ms.stage === 'string' && Object.hasOwn(stages, ms.stage) ? stages[ms.stage] + ' ' : '';
   const details = [ms.benefit ? esc(ms.benefit) : '', esc(mergeTiming(ms)), ms.forecast?.likely > 0 ? '' : effortLine(ms), ...deliveryLines(ms)].filter(Boolean);
   return `<li><span class="task version"><span class="t"><b>${esc(stage)}${esc(ms.title)}</b>
@@ -349,7 +347,7 @@ function runSteps(state) {
 }
 
 const publishes = 'It may publish a fork, a task claim, progress updates and a pull request under your GitHub account.';
-const connectHelp = 'Sign in to your agent first. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if your browser asks.';
+const connectHelp = 'Sign in to your agent first. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if your browser asks. Your agent makes one attempt and runs the project’s checks.';
 
 export const runnerButtons = runner => Object.entries(runnerLabels).map(([k, label]) =>
   `<button type="button" data-runner="${k}" aria-pressed="${runner === k}">${logo(k)}${label}</button>`).join('');
@@ -417,7 +415,7 @@ function join(p, picked, runner, paired, result, checked, { chosen = Boolean(pic
   const free = chosen ? '<button type="button" class="link" id="reset-pick">Use any open task</button>' : '';
   return `${taskHeading(p, next, free)}${steps}${agent}
     ${start}
-    <p class="consent">${runner === 'opencode' ? 'OpenCode bills your provider for one attempt, stopped at your budget for one attempt (default $3.00).' : 'Your agent keeps 20% of your quota for you, makes one attempt and runs the project’s checks.'} ${publishes}</p>
+    <p class="consent">${runner === 'opencode' ? 'OpenCode bills your provider for one attempt, stopped at your budget for one attempt (default $3.00).' : 'Your agent keeps 20% of your quota for you.'} ${publishes}</p>
     <details><summary>Other ways to start</summary>${paired || phone ? terminal('') : ''}
       <p class="links">${phone && !paired ? '' : '<button type="button" class="link" data-copy="desktop-link">Copy link to this task</button>'}
       <button type="button" class="link" data-copy="preview-request">Copy request for your agent</button>

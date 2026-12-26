@@ -32,15 +32,11 @@ test('a row shows the task map, every count as a link to those tasks, the next v
   const row = projectCard({ ...p, spend: { week: 4 } });
   assert.match(row, /^<tr class="prow" data-pid="core">/);
   assert.match(row, /<a class="pname" id="row-core" href="\?projectKey=serg1210%2Fswarm%23core" data-pid="core">Swarm core<svg class="chev"/);
-  // The map leads with the version a contribution moves forward. Without one it shows every task.
-  assert.equal(row.match(/class="sq /g).length, p.current.tasks.length);
-  const all = projectCard({ ...p, current: null });
-  assert.equal(all.match(/class="sq /g).length, tasks.length);
-  assert.match(all, /1 of 5 done/);
-  assert.ok(row.includes('>1 open<'), 'the counts match the squares');
-  assert.ok(all.includes('aria-label="2 open in Swarm core">2 open<'));
-  assert.match(all, /&amp;state=in-progress"[^>]+data-show="w"\s+aria-label="1 in progress in Swarm core"/);
-  assert.match(all, /&amp;state=in-review"[^>]+data-show="r"\s+aria-label="1 in review in Swarm core"/);
+  assert.equal(row.match(/class="sq /g).length, tasks.length, 'one square for each task');
+  assert.match(row, /1 of 5 done/);
+  assert.ok(row.includes('aria-label="2 open in Swarm core">2 open<'));
+  assert.match(row, /&amp;state=in-progress"[^>]+data-show="w"\s+aria-label="1 in progress in Swarm core"/);
+  assert.match(row, /&amp;state=in-review"[^>]+data-show="r"\s+aria-label="1 in review in Swarm core"/);
   assert.match(row, /\$4\.00/);
   assert.doesNotMatch(projectCard({ ...p, spend: { week: 0 } }), /of quota/);
   assert.match(row, /data-action="suggest" data-pid="core">Suggest a task</, 'nothing to start yet');
@@ -57,7 +53,7 @@ test('Contribute names its project, agent and task, and marks that task in the m
   const options = { ref: 'core/t4', runner: 'codex' };
   const row = projectCard(p, options);
   assert.match(row, /data-contribute="core\/t4" data-pid="core"\s+aria-label="Contribute to Swarm core with Codex: Task 4"><svg class="logo"[^>]+><use href="#logo-codex"\/><\/svg>Contribute</);
-  assert.match(row, /class="sq o pick" data-ref="core\/t4"/);
+  assert.match(row, /class="sq o v pick" data-ref="core\/t4"/);
   assert.doesNotMatch(row, /primary|Next task/);
   assert.match(projectCard(p, { ...options, primary: true }), /class="btn go primary" id="pick-task"/);
   // One click starts it on a connected computer, so the row names the task first.
