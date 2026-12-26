@@ -6,7 +6,11 @@ import { agentNames } from './runners/index.mjs';
 
 const repo = 'serg1210/swarm';
 const thread = 'repos/' + repo + '/issues/120';
-const active = new RegExp(`^Swarm active (core|gtm) (${agentNames.join('|')}|other) (coding|testing|reviewing)(?: \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{3})?Z)?$`);
+const signal = `Swarm active (core|gtm) (${agentNames.join('|')}|other) (coding|testing|reviewing)(?: \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{3})?Z)?`;
+const active = new RegExp(`^${signal}$`);
+// A host may add its own lines to a comment it posts. The signal is still the whole first line.
+// Only what follows an empty line after it is ignored. site/live.mjs and site/activity.mjs read the same way.
+const posted = new RegExp(`^${signal}(?:\\n\\n[\\s\\S]*)?$`);
 const interval = 5 * 60_000;
 
 async function github(method, endpoint, body) {
@@ -128,7 +132,7 @@ export async function presence(args, { api = github, launch = spawn, origin = ()
 
   const endpoint = pathFor(args.session);
   const comment = await api('GET', endpoint);
-  const match = active.exec(comment.body);
+  const match = posted.exec(String(comment.body || '').replaceAll('\r\n', '\n').trim());
   if (!match || comment.issue_url !== 'https://api.github.com/' + thread || !comment.user?.id || comment.user.id !== (await api('GET', 'user')).id) {
     throw new Error('Expected your own active check-in on Swarm issue 120. Nothing changed.');
   }

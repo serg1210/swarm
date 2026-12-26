@@ -150,7 +150,9 @@ export function checkIns(comments, now = Date.now()) {
     const at = Date.parse(c.updated_at || c.created_at);
     if (!Number.isFinite(at) || at > now || now - at >= FRESH_MS || previous?.time >= at) continue;
     // Newer edits replace earlier versions, including a stop or a removed signal.
-    const match = /^Swarm active (core|gtm) (codex|claude|hermes|opencode|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.exec(String(c.body || '').trim());
+    // A host may add its own lines to a comment it posts. The signal is still the whole first line.
+    // Only what follows an empty line after it is ignored, as in activity.mjs and the CLI.
+    const match = /^Swarm active (core|gtm) (codex|claude|hermes|opencode|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?(?:\n\n[\s\S]*)?$/.exec(String(c.body || '').replaceAll('\r\n', '\n').trim());
     const row = match && {
       project: match[1], direct: true, key: String(c.id), who: c.user.login,
       ref: match[1] + '/session-' + c.id, phase: match[3], status: labels[match[2]] + ' · ' + match[3],
