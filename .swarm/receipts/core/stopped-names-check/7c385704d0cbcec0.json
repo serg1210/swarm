@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "stopped-names-check",
+  "base": "792f17a55e163157c030eb95a41d0335d1313f69",
+  "work": "0721a27bf6a677b98d6818c0af614c4927bbcc5e",
+  "tree": "557173d6b4e1b159b2c77f8e05aba000315418af",
+  "diffSha256": "b794b229eec06cfd589bdf7eacaaace5be09017de38984f7959822d14eafa2d7",
+  "filesChanged": 2,
+  "linesChanged": 38,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 87251
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 70014,
+      "outputSha256": "d869a145524d2e4ffff92f8d72c3ceeb1745aea54e0b646341dc7c3b472b7437"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/stopped-names-check.test.mjs",
+      "exit": 0,
+      "ms": 174,
+      "outputSha256": "cf65de10848d3efee9256ebe657999164bb0b16f12363122cc5f8ca1a69923d2"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "882d79431e3e95dc6ba95954767a6c5f02b99fb975fa5d6ff5e5785983fcbe18",
+    "approach": "One small pure function, `stoppedText`, in `site/join-confirm.mjs`, using the `step` already on the matched event. No dependencies.\n\nTested with the pinned check, which also runs the page's real script with a release comment, and with `test/stopped-names-check.test.mjs`: exact texts, the latest release, hidden characters, markup left for the page to escape, and unreadable steps. The tests that name a step fail without the change."
+  },
+  "ts": "2026-12-26T17:09:47.217Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "wly3jlYn+GTLdqJyr3iZ06frpXImkxxcE+P4uhWXMSjutPXyUlPqWo8j9ngyTmn3l11FKU1p9Uj2V9mpSeVkDA=="
+}
