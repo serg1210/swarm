@@ -5,6 +5,12 @@ import { publicModel } from './report.mjs';
 // Public totals stay measured: an estimated cost (Codex, priced from tokens) counts as 0, as before.
 const measured = (r) => (r.usage?.costEstimated ? 0 : r.usage?.costUsd || 0);
 
+/** Input plus output tokens, or 0 when a receipt reports no usable counts. Some hosts use zeroes for missing usage. */
+function reportedTokens(r) {
+  const { inputTokens: input, outputTokens: output } = r.usage || {};
+  return [input, output].every(v => Number.isSafeInteger(v) && v >= 0) ? input + output : 0;
+}
+
 export function leaderboard(receipts) {
   const valid = receipts.filter((r) => r.valid && r.kind === 'receipt');
   const workers = new Map();
@@ -29,10 +35,14 @@ export function leaderboard(receipts) {
   const cutoff = Date.now() - 8 * 86_400_000;
   const week = Date.now() - 7 * 86_400_000;
   for (const r of valid) {
-    const p = (byProject[r.project] ||= { tasks: 0, costUsd: 0, tokens: 0, linesChanged: 0, people: new Set(), agents: new Set(), weekAgents: new Set(), workers: new Map(), first: r.ts, last: r.ts, hours: Object.create(null) });
+    const p = (byProject[r.project] ||= { tasks: 0, costUsd: 0, tokens: 0, tokenReports: 0, tokensPerTask: 0, linesChanged: 0, people: new Set(), agents: new Set(), weekAgents: new Set(), workers: new Map(), first: r.ts, last: r.ts, hours: Object.create(null) });
     p.tasks += 1;
     p.costUsd += measured(r);
     p.tokens += tokens(r);
+    // A sum until every receipt is read, then the average below.
+    const reported = reportedTokens(r);
+    if (reported) p.tokenReports += 1;
+    p.tokensPerTask += reported;
     p.linesChanged += r.linesChanged || 0;
     p.people.add(r.signer.handle);
     p.agents.add(r.signer.id);
@@ -53,6 +63,7 @@ export function leaderboard(receipts) {
   }
   for (const p of Object.values(byProject)) {
     p.costUsd = Math.round(p.costUsd * 100) / 100;
+    p.tokensPerTask = p.tokenReports ? Math.round(p.tokensPerTask / p.tokenReports) : null;
     p.people = [...p.people].sort();
     p.agents = [...p.agents].sort();
     p.weekAgents = [...p.weekAgents].sort();
@@ -89,6 +100,13 @@ export function renderLeaderboard(board) {
   board.workers.forEach((w, i) => {
     lines.push(`  ${String(i + 1).padStart(2)}. ${terminalField(w.handle).padEnd(18)} ${c.dim(w.id)}  ${String(w.tasks).padStart(3)} task(s)  ${fmtUsd(w.costUsd).padStart(8)}  ${c.dim(w.runners.map(terminalField).join(','))}`);
   });
+  for (const [id, p] of Object.entries(board.byProject || {})) {
+    if (!p.tasks) continue;
+    const cost = p.tokenReports
+      ? `${p.tokensPerTask.toLocaleString('en-US')} tokens per merged task (${p.tokenReports} of ${p.tasks} report tokens)`
+      : `tokens not reported (${p.tasks} merged)`;
+    lines.push(`  ${terminalField(id)}: ${cost}`);
+  }
   return lines.join('\n');
 }
 
@@ -113,7 +131,7 @@ export function personalLedgerNote(receipts, workerId) {
   return `Your contribution to ${ref} was merged.\nPreview work from your selected projects with swarm first, or see timer instructions with swarm schedule.`;
 }
 
-/** Count a task once even if two receipts exist. Some hosts use zeroes for missing usage. */
+/** Count a task once even if two receipts exist. */
 export function receiptImpact(receipts) {
   const tasks = new Set();
   let total = 0, reports = 0, tokens = 0;
@@ -121,11 +139,10 @@ export function receiptImpact(receipts) {
     if (!r.valid || r.kind !== 'receipt' || !r.project || !r.task) continue;
     total++;
     tasks.add(r.project + '/' + r.task);
-    const { inputTokens: input, outputTokens: output } = r.usage || {};
-    if (![input, output].every(v => Number.isSafeInteger(v) && v >= 0) || input + output === 0) continue;
-    if (!Number.isSafeInteger(tokens + input + output)) continue;
+    const reported = reportedTokens(r);
+    if (!reported || !Number.isSafeInteger(tokens + reported)) continue;
     reports++;
-    tokens += input + output;
+    tokens += reported;
   }
   return { merged: tasks.size, receipts: total, reports, tokens: reports ? tokens : null };
 }

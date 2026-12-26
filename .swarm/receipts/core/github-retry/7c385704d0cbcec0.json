@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "github-retry",
+  "base": "ca82de748aeadb82f515ab3cb3d2c00dc550b87b",
+  "work": "70b5837ccde9bbdcca415f62b59095c85afbd52b",
+  "tree": "4a2ce9b72715e40c3b15c342cdf87a60f22cf7ce",
+  "diffSha256": "697b191779a2951339e7db6391ee0fe74f852054fd21a13e565f951292063d46",
+  "filesChanged": 2,
+  "linesChanged": 174,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 487240
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 137989,
+      "outputSha256": "6509a28852607bcf6b2d4278ccca2260f9d0b109cb5c8c4ef18124d411e7d80d"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/github-retry.test.mjs",
+      "exit": 0,
+      "ms": 1351,
+      "outputSha256": "f3742addf4346ec6ae704609f6ba42fdfc2207e4bc39607a670c855ebde78779"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "97d2f3ebef7cf454722902c2750cca54c4efa9fda06902f405382b5b10ca1c26",
+    "approach": "No new dependency. The loop is inside `api()`, the one place every board call goes through, around the existing `must('gh', ...)`. Only a failed `gh` command is caught: the answer of a call that succeeded is parsed outside the `try`, so a write that went through is never repeated because of what its answer says. The wait is a method of the board, `wait(ms)`, so tests replace it and never sleep. Switching retries off is an optional fourth argument, so existing callers are unchanged.\n\n`test/github-retry.test.mjs` runs the real `api()` against a fake `gh`: a claim survives a failed read after its comment, a refused release is still posted, a repeated write carries the same body, mixed failures share the limit and throw the last error, 5xx writes and lasting errors are sent once, and progress sends its read, comment and edit once each. The first three tests fail without this change; the other two guard behaviour that must not change. The pinned check and the neighbouring board, progress, presence, protocol, adopt and review tests pass."
+  },
+  "ts": "2026-12-26T04:25:03.908Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "8X5gpJzU4nj9nGoKagKPlwaCi86ReIrCYtgwBipE6O5q6LuOnZxkix8J91Rg7lK7CtE//mev/dIMYR1+jaZPBQ=="
+}

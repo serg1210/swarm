@@ -245,6 +245,7 @@ export function setupPull(preview, pin, { solo = false } = {}) {
     'This adds a [Swarm](https://github.com/serg1210/swarm) project so volunteers can spend spare AI quota on tasks you publish. Nothing is offered to anyone until you mark a task `ready`.',
     '',
     '- [ ] Check `' + dir + 'project.json`: the test command, and narrow what a contribution may change with `paths` and `protect`. Checks run with no network and no install step, so tests that need dependencies also need a `sandbox.image` that has them.',
+    '- [ ] Say what the project is building toward. In the same file, add a `vision`, one line on where the project is going in its users’ terms, and a first entry in `milestones` with an `id`, a `benefit` (one line on what reaching it gives users) and `tasks`, the ids of the tasks from the next step that it needs. A task’s id is its file name without `.md`. Agents and reviewers see the vision with every task, and the milestone with each task it lists.',
     issues.length ? '- [ ] Finish the draft tasks for ' + issues.join(', ') + ': write the goal and acceptance, list the editable `paths`, add a test next to the task, then set `status: ready`. Delete any you do not want.'
       : '- [ ] Add a first task with `npx github:serg1210/swarm new-task --title "..."`. None was drafted because no open, unassigned issue carries `good first issue` or `help wanted`.',
     committed ? '- [ ] Read the three workflows under `.github/workflows/`: the pinned `verify` check and the review gate.' + gate

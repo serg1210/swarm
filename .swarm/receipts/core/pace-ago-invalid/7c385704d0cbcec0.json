@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pace-ago-invalid",
+  "base": "e7e9cccfa3cf590b9f25270fc99d9aabc175c6fe",
+  "work": "867b4a7dcbbc71ec68410b40bdaa8991215d32a7",
+  "tree": "e60d88c1218df1ab1d8d6dfe2bb6ca03414bed70",
+  "diffSha256": "32beb189393b44d75c6167fd793284bce2daedb0f689b7413293d4212f48147f",
+  "filesChanged": 3,
+  "linesChanged": 33,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 103566
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 68785,
+      "outputSha256": "b5d6d596bd4231c27bc5b043893b383ea61b835222efb0f585e35a5d8c930042"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pace-ago-invalid.test.mjs",
+      "exit": 0,
+      "ms": 81,
+      "outputSha256": "fe8ce7db823d67917ac47d2688a1280de940f010acfce4754863e49c21e647ec"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "2e74d23dbe95433dbdbc7a149615a970cca955f7820550326636d11b174e8b70",
+    "approach": "One built-in check, `Number.isFinite`, replaces the null check. It covers null, undefined, NaN and both infinities, and it is the same check `elapsed` uses. Setting `textContent` to `null` leaves the element empty, so the caller in site/index.html needs no change. No dependencies added.\n\ntest/pace-ago-invalid.test.mjs covers unreadable timestamps through the page's minutes calculation, non-finite values, and the wording of valid values at each boundary, including a slightly negative age. The two invalid-value tests failed before the change and pass after it. Also run: the pinned check, and the site-modules, pace-facts-singular, stats-command and digest tests."
+  },
+  "ts": "2026-12-26T04:11:47.894Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "Zb2AIxN3wN4LkjB0kmg1/GW9b8jDajZ9kv6oPpaUcB7WI/IZA4RAbLQXn8cCxHErF2vKfeZqQBvBcpwEQ2nnAQ=="
+}

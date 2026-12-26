@@ -6,6 +6,7 @@ const rank = (size) => size === 'S' ? 0 : size === 'M' ? 1 : 2;
 const refPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
 const shaPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const safeText = (value) => String(value).replace(/\p{C}/gu, ' ');
+const stated = (value) => typeof value === 'string' && safeText(value).trim() !== '';
 const quote = (s) => /^[\w./-]+$/.test(s) ? s : "'" + s.replaceAll("'", "'\\''") + "'";
 
 export function validateFirst(args) {
@@ -53,8 +54,10 @@ export function firstPreview(rows, random = Math.random) {
   }
   const { repo, base, project, task, github } = row;
   if (!refPattern.test(task.ref) || !shaPattern.test(base) || /^-|\p{C}/u.test(repo)) throw new Error('Invalid task, repository or revision.');
+  const vision = [project.vision, project.description].find(stated);
   return {
     repo, base, task: task.ref, title: task.title, outcome: task.outcome, size: task.size,
+    ...(vision ? { vision } : {}),
     ...reviewTarget(task),
     paths: task.paths, checks: verifySteps(project, task).map(s => s.name),
     network: Boolean(project.sandbox?.network),
@@ -71,6 +74,7 @@ export function renderFirst(p) {
   const target = reviewTarget(p);
   return [
     header, '', p.repo + ' · ' + p.task + ' [' + p.size + ']', p.title, ...(p.outcome ? [p.outcome] : []),
+    ...(stated(p.vision) ? ['Project vision  ' + p.vision] : []),
     'Editable paths  ' + p.paths.join(', '), 'Checks  ' + p.checks.join(', '),
     ...(target ? [`Response target  @${target.reviewer} aims to reply within ${target.reviewHours} hours of PR creation.`] : []),
     ...(p.network ? ['This project requests network access for verification.'] : []),

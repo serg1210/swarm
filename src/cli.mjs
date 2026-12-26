@@ -47,7 +47,7 @@ import { promisesKept } from './promise.mjs';
 import { milestoneNotes } from './release.mjs';
 import { lintRepo, overlapWarnings, agentOverlapWarnings, lapsedRuleWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
-import { readHistory, summarizeHistory } from './history.mjs';
+import { readHistory, summarizeHistory, dayLine } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
 import { deliveredNotices } from './ship-notice.mjs';
 import { readSponsorCandidate, sponsorWork, startSponsorWork } from './sponsor-work.mjs';
@@ -67,7 +67,7 @@ import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
-const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr', 'require-checks']);
+const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr', 'require-checks', 'today']);
 
 const HELP = `${c.bold('swarm')} ${PKG.version}: put spare Claude Code / Codex / Hermes / OpenCode quota to work on verified open-source tasks
 
@@ -99,6 +99,7 @@ ${c.bold('Volunteer')}
                                                  --json prints one result on stdout, and the log on stderr
   swarm review [--task <project/task>]           independently verify someone else's submission
   swarm history [--json]                         show what you have donated so far
+  swarm history --today                          one line: what your runs did in the last 24 hours, or what blocked them
   swarm forecast --backtest [--project <id>] [--json]   check past milestone estimates against receipts
   swarm project [--repo owner/name] [--project id] [--task project/task] [--html file]   explore project progress
   swarm stats [--json] [--html <file>]           progress bars, milestones, your rank and this week's work
@@ -1727,6 +1728,7 @@ const commands = {
 
   async history(args) {
     const entries = readHistory(path.join(SWARM_ROOT, 'history.jsonl'));
+    if (args.today) return log(dayLine(entries, { fixes: Object.fromEntries(agentNames.map((n) => [n, getRunner(n).loginCommand])) }));
     const summary = summarizeHistory(entries);
     if (args.json) return log(JSON.stringify(summary, null, 2));
     log(`${c.bold('Donated')}: ${summary.submitted} submitted, ${summary.failed} failed, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);

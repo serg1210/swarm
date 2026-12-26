@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "setup-asks-vision",
+  "base": "ca82de748aeadb82f515ab3cb3d2c00dc550b87b",
+  "work": "761acd841cd22fe96eaf66a770ff142b5e971d16",
+  "tree": "d6b6677bfd45078298395e49042587e27f6fc78e",
+  "diffSha256": "f70b28652c7b7a94e5c905e02a970d2dd9b7fae5df220748c268ce503849372e",
+  "filesChanged": 2,
+  "linesChanged": 52,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 337039
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 134191,
+      "outputSha256": "b9b042227f22c803d22fcd828be02aa97e2764db33e94079b5824044c6c70a18"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/setup-asks-vision.test.mjs",
+      "exit": 0,
+      "ms": 96,
+      "outputSha256": "dd7fff1dd8a2fe9951164cad65a911d93abfc241fe5c350c3abc07caace839da"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "86b9960122b2fb049977218624955415297d1502c91a7e11538d15e677342270",
+    "approach": "One string added to the existing checklist array in `setupPull`, which builds both `body` and `bodyCommitted`, so there is no second copy. The field meanings follow `docs/ADOPTING.md` and `src/lint.mjs`, and what agents and reviewers see follows `projectContext` in `src/project.mjs`. No dependencies added.\n\n`test/setup-asks-vision.test.mjs` uses `node:test` and checks the item's position for drafts or none, a solo or shared repository, and both bodies. It also checks that the manifest gains neither field, and that a milestone built from only the fields the item names passes `lintRepo`. The new tests and the pinned check fail without the change and pass with it. The existing adoption tests pass."
+  },
+  "ts": "2026-12-26T04:22:30.613Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "5HbiKsfAKD3qbeHzPctZ2xL34WsbMhXsehp7akuRdcaccyy5S0lNLsV5abMYhdF44T/slz4RZ6cSm3a6QPQ0Aw=="
+}

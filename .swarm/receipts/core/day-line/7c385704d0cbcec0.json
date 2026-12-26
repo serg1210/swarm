@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "day-line",
+  "base": "e7e9cccfa3cf590b9f25270fc99d9aabc175c6fe",
+  "work": "5c7593cf517b4cb2479dba6375df4402082647df",
+  "tree": "df30bb8ca44f638988fc5ff01d5b60e6f99ac1fa",
+  "diffSha256": "1de44b4b10b45da66e2912e5f5f1491521943508f950e0da8400d0412c939306",
+  "filesChanged": 3,
+  "linesChanged": 77,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 153461
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 77701,
+      "outputSha256": "a116672a3c839e49251168586c8b667610723c0ba1b04ee5b7b1d9b3ea315721"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/day-line.test.mjs",
+      "exit": 0,
+      "ms": 352,
+      "outputSha256": "e94a1e2a4db0f24cb468d137cbb36063fa68adefa8a65f9cf0443af95b0f2def"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "6893a184e55ca9018b33bf74e633968ec249bc62e137a413783e7d0241ae7beb",
+    "approach": "No new dependency. The function reuses `summarizeHistory` for the cost and `blocker` from `src/run-result.mjs` for the reason, so this line agrees with `swarm history` and with the run report. `--today` is a boolean switch like the others, and sign-in commands are read from the runner modules.\n\nTests in `test/day-line.test.mjs` cover both ends of the 24-hour window, held work submitted later, when a blocked run is and is not the news, and the command, switch and help text. They failed before the change and pass after it. The pinned task test and the neighbouring history tests pass too."
+  },
+  "ts": "2026-12-26T04:12:37.671Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "fnfi/ldhPqdueGZG7jIEiXfrwSOCsyC9C81ok9I0gcHC0MNW6jgHp4v1py0pa6zaT0vGg/+NTS+SwBBfkk7MBQ=="
+}

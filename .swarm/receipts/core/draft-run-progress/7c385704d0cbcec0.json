@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "draft-run-progress",
+  "base": "ca82de748aeadb82f515ab3cb3d2c00dc550b87b",
+  "work": "2135de01af7e06aeb1b58faa3f048f8e88039b26",
+  "tree": "2d41818e40b5e272ff0f85646467abbc8a44ed8f",
+  "diffSha256": "feb7325ba2d1f223ea95eb8025137038d21b9e09150925c79fbb2b1a7dc54075",
+  "filesChanged": 2,
+  "linesChanged": 73,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 336514
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 131968,
+      "outputSha256": "757b673689134f4943a9b076ad55afabc87ae562ea6a03ea4796dec8bc3a92e0"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/draft-run-progress.test.mjs",
+      "exit": 0,
+      "ms": 116,
+      "outputSha256": "4d60a38ce925f02458a7882d5f8a9f8ea1f465a9b0774630726f1777cc43f9a6"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "87f8b9d0965de2d2101fe5430400ef380de59ea33a632a5df925a36b5a4854e9",
+    "approach": "Extended the existing `STAGES` table and the `claimed` index in `src/briefing.mjs` instead of adding a second parser; plain regular expressions, no dependencies. Every pattern was compared with the `step()` and `ok()` calls in `src/issue-tasks.mjs`. `test/draft-run-progress.test.mjs` covers both checklists line by line, the pull request address, issue titles that quote log lines, problems from an earlier attempt, a draft after a finished task, and moving on to another project. All five of its tests fail without the change. The pinned check and the briefing and project-view tests pass with it."
+  },
+  "ts": "2026-12-26T04:22:35.668Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "/lNq1Za5akSLEv+0LRb1K2om22O3hjiB4NIHkmD0/MFGLKo5/8Xdbo+kEf5rTAMVAsn8PlxGeyCbzRwD4DHsCQ=="
+}
