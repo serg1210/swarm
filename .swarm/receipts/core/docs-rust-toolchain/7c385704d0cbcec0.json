@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "docs-rust-toolchain",
+  "base": "7544443c07affac9c1b9c4e94ed02147411d4f63",
+  "work": "1d5e03621b17e46a59321613f92994679eb89ff0",
+  "tree": "a118283e48c735493a19924512a1d7f933748e56",
+  "diffSha256": "590d4b40fd9c70b94664fab76fd6eabeb944773746c4625098eba3dd8102423b",
+  "filesChanged": 1,
+  "linesChanged": 20,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 228369
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 79207,
+      "outputSha256": "24c769b465e1d4718ec201e628c6b51bad9fe777b8096c819d37755d7d95aae7"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/docs-rust-toolchain.test.mjs",
+      "exit": 0,
+      "ms": 73,
+      "outputSha256": "38679f7f94af0e5ccd40a432a682f500716b0e9c1eafd6d56444d7fd532722b8"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "770b7a99d4cbea56ff5d104b5bd132a8953de4af03661c0f60818b73a150eab2",
+    "approach": "Documentation only, in `docs/TROUBLESHOOTING.md`, using the guide's existing \"What happened / Why / Fix\" layout. The cause was checked against `scrubbedEnv` in `src/sandbox.mjs`. It was also reproduced on Linux: `cargo --version` with an empty temporary `HOME` prints the message, and it works, as does `rustc --version`, once the directory from `rustup which cargo` comes first on `PATH`. That was a local shell, not a GitHub Actions job; the job evidence is the one linked from issue 398. Tested with the pinned task test and the guide's delivered check, which enforces the 900-word limit. No tests were added because the task allows only this one file."
+  },
+  "ts": "2026-12-25T23:00:14.485Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "cibm1q78IWOW74RqpaWDu6oSrL3o4+n/xbjUibAj/PIkpXmpVhdmJdNBbUcLaW91Qe1nI7NtfW0ydfXmiSCvBA=="
+}

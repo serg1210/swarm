@@ -5,6 +5,9 @@ import { esc, link } from './discovery-view.mjs';
 const size = 50;
 const modes = { all: 'All', open: 'Open', closed: 'Closed', pulls: 'Pull requests',
   milestones: 'Milestones', boards: 'Boards' };
+// GitHub filters its issue and pull request pages to open items unless the link has a query.
+const sources = { all: 'issues?q=is%3Aissue', open: 'issues', closed: 'issues?q=is%3Aissue+is%3Aclosed',
+  pulls: 'pulls?q=is%3Apr' };
 const button = (action, title, extra = '') =>
   `<button type="button" class="btn" data-browse="${action}" ${extra}>${esc(title)}</button>`;
 
@@ -91,7 +94,7 @@ function view(project, query, content, next, last) {
   const heading = board ? 'Board #' + board : milestone ? 'Milestone #' + milestone : '';
   const boardUrl = 'https://github.com/' + scope + '/' + owner + '/projects' + (board ? '/' + board : '');
   const source = mode === 'boards' ? boardUrl : milestone ? root + '/milestone/' + milestone :
-    root + '/' + (mode === 'pulls' || mode === 'milestones' ? mode : 'issues');
+    root + '/' + (sources[mode] || mode);
   const paging = [page > 2 && mode !== 'boards' ? button('first', 'First page') : '', page > 1 ? button('previous', 'Previous page') : '',
     next ? button('next', 'Next page') : '', last > page + 1 ? button('last', 'Last page') : ''].join('');
   return `<h2>Issues and pull requests</h2>

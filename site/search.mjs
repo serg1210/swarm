@@ -17,8 +17,12 @@ export function projectSearch(input, status, registered, load = () => import('./
         Fuse = index = null; // Keep literal search if a vendor asset is incompatible.
       }
     }
-    const needle = query.toLowerCase();
-    return new Set(entries.filter(p => p.fields.some(f => f.toLowerCase().includes(needle))).map(p => p.key));
+    // Each word may match a different field, such as a project name and a task title.
+    const words = query.toLowerCase().split(/\s+/);
+    return new Set(entries.filter(p => {
+      const fields = p.fields.map(f => f.toLowerCase());
+      return words.every(word => fields.some(f => f.includes(word)));
+    }).map(p => p.key));
   }
 
   function apply() {

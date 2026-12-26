@@ -11,8 +11,7 @@ function page() {
   const input = { value: '', addEventListener(type, cb) { this[type] = cb; } };
   const status = {};
   const rows = projects.map((p) => ({ dataset: { pid: p.key } }));
-  projectSearch(input, status, { querySelectorAll: () => rows }, { querySelectorAll: () => [], querySelector: () => null },
-    async () => { throw Error('offline'); }).update(projects, []);
+  projectSearch(input, status, { querySelectorAll: () => rows }, async () => { throw Error('offline'); }).update(projects);
   return (q) => { input.value = q; input.input(); return { status: status.textContent, visible: rows.map((r) => !r.hidden) }; };
 }
 

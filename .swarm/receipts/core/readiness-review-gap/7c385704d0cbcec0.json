@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "readiness-review-gap",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "d9dca0af78b70652bee5b49cb2e5a03a7b0a1a7e",
+  "tree": "7352559373c6a2e064a472a1fa1ad71d809cd36a",
+  "diffSha256": "64d3f121274ae2d8da79f6a8101499b824bbe50c7bf75fbf35ccf5aa846bd80b",
+  "filesChanged": 2,
+  "linesChanged": 62,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 411679
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 176466,
+      "outputSha256": "c94c74b57db307fa5639fea934f560501b48de9d3da697dab0c905c2f6e02199"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/readiness-review-gap.test.mjs",
+      "exit": 0,
+      "ms": 118,
+      "outputSha256": "ad6a6c2744563f6130dfab18eab3863f9d8f9bb549b19f7a8b2b0562f0b7f9c5"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "3d8ed6e1dcd6add87516b3badab2c8362b51aa26fb4ecb1a90e2a96dfad63bf8",
+    "approach": "The existing loop in `readiness` already computes `requiredQuorum` for each candidate, so the gap is recorded in the other branch of that comparison: no second quorum computation, no project code run, no network and no dependency. `renderReadiness` treats a missing `reviewGaps` as empty, because an existing test passes it reports without the field. test/readiness-review-gap.test.mjs uses temporary fixtures to cover task order, different quorums, zero reviewers, drafts and larger tasks, an invalid checkout and the text lines. Ran it with the pinned check and the existing readiness and review-target tests."
+  },
+  "ts": "2026-12-25T22:47:42.156Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "1twPJV5UChNNvJGmI/L5y04L21RXOHVpuOBjTpMA5mp7b/7Ge00TziHjj/Gd+NDWhoKrTtlqEPo9x/ml66zJAg=="
+}
