@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "release-token-round",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "8b918d4585eebe90bb1ce8927799a4b0707027cc",
+  "tree": "7a73476d71dfcd9fd838636533b1d0ad5d213ef3",
+  "diffSha256": "ec02c61f51bc799ad0f27e8c08049e8b9d4d6e36f6182c9042de721436d51a02",
+  "filesChanged": 2,
+  "linesChanged": 33,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 174838
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 154114,
+      "outputSha256": "166b24874d9284a71777ccb895fbdb2a62eb1a902009a26ba3c03e06e6ea6b83"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/release-token-round.test.mjs",
+      "exit": 0,
+      "ms": 90,
+      "outputSha256": "46950809c90fa4f82d430bfee87889e1b241a86c4fb03176eb1ab36ffb0346e4"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "f01e9cc793b29b1050cfe24b3b82fa1687653d9eeb1155aea265b9c562fc9ac2",
+    "approach": "One threshold changed in the existing `tokens` helper in `src/release.mjs`. No new helper or dependency, because the million format already prints \"1.0M\" for this range. `test/release-token-round.test.mjs` uses node:test and the public `releaseNotes` function to check both sides of the threshold (999,499 and 999,500), a total split between input and output tokens, and unchanged totals from 0 to 1.5M. The threshold tests fail with the old comparison and pass with the new one."
+  },
+  "ts": "2026-12-25T22:40:30.860Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "kZPuq697fkF29VFBebmqFNllZFQs5Kv4KpaG7OiUceJTIg4x8eFJc24x1nbg0Tau2eoxzCuj4imSqAOoC8s6Bw=="
+}
