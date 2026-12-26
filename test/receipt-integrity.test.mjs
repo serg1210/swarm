@@ -177,6 +177,16 @@ test('a pull request that adds or edits a receipt is checked as a submission wha
   assert.match(git('ls-tree', '-r', '--name-only', 'HEAD'), /^\.Swarm\/Receipts\/demo\/one\/copy\.json$/m);
   assert.equal(from(merged, 'Fix a typo').status, 1);
 
+  // Names git prints in quotes, a letter a Mac folds to `s`, and a mark it ignores: each is the receipts folder to some checkout.
+  for (const name of ['.swarm/receipts/de"mo/one/copy.json', '.swarm/receipts/demo/t\\wo/copy.json', '.swarm/receipt\u017f/demo/one/copy.json', '.\u017fwarm/receipts/demo/one/copy.json', '.swarm/rece\u200dipts/demo/one/copy.json']) {
+    git('reset', '-q', '--hard', merged);
+    git('update-index', '--add', '--cacheinfo', `100644,${blob},${name}`);
+    git('commit', '-qm', 'Copy a receipt under an odd name');
+    const r = from(merged, 'Fix a typo');
+    assert.equal(r.status, 1, name + '\n' + r.out);
+    assert.ok(r.out.includes(`adds or edits a receipt (${name})`), r.out);
+  }
+
   // `.swarm` moved aside with a link in its place: the folder the readers open is no longer in the diff.
   git('reset', '-q', '--hard', merged);
   git('mv', '.swarm', 'dotswarm');
