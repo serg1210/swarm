@@ -9,7 +9,7 @@ This guide applies the [Swarm Protocol](PROTOCOL.md) to the current GitHub workf
 **Choose a starting point**
 
 - **Existing repository.** Ask the owner to select one issue. Use `swarm adopt owner/name --json` for a read-only preview, then [define the first outcome](#1-write-the-project-brief).
-- **New project.** Build a runnable baseline and [try the local example](#2-build-a-one-task-pilot) before inviting anyone.
+- **New project.** Build a runnable baseline with a test command and push it to a public GitHub repository. Then run `swarm adopt owner/name --open-pr` before you commit any file under `.swarm/projects`: setup refuses a repository that already has a project. It opens a [draft setup pull request](ADOPTING.md#open-a-setup-pull-request). Add your vision, first milestone and first task to that pull request. To practice, [try the local example](#2-build-a-one-task-pilot) in a separate directory before inviting anyone.
 - **Already serving contributors.** Check [task dependencies](#3-plan-independent-work), [review capacity](#5-set-capacity-and-budget) and [release evidence](#7-prove-delivery).
 
 ## 1. Write the project brief
@@ -198,7 +198,7 @@ A useful test for task size is whether one reviewer can reproduce the behavior, 
 ## 4. Publish and run the first contribution
 
 1. **Get the owner's agreement.** Confirm the repository, branch, issue, editable paths, required reviews and source rules. Agree on a response window and escalation contact. Use [reviewer targets](ADOPTING.md#offer-a-response-target) only with the reviewer's consent.
-2. **Prepare the repository.** Add a short [start-here link](ADOPTING.md#give-contributors-a-starting-point) to the README and agent instructions. Configure [base-owned CI and branch protection](ADOPTING.md#set-up-ci). Protect the tests, helpers and rules making the decision. Keep unapproved work in draft.
+2. **Prepare the repository.** Add a short [start-here link](ADOPTING.md#give-contributors-a-starting-point) to the README and agent instructions. To add the project file and the three GitHub workflows, an administrator runs `swarm adopt owner/name --open-pr`, which opens a [draft setup pull request](ADOPTING.md#open-a-setup-pull-request). After you merge it, run `swarm adopt owner/name --require-checks` to make the checks required on the default branch. If the repository already has a project, add the workflows by hand: configure [base-owned CI and branch protection](ADOPTING.md#set-up-ci). Protect the tests, helpers and rules making the decision. Keep unapproved work in draft.
 3. **Review and activate.** Confirm that a clean checkout passes baseline verification and that the intended fix alone passes the new check. Review the task and protected test together. Set `status: ready` through the owner's normal PR process. A ready task may be picked up automatically as soon as it is published.
 4. **Sync the board.** After merge, an authorized maintainer runs `swarm sync --repo owner/name`. This writes to GitHub. Confirm that the task issue points to the intended repository and revision.
 5. **Ask a volunteer to preview.** For a repository that has published the example task, the selection command is `swarm first --repo owner/name --task catalog/missing-items`. Replace the repository and task with the actual values. Previewing reserves nothing. The separate start command can spend quota, post activity, create a fork and open a PR.
