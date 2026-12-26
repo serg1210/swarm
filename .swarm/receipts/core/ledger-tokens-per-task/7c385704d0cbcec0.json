@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "ledger-tokens-per-task",
+  "base": "ca82de748aeadb82f515ab3cb3d2c00dc550b87b",
+  "work": "9fa9a8546ba00853264d190daeeaa24d6c83cb67",
+  "tree": "80a30e3a2a1e8ea29052e44a531838262a48248a",
+  "diffSha256": "526627c11ac96fd40382f52151d6d80033d1b53ca3f26064e2bd684ff032cb81",
+  "filesChanged": 2,
+  "linesChanged": 75,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 303502
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 136063,
+      "outputSha256": "045797bf5b88a33faaa43a687ea97e1fa64321e5daba58da99ae5b3c34feae3d"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/ledger-tokens-per-task.test.mjs",
+      "exit": 0,
+      "ms": 119,
+      "outputSha256": "bada1e0d934adc91455c5bf5fe8724927cdd28c57386db09fed22834e54aaafe"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "fb527e1cc614548b49f45d16888fec58ded978ccd116432b57f04ae320b9756c",
+    "approach": "Plain JavaScript in `src/ledger.mjs`, with no new dependency. The averages are built in the existing per-project loop. Sharing the helper keeps the two usage rules from drifting apart. Numbers use the built-in `toLocaleString('en-US')`, and project ids go through the existing `terminalField` sanitizer.\n\nThe new `test/ledger-tokens-per-task.test.mjs` covers missing, zero and malformed counts, rounding, agreement with `receiptImpact`, line order, projects without merged work, boards without `byProject`, and control characters in a project id. Three of its four tests fail without the change; the fourth guards the case of a project with no merged work. The pinned check and the neighbouring ledger, impact, stats and cost tests pass, and `swarm ledger` was run on this repository's own receipts."
+  },
+  "ts": "2026-12-26T04:24:54.008Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "rvNl3WU113+so4SMs9WJZp0MKz0VZhs2PJo4uXgS7bVrJzHeigNbLJyY4W7H5u+eO4TOP3m4yonLdSu3fPIwDA=="
+}
