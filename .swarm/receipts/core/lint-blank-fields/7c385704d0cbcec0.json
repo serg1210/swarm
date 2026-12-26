@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "lint-blank-fields",
+  "base": "bb70db4ab36b9724e665fedb4fb05122fd8e8abc",
+  "work": "4e615f04cd1b05561ffb10d7cf8d1bd08744dae9",
+  "tree": "96ced064832eb486b6874438af8cde1c96c5128a",
+  "diffSha256": "50f43a9962428ab5bd8957d17b00bf1af7e24f8d3a90929ebca5d47d9b42c743",
+  "filesChanged": 3,
+  "linesChanged": 69,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 747696
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 131657,
+      "outputSha256": "75dab31545c03ad2918a7a2b7337114e53de8b0e97cfd2300d591b3ccbfe4d86"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/lint-blank-fields.test.mjs",
+      "exit": 0,
+      "ms": 92,
+      "outputSha256": "2ffba4b3beb6823f065c89a3fa0e717871cc2af71c6899ecd2e99305f80bd421"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "d87439f2344bde4569ab8ed6d854b7c528ca06ac1539d67bb87aa26f5af5d5c0",
+    "approach": "Plain JavaScript in `src/lint.mjs`, no dependencies. The existing `text` helper moved up a few lines so the step check and the imported-task check share it. New `test/lint-blank-fields.test.mjs` compares lint with `loadProject` on blank values, and covers wrong values, step indexes and imported tasks. Three of its four tests fail without the fix; the fourth guards mistakes that must stay reported. In `test/lint-task-fields.test.mjs` only the `norun` and `noname` expectations changed. Also ran all lint test files, both delivered lint checks and `swarm lint` on this repository."
+  },
+  "ts": "2026-12-25T22:50:01.161Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "+eGNcWwCwUSN/CGRusUN+hp7dc4K2KvrC9VcNtnLLqyVCyYZGKIfxtXu3APnaoWkgzwifc1whfXy8yH6h+XJAQ=="
+}
