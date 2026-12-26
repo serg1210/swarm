@@ -27,7 +27,7 @@ test('the live forecast replaces the snapshot estimate and is escaped in the ver
   for (const forecast of [{ likely: 24, likelyText: 'in <1> day' }, { likely: null }]) {
     const current = { ...milestone, forecast };
     const html = projectLayers({ ...listed, current, milestones: [current] }, { active: 'Versions' });
-    if (forecast.likely) assert.match(html, /All merged likely in &lt;1&gt; day, Promised Dec 19, likely Dec 15 \(4 days early\)/);
+    if (forecast.likely) assert.match(html, /Expected in &lt;1&gt; day, Promised Dec 19, likely Dec 15 \(4 days early\)/);
     else assert.match(html, /<span class="sub">Promised Dec 19, no pace yet<\/span>/);
     assert.doesNotMatch(html, /Jan 21|<1>|shipped| · /i);
   }

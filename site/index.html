@@ -94,9 +94,11 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .field { margin-top: 20px; }
 .field label, .label { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.seg button { display: inline-flex; align-items: center; gap: 8px; height: var(--control); padding: 0 12px; border: 0; border-radius: var(--radius); background: none; color: var(--color-text-muted); }
-.seg button:hover { color: var(--color-text); }
-.seg button[aria-pressed="true"] { background: var(--color-fill); color: var(--color-text); }
+:is(.seg button, .seg a) { display: inline-flex; align-items: center; gap: 8px; height: var(--control); padding: 0 12px; border: 0; border-radius: var(--radius); background: none; color: var(--color-text-muted); }
+/* A link among the choices looks like the others. */
+.seg a:hover { text-decoration: none; }
+:is(.seg button, .seg a):hover { color: var(--color-text); }
+.seg :is([aria-pressed="true"], [aria-current="true"]) { background: var(--color-fill); color: var(--color-text); }
 .seg.plain button { box-shadow: inset 0 0 0 1px var(--color-border); }
 .seg.plain button[aria-pressed="true"] { box-shadow: none; }
 .btn[data-copy] { min-width: 134px; }
@@ -153,9 +155,10 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .prow { display: grid; grid-template-columns: 210px minmax(0, 1fr) 176px 164px; align-items: start; gap: 40px; padding: 28px 0; border-bottom: 1px solid var(--color-border); }
 .prow[hidden] { display: none; }
 /* The first project leads the page. Its Contribute button is the filled one. */
-@media (min-width: 1000px) {
-  .prow:first-child:is(:has(#pick-task), [aria-hidden]) { grid-template-columns: 345px minmax(0, 1fr) 176px 164px; padding: 32px 0 36px; }
-  .prow:first-child:has(#pick-task) .map.large { max-width: calc(var(--cols) * 69px); }
+@media (min-width: 1100px) {
+  .prow { grid-template-columns: 315px minmax(0, 1fr) 178px 164px; gap: 36px; }
+  .prow:first-child:is(:has(#pick-task), [aria-hidden]) { padding: 32px 0 36px; }
+  .prow:first-child:has(#pick-task) .map.large { max-width: calc(var(--cols) * 63px); }
   .prow:first-child:has(#pick-task) .pname { font-size: 30px; line-height: 1.2; letter-spacing: -0.02em; }
   .prow:first-child:has(#pick-task) .next { margin-top: 20px; font-size: 18px; }
 }
@@ -206,9 +209,8 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 /* The slider over the map takes every pointer. */
 .map.dense .sq { pointer-events: none; }
 .sq.v::after, .sw.v::after { content: ""; width: 34%; height: 34%; background: var(--color-text); }
-.sw.x { background: var(--color-text-muted); }
-.checks { margin-left: 16px; }
-.links .checks { margin-left: 0; }
+.sw.end { background: var(--color-text-muted); }
+a:has(+ .checks) { display: inline-block; margin-right: 12px; }
 [data-group][aria-pressed="true"] { text-decoration: underline; }
 .sw { flex: none; width: 10px; height: 10px; background: var(--color-done); }
 
@@ -295,6 +297,7 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 #view-add h2, #start h2, #community h2 { margin-bottom: 8px; }
 #start .cmd { margin-top: 24px; }
 .after { margin-top: 12px; }
+#start > .lead { margin: 8px 0 0; }
 #start > .seg { margin-top: 16px; }
 #start > .cmd { margin-top: 16px; }
 #setup-agent:empty { min-height: calc(var(--control) - 7px); }
@@ -344,8 +347,10 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .work-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; }
 #community { margin-top: 48px; }
 #community .list + h2 { margin-top: 32px; }
-#adopt { margin-top: 32px; }
-#adopt summary { width: fit-content; color: var(--color-brand); cursor: pointer; }
+#adopt { max-width: 732px; margin-top: 20px; scroll-margin-top: 240px; }
+#adopt p :is(code, a) { white-space: nowrap; }
+#adopt .cmd { max-width: none; }
+#c-adopt:empty::before { content: "npx github:serg1210/swarm adopt owner/name"; color: var(--color-text-muted); }
 #adopt .cmd { margin: 8px 0 12px; min-height: 54px; }
 #adopt-error { min-height: 22px; color: var(--color-error); font-size: 14px; }
 #view-check .links { margin-top: 24px; }
@@ -362,8 +367,9 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .sk.l1 { width: 120px; height: 18px; } .sk.l2 { width: min(360px, 80%); height: 14px; margin-top: 8px; }
 .sk.l3 { width: min(460px, 90%); height: 28px; } .sk.l4 { width: min(520px, 100%); height: 54px; margin-top: 28px; }
 .sk.l5 { height: 160px; } .sk.l6 { width: 200px; height: 15px; margin-top: 12px; } .sk.sq-map { height: 81px; }
-.prow:first-child .sq-map { height: 135px; } .sk.l7 { height: 44px; border-radius: var(--radius); }
+.prow:first-child .sq-map { height: 125px; } .sk.l7 { height: 44px; border-radius: var(--radius); }
 .sk.line { height: 16px; margin: 14px 0; }
+.sk.pull { height: 40px; margin: 12px 0 13px; }
 li:has(> .sk.line) { display: flow-root; }
 #stream { min-height: 45px; }
 
@@ -442,7 +448,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   .help-work .t { flex-basis: 100%; }
   .cmd { flex-direction: column; align-items: stretch; gap: 12px; width: auto; padding: 12px; }
   .cmd code { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .seg button { padding: 0 10px; font-size: 14px; }
+  :is(.seg button, .seg a) { padding: 0 10px; font-size: 14px; }
   .discovery-split { display: block; }
   .ways > div { grid-template-columns: minmax(0, 1fr); padding: 10px 0; }
   .add { grid-template-columns: minmax(0, 1fr); }
@@ -472,7 +478,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   .links { gap: 0 24px; margin-top: 4px; }
   .top nav a { padding: 11px 0; }
   .new { min-height: 44px; }
-  .ev a, .ways a { display: inline-block; margin: -11px 0; padding: 11px 0; }
+  .ev a, .ways a, .need a, #panel-recent details p a { display: inline-block; margin: -12px 0; padding: 12px 0; }
   .tabs button { padding: 11px 0; }
   .mark { display: inline-flex; align-items: center; min-height: 44px; }
   .gh { place-items: center; width: 44px; height: 44px; margin-right: -11px; }
@@ -585,7 +591,7 @@ html[data-view="activity"] #bar-sync { display: none; }
       <button class="link" type="button" id="feed-more" hidden>Show more</button>
     </section>
     <section role="tabpanel" id="panel-pulls" aria-labelledby="tab-Pull-requests" hidden>
-      <ul class="rows" id="repo-pulls"></ul>
+      <ul class="rows" id="repo-pulls"><li aria-hidden="true"><i class="sk line pull"></i><i class="sk line pull"></i><i class="sk line pull"></i><i class="sk line pull"></i><i class="sk line pull"></i><i class="sk line pull"></i><i class="sk line pull"></i><i class="sk line pull"></i></li></ul>
       <button class="link" type="button" id="pulls-more" hidden>Show more</button>
       <p class="links"><a href="https://github.com/serg1210/swarm/pulls">All pull requests</a><a href="https://github.com/serg1210/swarm/issues">Open issues</a><a href="https://github.com/serg1210/swarm/milestones">Versions</a></p>
     </section>
@@ -607,6 +613,7 @@ html[data-view="activity"] #bar-sync { display: none; }
 
   <section id="start" data-agent="claude">
     <h1 id="setup-title">Install Swarm for Claude Code</h1>
+    <p class="lead">Contribute from your agent without opening this page. For one task now, <a href="./" data-nav>choose a project</a>.</p>
     <div class="seg plain" role="group" aria-label="Agent" id="setup-agent"></div>
     <button class="btn" type="button" id="setup-send" data-copy="setup-link">Copy link for your computer</button><code hidden id="setup-link"></code><p class="needs" id="setup-note">Open the link on the computer where your agent runs.</p>
     <div class="cmd" data-install="primary"><code id="c-main">claude plugin install swarm --marketplace serg1210/swarm</code><button class="btn primary" type="button" data-copy="c-main">Copy command</button></div>
@@ -643,7 +650,7 @@ html[data-view="activity"] #bar-sync { display: none; }
 
   <section id="view-add">
     <h1>Add a project</h1>
-    <div class="seg" role="group" aria-label="Start from" id="add-from"><button type="button" data-from="github">GitHub repository</button><button type="button" data-from="idea">Idea</button></div>
+    <div class="seg" role="group" aria-label="Start from" id="add-from"><a href="#adopt" data-from="own">Your repository</a><button type="button" data-from="github">Another repository</button><button type="button" data-from="idea">Idea</button></div>
     <form class="idea" id="idea-form" hidden>
       <div class="field"><label for="idea-name">Project name</label>
         <input id="idea-name" type="text" maxlength="60" autocomplete="off" required></div>
@@ -657,6 +664,7 @@ html[data-view="activity"] #bar-sync { display: none; }
         <div class="map large" style="--cols:5" aria-hidden="true"><i class="sq o"></i></div><p class="cap">First task</p>
         <b class="pname" id="idea-title"></b><p class="next"><b>v0.1</b></p><p id="idea-line"></p></aside>
     </form>
+    <div id="adopt-slot"></div>
     <div id="from-github">
     <form class="add" id="add-form">
       <div class="field"><label for="add-url">GitHub repository or organization</label>
@@ -680,8 +688,6 @@ html[data-view="activity"] #bar-sync { display: none; }
     <section class="discovery" id="owner-choices" aria-label="Choose a repository" hidden></section>
     <section class="discovery" id="project-profile" aria-label="Project and contribution guide" tabindex="-1" hidden></section>
     <section class="discovery" id="upstream" aria-label="Issues and pull requests on GitHub" tabindex="-1" hidden></section>
-    <p class="links" id="adopt-link"><a href="#adopt">Set up a repository you maintain</a></p>
-    <div id="adopt-slot"></div>
     </div>
   </section>
 
@@ -715,17 +721,16 @@ html[data-view="activity"] #bar-sync { display: none; }
     </div>
   </template>
   <template id="adopt-view">
-    <details id="adopt" open>
-      <summary>Add my repository</summary>
+    <div id="adopt" role="group" aria-label="Add my repository">
       <div class="field">
-        <label for="adopt-repo">Public GitHub URL or owner/name</label>
-        <input id="adopt-repo" type="text" placeholder="https://github.com/owner/name" aria-describedby="adopt-error"
+        <label for="adopt-repo">GitHub repository</label>
+        <input id="adopt-repo" type="text" placeholder="owner/name" aria-describedby="adopt-error"
                autocomplete="off" autocapitalize="off" spellcheck="false">
         <div role="status" id="adopt-error"></div>
-        <div class="cmd"><code id="c-adopt"></code><button type="button" class="btn" id="copy-adopt" data-copy="c-adopt" disabled>Copy command</button></div>
-        <p>Run this in your terminal with the GitHub CLI signed in. It suggests issues and checks from public data. Add <code>--open-pr</code> to open a draft setup pull request in your repository, with those issues as draft tasks and a checklist. You decide which to publish. <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Read the adoption guide</a></p>
+        <div class="cmd"><code id="c-adopt"></code><button type="button" class="btn primary" id="copy-adopt" data-copy="c-adopt" disabled>Copy command</button></div>
+        <p>Run it in your terminal with the GitHub CLI signed in. It suggests tasks from your open issues. Add <code>--open-pr</code> to open a draft setup pull request, where you choose which tasks to publish. <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Read the adoption guide</a></p>
       </div>
-    </details>
+    </div>
   </template>
 
   <footer>
@@ -864,7 +869,6 @@ html[data-view="activity"] #bar-sync { display: none; }
   // Keep existing shared links usable without mounting their controls for everyone.
   const linkedTool = hash => hash === '#help' ? 'device-view' : hash === '#adopt' ? 'adopt-view' : null;
   const tool = linkedTool(location.hash);
-  $('adopt-link').hidden = tool === 'adopt-view';
   if (tool) $(tool === 'device-view' ? 'view-check' : 'adopt-slot').append($(tool).content);
   if (tool === 'device-view') setupHelp(document, navigator);
 
@@ -885,7 +889,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     S.dir = q.get('dir') === 'asc' ? 'ascending' : 'descending';
     $('project-search').value = (S.view === 'projects' && q.get('q') || '').slice(0, 100);
     S.grouped = q.get('order') === 'status';
-    S.idea = view === 'add' && q.get('from') === 'idea';
+    S.from = hash === '#adopt' ? 'own' : view === 'add' && q.get('from') === 'idea' ? 'idea' : 'github';
     S.pin = null;
     S.state = find(stateSlugs, q.get('state')) || 'o';
     S.all = S.missing = false;
@@ -906,8 +910,8 @@ html[data-view="activity"] #bar-sync { display: none; }
     } else if (S.view === 'add') {
       const now = new URLSearchParams(location.search);
       for (const name of ['project', 'repositoryId']) if (now.has(name)) q.set(name, now.get(name));
-      if (S.idea || !q.has('project')) q.set('view', 'add');
-      if (S.idea) q.set('from', 'idea');
+      if (S.from !== 'github' || !q.has('project')) q.set('view', 'add');
+      if (S.from === 'idea') q.set('from', 'idea');
     } else if (S.view !== 'projects') {
       q.set('view', S.view);
       if (S.view === 'activity' && S.feedTab !== 'Recent') q.set('tab', slug(S.feedTab));
@@ -946,6 +950,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     closeTip();
     if (modal.open) modal.close();
     S.joinStatus = '';
+    S.starting = null;
     readUrl();
     render();
   });
@@ -1290,7 +1295,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     submitted: e => String(e.details || '').replaceAll(' · ', ', '),
     reviewed: e => e.model || '',
     merged: ({ receipt: r }) => r ? [r.handle, plural(r.linesChanged || 0, 'line'), r.costUsd == null ? 'cost not measured'
-      : r.costEstimated ? `about ${usd(r.costUsd)}` : r.costUsd > 0 && usd(r.costUsd)].filter(Boolean).join(', ') : '',
+      : r.costEstimated ? `about ${usd(r.costUsd)}` : r.costUsd >= 0.005 && usd(r.costUsd)].filter(Boolean).join(', ') : '',
   };
 
   // The views that need no data, such as Install, switch before the project list has loaded.
@@ -1308,8 +1313,17 @@ html[data-view="activity"] #bar-sync { display: none; }
     }
   }
 
+  // Shown before the project list loads, so the page does not move.
+  const isConnected = () => Boolean(pair?.device && paired && Date.now() < pair.until && S.runner === pair.runner);
+  function renderConnected(connected) {
+    $('list-note').textContent = connected ? `${runnerLabels[S.runner]} is connected. It may publish a fork, a claim, updates and a pull request from your GitHub account.` : '';
+    $('install-plugin').hidden = $('lead').hidden = connected;
+    $('list-note').hidden = !connected;
+  }
+
   function render() {
     showView(S.selected || !S.linkChecked ? 'project' : S.view);
+    renderConnected(isConnected());
     if (!S.data) return;
     Object.assign(S, freshness(samples));
     S.comments = samples.comments?.rows;
@@ -1335,7 +1349,7 @@ html[data-view="activity"] #bar-sync { display: none; }
 
     const projects = sortProjects(m.projects, S.sort, S.dir);
     // The first project with a small open task gets the filled button.
-    const connected = Boolean(pair?.device && paired && Date.now() < pair.until && S.runner === pair.runner);
+    const connected = isConnected();
     let primary = true;
     const pick = recommendation(m.projects, draw);
     // A task already sent from here is not offered again. One that stopped comes back when nothing else is open.
@@ -1357,10 +1371,6 @@ html[data-view="activity"] #bar-sync { display: none; }
     $('agent-logo').setAttribute('href', '#logo-' + S.runner);
     renderSetup();
     renderAdd();
-    $('list-note').textContent = connected ? `${runnerLabels[S.runner]} is connected. It may publish a fork, a claim, updates and a pull request from your GitHub account.` : '';
-    $('install-plugin').hidden = connected;
-    $('list-note').hidden = !connected;
-    $('lead').hidden = connected;
     renderRuns(m);
     const nothingOpen = S.live && !pick;
     put('first-task', S.missing || nothingOpen ? firstCard(m.projects, S.missing ? location.search : '', draw, m.outside) : '');
@@ -1384,8 +1394,7 @@ html[data-view="activity"] #bar-sync { display: none; }
       }));
       // put() can reuse the previous button after a failed connection.
       if ($('work')) $('work').disabled = S.sending;
-      if (S.starting && selected.offline) S.starting = null;
-      if ($('work') && S.starting === S.selected && selected.availabilityKnown !== false) {
+      if ($('work') && S.starting?.key === S.selected && selected.availabilityKnown !== false) {
         S.starting = null;
         queueMicrotask(work);
       }
@@ -1529,6 +1538,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     $('setup-title').textContent = 'Install Swarm for ' + runnerLabels[S.runner];
     put('setup-agent', runnerButtons(S.runner));
     put('c-main', esc(installs[S.runner]));
+    if (navigator.share) $('setup-send').textContent = 'Send to your computer';
     $('setup-send').classList.toggle('primary', phone.matches);
     document.querySelector('button[data-copy="c-main"]')?.classList.toggle('primary', !phone.matches);
     $('setup-link').textContent = SITE + '?view=setup' + (S.runner === 'claude' ? '' : '&runner=' + S.runner);
@@ -1536,9 +1546,10 @@ html[data-view="activity"] #bar-sync { display: none; }
   // An idea has no repository yet. The visitor's agent builds the first version and opens the setup pull request.
   const guide = 'https://github.com/serg1210/swarm/blob/main/docs/PROJECT-GUIDE.md';
   function renderAdd() {
-    for (const b of document.querySelectorAll('#add-from [data-from]')) b.setAttribute('aria-pressed', String((b.dataset.from === 'idea') === S.idea));
-    $('idea-form').hidden = !S.idea;
-    $('from-github').hidden = S.idea;
+    for (const b of document.querySelectorAll('#add-from [data-from]')) b.setAttribute(b.dataset.from === 'own' ? 'aria-current' : 'aria-pressed', String(b.dataset.from === S.from));
+    $('idea-form').hidden = S.from !== 'idea';
+    $('from-github').hidden = S.from !== 'github';
+    $('adopt-slot').hidden = S.from !== 'own';
     put('idea-agent', runnerButtons(S.runner));
     const clean = id => ($(id).value || '').trim().replace(/\s+/g, ' ');
     $('idea-title').textContent = clean('idea-name') || 'Project name';
@@ -1583,7 +1594,7 @@ html[data-view="activity"] #bar-sync { display: none; }
   function storyBlock(p, m) {
     const tasks = p.tasks.map((t) => ({ ref: t.ref, title: t.title, outcome: t.outcome }));
     // The sentences below quote each title.
-    for (const t of tasks) t.title = String(t.title).replace(/["“”]/g, '’');
+    for (const t of tasks) for (const k of ['title', 'outcome']) if (t[k]) t[k] = String(t[k]).replace(/["“”]/g, '’');
     const claims = [...m.working.values()].filter((c) => c.ref.startsWith(p.id + '/')).map((c) => ({ ref: c.ref, who: c.who }));
     const pulls = (p.reviewsUnknown ? [] : m.pulls).filter((x) => x.project === p.id).map((x) => ({ ref: x.ref, who: x.who, merged: x.merged, closed: x.closed }));
     const receipts = (p.repo === REPO ? S.data.recent : []).filter((r) => r.task.startsWith(p.id + '/')).map((r) => ({ task: r.task, handle: r.handle, ts: r.ts }));
@@ -1639,13 +1650,26 @@ html[data-view="activity"] #bar-sync { display: none; }
     openProjectPage(key, ref);
     if (!$('work') && !$('cmd') && !$('desktop-link') && S.selected) {
       // GitHub has not answered yet. The connected computer starts as soon as an open task is confirmed.
-      S.starting = S.selected;
+      const starting = S.starting = { key: S.selected };
+      setTimeout(() => starting === S.starting && startUnconfirmed(), 8000);
       return setJoinStatus('Starts when GitHub confirms an open task.');
     }
     if ($('work')) work();
     else if (!phone.matches) copyNow('cmd');
     else if ($('send-task')) $('send-task').click();
     else copyNow('desktop-link');
+  }
+  // GitHub did not answer. The computer checks the task itself before it starts, so send one that was open last time.
+  function startUnconfirmed() {
+    const p = currentModel.projects.find(p => p.key === S.starting?.key);
+    S.starting = null;
+    if (!p || p.key !== S.selected) return;
+    const sent = savedRuns(taskStore, Date.now()).filter(run => run.repo === p.repo).map(run => run.ref);
+    const tasks = p.tasks.filter(t => !sent.includes(t.ref)).map(t => t.state === 'u' ? { ...t, state: 'o' } : t);
+    const ref = recommendation([{ ...p, available: true, availabilityKnown: true, tasks }], draw)?.preview;
+    if (ref) openProjectPage(p.key, ref);
+    if (ref && $('work')) return work();
+    setJoinStatus('Not started. GitHub is not answering. Try again in a few minutes.');
   }
   async function copyNow(id) {
     const button = document.querySelector(`button[data-copy="${id}"]`);
@@ -2055,11 +2079,12 @@ html[data-view="activity"] #bar-sync { display: none; }
       if (link.dataset.pid) return openProjectPage(link.dataset.pid, link.dataset.ref || null, link.dataset.show);
       const view = new URLSearchParams(link.getAttribute('href').split('?')[1] || '').get('view') || 'projects';
       go({ ...leave, view });
-      return link.id === 'install-plugin' ? copyNow(phone.matches ? 'setup-link' : 'c-main') : undefined;
+      return link.id !== 'install-plugin' ? undefined : phone.matches ? $('setup-send').click() : copyNow('c-main');
     }
     const contributing = el.closest('[data-contribute]');
     if (contributing) return contributeTo(contributing.dataset.pid, contributing.dataset.contribute);
     if (el.closest('#work')) return work();
+    if (el.id === 'setup-send' && navigator.share) return navigator.share({ title: 'Swarm', url: $('setup-link').textContent }).catch(() => {});
     if (el.id === 'send-task') return navigator.share({ title: 'Swarm', url: $('desktop-link').textContent }).catch(() => {});
     if (el.id === 'reset-pick') return go({ pickedRef: null, linked: false, joinStatus: '' });
     if (el.id === 'show-more') {
@@ -2068,7 +2093,7 @@ html[data-view="activity"] #bar-sync { display: none; }
       return $('show-more')?.focus();
     }
     const from = el.closest('[data-from]')?.dataset.from;
-    if (from) return go({ idea: from === 'idea' }, true);
+    if (from && from !== 'own') return go({ from }, true);
     const runner = el.closest('[data-runner]')?.dataset.runner;
     if (runner) {
       $('idea-msg').textContent = '';

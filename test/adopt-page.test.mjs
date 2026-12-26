@@ -32,11 +32,10 @@ test('invalid slugs and URL tricks never produce shell arguments or reach discov
 
 test('the maintainer disclosure is mounted by its shared link and starts without a command', () => {
   const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
-  const disclosure = page.match(/<details id="adopt" open>[\s\S]*?<\/details>/);
+  const disclosure = page.match(/<div id="adopt"[^>]*>[\s\S]*?<\/template>/);
   const template = page.indexOf('<template id="adopt-view">');
   assert.ok(disclosure && template > 0 && disclosure.index > template && disclosure.index < page.indexOf('</template>', template));
   assert.match(page, /hash === '#adopt' \? 'adopt-view'/);
-  assert.match(disclosure[0], /<summary>Add my repository<\/summary>/);
   assert.match(disclosure[0], /<label for="adopt-repo">/);
   assert.match(disclosure[0], /id="adopt-repo"[^>]*aria-describedby="adopt-error"[^>]*autocomplete="off"/);
   assert.match(disclosure[0], /role="status" id="adopt-error"/);

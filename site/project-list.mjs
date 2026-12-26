@@ -58,7 +58,7 @@ export function versionTasks(p) {
   const refs = new Set(p.current?.tasks?.map(t => t.ref));
   const tasks = p.tasks.filter(t => refs.has(t.ref));
   const n = state => tasks.filter(t => shown(t) === state).length;
-  return tasks.length ? { ...p, tasks, current: null, open: n('o'), working: n('w'), review: n('r') } : p;
+  return tasks.length ? { ...p, tasks, current: null, scope: versionNumber(p.current), open: n('o'), working: n('w'), review: n('r') } : p;
 }
 
 // Draw the map wider than tall, whatever the number of tasks.
@@ -143,7 +143,7 @@ function count(p, n, state, known, group) {
   if (!n) return '';
   const slug = stateSlugs[state];
   return `<a id="count-${group}${state}-${esc(p.key || p.id)}" href="${esc(projectLink(p) + (slug ? '&state=' + slug : ''))}" data-pid="${esc(p.key || p.id)}" data-show="${state}"
-    aria-label="${n} ${name} in ${esc(p.name)}">${swatch}${n} ${name}</a>`;
+    aria-label="${n} ${name} in ${esc(p.name)}">${swatch}${n} ${name}${p.scope ? ' in v' + p.scope : ''}</a>`;
 }
 // Work without a task has no square, so it is listed under In progress and not counted here.
 const counts = (p, group = '') => {
@@ -296,7 +296,7 @@ function mergeTiming(ms) {
   const likely = known ? new Date(Date.now() + hours * 3_600_000) : null;
   const likelyAt = Number.isFinite(likely?.getTime()) ? likely.toISOString() : null;
   const line = ms.promise && promiseLine({ promiseAt: ms.promise.promiseAt, likelyAt })?.replace(' · ', ', ');
-  const forecast = known ? 'All merged ' + forecastText(ms.forecast) : '';
+  const forecast = known ? 'Expected ' + forecastText(ms.forecast).replace(/^likely /, '') : '';
   return [forecast, line].filter(Boolean).join(', ');
 }
 
@@ -345,7 +345,7 @@ const reached = { waiting: 0, unconfirmed: 0, running: 1, stopped: 1, submitted:
 function runSteps(state) {
   const at = reached[state] ?? 0, done = at === 3;
   const end = { closed: 'Closed', stopped: 'Stopped' }[state];
-  return `<ol class="steps">${steps.map((name, i) => `<li${i === at ? ' aria-current="step"' : ''}><i class="sw ${i < at || done ? 'm' : i > at ? 'u' : end ? 'x' : at === 2 ? 'r' : 'w'}" aria-hidden="true"></i>${i === at && end || name}</li>`).join('')}</ol>`;
+  return `<ol class="steps">${steps.map((name, i) => `<li${i === at ? ' aria-current="step"' : ''}><i class="sw ${i < at || done ? 'm' : i > at ? 'u' : end ? 'end' : at === 2 ? 'r' : 'w'}" aria-hidden="true"></i>${i === at && end || name}</li>`).join('')}</ol>`;
 }
 
 const publishes = 'It may publish a fork, a task claim, progress updates and a pull request under your GitHub account.';
@@ -365,7 +365,7 @@ function join(p, picked, runner, paired, result, checked, { chosen = Boolean(pic
       ? `<button type="button" class="btn primary again" data-contribute="${esc(again)}" data-pid="${esc(p.key || p.id)}">${logo(runner)}Contribute again</button>` : '';
     const nextTask = next && p.tasks.find(t => t.ref === again);
     return taskHeading(p, task) + runSteps(result.state) + (report ? `<p class="outcome">${esc(report.status)}${report.step && report.total ? `, step ${esc(report.step)} of ${esc(report.total)}` : ''}</p>` : '') +
-      `<div class="after-start">${next}<button type="button" class="btn${next ? '' : ' primary'}" data-copy="invite-link">Copy invitation link</button></div>
+      `<div class="after-start">${next}<button type="button" class="btn${next || ['waiting', 'unconfirmed', 'running'].includes(result.state) ? '' : ' primary'}" data-copy="invite-link">Copy invitation link</button></div>
       ${['waiting', 'running'].includes(result.state) ? '<p class="needs">You can close this page. To stop your agent, press Ctrl+C in the terminal.</p>' : ''}
       ${nextTask ? `<p class="needs">Next task: ${esc(nextTask.title)}. ${publishes}</p>` : ''}
       <code hidden id="invite-link">https://serg1210.github.io/swarm/${esc(projectLink(p))}</code>`;
@@ -512,7 +512,7 @@ export function projectLayers(p, { start = p, active = 'Tasks', state = 'o', pic
     : !p.tasks.length && !p.milestones?.length ? `<section class="start">${join(start, picked, runner, paired, result, checked, { chosen, others, draw, phone })}</section>${tab === 'Overview' ? overview(p) : `<p class="links">${suggest(p)}</p>`}`
     : `<div class="lead-row"><section class="start" id="start-task" aria-label="Start a task">${join(start, picked, runner, paired, result, checked, { chosen, others, draw, phone, live, again })}
       <p id="join-status" role="status" hidden></p></section>
-    <div class="progress">${progress(p, 'page', grouped, { pin: marked })}${counts(p, 'page-')}${nextVersion(p)}
+    <div class="progress">${progress(p, 'page', grouped, { pin: marked || (result && picked) })}${counts(p, 'page-')}${nextVersion(p)}
       <div class="count"><span>${doneText(p)}</span><span>${marked ? action(p, 'clear', 'Clear highlight') : ''}<button type="button" class="link" data-group aria-pressed="${grouped}">Group by status</button></span></div></div></div>
     <div class="tabs" role="tablist" aria-label="Project">${tabs.map(t => `<button type="button" id="tab-${t}" role="tab" aria-selected="${tab === t}" tabindex="${tab === t ? 0 : -1}" aria-controls="project-panel">${t}</button>`).join('')}</div>
     <section id="project-panel" role="tabpanel" aria-labelledby="tab-${tab}">${contents[tab]()}</section>`;

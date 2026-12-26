@@ -104,7 +104,7 @@ test('shared tool links mount only the requested tool', async ({ page, board }) 
   await expect(page.locator('#adopt')).toHaveCount(0);
   await page.goto('about:blank');
   await page.goto(origin + '/swarm/#adopt');
-  await expect(page.locator('#adopt summary')).toBeVisible();
+  await expect(page.locator('#adopt-repo')).toBeVisible();
   await expect(page.locator('#help')).toHaveCount(0);
 });
 
@@ -467,6 +467,18 @@ test('one click before GitHub answers still starts exactly one task on a connect
   expect(board.launches).toEqual([]);
   answer();
   await expect(page.locator('#join-status')).toContainText('Waiting for GitHub');
+  expect(board.launches).toHaveLength(1);
+});
+
+test('one click still reaches a connected computer when GitHub fails', async ({ page, board }) => {
+  await board.open('?runner=codex');
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.goto('about:blank');
+  await page.route(origin + '/swarm/data.json', route => route.fulfill({ json: { ...snapshot(), activity: undefined, generatedAt: new Date(Date.now() - 864e5).toISOString() } }));
+  await page.route('https://api.github.com/repos/' + repo + '/**', route => route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: {} }));
+  await page.goto(origin + '/swarm/?runner=codex#device=53001.' + 'b'.repeat(64));
+  await row(page).locator('[data-contribute]').click();
+  await expect(page.locator('#join-status')).toContainText('Delivered to your computer', { timeout: 12_000 });
   expect(board.launches).toHaveLength(1);
 });
 
