@@ -249,6 +249,14 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
 }
 
 const STAGES = [
+  // Nothing was open, so the run works on the queue (issue-tasks.mjs). First and anchored: the
+  // drafting line ends in an issue title, whose words must not pass for another step.
+  [/^› No open task: drafting one from issue #(\d+):/, 4, (m) => `Drafting a task from issue #${m[1]}`],
+  [/^› Checking that the new check fails/, 5, 'Running the new check on current code'],
+  [/^✓ Task drafted from #\d+ → /, 6, 'Task pull request opened', true],
+  [/^› No open task and no issue to draft from:/, 3, 'Testing the project for a defect'],
+  [/^› Checking that the proof fails/, 4, 'Running the proof on current code'],
+  [/^✓ Defect proved and filed → /, 5, 'Defect filed, drafting its task next'],
   [/Submitted /, 7, 'Pull request opened', true],
   [/Dry run: nothing pushed/, 7, 'Dry run done, nothing pushed', true],
   [/Verified:/, 7, 'Opening pull request'],
@@ -270,24 +278,28 @@ const STAGES = [
 export function jobProgress(log) {
   const lines = String(log || '').split('\n').filter((l) => l.trim());
   const claimed = lines.findLastIndex(l => /^› Claiming [^:]+:/.test(l));
-  const failed = lines.slice(Math.max(claimed, 0)).findLast((l) => /^\s*✗ /.test(l))?.replace(/^\s*✗\s*/, '') || null;
+  // With nothing to claim, a run drafts a task or tests the project instead: that is its work now.
+  const started = Math.max(claimed, lines.findLastIndex((l) => /^› No open task(?::| and no issue)/.test(l)));
+  const failed = lines.slice(Math.max(started, 0)).findLast((l) => /^\s*✗ /.test(l))?.replace(/^\s*✗\s*/, '') || null;
   // A run reviews someone else's submission before claiming; its check lines are not this task's.
   const reviewing = lines.findLastIndex((l) => /Reviewing \S+ from worker/.test(l));
-  if (reviewing > Math.max(claimed, lines.findLastIndex((l) => /Session\W/.test(l)))) {
+  if (reviewing > Math.max(started, lines.findLastIndex((l) => /Session\W/.test(l)))) {
     return { step: 3, now: `Reviewing ${/Reviewing (\S+)/.exec(lines[reviewing])[1]} for another agent`, done: false };
   }
   // A maintainer can recheck and an outbox can submit *before* a task
-  // is claimed. Neither event is progress on the new donation.
-  if (claimed < 0 && lines.some(l => /^› Re-verifying |^✓ Submitted earlier work /.test(l))) {
+  // is claimed or drafted. Neither event is progress on the new donation.
+  if (started < 0 && lines.some(l => /^› Re-verifying |^✓ Submitted earlier work /.test(l))) {
     return { step: 3, now: 'Checking earlier work', done: false };
   }
-  for (let i = lines.length - 1; i >= Math.max(0, claimed); i--) {
+  for (let i = lines.length - 1; i >= Math.max(0, started); i--) {
     const line = lines[i];
     for (const [re, step, now, done] of STAGES) {
       const m = re.exec(line);
       if (!m) continue;
       const out = { step, now: typeof now === 'function' ? now(m) : now, done: Boolean(done) };
-      const url = step === 7 && done ? /https?:\/\/\S+/.exec(line) : null;
+      // The draft of a filed defect is part of that defect's checklist, already on step 5.
+      if (step === 4 && lines.some((l) => /^✓ Defect proved and filed → /.test(l) && l.endsWith(`/issues/${m[1]}`))) out.step = 5;
+      const url = step >= 6 && done ? /https?:\/\/\S*[^\s.]/.exec(line) : null;
       if (url) out.pullRequest = url[0];
       // A failed check is news while the agent gets another attempt, and stale once checks pass.
       if (failed && !done && step < 7) out.problem = shortTitle(failed, 7);

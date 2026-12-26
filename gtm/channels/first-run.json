@@ -1,0 +1,8 @@
+{
+  "id": "first-run",
+  "name": "First-run walkthrough",
+  "purpose": "Takes an invited volunteer through previewing one task and then starting that one task, with the cost and what becomes public stated first.",
+  "minWords": 250,
+  "maxWords": 500,
+  "requiredHeadings": ["Before you start", "Preview one task", "Start it", "What becomes public", "If it stops"]
+}

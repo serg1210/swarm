@@ -50,14 +50,14 @@ function expected(read) {
 
 test('a changed module needs no edit to the page', () => {
   const repo = checkout();
-  repo.write('site/pace.mjs', repo.read('site/pace.mjs') + '\n// a change\n');
+  repo.write('site/live.mjs', repo.read('site/live.mjs') + '\n// a change\n');
   const run = repo.siteTest();
   assert.equal(run.status, 0, run.stdout.slice(0, 3000));
 });
 
 test('the site test still catches an import its module does not export, and a map after the script', () => {
   const missing = checkout();
-  missing.write('site/pace.mjs', missing.read('site/pace.mjs').replace(/export function/g, 'function'));
+  missing.write('site/live.mjs', missing.read('site/live.mjs').replace(/export function/g, 'function'));
   assert.notEqual(missing.siteTest().status, 0);
   const late = checkout();
   const page = late.read('site/index.html');
@@ -70,14 +70,14 @@ test('the deploy writes the version of every module the page loads, and nothing 
   const repo = checkout();
   // One module changed, and one new module reached only through another, in no committed map.
   repo.write('site/added.mjs', 'export const added = 1;\n');
-  repo.write('site/pace.mjs', "import { added } from './added.mjs';\n" + repo.read('site/pace.mjs') + '\nexport const also = added;\n');
+  repo.write('site/live.mjs', "import { added } from './added.mjs';\n" + repo.read('site/live.mjs') + '\nexport const also = added;\n');
   const before = repo.read('site/index.html');
   const run = repo.deploy();
   assert.equal(run.status, 0, run.stderr);
   const after = repo.read('site/index.html');
   const map = imports(after);
   assert.deepEqual(map, expected(repo.read));
-  assert.ok(map['./added.mjs'] && map['./pace.mjs']);
+  assert.ok(map['./added.mjs'] && map['./live.mjs']);
   assert.equal(after.replace(MAP, ''), before.replace(MAP, ''), 'only the map changes');
   assert.ok(JSON.parse(repo.read('site/data.json')).activity, 'the activity feed is still written');
   // A second deploy of the same files gives the same page.

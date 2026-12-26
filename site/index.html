@@ -474,47 +474,47 @@ dialog.dlg::backdrop { background: #26302a66; }
   </div>
 </div>
 
-<!-- Pages caches the HTML and each module independently. The version is the first
-     12 hex characters of the file's SHA-256. The site test prints any needed updates. -->
+<!-- Pages caches the HTML and each module independently. The deploy writes the real versions
+     here (scripts/site-modules.mjs). Do not update them by hand. -->
 <script type="importmap">
 {
   "imports": {
-    "./activity-budget.mjs": "./activity-budget.mjs?v=3e84b6d3e0b2",
-    "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
-    "./activity.mjs": "./activity.mjs?v=c4bc646bc68e",
-    "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
-    "./cards.mjs": "./cards.mjs?v=d0cd86b61dd8",
-    "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
-    "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
-    "./discovery-view.mjs": "./discovery-view.mjs?v=55c8e483ee78",
-    "./discovery.mjs": "./discovery.mjs?v=749711800cf6",
-    "./forecast.mjs": "./forecast.mjs?v=5298ac2f82fa",
-    "./help.mjs": "./help.mjs?v=63a14f0839f8",
-    "./join-confirm.mjs": "./join-confirm.mjs?v=b74a0af3ddc4",
-    "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
     "./join-project.mjs": "./join-project.mjs?v=cb9a6c5611e7",
     "./join-resume.mjs": "./join-resume.mjs?v=75aac35b37d8",
-    "./live.mjs": "./live.mjs?v=bf7023277e8c",
-    "./position.mjs": "./position.mjs?v=74ca584d1abb",
-    "./project-list.mjs": "./project-list.mjs?v=0122d3eeb108",
-    "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
-    "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
-    "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
-    "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
-    "./proposal-history.mjs": "./proposal-history.mjs?v=a73b7f6450a0",
-    "./proposal-record.mjs": "./proposal-record.mjs?v=8328fb2d86de",
-    "./proposal-repo.mjs": "./proposal-repo.mjs?v=8f3b93364c0c",
-    "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
-    "./route-project.mjs": "./route-project.mjs?v=eb58689b1613",
-    "./search.mjs": "./search.mjs?v=af2affbb7f60",
-    "./story.mjs": "./story.mjs?v=82367ece5af7",
-    "./stream.mjs": "./stream.mjs?v=f663f63e3c98",
-    "./submit-project.mjs": "./submit-project.mjs?v=b3603ba0deaf",
-    "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
     "./target-command.mjs": "./target-command.mjs?v=724e31c2616b",
+    "./join-launch.mjs": "./join-launch.mjs?v=654137a3b0f9",
+    "./join-confirm.mjs": "./join-confirm.mjs?v=b74a0af3ddc4",
+    "./position.mjs": "./position.mjs?v=74ca584d1abb",
+    "./route-project.mjs": "./route-project.mjs?v=eb58689b1613",
     "./target-links.mjs": "./target-links.mjs?v=b378a2c42347",
+    "./target-activity.mjs": "./target-activity.mjs?v=1fb40b33d0cf",
+    "./refresh-board.mjs": "./refresh-board.mjs?v=eadb24b6cf5e",
+    "./activity-source.mjs": "./activity-source.mjs?v=f0f6d49e2808",
+    "./activity-budget.mjs": "./activity-budget.mjs?v=3e84b6d3e0b2",
+    "./submit-project.mjs": "./submit-project.mjs?v=b3603ba0deaf",
+    "./proposal-repo.mjs": "./proposal-repo.mjs?v=8f3b93364c0c",
+    "./adopt.mjs": "./adopt.mjs?v=6592197cc660",
+    "./proposal-eligibility.mjs": "./proposal-eligibility.mjs?v=f97f9ecfbdd1",
+    "./proposal-draft.mjs": "./proposal-draft.mjs?v=1879f45e0b39",
     "./track-project.mjs": "./track-project.mjs?v=128b6cfea2a1",
-    "./upstream.mjs": "./upstream.mjs?v=ad3c505a7c82"
+    "./proposal-feed.mjs": "./proposal-feed.mjs?v=2a8dcf183c6d",
+    "./proposal-record.mjs": "./proposal-record.mjs?v=8328fb2d86de",
+    "./proposal-history.mjs": "./proposal-history.mjs?v=a73b7f6450a0",
+    "./discovery.mjs": "./discovery.mjs?v=749711800cf6",
+    "./community-catalog.mjs": "./community-catalog.mjs?v=78f28f2229e8",
+    "./search.mjs": "./search.mjs?v=af2affbb7f60",
+    "./upstream.mjs": "./upstream.mjs?v=ad3c505a7c82",
+    "./discovery-view.mjs": "./discovery-view.mjs?v=55c8e483ee78",
+    "./story.mjs": "./story.mjs?v=82367ece5af7",
+    "./cards.mjs": "./cards.mjs?v=d0cd86b61dd8",
+    "./stream.mjs": "./stream.mjs?v=f663f63e3c98",
+    "./project-list.mjs": "./project-list.mjs?v=0122d3eeb108",
+    "./checklist.mjs": "./checklist.mjs?v=3c3f2cef8983",
+    "./promise.mjs": "./promise.mjs?v=3488fe63a1a4",
+    "./help.mjs": "./help.mjs?v=63a14f0839f8",
+    "./live.mjs": "./live.mjs?v=bf7023277e8c",
+    "./forecast.mjs": "./forecast.mjs?v=5298ac2f82fa",
+    "./activity.mjs": "./activity.mjs?v=c4bc646bc68e"
   }
 }
 </script>
