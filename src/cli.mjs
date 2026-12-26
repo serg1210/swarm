@@ -1729,7 +1729,18 @@ const commands = {
     const sandbox = await pickSandbox({ requested: args['unsafe-no-sandbox'] ? 'none' : args.sandbox || 'auto' });
     const base = (await git(cwd, ['merge-base', args.base, 'HEAD'])).trim();
     const projects = await loadProjectsAt(cwd, base);
-    const isSwarm = /^\[swarm\] /.test(args.title || '');
+    // A receipt is credit. A change that adds or edits one is checked as a submission, whatever its
+    // title says: the title is the contributor's to write. Removing one stays an ordinary change.
+    // Names are read with -z, where git quotes none, over the whole tree, so no pathspec decides what
+    // is seen, and folded before they are matched: a Mac or Windows checkout opens `.Swarm/Receipts`,
+    // and a Mac `.swarm/receipt\u017f`, as the same folder. `.swarm` itself counts, because a link put
+    // in its place moves the folder out of this diff.
+    // shortcut: Windows short names such as RECEIP~1 are not folded, add them if Windows checkouts read the ledger.
+    const folded = (name) => name.normalize('NFKD').replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '').toLowerCase();
+    const changed = (await git(cwd, ['diff', '--name-status', '--no-renames', '-z', base, 'HEAD'], { maxBuffer: 64 * 1024 * 1024 })).split('\0');
+    const credit = changed.filter((name, i) => i % 2 && changed[i - 1] !== 'D' && /^\.swarm(\/receipts(\/|$)|$)/.test(folded(name)));
+    const titled = /^\[swarm\] /.test(args.title || '');
+    const isSwarm = titled || credit.length > 0;
 
     if (!isSwarm) {
       // Ordinary pull request from a human: run every project's verify steps on the head.
@@ -1755,6 +1766,7 @@ const commands = {
       return ok('Project verify steps passed');
     }
 
+    if (!titled) step(`This change adds or edits a receipt (${credit[0]}), so it is checked as a Swarm submission`);
     const check = await checkSubmission(cwd, { base, head: 'HEAD', projects });
     if (!check.ok) {
       fail(`Submission rejected:\n${check.problems.map((p) => `  - ${p}`).join('\n')}`);

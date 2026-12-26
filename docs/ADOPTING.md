@@ -309,10 +309,11 @@ snapshot step. Run it on Node 24 or newer: the npm that ships with Node 22 canno
 package pinned to a full commit.
 
 The rules come from the base commit, never from the pull request, so a submission cannot change
-the verifier or the rules that judge it. For a pull request titled `[swarm] ...`, `swarm ci`
+the verifier or the rules that judge it. For a pull request titled `[swarm] ...`, and for any
+pull request that adds or edits a file under `.swarm/receipts/` whatever its title, `swarm ci`
 checks that the branch is a work commit plus a receipt commit, the receipt signature, that the
 task exists at the base, and the path and size policy, then reruns the verify steps. Other pull
-requests just run each project's verify steps.
+requests, including one that only removes a receipt, just run each project's verify steps.
 
 To hear when a merged submission breaks the default branch, also copy
 `.github/workflows/swarm-recover.yml`. When `swarm-verify` fails after a merge it runs
