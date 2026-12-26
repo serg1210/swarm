@@ -204,16 +204,22 @@ function lintTask(root, file, abs, problems, protect = []) {
   if (typeof meta.outcome === 'string' && meta.outcome.trim().length > 120) problems.push({ file, problem: 'outcome is longer than 120 characters' });
   if (typeof meta.feature === 'string' && meta.feature.trim().length > 60) problems.push({ file, problem: 'feature is longer than 60 characters' });
   if (!body.trim()) problems.push({ file, problem: 'empty body' });
-  // The loader reads size as-is and maps verify, so a typo here drops a starter or breaks loading the project.
-  if (meta.size !== undefined && !SIZES.has(meta.size)) problems.push({ file, problem: `size "${meta.size}" must be S, M or L` });
-  if (meta.verify !== undefined) {
-    const step = (v) => (typeof v === 'string' && v.trim()) || (v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && v.name.trim() && typeof v.run === 'string' && v.run.trim());
+  const text = s => typeof s === 'string' && s.trim();
+  // The loader reads a blank size as M and a blank verify as no steps. It keeps any other size and maps verify,
+  // so a typo here drops a starter or breaks loading the project.
+  const blank = (v) => v === undefined || v === null || v === '';
+  if (!blank(meta.size) && !SIZES.has(meta.size)) problems.push({ file, problem: `size "${meta.size}" must be S, M or L` });
+  if (!blank(meta.verify)) {
     if (!Array.isArray(meta.verify)) problems.push({ file, problem: 'verify must be a list of commands or { name, run } steps' });
-    else meta.verify.forEach((v, i) => { if (!step(v)) problems.push({ file, problem: `verify[${i}] must be a command or a { name, run } step` }); });
+    else meta.verify.forEach((v, i) => {
+      if (text(v)) return;
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return problems.push({ file, problem: `verify[${i}] must be a command or a { name, run } step` });
+      if (!text(v.name)) problems.push({ file, problem: `verify[${i}] is missing "name"` });
+      if (!text(v.run)) problems.push({ file, problem: `verify[${i}] is missing "run"` });
+    });
   }
   const verify = Array.isArray(meta.verify) ? meta.verify : [];
   if (meta.sourceIssue !== undefined && (meta.status ?? 'ready') === 'ready') {
-    const text = s => typeof s === 'string' && s.trim();
     if (!Array.isArray(meta.paths) || !meta.paths.length || !meta.paths.every(text)) problems.push({ file, problem: 'an imported task needs explicit editable paths' });
     if (!text(meta.outcome)) problems.push({ file, problem: 'an imported task needs an outcome' });
     if (!verify.length || !verify.every(v => text(typeof v === 'string' ? v : v?.run))) problems.push({ file, problem: 'an imported task needs a verify step' });

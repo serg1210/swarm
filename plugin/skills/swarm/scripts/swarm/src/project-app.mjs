@@ -154,6 +154,10 @@ function projectApp(initial) {
     pick(index >= 0 ? index : Math.max(0, other));
   }
   for (const id of filters) el(id).onclick = () => { filter = id; chosen = null; drawMap(); };
+  function schedule() {
+    clearTimeout(timer);
+    if (view.running && !initial && !stopped) timer = setTimeout(refresh, 15000);
+  }
   function show(data) {
     if (!data?.tasks || stopped) return;
     const redraw = JSON.stringify(view?.tasks) !== JSON.stringify(data.tasks) || view?.focus !== data.focus;
@@ -193,8 +197,7 @@ function projectApp(initial) {
     if (redraw) drawMap();
     write('stamp', (data.stale ? 'Last known board' : !data.boardAvailable ? 'Ledger only' : initial ? 'Snapshot' : 'Board updated') + ' · ' + new Date(data.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
     el('refresh').hidden = !data.refresh || Boolean(initial);
-    clearTimeout(timer);
-    if (data.running && !initial) timer = setTimeout(refresh, 15000);
+    schedule();
   }
   if (initial) {
     document.body.className = 'snapshot';
@@ -222,6 +225,7 @@ function projectApp(initial) {
       show(result.structuredContent);
     } catch {
       write('stamp', 'Refresh unavailable · showing last update');
+      schedule();
     } finally { busy = el('refresh').disabled = false; }
   }
   el('refresh').onclick = refresh;

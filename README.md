@@ -205,7 +205,12 @@ are not lending capacity to other people: nobody can send your agent a task of t
   the mode to put on a timer: it only spends quota that is about to be lost.
 - Claude Code and OpenCode stop at a per-attempt cap (`--budget-usd`, default 3): API-equivalent for
   Claude Code, billed by your provider for OpenCode. Every runner has a time limit.
-- One task per run unless you say otherwise.
+- One task per run unless you say otherwise. Asked for several at once, the skill plans a wave
+  with `swarm lanes`: tasks that share no file, one worker each, four by default and six at most,
+  and none while ten submissions already wait for review. A scheduled run always does one, and so
+  does a leftover run: it checks your reserve once, for one task. Several at once is a boost
+  under one amount, `swarm boost --usd 20 --lanes 4`, or a number of tasks you name to a session
+  that does the work itself.
 
 ## What can go wrong, and what stops it
 
@@ -317,7 +322,8 @@ check on your default branch and allow merge commits. Run `swarm sync` after mer
 | `swarm projects` | list projects that opted in |
 | `swarm tasks` | list tasks and their state |
 | `swarm run` | work on a task (`--task`, `--project`, `--max-tasks`, `--dry-run`); paced to quota you will not use |
-| `swarm boost --usd <n>` | put a fixed amount (at most $500) on a project, `--milestone`, `--feature` or `--task` now, on top of leftovers |
+| `swarm lanes` | plan several tasks at once: open tasks that share no file, one per lane (`--width`, `--json`). Each lane is then one `swarm task begin --task` with `SWARM_LANE=<lane>`, or one lane of a boost |
+| `swarm boost --usd <n>` | put a fixed amount (at most $500) on a project, `--milestone`, `--feature` or `--task` now, on top of leftovers. `--lanes <n>` works on up to n tasks side by side, on tasks that share no file, under the one amount |
 | `swarm forecast --backtest` | [Check the 85% forecast against past milestones](docs/FORECAST.md) using receipt times (`--project <id>`, `--json`) |
 | `swarm stats` | progress bars, each project's next milestone with a forecast, your rank (`--json`, `--html <file>`) |
 | `swarm review` | independently verify a submission |

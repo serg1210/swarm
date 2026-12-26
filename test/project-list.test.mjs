@@ -41,7 +41,7 @@ test('a row shows the strip, every count as a link to those tasks, the quota and
   assert.match(row, /<svg class="chev"/);
   assert.match(projectCard({ ...p, sessions: [{}, {}] }), />3</, 'an agent working without a task counts as in progress');
   assert.match(projectCard(finished), /All 1 done/);
-  assert.match(projectCard({ ...p, available: false }), /Data unavailable/);
+  assert.match(projectCard({ ...p, available: false }), /1 of 5 done<\/span><span>Data unavailable/);
   const empty = projectCard({ ...finished, tasks: [], merged: 0 });
   assert.match(empty, /No tasks yet/);
   assert.doesNotMatch(empty, /class="bar-sq|NaN/);
@@ -215,7 +215,7 @@ test('a project with no open tasks points to a real pull request in that reposit
   assert.match(empty, /<p class="links"><button type="button" class="link" data-action="suggest" data-pid="core">Suggest a task</);
   assert.doesNotMatch(empty, /role="tablist"|class="progress"|id="start-task"/);
   assert.doesNotMatch(start({ availabilityKnown: false }), /Read pull request/);
-  assert.doesNotMatch(projectLayers({ ...project, available: false }, {}), /Read pull request|role="tablist"/);
+  assert.doesNotMatch(start({ available: false }), /Read pull request|id="cmd"/);
   assert.doesNotMatch(start({}, 'core/gone'), /Read pull request|connect --runner/);
 });
 

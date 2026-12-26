@@ -4,7 +4,7 @@ import { bindBase } from './retry-budget.mjs';
 // maintainers' merged versions.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, must, run, readJson } from './util.mjs';
+import { SWARM_HOME, SWARM_ROOT, SWARM_LANE, ensureDir, must, run, readJson } from './util.mjs';
 import { git } from './verify.mjs';
 import { loadProjects } from './project.mjs';
 import { stageRelease } from './update.mjs';
@@ -55,9 +55,10 @@ export async function syncMirror(repo) {
   await git(dir, ['clean', '-fdq']);
   const base = (await git(dir, ['rev-parse', 'HEAD'])).trim();
   // Swarm's own repository carries its releases: stage a newer one for the launcher (src/update.mjs).
-  if (repo.github && repo.github.toLowerCase() === UPDATE_REPO) {
+  // Never from a lane: lanes run side by side, and the launcher reads releases from SWARM_ROOT only.
+  if (!SWARM_LANE && repo.github && repo.github.toLowerCase() === UPDATE_REPO) {
     try {
-      stageRelease(dir, { current: PKG_VERSION, commit: base, home: SWARM_HOME });
+      stageRelease(dir, { current: PKG_VERSION, commit: base, home: SWARM_ROOT });
     } catch {
       // Staging is best effort; the run goes on with the version it has.
     }

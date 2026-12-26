@@ -10,7 +10,7 @@ import { noteFailure, PARK_REASON } from './retry-budget.mjs';
 // A session is a JSON file under ~/.swarm/sessions, so it survives a restart of the connector.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, readJson, writeJson, run, matchesAny, removeTree } from './util.mjs';
+import { SWARM_HOME, SWARM_ROOT, LANE_NAME, ensureDir, readJson, writeJson, run, matchesAny, removeTree } from './util.mjs';
 import { findTask, protectedGlobs, verifySteps } from './project.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices } from './practices.mjs';
@@ -23,6 +23,7 @@ import { payload, next } from './dispatch.mjs';
 import { hold, flushOutbox } from './outbox.mjs';
 import { ClaimLostError } from './board/claim-error.mjs';
 import { buildReport } from './report.mjs';
+import { holdTask, bindHold, dropHold } from './lanes.mjs';
 
 export const MAX_FINISH_ATTEMPTS = 3;
 const MAX_READ_BYTES = 256 * 1024;
@@ -34,7 +35,13 @@ const fileOf = (id) => path.join(dir(), `${id}.json`);
 export function loadSession(id) {
   if (!/^[a-z0-9-]+$/.test(String(id))) throw new Error('Invalid session id.');
   const s = readJson(fileOf(id), null);
-  if (!s) throw new Error(`No session "${id}". Call swarm_begin first.`);
+  if (!s) {
+    // A session started in a lane lives there: say which, instead of sending the worker to start over.
+    const lanes = path.join(SWARM_ROOT, 'lanes');
+    const lane = fs.existsSync(lanes) && fs.readdirSync(lanes).find((l) => LANE_NAME.test(l) && fs.existsSync(path.join(lanes, l, 'sessions', `${id}.json`)));
+    if (lane) throw new Error(`Session "${id}" belongs to lane ${lane}. Run this command with SWARM_LANE=${lane}.`);
+    throw new Error(`No session "${id}". Call swarm_begin first.`);
+  }
   return s;
 }
 
@@ -100,6 +107,7 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
   const earlier = await flushOutbox({ identity });
   const sent = earlier.submitted.length ? { earlierWorkSubmitted: earlier.submitted } : {};
   let blocked = null;
+  let taken = null; // why this machine keeps the task from this worker, if it does
   for (const target of targets) {
     const { repo, mirror, board } = await openRepo(target.repo, identity);
     // Nobody's quota goes into a task whose result could not be submitted from here. Asked
@@ -114,9 +122,20 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
     if (!open.length) continue;
     const pick = open[Math.floor(Math.random() * open.length)];
     const sandbox = await sandboxMode(pick.project);
+    // On this machine one worker holds a task, whatever the board says: see holdTask().
+    const held = await holdTask({ repo: repo.slug, task: pick.task });
+    if (!held.ok) {
+      taken = held.reason;
+      continue;
+    }
     const branch = board.branchFor(pick.task);
-    const workDir = await makeWorkDir(repo, mirror, { name: `${pick.project.id}-${pick.task.id}`, commit: mirror.base, branch });
-    const claim = await board.claim({ project: pick.project, task: pick.task, workDir, branch, base: mirror.base });
+    let workDir = null, claim = null;
+    try {
+      workDir = await makeWorkDir(repo, mirror, { name: `${pick.project.id}-${pick.task.id}`, commit: mirror.base, branch });
+      claim = await board.claim({ project: pick.project, task: pick.task, workDir, branch, base: mirror.base });
+    } finally {
+      if (!claim) dropHold();
+    }
     if (!claim) {
       fs.rmSync(workDir, { recursive: true, force: true });
       continue;
@@ -141,10 +160,12 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
     session.prompt = described.instructions; // hashed into the contribution report
     ensureDir(dir());
     save(session);
+    bindHold(session.id); // the hold now lasts as long as the session
     sessionProgress(session, board, pick.project, pick.task, true)('writing', { attempt: 1 });
     return { ...described, ...sent };
   }
   if (blocked) return { session: null, blocked: true, ...sent, message: `${cannotSubmit(blocked)} Nothing was claimed and no quota was spent.` };
+  if (taken && taskRef) return { session: null, ...sent, message: `Task ${taskRef} cannot start here: ${taken}. Nothing was claimed.` };
   return { session: null, ...sent, message: taskRef ? `Task ${taskRef} is not open.` : 'No open tasks in the projects you chose right now.' };
 }
 

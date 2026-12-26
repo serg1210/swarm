@@ -5,7 +5,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 export function ago(minutes) {
-  if (minutes == null) return null;
+  if (!Number.isFinite(minutes)) return null;
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${Math.floor(minutes)} min ago`;
   if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;

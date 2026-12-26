@@ -2,7 +2,7 @@ import { validateRepo } from './sponsor.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
 
 // Match the literal URL before normalization can hide a port or a dot segment.
-function repository(input) {
+export function repository(input) {
   const match = typeof input === 'string' && /^https:\/\/github\.com\/([^/]+\/[^/]+)\/?$/.exec(input);
   return validateRepo(match ? match[1] : input);
 }

@@ -8,7 +8,8 @@ const weight = (task) => Object.hasOwn(SIZE_WEIGHT, task.size) ? SIZE_WEIGHT[tas
 export function inWords(hours) {
   if (hours == null) return null;
   if (hours <= 0) return 'now';
-  if (hours < 1.5) return 'within the hour';
+  if (hours <= 1) return 'within the hour';
+  if (hours < 1.5) return 'in about 1 hour';
   if (hours < 36) return `in about ${Math.round(hours)} hours`;
   const days = Math.round(hours / 24);
   return days < 21 ? `in about ${days} days` : `in about ${Math.round(days / 7)} weeks`;

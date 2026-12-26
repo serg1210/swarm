@@ -9,9 +9,12 @@ export function reviewDocument(body) {
   const start = '\n' + REVIEW_SECTION + '\n\n```json\n';
   const end = '\n```\n</details>';
   const index = text.lastIndexOf(start);
-  if (index < 0 || !text.endsWith(end)) return null;
+  // A host may add its own lines after the comment. The section ends at its own closing tag,
+  // and only lines after that tag are ignored.
+  const stop = index < 0 ? -1 : text.indexOf(end, index + start.length);
+  if (stop < 0 || !['', '\n'].includes(text.slice(stop + end.length, stop + end.length + 1))) return null;
   try {
-    const doc = JSON.parse(text.slice(index + start.length, -end.length));
+    const doc = JSON.parse(text.slice(index + start.length, stop));
     return doc?.kind === 'review' ? doc : null;
   } catch { return null; }
 }

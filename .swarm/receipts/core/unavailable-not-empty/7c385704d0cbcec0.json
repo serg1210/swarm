@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "unavailable-not-empty",
+  "base": "792f17a55e163157c030eb95a41d0335d1313f69",
+  "work": "a2b7f842330bef0e8e840f5cbbf3d211e7b3466a",
+  "tree": "19de0744c91105c58e9646ee9e46ed16fb0bc2c8",
+  "diffSha256": "46ea200a6dc70b9136a67bdfb3bba99a79f6c289f4d6435a3c7679c9f3f15035",
+  "filesChanged": 2,
+  "linesChanged": 56,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 99761
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 68706,
+      "outputSha256": "45fe429e3e7252719a90bd9e77922114c8e1ebd03db277cb378f8bcd7916c285"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/unavailable-not-empty.test.mjs",
+      "exit": 0,
+      "ms": 88,
+      "outputSha256": "7e70f5531f96e30e95b7cf5b166481d26ba3a91ddb1713d87dd9cb5af99ab0a9"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "56aef642b5f0a2e007fca3d5d1588f381d885bf9b6817d8010b1f7ba9d116eae",
+    "approach": "One helper in `site/project-list.mjs`, `emptyText`, decides between the usual empty message and \"Project data unavailable\", and each view calls it where it already handled an empty list. No dependencies.\n\nTested with the pinned check, the existing project list tests and `test/unavailable-not-empty.test.mjs`: each view of an unread project, an empty project with known and unknown activity, and a project that still has tasks while marked unavailable. The tests for unread and empty projects fail without the change."
+  },
+  "ts": "2026-12-26T17:13:49.211Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "80lcMsNNX0J3rc4ReMDV5UOvn2R1bbh+5xAmcU4SFJR3U2HOzD9LkO71hz0icq1tmF7PCxR0zrWaCygMYwG5Cw=="
+}

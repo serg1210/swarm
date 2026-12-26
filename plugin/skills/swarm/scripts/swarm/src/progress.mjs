@@ -13,7 +13,7 @@ const MAX = 80;
 const word = (s, fallback) => String(s ?? '').replace(/\s+/g, ' ').trim() || fallback;
 const line = (s) => {
   const t = String(s).replace(/\s+/g, ' ').trim();
-  return t.length <= MAX ? t : t.slice(0, MAX - 1) + '…';
+  return t.length <= MAX ? t : t.slice(0, MAX - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
 };
 
 /** The one-line status for a step. Throws a RangeError for an unknown kind. */

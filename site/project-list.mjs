@@ -135,9 +135,12 @@ function paceLine(p) {
   return x.hour ? `<b>${x.hour}</b> merged in the last hour` : `last merge <b>${last}</b>`;
 }
 
+// An empty list from a project that could not be read says nothing about its tasks or versions.
+const emptyText = (p, text) => p.available === false && !p.tasks.length ? 'Project data unavailable' : text;
+
 function caption(p) {
-  if (p.available === false) return '<span>Data unavailable</span>';
-  const done = !p.tasks.length ? 'No tasks yet' : p.tasks.some(t => t.state === 'u') ? 'Checking tasks'
+  if (p.available === false && p.tasks.length) return `<span>${p.merged} of ${p.tasks.length} done</span><span>Data unavailable</span>`;
+  const done = !p.tasks.length ? emptyText(p, 'No tasks yet') : p.tasks.some(t => t.state === 'u') ? 'Checking tasks'
     : p.merged === p.tasks.length ? `All ${p.merged} done` : `${p.merged} of ${p.tasks.length} done`;
   return `<span>${done}</span><span>${paceLine(p)}</span>`;
 }
@@ -157,7 +160,7 @@ export function projectCard(p, { grouped = false } = {}) {
   const id = esc(p.key || p.id);
   return `<tr class="prow" data-pid="${id}">
     <td class="c-who"><a class="pname" id="row-${id}" href="${esc(projectLink(p))}" data-pid="${id}">${esc(p.name)}</a><span class="desc">${esc(oneLine(p))}</span></td>
-    <td class="c-strip">${p.available === false ? '' : progress(p, 'row', grouped)}<span class="cap">${caption(p)}</span></td>
+    <td class="c-strip">${progress(p, 'row', grouped)}<span class="cap">${caption(p)}</span></td>
     <td class="n" data-label="Open">${count(p, p.open, 'o', p.available !== false && p.availabilityKnown !== false)}</td>
     <td class="n w" data-label="In progress">${count(p, working(p), 'w', !p.offline)}</td>
     <td class="n" data-label="In review">${count(p, p.review, 'r', !p.reviewsUnknown)}</td>
@@ -219,7 +222,7 @@ function taskRows(p, state, expanded, live, pin) {
   });
   // An agent can work on the project itself without holding a task.
   if (filter.active === 'w') rows.push(...mine.filter(e => e.direct && e.project === p.id).map(e => agentLine(e, p.name)));
-  return filter.html + (rows.length ? more(rows, expanded) : '<p class="empty">No tasks yet.</p>') +
+  return filter.html + (rows.length ? more(rows, expanded) : `<p class="empty">${emptyText(p, 'No tasks yet')}.</p>`) +
     `<p class="links">${suggest(p)}</p>`;
 }
 
@@ -323,7 +326,7 @@ function join(p, picked, runner, paired, result, checked, { chosen = Boolean(pic
     const task = p.tasks.find(t => t.ref === picked);
     return task ? taskHeading(p, task) : '';
   }
-  if (p.available === false || !validRepo(destination)) return '<p>Project data is unavailable. Check again later.</p>';
+  if (p.available === false || !validRepo(destination)) return '<p>Project data unavailable. Check again later.</p>';
   const next = selectedTask(p, picked);
   const command = `npx github:${repo} connect --runner ${runner}`;
   const copy = style => `<div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn ${style}" type="button" data-copy="cmd">Copy command</button></div>`;
@@ -410,7 +413,7 @@ export function trailerFrames(p) {
   const next = selectedTask(p);
   return [
     ['The idea', p.vision || p.description || oneLine(p)],
-    ['Progress', `${p.merged} of ${p.tasks.length} tasks done${p.reviewsUnknown ? '' : `, ${p.review} in review`}`],
+    ['Progress', p.tasks.length ? `${p.merged} of ${p.tasks.length} tasks done${p.reviewsUnknown ? '' : `, ${p.review} in review`}` : emptyText(p, 'No tasks yet')],
     ['Next goal', p.current?.benefit || p.current?.title || 'Choose the next improvement together.'],
     [next ? 'One way to help' : 'Find a fix', next?.outcome || next?.title || 'Review a change or suggest a task.'],
   ];
@@ -436,12 +439,12 @@ export function projectLayers(p, { start = p, active = 'Tasks', state = 'o', pic
   const contents = {
     Tasks: () => taskRows(p, state, expanded, live, marked),
     Overview: () => overview(p),
-    Versions: () => { const versions = roadmap(p); return versions.length ? more(versions, expanded) : '<p class="empty">No versions planned.</p>'; },
+    Versions: () => { const versions = roadmap(p); return versions.length ? more(versions, expanded) : `<p class="empty">${emptyText(p, 'No versions planned')}.</p>`; },
     Contributors: () => story + (people.length ? more(people, expanded) : story ? '' : '<p class="empty">No merged tasks yet.</p>'),
   };
   const tab = Object.hasOwn(contents, active) ? active : 'Tasks';
   // Tabs and progress appear once there are tasks to show.
-  const body = p.available === false ? '<p class="start">Project data is unavailable. Check again later.</p>'
+  const body = p.available === false && !p.tasks.length ? '<p class="start">Project data unavailable. Check again later.</p>'
     : !p.tasks.length && !p.milestones?.length ? `<section class="start">${join(start, picked, runner, paired, result, checked, { chosen, others, draw })}</section>${tab === 'Overview' ? overview(p) : `<p class="links">${suggest(p)}</p>`}`
     : `<section class="start" id="start-task" aria-label="Start a task">${join(start, picked, runner, paired, result, checked, { chosen, others, draw })}
       <p id="join-status" role="status" hidden></p></section>

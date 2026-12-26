@@ -61,7 +61,8 @@ export function milestoneProgress(project, state) {
       inReview: tasks.filter((t) => t.state === 'review').length,
       weightTotal,
       weightDone,
-      percent: weightTotal ? Math.floor((weightDone / weightTotal) * 100) : 0,
+      // Multiply first: 29 / 50 * 100 is 57.99… in floating point.
+      percent: weightTotal ? Math.floor((weightDone * 100) / weightTotal) : 0,
       complete: tasks.length > 0 && done === tasks.length,
     };
   });

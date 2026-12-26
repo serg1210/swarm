@@ -32,6 +32,7 @@ export function taskTemplate({ title, size = 'S', paths = [], verify = [], outco
   if (scope !== undefined && !['must', 'cut'].includes(scope)) throw new RangeError('scope must be must or cut');
   const p = stringList(paths, 'paths');
   const v = stringList(verify, 'verify');
+  if (v.some((cmd) => !cmd.trim())) throw new TypeError('verify must not have an empty command');
   const o = optionalLine(outcome, 'outcome', 120);
   const f = optionalLine(feature, 'feature', 60);
 

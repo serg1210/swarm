@@ -17,7 +17,7 @@ export function readiness(root, projectId, reviewers = '0') {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(projectId || '')) throw new Error('Specify a project with --project <id>.');
   if (!/^\d+$/.test(reviewers) || !Number.isSafeInteger(Number(reviewers))) throw new Error('Use a whole number of available reviewers.');
   const issues = lintRepo(root).filter(p => p.file === '.swarm/projects/' + projectId || p.file.startsWith('.swarm/projects/' + projectId + '/'));
-  const result = { project: projectId, reviewers: Number(reviewers), starters: [], offlineConfigured: false,
+  const result = { project: projectId, reviewers: Number(reviewers), starters: [], reviewGaps: [], offlineConfigured: false,
     blockers: issues.map(p => p.file + ' — ' + p.problem), evidence, localPass: false };
   if (issues.length) return result;
   let project;
@@ -34,6 +34,7 @@ export function readiness(root, projectId, reviewers = '0') {
   for (const task of candidates) {
     const needed = requiredQuorum(project, task.paths);
     if (needed <= result.reviewers) result.starters.push(task.ref);
+    else result.reviewGaps.push({ ref: task.ref, required: needed });
   }
   if (!result.reviewers) result.blockers.push('Confirm the number of independent reviewers with --reviewers.');
   if (candidates.length < 3) result.blockers.push('Provide three distinct unfinished small tasks with editable paths and checks.');
@@ -45,6 +46,8 @@ export function readiness(root, projectId, reviewers = '0') {
 export function renderReadiness(r) {
   return [r.localPass ? 'Local checks passed. Human evidence still required.' : 'Local checks incomplete.',
     r.starters.length + ' eligible small ' + plural(r.starters.length, 'task') + ' with ' + r.reviewers + ' declared ' + plural(r.reviewers, 'reviewer') + '. Live availability unknown.',
-    ...r.starters.map(ref => '  ' + ref), ...r.blockers.map(b => '- ' + b),
+    ...r.starters.map(ref => '  ' + ref),
+    ...(r.reviewGaps ?? []).map(g => '  ' + g.ref + ' needs ' + g.required + ' ' + plural(g.required, 'reviewer')),
+    ...r.blockers.map(b => '- ' + b),
     'Before public listing', ...r.evidence.map(s => '- ' + s)].join('\n');
 }

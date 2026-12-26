@@ -2,7 +2,7 @@
 // tails, use these records as review votes, or penalize infrastructure errors.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, ensureDir, sha256 } from './util.mjs';
+import { SWARM_HOME, SWARM_ROOT, ensureDir, sha256 } from './util.mjs';
 
 // Projects are trusted snapshots returned by syncMirror. A task file cannot
 // select its own revision. Offline catalog readers do not consult local history.
@@ -11,8 +11,12 @@ export function bindBase(projects, base) {
   for (const project of projects) bases.set(project, base);
   return projects;
 }
+// One budget for the machine. A lane keeps its own clone, so its clone is named as the run outside
+// the lanes names its own: a task parked in one lane is parked in every lane and outside them.
 function directory(mirror, task) {
-  return path.join(SWARM_HOME, 'retry-budget', sha256(JSON.stringify([mirror.dir, mirror.base, task.ref])));
+  const inHome = path.relative(SWARM_HOME, mirror.dir);
+  const clone = SWARM_HOME === SWARM_ROOT || inHome.startsWith('..') || path.isAbsolute(inHome) ? mirror.dir : path.join(SWARM_ROOT, inHome);
+  return path.join(SWARM_ROOT, 'retry-budget', sha256(JSON.stringify([clone, mirror.base, task.ref])));
 }
 export function parked(project, task, dir) {
   const base = bases.get(project);

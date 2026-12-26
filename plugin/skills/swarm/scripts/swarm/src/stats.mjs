@@ -28,10 +28,15 @@ export function bar(fraction, width = 20) {
  * models:   modelScorecard() rows from src/scorecard.mjs
  */
 export function buildStats({ board, projects = [], me = null, models = [], now = new Date() }) {
-  const since = new Date(now).getTime() - 7 * 86_400_000;
+  const end = new Date(now).getTime();
+  const since = end - 7 * 86_400_000;
   let week = 0;
   for (const p of Object.values(board.byProject || {})) {
-    for (const [hour, bucket] of Object.entries(p.hours || {})) if (Date.parse(`${hour}:00:00Z`) > since) week += bucket.tasks || 0;
+    for (const [hour, bucket] of Object.entries(p.hours || {})) {
+      const start = Date.parse(`${hour}:00:00Z`);
+      // A worker's clock can be wrong: like pace, ignore work dated in the future.
+      if (start > since && start <= end) week += bucket.tasks || 0;
+    }
   }
   // Ranked as people, the way the hall of fame ranks them: one volunteer may run several workers.
   const people = hallOfFame(board, { now, limit: Infinity });

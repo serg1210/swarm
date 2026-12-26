@@ -1,7 +1,8 @@
 // Verification of a contribution: a policy check on the diff, then the project's verify
 // commands inside the sandbox. The same code runs on the volunteer's machine before
 // submitting, on a reviewer's machine, and in CI. Nobody's word is taken for it.
-import { must, run, sha256, tail, matchesAny } from './util.mjs';
+import os from 'node:os';
+import { must, run, sha256, tail, matchesAny, inTurn, step, SWARM_LANE } from './util.mjs';
 import { protectedGlobs, verifySteps } from './project.mjs';
 import { runSandboxed } from './sandbox.mjs';
 import { isManifest, dependencyChanges, checkPractices } from './practices.mjs';
@@ -58,8 +59,20 @@ export function checkPolicy(diff, project, task) {
   return problems;
 }
 
+// Checks that run side by side on one machine slow each other down until a step passes its time
+// limit and good work fails. So lanes verify in turn: one at a time on a small machine.
+const VERIFY_SLOTS = Math.max(1, Math.floor(os.availableParallelism() / 4));
+
 /** Run every verify step. Stops at the first failure. */
-export async function runVerify(project, task, { workDir, sandbox, onStep }) {
+export async function runVerify(project, task, opts) {
+  if (!SWARM_LANE) return runSteps(project, task, opts);
+  return inTurn('verify', () => runSteps(project, task, opts), {
+    slots: VERIFY_SLOTS,
+    onWait: () => step('Waiting for another lane to finish its checks: lanes on one machine verify in turn'),
+  });
+}
+
+async function runSteps(project, task, { workDir, sandbox, onStep }) {
   const results = [];
   for (const s of verifySteps(project, task)) {
     const started = Date.now();
