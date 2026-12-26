@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { finish } from './receipt-fixture.mjs';
 
 const bin = fileURLToPath(new URL('../bin/swarm.mjs', import.meta.url));
 
@@ -49,8 +50,6 @@ test('a second checkout can qualify locally without running a project command or
   assert.match(result.evidence.join(' '), /fork PR/);
   assert.equal(git('status', '--porcelain'), '');
   assert.equal(fs.existsSync(env.SWARM_HOME), false);
-  const done = path.join(cwd, '.swarm/receipts/alpha/a');
-  fs.mkdirSync(done, { recursive: true });
-  fs.writeFileSync(path.join(done, 'done.json'), '{}');
+  finish(cwd, 'alpha', 'a');
   assert.match(output(2).blockers.join(' '), /three distinct/);
 });
