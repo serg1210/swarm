@@ -4,6 +4,7 @@ import { home } from '../src/catalog-entries.mjs';
 import { markPublished, publishedTasks, readPages } from '../src/board/task-logs.mjs';
 import { pathToFileURL } from 'node:url';
 import { feeds, readActivity } from '../site/activity.mjs';
+import { stampModules } from './site-modules.mjs';
 
 async function get(path) {
   const response = await fetch('https://api.github.com/repos/serg1210/swarm' + path, {
@@ -74,4 +75,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const file = new URL('../site/data.json', import.meta.url);
   const ledger = JSON.parse(fs.readFileSync(file, 'utf8'));
   fs.writeFileSync(file, JSON.stringify(await withActivity(ledger)));
+  stampModules(new URL('../site/', import.meta.url)); // the last step before the upload
 }

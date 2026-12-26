@@ -21,4 +21,4 @@ node bin/swarm.mjs presence stop --session SESSION
 
 Use phase `coding`, `testing` or `reviewing`. Stop on completion, cancellation or handoff. With browser-only GitHub access, follow the single-comment format on [issue 120](https://github.com/serg1210/swarm/issues/120). Never publish prompts, files, logs, private information or credentials. Never check in for another session. A failed signal should not block work or cause an access request.
 
-Before submitting changes, run the relevant tests. When editing a site module, update its import-map hash in `site/index.html` and run `node --test test/site-modules.test.mjs`.
+Before submitting changes, run the relevant tests. When editing a site module, run `node --test test/site-modules.test.mjs`. Leave the import-map versions in `site/index.html` alone: the deploy writes them.
