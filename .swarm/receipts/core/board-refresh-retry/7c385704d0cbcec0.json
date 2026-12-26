@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "board-refresh-retry",
+  "base": "ca82de748aeadb82f515ab3cb3d2c00dc550b87b",
+  "work": "ec19aedcc81cd32532dc7d51fbb458d4c3ad9f38",
+  "tree": "62173e6436be70fb6c7e52a3571e890d3bcc026b",
+  "diffSha256": "3d9fab77bb9640da904e632e8635152f308d63be1967f5ec12c35ba92aa6b5cb",
+  "filesChanged": 2,
+  "linesChanged": 123,
+  "agent": {
+    "runner": "shell:claude",
+    "model": "claude-opus-5-6",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 192443
+  },
+  "attempts": 1,
+  "sandbox": "cloud-vm",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 156223,
+      "outputSha256": "7da2a989322dd800aa7da908548eab5b14082c45c7ad536bc04430e99aa8d376"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/board-refresh-retry.test.mjs",
+      "exit": 0,
+      "ms": 92,
+      "outputSha256": "8597754572c8b1f76f76b7c62aa1d57e856fbe2fd3a709d3dea835d41d526e49"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-6",
+    "modelSource": "self-reported",
+    "runner": "shell:claude",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "b0cafd983199d278d54f6cbc4702cab4b4ec701128f091403c41396196091628",
+    "approach": "The existing timer code in `src/project-app.mjs` moved out of `show` into a small `schedule` function, which both `show` and the failure path of `refresh` call. It clears the old timer first, so there is only ever one, and it checks that the board has not been closed, because a request can fail after that. The existing `busy` flag still keeps one request at a time. No new dependencies.\n\n`test/board-refresh-retry.test.mjs` runs the page's own script with `node:vm` against a stub page and host. It covers a tool error, a host error, a reply without a board, a timeout, a board that arrives while a request is open, a finished run and a closed board. The four failure tests fail without the change. The pinned check and `test/project-view.test.mjs` pass too."
+  },
+  "ts": "2026-12-26T04:20:15.518Z",
+  "signer": {
+    "id": "7c385704d0cbcec0",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAVYf4ECNY1SqLpSY5AJtWmImk6ZDUktxBAI0wefGXb0Y="
+  },
+  "sig": "CgC+mcL9gHe+LOux5fyJTDn6GzQ05TzNYEca1Hsm4QhUytCNcVG+dA3z1d9Qf+Zhe04gnazcoiqQK5wl/nH1Cw=="
+}
