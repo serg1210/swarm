@@ -36,7 +36,7 @@ function hasTarget(task) {
 }
 
 export function responseTarget(task) {
-  return hasTarget(task) ? `@${task.reviewer} aims to respond within ${task.reviewHours} hours of PR creation.` : '';
+  return hasTarget(task) ? `@${task.reviewer} aims to respond within ${task.reviewHours} hours after a pull request opens.` : '';
 }
 
 // GitHub supplies UTC timestamps. Reject dates that Date.parse would silently roll forward.
@@ -53,30 +53,29 @@ function pullDetails(task, { inList = false } = {}) {
   const check = task.state === 'r' && task.checkPR && hasTarget(task);
   // The list restores keyboard focus by id after a refresh. The map has its own focus handling.
   const id = inList ? ` id="task-pr-${esc(pr.n)}"` : '';
-  let link = `${check ? 'Check PR ' : ''}#${esc(pr.n)}`;
+  let link = `${check ? 'Check pull request' : 'Pull request'} #${esc(pr.n)}`;
   try {
     if (new URL(pr.url).protocol === 'https:') link = `<a${id} href="${esc(pr.url)}">${link}</a>`;
   } catch { /* Keep the number even when the snapshot has no usable URL. */ }
-  const note = check ? `<span class="review-note">@${esc(task.reviewer)} · ${task.reviewHours}h response target</span>` : '';
+  const note = check ? `<span class="review-note">@${esc(task.reviewer)} aimed to respond within ${task.reviewHours} hours.</span>` : '';
   return `${link}${inList ? ' ' : ' by '}${esc(pr.who)}${note}`;
 }
 
-/** Content for the single task preview shared by both maps. */
+const TIP = { u: 'Not confirmed', q: 'In progress', m: 'Done', r: 'In review', w: 'In progress', o: 'Open' };
+
+/** Content for the task preview that opens from a mark in the progress strip. */
 export function pieceTip(task) {
   const state = stateOf(task);
-  const size = task.size === 'S' ? 'small' : task.size === 'L' ? 'large' : 'medium';
-  const label = state === 'm' && task.pr ? 'Merged' : state === 'm' && task.deliveredBy === 'maintainer'
-    ? 'Done by maintainer' : state === 'r' && task.pr?.draft ? 'Draft PR' : LABEL[state];
   const target = task.state === 'o' && responseTarget(task);
   const who = task.pr ? pullDetails(task)
-    : task.claim ? `Claimed by ${esc(task.claim.who)}`
+    : task.claim ? `Started by ${esc(task.claim.who)}`
     : task.receipt?.handle ? `By ${esc(task.receipt.handle)}` : '';
-  return `<div class="tip-meta"><i aria-hidden="true" class="piece ${state}"></i><b>${label}</b> · ${size}</div>
+  return `<div class="tip-meta"><i aria-hidden="true" class="sw ${state === 'q' ? 'w' : state}"></i>${TIP[state]}</div>
     <strong id="piece-title">${esc(task.title)}</strong>
     ${task.outcome ? `<p>${esc(task.outcome)}</p>` : ''}
     ${target ? `<p>${esc(target)}</p>` : ''}
     ${who ? `<div class="tip-who">${who}</div>` : ''}
-    ${task.state === 'o' ? `<button type="button" data-task="${esc(task.ref)}">Work on this</button>` : ''}`;
+    ${task.state === 'o' ? `<button type="button" class="btn" data-task="${esc(task.ref)}">Choose this task</button>` : ''}`;
 }
 
 function remainingTask({ ref, size, state, pr, claim }) {

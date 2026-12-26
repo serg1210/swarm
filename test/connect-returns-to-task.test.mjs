@@ -46,7 +46,7 @@ test('a damaged value or blocked storage is no task', () => {
 test('the page saves a choice once, so a redraw cannot bring back a started task', () => {
   const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
   const source = /function noteChoice\([\s\S]*?\n  }\n/.exec(html)[0];
-  const S = { layer: 'Contribute', pickedRef: 'core/a', offered: null };
+  const S = { pickedRef: 'core/a', offered: null };
   const project = { key: 'org/app#core', repo: 'org/app' }, saved = [];
   let connected = false;
   const noteChoice = new Function('S', 'pairMatches', 'rememberTask', 'taskStore', source + 'return noteChoice;')(
@@ -62,9 +62,7 @@ test('the page saves a choice once, so a redraw cannot bring back a started task
   assert.deepEqual(saved, ['core/a']);
   S.pickedRef = 'core/b';
   redraw();
-  S.layer = 'Overview';
-  redraw();
-  S.layer = 'Contribute';
+  S.offered = null; // the visitor went back to the project list
   redraw();
   assert.deepEqual(saved, ['core/a', 'core/b', 'core/b'], 'showing it again is a new choice');
 

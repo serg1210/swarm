@@ -2,6 +2,8 @@
 // One invocation owns one preview, including updates after a live board refresh.
 export function followTip(anchor, tip, paper, dismiss, load = () => import('./vendor/floating.mjs')) {
   const { documentElement: root, defaultView: view } = tip.ownerDocument;
+  // An anchor can ask for the space above it, so the preview leaves the control below it reachable.
+  const top = anchor.dataset?.side === 'top';
   let closed = false, generation = 0, stop;
   function cleanup() {
     if (closed) return;
@@ -21,7 +23,8 @@ export function followTip(anchor, tip, paper, dismiss, load = () => import('./ve
     const above = r.top, below = height - r.bottom;
     paper.style.maxHeight = Math.max(0, Math.max(above, below) - 24) + 'px';
     const x = r.left + (r.width - tip.offsetWidth) / 2;
-    const y = below >= tip.offsetHeight || below >= above ? r.bottom : r.top - tip.offsetHeight;
+    const fits = top ? above < tip.offsetHeight && below > above : below >= tip.offsetHeight || below >= above;
+    const y = fits ? r.bottom : r.top - tip.offsetHeight;
     tip.style.left = Math.max(12, Math.min(x, width - tip.offsetWidth - 12)) + 'px';
     tip.style.top = Math.max(0, Math.min(y, height - tip.offsetHeight)) + 'px';
   }
@@ -48,7 +51,7 @@ export function followTip(anchor, tip, paper, dismiss, load = () => import('./ve
       const current = () => !closed && id === generation;
       try {
         const pos = await computePosition(anchor, tip, {
-          strategy: 'fixed', placement: 'bottom',
+          strategy: 'fixed', placement: top ? 'top' : 'bottom',
           middleware: [
             flip({ padding: 8, crossAxis: false }),
             shift({ padding: 12 }),

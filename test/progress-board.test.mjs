@@ -8,7 +8,7 @@ import { fingerprint, signDoc } from '../src/identity.mjs';
 import { pageForReuse, projectRows } from '../site/activity.mjs';
 import { liveFeed, activeClaims, workingNow, taskActivity } from '../site/live.mjs';
 import { liveProject } from '../site/cards.mjs';
-import { projectCard } from '../site/project-list.mjs';
+import { agentLine, projectLayers } from '../site/project-list.mjs';
 import { progressReporter } from '../src/worker.mjs';
 
 function identity(handle) {
@@ -117,7 +117,7 @@ test('a copied claim from another account cannot hide the real worker', async ()
   assert.equal(liveFeed([{ body, updated_at: at, user: { login: 'alice' } }], { claims }).length, 1);
 });
 
-test('signed worker comments reach the project row after POST and PATCH and stop on submission', async () => {
+test('signed worker comments reach Activity and the task row after POST and PATCH and stop on submission', async () => {
   const worker = identity('alex');
   const b = board(worker);
   const now = Date.now();
@@ -133,12 +133,16 @@ test('signed worker comments reach the project row after POST and PATCH and stop
     const working = workingNow(activeClaims([claim], now), updates, now);
     const project = { id: 'core', name: 'Core', tasks: [{ ref: handle.task, title: 'Tests', state: 'open' }] };
     const p = { ...project, ...liveProject(project, { forecast: () => null, now, working }) };
-    const html = projectCard(p, taskActivity(p.tasks, updates));
-    if (phase === 'submitted') assert.doesNotMatch(html, /data-line=|class="spin"/);
+    // As on the page, only a task that is still in progress has a live line.
+    const live = taskActivity(p.tasks, updates).filter(e => p.tasks.some(t => t.ref === e.ref && t.state === 'w'));
+    const activity = live.map(e => agentLine(e, 'Tests')).join('');
+    const tasks = projectLayers(p, { state: 'w', live });
+    if (phase === 'submitted') assert.doesNotMatch(activity + tasks, /data-line=|class="sub"/);
     else {
-      assert.ok(html.includes('data-status="' + status + '"'));
-      assert.match(html, /issuecomment-777/);
-      assert.equal(html.match(/data-line=/g).length, 1);
+      assert.ok(activity.includes('<span class="sub">' + status));
+      assert.match(activity, /issuecomment-777/);
+      assert.equal(activity.match(/data-line=/g).length, 1);
+      assert.ok(tasks.includes('Tests<span class="sub">' + status + '</span>'));
     }
   }
 });

@@ -49,7 +49,7 @@ test('the Pages step writes the versions, and only in the Pages job on main', (t
   for (const part of ['src', 'site', 'scripts', 'package.json']) fs.cpSync(path.join(root, part), path.join(dir, part), { recursive: true });
   const at = (file) => path.join(dir, file);
   fs.writeFileSync(at('site/data.json'), JSON.stringify({ projects: [], recent: [] }));
-  fs.appendFileSync(at('site/pace.mjs'), '\n// a change\n');
+  fs.appendFileSync(at('site/live.mjs'), '\n// a change\n');
   const deploy = (GITHUB_REF) => spawnSync(process.execPath, ['--import', pathToFileURL(at('offline.mjs')).href, at('scripts/pages-activity.mjs')],
     { cwd: dir, encoding: 'utf8', env: { ...process.env, GH_TOKEN: 'fixture', GITHUB_REPOSITORY: 'serg1210/swarm', GITHUB_REF } });
   const before = fs.readFileSync(at('site/index.html'), 'utf8');
@@ -58,7 +58,7 @@ test('the Pages step writes the versions, and only in the Pages job on main', (t
   const run = deploy('refs/heads/main');
   assert.equal(run.status, 0, run.stderr);
   const { imports } = JSON.parse(MAP.exec(fs.readFileSync(at('site/index.html'), 'utf8'))[1]);
-  assert.equal(imports['./pace.mjs'], versioned('./pace.mjs', fs.readFileSync(at('site/pace.mjs'), 'utf8')));
+  assert.equal(imports['./live.mjs'], versioned('./live.mjs', fs.readFileSync(at('site/live.mjs'), 'utf8')));
 });
 
 test('no module is imported in a form the deploy does not version', () => {

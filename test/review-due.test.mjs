@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reviewTarget } from '../src/project.mjs';
 import { liveProject, pieceTip, projectLayers, responseTarget, swarmMap } from '../site/cards.mjs';
-import { firstCard } from '../site/first.mjs';
 
 const ref = 'demo/fix';
 const target = { reviewer: 'Jo-dev', reviewHours: 48 };
@@ -25,14 +24,12 @@ test('the page accepts the same response agreements as the CLI', () => {
   }
 });
 
-test('an agreement refers to PR creation and old snapshots never infer it from a volunteer', () => {
+test('an agreement refers to the pull request opening and old snapshots never infer it from a volunteer', () => {
   const p = board(target);
-  for (const html of [firstCard([p]), pieceTip(p.tasks[0])]) {
-    assert.match(html, /@Jo-dev.*48 hours.*PR creation/);
-  }
+  assert.match(pieceTip(p.tasks[0]), /@Jo-dev aims to respond within 48 hours after a pull request opens\./);
   const old = board({});
-  for (const html of [firstCard([old]), pieceTip(old.tasks[0]), ...views(board({}, [pr]))]) {
-    assert.doesNotMatch(html, /@|response target|Check PR/);
+  for (const html of [pieceTip(old.tasks[0]), ...views(board({}, [pr]))]) {
+    assert.doesNotMatch(html, /@|respond within|Check pull request/);
   }
 });
 
@@ -48,24 +45,24 @@ test('refreshing across the target keeps the same current PR, forecast inputs an
     assert.match(projectLayers(p, { open: 'tasks' }), /<a id="task-pr-44" href=/);
     assert.doesNotMatch(pieceTip(p.tasks[0]), /id="task-pr-44"/);
   }
-  for (const html of views(before)) assert.doesNotMatch(html, /Check PR/);
+  for (const html of views(before)) assert.doesNotMatch(html, /Check pull request/);
   for (const html of views(at)) {
     assert.equal(html.split(pr.url).length, 2);
-    assert.ok(html.includes('href="' + pr.url + '">Check PR #44</a>'));
-    assert.match(html, /@Jo-dev.*48h response target/);
+    assert.ok(html.includes('href="' + pr.url + '">Check pull request #44</a>'));
+    assert.match(html, /@Jo-dev aimed to respond within 48 hours\./);
   }
 });
 
 test('dates that coerce, lack a time or roll forward cannot trigger a check', () => {
   for (const created of [0, ['2026-03-01T08:30:00Z'], '2026-03-01', '2026-02-30T08:30:00Z', '2026-03-01T24:00:00Z']) {
-    for (const html of views(board(target, [{ ...pr, created }]))) assert.doesNotMatch(html, /Check PR/);
+    for (const html of views(board(target, [{ ...pr, created }]))) assert.doesNotMatch(html, /Check pull request/);
   }
 });
 
 test('a long-open PR still needs a safe link and escaped author', () => {
   const unsafe = { ...pr, url: 'javascript:alert(1)', who: '<img src=x>' };
   for (const html of views(board(target, [unsafe]))) {
-    assert.doesNotMatch(html, /javascript:|<img|<a [^>]*>Check PR/);
+    assert.doesNotMatch(html, /javascript:|<img|<a [^>]*>Check pull request/);
     assert.match(html, /#44.*&lt;img src=x&gt;/);
   }
 });

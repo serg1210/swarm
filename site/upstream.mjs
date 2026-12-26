@@ -3,13 +3,13 @@ import { canonical, positiveId, proposalRepo } from './proposal-repo.mjs';
 import { esc, link } from './discovery-view.mjs';
 
 const size = 50;
-const modes = { all: 'All work', open: 'Open', closed: 'Closed', pulls: 'Pull requests',
-  milestones: 'Milestones', boards: 'Owner’s boards' };
+const modes = { all: 'All', open: 'Open', closed: 'Closed', pulls: 'Pull requests',
+  milestones: 'Milestones', boards: 'Boards' };
 // GitHub filters its issue and pull request pages to open items unless the link has a query.
 const sources = { all: 'issues?q=is%3Aissue', open: 'issues', closed: 'issues?q=is%3Aissue+is%3Aclosed',
   pulls: 'pulls?q=is%3Apr' };
 const button = (action, title, extra = '') =>
-  `<button type="button" class="btn quiet sm" data-browse="${action}" ${extra}>${esc(title)}</button>`;
+  `<button type="button" class="btn" data-browse="${action}" ${extra}>${esc(title)}</button>`;
 
 function coordinates(meta) {
   const repo = meta.full_name.toLowerCase();
@@ -44,7 +44,8 @@ function nextPage(header, query, count) {
   return cursor;
 }
 
-function issueRow(item, repo, type) {
+// Items of the repository being browsed need no repository name.
+function issueRow(item, repo, type, named = false) {
   if (!positiveId(item?.number) || !['open','closed'].includes(item.state) || !item.title) return null;
   const pull = type === 'pulls' || type === 'PullRequest' || !!item.pull_request;
   const path = (pull ? '/pull/' : '/issues/') + item.number;
@@ -54,7 +55,7 @@ function issueRow(item, repo, type) {
   const state = item.merged_at || item.pull_request?.merged_at ? 'merged' : item.state;
   const info = [pull ? 'Pull request' : 'Issue', state, item.draft && 'draft', item.locked && 'locked',
     item.milestone?.title, assigned].filter(Boolean);
-  return `<li>${link(url, repo + ' #' + item.number + ' ' + item.title)}<small>${esc(info.join(' · '))}</small></li>`;
+  return `<li>${link(url, (named ? repo + ' ' : '') + '#' + item.number + ' ' + item.title)}<small>${esc(info.join(', '))}</small></li>`;
 }
 
 function workRow(item, project, query) {
@@ -62,22 +63,22 @@ function workRow(item, project, query) {
   if (query.mode === 'milestones') {
     if (!positiveId(item?.number) || !item.title || !['open', 'closed'].includes(item.state)) return null;
     return `<li>${link(root + '/milestone/' + item.number, item.title)}
-      <small>${esc(item.state)} · ${esc(item.open_issues)} open · ${esc(item.closed_issues)} closed</small>
-      ${button('milestone', 'View work', 'data-number="' + item.number + '"')}</li>`;
+      <small>${item.state === 'closed' ? 'Milestone closed. ' : ''}${esc(item.open_issues)} open, ${esc(item.closed_issues)} closed</small>
+      ${button('milestone', 'Show issues', 'data-number="' + item.number + '"')}</li>`;
   }
   if (query.mode !== 'boards') return issueRow(item, repo, query.mode);
   const base = 'https://github.com/' + scope + '/' + owner + '/projects/';
   if (!query.board) {
     if (item?.public !== true || !positiveId(item.number) || item.owner?.login?.toLowerCase() !== owner) return null;
     return `<li>${link(base + item.number, item.title)}
-      <small>${esc(item.state)} · ${esc(item.short_description)}</small>
-      ${button('board', 'View items', 'data-number="' + item.number + '"')}</li>`;
+      <small>${esc(item.short_description)}</small>
+      ${button('board', 'Show items', 'data-number="' + item.number + '"')}</li>`;
   }
   // An owner's board can span repositories. Keep each item's original destination.
   const data = item?.content;
   const slug = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:issues|pull)\/\d+$/i.exec(data?.html_url)?.[1];
   const source = slug && proposalRepo(slug);
-  const row = source && issueRow(data, source, item.content_type);
+  const row = source && issueRow(data, source, item.content_type, source !== repo);
   if (row) return row;
   if (!positiveId(item?.id)) return null;
   const draft = item.content_type === 'DraftIssue';
@@ -89,19 +90,18 @@ function view(project, query, content, next, last) {
   const { owner, scope, root } = project;
   const { mode, board, milestone, page } = query;
   const tabs = Object.entries(modes).map(([key, label]) =>
-    button(key, label, 'aria-pressed="' + (mode === key && !milestone) + '"')).join('');
-  const heading = board ? owner + ' · Board #' + board : milestone ? 'Milestone #' + milestone : modes[mode];
+    `<button type="button" data-browse="${key}" aria-pressed="${mode === key && !milestone}">${esc(label)}</button>`).join('');
+  const heading = board ? 'Board #' + board : milestone ? 'Milestone #' + milestone : '';
   const boardUrl = 'https://github.com/' + scope + '/' + owner + '/projects' + (board ? '/' + board : '');
   const source = mode === 'boards' ? boardUrl : milestone ? root + '/milestone/' + milestone :
     root + '/' + (sources[mode] || mode);
-  return `<h2>${esc(project.repo)} · GitHub</h2>
-    <div class="work-tools">${tabs}</div>
-    <p>${esc(heading)} · Page ${page}${last ? ' of ' + last : ''} · ${link(source, 'View on GitHub ↗')}</p>
-    ${mode === 'boards' ? '<p>These public boards belong to the GitHub owner and may include other repositories.</p>' : ''}
-    <div class="work-tools">${page > 2 && mode !== 'boards' ? button('first', 'First') : ''}
-    ${page > 1 ? button('previous', 'Previous') : ''}${next ? button('next', 'Next') : ''}
-    ${last > page + 1 ? button('last', 'Last') : ''}${button('refresh', 'Refresh')}</div>
-    ${content}`;
+  const paging = [page > 2 && mode !== 'boards' ? button('first', 'First page') : '', page > 1 ? button('previous', 'Previous page') : '',
+    next ? button('next', 'Next page') : '', last > page + 1 ? button('last', 'Last page') : ''].join('');
+  return `<h2>Issues and pull requests</h2>
+    <div class="seg" role="group" aria-label="Kind of work">${tabs}</div>
+    ${heading ? `<h3>${esc(heading)}</h3>` : ''}
+    ${content}
+    <div class="work-tools">${paging}${next || page > 1 ? `<span class="muted">Page ${page}${last ? ' of ' + last : ''}</span>` : ''}${link(source, 'Open this list on GitHub')}</div>`;
 }
 
 export function browseWork(meta, panel, request, message) {
@@ -109,7 +109,7 @@ export function browseWork(meta, panel, request, message) {
   let query = { mode: 'all', page: 1 };
   let active, next, last;
   const cursors = [], cache = new Map();
-  async function render(refresh = false) {
+  async function render() {
     active?.abort();
     const controller = active = new AbortController();
     const path = pathFor(project, query);
@@ -118,7 +118,7 @@ export function browseWork(meta, panel, request, message) {
     panel.hidden = false;
     panel.innerHTML = view(project, query, '<p role="status">Loading GitHub items…</p>');
     try {
-      if (refresh || !page || Date.now() - page.time > 60000) {
+      if (!page || Date.now() - page.time > 60000) {
         const response = await request(path, { cache: 'no-cache', credentials: 'omit', referrerPolicy: 'no-referrer',
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         if (!response.ok) throw Error('GitHub unavailable');
@@ -142,7 +142,7 @@ export function browseWork(meta, panel, request, message) {
       panel.innerHTML = view(project, query, page.html, next, last);
     } catch {
       if (!controller.signal.aborted) panel.innerHTML = view(project, query,
-        '<p role="status">' + esc(message('Could not load GitHub items. Refresh or open GitHub directly.')) + '</p>');
+        '<p role="status">' + esc(message('Could not load GitHub items. Open this list on GitHub.')) + '</p>');
     }
   }
   render();
@@ -170,8 +170,8 @@ export function browseWork(meta, panel, request, message) {
       } else if (browse === 'previous' && query.page > 1) {
         if (query.mode === 'boards') query.after = cursors.pop();
         query.page--;
-      } else if (browse !== 'refresh') return;
-      render(browse === 'refresh');
+      } else return;
+      render();
       panel.focus({ preventScroll: true });
     },
   };

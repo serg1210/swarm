@@ -7,40 +7,38 @@ const projects = ['alice', 'bob'].map(owner => Object.freeze({
   key: owner + '/app#core', repo: owner + '/app', name: owner,
   tasks: [{ ref: 'core/fix', title: owner === 'alice' ? 'Improve screenshots' : 'Repaint', outcome: 'Updated' }],
 }));
-const listings = [{ repo: 'charlie/other' }, { repo: 'dana/proposed', number: 3 }];
 
 function page(load) {
   const input = { value: '', addEventListener(type, cb) { this[type] = cb; } };
-  const status = {}, heading = {};
+  const status = {};
   const rows = projects.map(p => ({ dataset: { pid: p.key } }));
-  const community = listings.map(p => ({ querySelector: () => ({ dataset: { repository: p.repo } }) }));
-  const search = projectSearch(input, status, { querySelectorAll: () => rows },
-    { querySelectorAll: () => community, querySelector: () => ({ closest: () => heading }) }, load);
-  search.update(projects, listings);
+  const search = projectSearch(input, status, { querySelectorAll: () => rows }, load);
+  search.update(projects);
   return {
-    search, status, heading,
+    search, status,
     type(q) { input.value = q; input.input(); },
-    visible: () => [...rows, ...community].map(r => !r.hidden),
+    visible: () => rows.map(r => !r.hidden),
   };
 }
 
-test('offline fallback respects repository, task and suggestion boundaries and resets', async () => {
+test('offline fallback matches project and task text, counts the matches and resets', async () => {
   let loads = 0;
   const p = page(async () => { loads++; throw Error('offline'); });
   assert.equal(loads, 0);
   p.type(' Screenshots ');
   await settle();
-  assert.deepEqual(p.visible(), [true, false, false, false]);
-  assert.equal(p.heading.hidden, true);
+  assert.deepEqual(p.visible(), [true, false]);
+  assert.equal(p.status.textContent, '1 project');
   p.type('core/fix');
-  assert.deepEqual(p.visible(), [true, true, false, false]);
-  p.type('DANA/proposed');
-  assert.deepEqual(p.visible(), [false, false, false, true]);
-  assert.equal(p.heading.hidden, false);
+  assert.deepEqual(p.visible(), [true, true]);
+  assert.equal(p.status.textContent, '2 projects');
+  p.type('BOB/app');
+  assert.deepEqual(p.visible(), [false, true]);
   p.type('missing');
+  assert.deepEqual(p.visible(), [false, false]);
   assert.equal(p.status.textContent, 'No matching projects');
   p.type('');
-  assert.deepEqual(p.visible(), [true, true, true, true]);
+  assert.deepEqual(p.visible(), [true, true]);
   assert.equal(p.status.textContent, '');
   assert.equal(loads, 1);
 });
@@ -63,10 +61,10 @@ test('late Fuse load uses the current query and invalidates the index on catalog
   p.type('screnshots');
   assert.equal(p.status.textContent, 'No matching projects');
   await settle();
-  assert.deepEqual(p.visible(), [true, false, false, false]);
+  assert.deepEqual(p.visible(), [true, false]);
   p.search.apply();
   assert.equal(built, 1);
-  p.search.update(projects.slice(1), listings);
+  p.search.update(projects.slice(1));
   assert.equal(built, 2);
   assert.equal(p.status.textContent, 'No matching projects');
 });
@@ -75,7 +73,7 @@ test('a broken fuzzy index still allows literal search and clearing', async () =
   const p = page(async () => ({ default: class { search() { throw Error('index failed'); } } }));
   p.type('Repaint');
   await settle();
-  assert.deepEqual(p.visible(), [false, true, false, false]);
+  assert.deepEqual(p.visible(), [false, true]);
   p.type('');
-  assert.deepEqual(p.visible(), [true, true, true, true]);
+  assert.deepEqual(p.visible(), [true, true]);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { projectLayers } from '../../../../site/project-list.mjs';
 
 const view = milestones => projectLayers({
-  id: 'core', name: 'Core', tasks: [], milestones, open: 0, review: 0, working: 0,
+  id: 'core', name: 'Core', tasks: milestones.flatMap(m => m.tasks), milestones, open: 0, review: 0, working: 0,
 }, { active: 'Versions', expanded: true });
 const ms = (id, state) => ({ id, title: 'Version ' + id, total: 1, done: state === 'm' ? 1 : 0,
   tasks: [{ ref: 'core/' + id, title: '<touch> & try', state }] });

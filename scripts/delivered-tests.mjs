@@ -11,6 +11,9 @@ import { completedTasks } from '../src/project.mjs';
 const KNOWN_DRIFT = {
   'core/docs-adopting': 'docs/ADOPTING.md grew to 2727 words with owner-added sections; the test allows 400 to 1200',
   'core/docs-connector': 'docs/CONNECTOR.md grew to 1027 words with owner-added tools and invite flow; the test allows 300 to 900',
+  'core/first-on-page': 'the page redesign removed the first-task card; the project page now leads with the next open task',
+  'core/impact-receipt-singular': 'the page redesign removed the receipt totals and site/impact.mjs with them',
+  'core/pace-facts-singular': 'the page redesign removed the pace facts from the project page; swarm stats still reports pace',
 };
 
 const root = process.cwd();

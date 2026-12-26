@@ -10,7 +10,7 @@ const version = state => ({id: 'alpha', title: 'First', done: +(state === 'm'), 
   tasks:[{state,ref:'core/one',title:'One'}]});
 
 test('expanded versions copy the chosen row and show fresh data', () => {
-  const view = state => projectLayers({id:'core', name:'Core', tasks:[], milestones:[
+  const view = state => projectLayers({id:'core', name:'Core', tasks:version(state).tasks, milestones:[
     ...Array.from({length: 4}, (_,i) => ({id:String(i),tasks:[],title:'Other'})),version(state),
   ]}, {active:'Versions', expanded:true});
   assert.match(view('r'), /- \[ \] core\/one — One/);

@@ -8,24 +8,20 @@ const fake=()=>({classList:{toggle(){}},hidden:true,dataset:{},setAttribute(k,v)
  addEventListener(key,fn){this[key]=fn},matches:()=>false,closest:()=>null,isConnected:true,replaceChildren(...children){this.children=children},
  getBoundingClientRect:()=>({left:10,right:135,width:125,height:46}),clientWidth:125,scrollWidth:125});
 const dom=new Map([...html.matchAll(/ id="([\w-]+)"/g)].map(x=>[x[1],fake()]));
-dom.set('ai-note',fake());
 const get=id=>{assert.ok(dom.has(id), 'no element '+id);return dom.get(id)};
 get('help-actions').querySelectorAll=()=>[get('device-check'),get('share-help')];
-Object.assign(globalThis,{addEventListener(){},window:{...fake()},location:{search:''},setInterval(){},document:{...fake(),createElement:fake,getElementById:get,activeElement:fake(),documentElement:{clientWidth:360}},matchMedia:()=>({matches:false})});
-for (const id of ['row-core','project-core','tab-Overview','tab-Tasks','tab-Versions','tab-Builders','tab-Contribute','next-slide','slide','previous','play','idea','reason','idea-draft']) dom.set(id,fake());
-dom.set('work', fake());
-dom.set('join-status', fake());
-get('first-task').parentNode = { prepend(){} };
-get('add-form').before = () => {};
+Object.assign(globalThis,{addEventListener(){},window:{...fake()},location:{search:''},setInterval(){},document:{...fake(),createElement:fake,getElementById:get,activeElement:fake(),documentElement:{clientWidth:360,setAttribute(k,v){this[k]=v}}},matchMedia:()=>({matches:false})});
+// The project page and the suggestion dialog are rendered, so their controls are not in the static markup.
+for (const id of ['tab-Tasks','tab-Versions','tab-Contributors','project-name','work','join-status','idea','reason','idea-draft']) dom.set(id,fake());
 const pageEvents = new EventTarget();
 document.addEventListener = pageEvents.addEventListener.bind(pageEvents);
 location.href = 'https://serg1210.github.io/swarm/';
-location.search = '?task=core/ready&runner=codex&project=serg1210%2Fswarm';
+location.pathname = '/swarm/';
+location.search = '?task=core/ready&runner=codex';
 location.hash = '#pair=53001.' + 'b'.repeat(64);
-globalThis.history = { replaceState(){ location.hash=''; } };
+const visit = (state, title, url) => { const next = new URL(url, location.href); Object.assign(location, { href: next.href, search: next.search, hash: next.hash }); };
+globalThis.history = { replaceState: visit, pushState: visit };
 let launches=0;
-const pane=fake();
-get('dock').querySelector=()=>pane;
 
 document.hidden=false;
 Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null,setItem(){}}});
@@ -91,7 +87,7 @@ globalThis.fetch=async (url,opts)=>{
 };
 const smoke=`
  await new Promise(r=>setImmediate(r));
- if (!S.live || !$('project-rows').innerHTML.includes('Codex · testing') || !$('bar-work').innerHTML.includes('2 active') || !$('repo-pulls').innerHTML.includes('#144')) throw Error('failed to render project signals');
+ if (!S.live || !$('stream').innerHTML.includes('Codex, testing') || $('stream').innerHTML.split('data-line=').length !== 3 || !$('feed').innerHTML.includes('pull/144')) throw Error('failed to render project signals');
  globalThis.boardTest={S,model,render,source,accept,samples,work};
  globalThis.refreshTest=async()=>{
    for (const kind of feeds) { samples[kind].at-=400000; nextTry[REPO+':'+kind]=0; }
@@ -100,30 +96,27 @@ const smoke=`
 `;
 try {
   await import('data:text/javascript;base64,'+Buffer.from(modules+smoke).toString('base64'));
-  assert.equal(get('project-draft').href, 'https://github.com/serg1210/swarm');
-  assert.equal(get('proposal-status').textContent, 'This project is listed.');
+  assert.equal(document.documentElement['data-view'], 'project');
   assert.deepEqual(historyRequests, []);
   assert.match(get('fame').innerHTML, /past-builder/);
   assert.doesNotMatch(get('project-rows').innerHTML, /past-builder/);
   assert.doesNotMatch(get('stream').innerHTML, /past-builder/);
   assert.match(get('stream').innerHTML, /issuecomment-98765/);
-  assert.match(get('project-rows').innerHTML,/Claimed, agent claude starting/);
+  assert.match(get('stream').innerHTML,/tester<\/a> is working on Pace<span class="sub">Claimed, agent claude starting/);
   assert.match(get('stream').innerHTML,/step 1 of 5/);
+  assert.match(get('project-rows').innerHTML,/>1 open task</);
   assert.equal(launches,0);
   assert.equal(location.hash,'');
   assert.match(tab.get('serg1210/swarm/pair/v1'),/53001/);
-  assert.match(get('dock').innerHTML,/Agree and start/);
-  // With the read budget used up, the card and the panel both offer the paired task from the snapshot,
-  // the panel says the computer checks availability, and the start goes through without GitHub reads.
+  assert.match(get('project-page').innerHTML,/<h2 class="task-title">Try<\/h2>.*Agree and start this task/s);
+  assert.equal(get('project-page').innerHTML.match(/class="btn primary"/g).length, 1);
+  // With the read budget used up, the project page still offers the paired task from the snapshot,
+  // says the computer checks that it is open, and the start goes through without GitHub reads.
   boardTest.samples.pulls.failed = true;
   boardTest.render();
-  assert.match(get('first-task').innerHTML,/<h2>Try<\/h2>.*core\/ready.*paired/s);
-  assert.match(get('dock').innerHTML,/Agree and start.*checks availability before starting/s);
-  boardTest.S.layer = 'Tasks';
-  boardTest.render();
-  assert.doesNotMatch(get('dock').innerHTML,/Work on this/);
-  boardTest.S.layer = 'Contribute';
-  boardTest.render();
+  assert.match(get('project-page').innerHTML,/<h2 class="task-title">Try<\/h2>.*Agree and start this task.*Your computer checks that the task is open before it starts/s);
+  assert.doesNotMatch(get('project-page').innerHTML,/data-task=/);
+  assert.match(get('project-rows').innerHTML,/>Checking tasks</);
   const timer = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...args) => ms === 60100 ? undefined : timer(fn,ms,...args);
   await Promise.all([boardTest.work(),boardTest.work()]);
@@ -133,40 +126,48 @@ try {
   assert.equal(launches,1);
   assert.equal(tab.size,0);
   assert.match(get('join-status').innerHTML,/Waiting for GitHub/);
-  assert.doesNotMatch(get('dock').innerHTML,/Agree and start/);
+  assert.doesNotMatch(get('project-page').innerHTML,/Agree and start/);
   console.log('Paired page waited for consent, sent the selected Codex task once, and waited for GitHub.');
   phase='edit';
   await refreshTest();
-  const links = get('repo-pulls').innerHTML;
-  assert.doesNotMatch(links, /#144\b/);
-  assert.ok(links.includes('href="https://github.com/serg1210/swarm/pull/145">#145 New work'));
-  assert.ok(links.includes('href="https://github.com/serg1210/swarm/pull/146">#146 New draft · draft'));
-  assert.match(get('bar-work').innerHTML, /2 open PRs/);
-  assert.match(get('project-rows').innerHTML,/Running check: unit-tests/);
+  const feed = get('feed').innerHTML;
+  assert.doesNotMatch(feed, /pull\/144"/);
+  assert.ok(feed.includes('example opened <a href="https://github.com/serg1210/swarm/pull/145">pull request #145</a>: New work'));
+  assert.ok(feed.includes('<a href="https://github.com/serg1210/swarm/pull/146">pull request #146</a>: New draft'));
+  assert.match(get('stream').innerHTML,/Running check: unit-tests/);
   assert.match(get('stream').innerHTML,/step 3 of 5/);
-  assert.doesNotMatch(get('project-rows').innerHTML,/agent claude starting/);
+  assert.doesNotMatch(get('stream').innerHTML,/agent claude starting/);
   phase='304';
   await refreshTest();
   assert.equal(read304,2);
-  assert.match(get('project-rows').innerHTML,/Codex · testing/);
-  assert.match(get('project-rows').innerHTML,/Running check: unit-tests/);
+  assert.match(get('stream').innerHTML,/Codex, testing/);
+  assert.match(get('stream').innerHTML,/Running check: unit-tests/);
   const { S, model, render, samples, source, accept } = boardTest;
   samples.pulls.failed = true;
   render();
-  assert.match(get('repo-pulls').innerHTML, /unconfirmed/);
-  assert.doesNotMatch(get('repo-pulls').innerHTML, /#145|#146/);
-  assert.match(get('stream').innerHTML, /Codex · testing/);
-  assert.doesNotMatch(get('project-rows').innerHTML, /data-action="contribute"/);
+  // Dated events stay true when a read fails. What is open now is no longer claimed.
+  assert.match(get('feed').innerHTML, /pull\/145/);
+  assert.match(get('stream').innerHTML, /Codex, testing/);
+  assert.match(get('project-rows').innerHTML, />Checking tasks</);
   samples.pulls.failed = false;
   samples.comments.at -= 130000;
   render();
-  assert.doesNotMatch(get('project-rows').innerHTML,/data-line=|Codex · testing|Running check: unit-tests/);
+  assert.doesNotMatch(get('stream').innerHTML,/data-line=|Codex, testing|Running check: unit-tests/);
+  assert.equal(get('stream').hidden, true);
   assert.equal(S.prs,true);
   assert.equal(S.signals,false);
   phase='stopped';
   await refreshTest();
-  assert.doesNotMatch(get('project-rows').innerHTML,/data-line=|Codex · testing|Running check: unit-tests/);
-  assert.match(get('bar-work').innerHTML,/No active signals/);
+  assert.doesNotMatch(get('stream').innerHTML,/data-line=|Codex, testing|Running check: unit-tests/);
+  assert.equal(get('stream').hidden, true);
+  // The home project is recognized from the page's own data, without reading GitHub's issue list.
+  get('add-url').value = 'serg1210/swarm';
+  get('add-form').submit({ preventDefault() {} });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get('proposal-status').textContent, 'This project is listed.');
+  assert.equal(get('open-project').href, '?projectKey=serg1210%2Fswarm%23core');
+  assert.equal(get('project-draft').hidden, true);
+  assert.deepEqual(historyRequests, []);
   get('add-url').value = 'https://github.com/Org/App';
   get('project-goal').value = 'Improve setup instructions';
   get('add-form').submit({ preventDefault() {} });
@@ -205,7 +206,7 @@ try {
   assert.equal(away.tasks[0].state,'r');
   assert.equal(away.tasks[0].pr.url,'https://github.com/org/app/pull/7');
   assert.equal(away.tasks[0].pr.who,'example');
-  Object.assign(S, { selected: external.key, pickedRef:ref, layer:'Contribute',
+  Object.assign(S, { selected: external.key, pickedRef:ref,
     pending:{repo,ref,login:'example',sentAt:time-60000} });
   dom.set('join-status',fake());
   render();
@@ -213,4 +214,4 @@ try {
   assert.doesNotMatch(get('join-status').innerHTML,/serg1210/);
   console.log('Duplicate refs and PR numbers isolated. External PR confirmation linked to its own repository.');
   console.log('Production script smoke passed. Claim, edited status, release, direct check-in, live PR link, two conditional reads, 304 reuse and disappearing check-in.');
-}catch(e){console.error(e.message.slice(0,150),e.stack.split('\\n').slice(1,4).map(line=>line.slice(-90)));process.exitCode=1;}
+}catch(e){console.error(e.message.slice(0,1500),e.stack.split('\n').filter(line=>line.includes('eval-board')).slice(0,3).map(line=>line.slice(-90)));process.exitCode=1;}

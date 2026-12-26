@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { worker, signedReceipt, storeReceipt } from './receipt-fixture.mjs';
 import { completedTasks, loadProject, receiptPath, waitsOn } from '../src/project.mjs';
 import { buildReceipt, readLedger } from '../src/receipt.mjs';
-import { leaderboard, receiptImpact } from '../src/ledger.mjs';
+import { leaderboard } from '../src/ledger.mjs';
 import { projectSummaries } from '../src/cli.mjs';
 import { lintRepo } from '../src/lint.mjs';
 import { diffSummary } from '../src/verify.mjs';
@@ -39,7 +39,7 @@ function checkout(name) {
     const receipts = readLedger(root);
     const { totals } = leaderboard(receipts);
     const page = projectSummaries(root, receipts).find(p => p.id === 'demo').tasks;
-    return { tasks: totals.tasks, invalid: totals.invalidReceipts, costUsd: totals.costUsd, merged: receiptImpact(receipts).merged,
+    return { tasks: totals.tasks, invalid: totals.invalidReceipts, costUsd: totals.costUsd,
       done: [...completedTasks(root, 'demo')].sort(), shownDone: page.filter(t => t.state === 'done').map(t => t.ref).sort(),
       threeWaits: waitsOn(loadProject(root, 'demo').tasks.find(t => t.id === 'three'), completedTasks(root, 'demo')) };
   };
@@ -49,11 +49,11 @@ function checkout(name) {
 test('credit and finished tasks follow the receipts: none, one, two', () => {
   const { store, read } = checkout('grow');
   const [alice, bob] = [worker('alice'), worker('bob')];
-  assert.deepEqual(read(), { tasks: 0, invalid: 0, costUsd: 0, merged: 0, done: [], shownDone: [], threeWaits: true });
+  assert.deepEqual(read(), { tasks: 0, invalid: 0, costUsd: 0, done: [], shownDone: [], threeWaits: true });
   store(signed(alice, 'demo', 'one'));
-  assert.deepEqual(read(), { tasks: 1, invalid: 0, costUsd: 0.08, merged: 1, done: ['one'], shownDone: ['demo/one'], threeWaits: false });
+  assert.deepEqual(read(), { tasks: 1, invalid: 0, costUsd: 0.08, done: ['one'], shownDone: ['demo/one'], threeWaits: false });
   store(signed(bob, 'demo', 'two'));
-  assert.deepEqual(read(), { tasks: 2, invalid: 0, costUsd: 0.16, merged: 2, done: ['one', 'two'], shownDone: ['demo/one', 'demo/two'], threeWaits: false });
+  assert.deepEqual(read(), { tasks: 2, invalid: 0, costUsd: 0.16, done: ['one', 'two'], shownDone: ['demo/one', 'demo/two'], threeWaits: false });
 });
 
 test('a copy of a signed receipt under another name earns nothing and finishes nothing', () => {
@@ -78,7 +78,7 @@ test('a receipt edited after signing earns nothing, leaves its task open and kee
   const { root, store, read } = checkout('edited');
   const alice = worker('alice');
   const file = store({ ...signed(alice, 'demo', 'one'), usage: { costUsd: 9999, inputTokens: 100, outputTokens: 50 } });
-  assert.deepEqual(read(), { tasks: 0, invalid: 1, costUsd: 0, merged: 0, done: [], shownDone: [], threeWaits: true });
+  assert.deepEqual(read(), { tasks: 0, invalid: 1, costUsd: 0, done: [], shownDone: [], threeWaits: true });
   assert.deepEqual(lintRepo(root).filter(p => /receipt/.test(p.problem)).map(p => p.file), [file]);
   // Unreadable JSON is the same: not credit, not a finished task, and named by lint.
   fs.writeFileSync(path.join(root, file), '{');
@@ -93,7 +93,7 @@ test('the same task name in two projects, two workers on one task, and maintaine
   store(signed(alice, 'other', 'one'));
   store(signed(bob, 'demo', 'one')); // a second worker on the same task: two receipts, one finished task
   const now = read();
-  assert.deepEqual({ tasks: now.tasks, invalid: now.invalid, merged: now.merged, done: now.done }, { tasks: 3, invalid: 0, merged: 2, done: ['one'] });
+  assert.deepEqual({ tasks: now.tasks, invalid: now.invalid, done: now.done }, { tasks: 3, invalid: 0, done: ['one'] });
   assert.deepEqual([...completedTasks(root, 'other')], ['one']);
   // A task the maintainer delivered has no receipt and is still done.
   write('.swarm/projects/demo/tasks/two.md', '---\ntitle: Two\nstatus: blocked\ndeliveredBy: maintainer\n---\nDo two.');
@@ -113,7 +113,7 @@ test('a receipt whose project or task is not one folder name, or whose key is no
     '.swarm/receipts/demo/two/x.json',
   ];
   write(files.at(-1), JSON.stringify({ kind: 'receipt', project: 'demo', task: 'two', sig: 'x', signer: { publicKey: 123, id: 'x' } }));
-  assert.deepEqual(read(), { tasks: 0, invalid: 5, costUsd: 0, merged: 0, done: [], shownDone: [], threeWaits: true });
+  assert.deepEqual(read(), { tasks: 0, invalid: 5, costUsd: 0, done: [], shownDone: [], threeWaits: true });
   assert.deepEqual(lintRepo(root).filter(p => /receipt/.test(p.problem)).map(p => p.file).sort(), [...files].sort());
 });
 

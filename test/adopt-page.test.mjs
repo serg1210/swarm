@@ -30,10 +30,12 @@ test('invalid slugs and URL tricks never produce shell arguments or reach discov
   for (const value of [null, undefined, 123, ['a/b'], {}, '  ']) assert.equal(adoptCommand(value), null);
 });
 
-test('the maintainer disclosure follows the first task and starts without a command', () => {
+test('the maintainer disclosure is mounted by its shared link and starts without a command', () => {
   const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
-  const disclosure = page.match(/<details id="adopt">[\s\S]*?<\/details>/);
-  assert.ok(disclosure && disclosure.index > page.indexOf('id="first-task"'));
+  const disclosure = page.match(/<details id="adopt" open>[\s\S]*?<\/details>/);
+  const template = page.indexOf('<template id="adopt-view">');
+  assert.ok(disclosure && template > 0 && disclosure.index > template && disclosure.index < page.indexOf('</template>', template));
+  assert.match(page, /hash === '#adopt' \? 'adopt-view'/);
   assert.match(disclosure[0], /<summary>Add my repository<\/summary>/);
   assert.match(disclosure[0], /<label for="adopt-repo">/);
   assert.match(disclosure[0], /id="adopt-repo"[^>]*aria-describedby="adopt-error"[^>]*autocomplete="off"/);

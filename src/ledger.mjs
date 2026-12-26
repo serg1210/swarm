@@ -130,19 +130,3 @@ export function personalLedgerNote(receipts, workerId) {
   if (!ref) return null;
   return `Your contribution to ${ref} was merged.\nPreview work from your selected projects with swarm first, or see timer instructions with swarm schedule.`;
 }
-
-/** Count a task once even if two receipts exist. */
-export function receiptImpact(receipts) {
-  const tasks = new Set();
-  let total = 0, reports = 0, tokens = 0;
-  for (const r of receipts) {
-    if (!r.valid || r.kind !== 'receipt' || !r.project || !r.task) continue;
-    total++;
-    tasks.add(r.project + '/' + r.task);
-    const reported = reportedTokens(r);
-    if (!reported || !Number.isSafeInteger(tokens + reported)) continue;
-    reports++;
-    tokens += reported;
-  }
-  return { merged: tasks.size, receipts: total, reports, tokens: reports ? tokens : null };
-}

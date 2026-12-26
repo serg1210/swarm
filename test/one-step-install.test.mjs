@@ -23,7 +23,7 @@ function element(src, start) {
 const startAt = html.search(/<[a-z]+[^>]*\bid="start"/i);
 const start = startAt >= 0 ? element(html, startAt) : '';
 
-test('one primary command', () => {
+test('one primary command, with the only filled button of the view', () => {
   assert.ok(start, 'a section with id="start"');
   const marks = html.match(/data-install="primary"/g) || [];
   assert.equal(marks.length, 1);
@@ -31,36 +31,33 @@ test('one primary command', () => {
   assert.ok(at >= 0, 'the primary block is inside #start');
   const block = element(start, at);
   assert.ok(block.includes(CMD));
-  assert.match(block, /<button[^>]*>\s*Copy\s*<\/button>/);
+  assert.match(block, /<button class="btn primary"[^>]*>Copy command<\/button>/);
+  assert.equal((start.match(/class="btn primary"/g) || []).length, 1);
 });
 
-test('three steps, in the right place', () => {
-  const at = start.search(/<ol\b/i);
-  assert.ok(at > start.search(/data-install="primary"/), 'the steps come after the command');
-  const ol = element(start, at);
-  assert.equal((ol.match(/<li\b/gi) || []).length, 3);
-  assert.match(ol, /set up Swarm/);
-  assert.match(ol, /leftover/i);
+test('what to do next follows the command in one sentence', () => {
+  const next = start.slice(start.search(/data-install="primary"/));
+  assert.match(next, /^[^]*?<\/div>\s*<p class="after">Then say <q>set up Swarm<\/q> in Claude and choose how to use your leftover quota\.<\/p>/);
+  assert.doesNotMatch(start, /<ol\b/);
 });
 
-test('tabs for every app', () => {
-  const at = start.search(/<[a-z]+[^>]*role="tablist"/i);
-  assert.ok(at > start.search(/<ol\b/i), 'the tabs come after the steps');
+test('every other way to install is listed without tabs', () => {
+  const at = start.search(/<dl class="ways"/);
+  assert.ok(at > start.search(/class="after"/), 'the other ways come after the command');
   const list = element(start, at);
-  const tabs = [...list.matchAll(/<[a-z]+[^>]*role="tab"[^>]*>([\s\S]*?)<\//gi)].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
-  assert.deepEqual(tabs, ['Terminal', 'Claude Code', 'Desktop app', 'VS Code']);
-  assert.ok(start.includes('/plugin install swarm --marketplace serg1210/swarm'));
-  assert.ok(start.includes('https://claude.ai/customize/plugins'));
-  assert.match(start, /vscode:\/\/anthropic\.claude-code\/install-plugin/);
-  assert.match(html, /ArrowRight/);
-  assert.match(html, /try\s*{[^}]*localStorage/);
+  const names = [...list.matchAll(/<dt>([^<]*)<\/dt>/g)].map((m) => m[1]);
+  assert.deepEqual(names, ['Inside Claude Code', 'Desktop app', 'VS Code', 'Codex, Hermes or a cloud session']);
+  assert.ok(list.includes('/plugin install swarm --marketplace serg1210/swarm'));
+  assert.ok(list.includes('https://claude.ai/customize/plugins'));
+  assert.match(list, /vscode:\/\/anthropic\.claude-code\/install-plugin/);
+  assert.match(list, /docs\/INSTALL\.md/);
+  assert.doesNotMatch(start, /role="tab/);
 });
 
-test('requirements folded away, said once', () => {
-  const at = start.search(/<details\b/i);
-  assert.ok(at > start.search(/role="tablist"/), 'the details come last');
-  const details = element(start, at);
-  assert.match(details, /<summary[^>]*>\s*What you need\s*<\/summary>/);
-  for (const need of ['Claude Code', 'git', 'Node 20', 'gh']) assert.ok(details.includes(need), need);
+test('requirements come last, said once', () => {
+  const at = start.search(/<h2 id="requirements">What you need<\/h2>/);
+  assert.ok(at > start.search(/<dl class="ways"/), 'the requirements come last');
+  const needs = start.slice(at);
+  for (const need of ['Claude Code', 'git', 'Node 20', 'gh']) assert.ok(needs.includes(need), need);
   assert.equal((html.match(/Node 20/g) || []).length, 1);
 });

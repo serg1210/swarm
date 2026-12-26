@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { firstCard, pullLinks } from '../site/first.mjs';
-import { projectLayers } from '../site/project-list.mjs';
+import { projectLayers, pullLinks } from '../site/project-list.mjs';
 import { joinResult } from '../site/join-confirm.mjs';
 import { taskLink } from '../site/target-links.mjs';
 
@@ -14,17 +13,17 @@ const claim = { repo, ref, login: 'Sam', kind: 'claimed', at: 1500 };
 const submitted = { ...claim, key: '0123abcd', kind: 'submitted', pr: 4, at: 3000 };
 const receipt = { task: ref, handle: 'sam', worker: '0123abcd12345678', ts: new Date(2300).toISOString() };
 const merged = { repo, ref, kind: 'merged', pr: 4, at: 5000, receipt };
-const panel = (p, result) => projectLayers(p, { active: 'Contribute', picked: ref, result });
+const panel = (p, result) => projectLayers(p, { picked: ref, result });
 
-test('preview and consent specify the same task, its goal and what one attempt buys', () => {
-  for (const html of [firstCard([project], taskLink(repo, ref)), panel(project)]) {
-    assert.ok(html.includes('team/app · app/fix'));
-    assert.match(html, /Fix upload.*\s+.*Keep the original file/);
-    assert.match(html, /v1 · Upload &lt;photos&gt;/);
-    assert.match(html, /quota.*one attempt.*project checks/);
-    assert.match(html, /public pull request/);
+test('the start block names the task, its goal, what one attempt does and what it publishes', () => {
+  for (const html of [projectLayers(project, {}), panel(project)]) {
+    assert.match(html, /Fix upload<\/h2>\s*<p class="outcome">Keep the original file/);
+    assert.match(html, /one attempt and runs the project’s checks/);
+    assert.match(html, /a fork, a task claim,\s+progress updates and a pull request under your GitHub account/);
+    assert.ok(html.includes('id="desktop-link">https://serg1210.github.io/swarm/' + taskLink(repo, ref).replaceAll('&', '&amp;') + '<'));
   }
-  assert.doesNotMatch(firstCard([{ ...project, availabilityKnown: false }]), /data-preview/);
+  assert.match(projectLayers(project, { active: 'Versions' }), /Upload &lt;photos&gt;/);
+  assert.doesNotMatch(projectLayers({ ...project, availabilityKnown: false }, {}), /Fix upload<\/h2>|id="cmd"|id="work"/);
 });
 
 test('delivered, running and submitted retain the selection and do not invite a duplicate run', () => {
@@ -62,13 +61,12 @@ test('verification follows the exact submission and its signed receipt, independ
   assert.equal(result(merged, { ...submitted, pr: '4' }).state, 'unconfirmed');
 });
 
-test('a refreshed link offers the matching pull request and checks without another start', () => {
+test('a refreshed link offers the matching pull request without another start', () => {
   const updated = { ...project, tasks: [{ ...task, state: 'r', pr: { n: 4, url: 'javascript:evil' } }] };
-  for (const html of [firstCard([updated], taskLink(repo, ref)), panel(updated)]) {
-    assert.match(html, /href="https:\/\/github.com\/team\/app\/pull\/4"/);
-    assert.match(html, /href="https:\/\/github.com\/team\/app\/pull\/4\/checks"/);
-    assert.doesNotMatch(html, /javascript:|data-preview|id="work"|id="cmd"/);
-  }
+  const html = panel(updated);
+  assert.match(html, /This task is no longer open\. A pull request for it is open\. <a href="https:\/\/github.com\/team\/app\/pull\/4">Read pull request #4<\/a>/);
+  assert.match(html, /id="reset-pick">Choose another open task</);
+  assert.doesNotMatch(html, /javascript:|id="work"|id="cmd"/);
   assert.equal(pullLinks(repo, -1), '');
   assert.equal(pullLinks('bad/path" onclick="', 4), '');
 });

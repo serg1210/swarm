@@ -153,7 +153,7 @@ export function checkIns(comments, now = Date.now()) {
     const match = /^Swarm active (core|gtm) (codex|claude|hermes|opencode|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.exec(String(c.body || '').trim());
     const row = match && {
       project: match[1], direct: true, key: String(c.id), who: c.user.login,
-      ref: match[1] + '/session-' + c.id, phase: match[3], status: labels[match[2]] + ' · ' + match[3],
+      ref: match[1] + '/session-' + c.id, phase: match[3], status: labels[match[2]] + ', ' + match[3],
       at: new Date(at).toISOString(), expires: at + FRESH_MS,
       url: 'https://github.com/serg1210/swarm/issues/120#issuecomment-' + c.id,
     };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stripVTControlCharacters } from 'node:util';
-import { leaderboard, receiptImpact, renderLeaderboard } from '../src/ledger.mjs';
+import { leaderboard, renderLeaderboard } from '../src/ledger.mjs';
 
 const receipt = (project, task, inputTokens, outputTokens) => ({
   valid: true, kind: 'receipt', project, task, ts: '2026-12-01T10:00:00Z',
@@ -20,7 +20,6 @@ test('tokens per merged task averages only receipts with usable counts', () => {
   const { core } = leaderboard(receipts).byProject;
   assert.equal(core.tasks, 8);
   assert.equal(core.tokenReports, 2);
-  assert.equal(core.tokenReports, receiptImpact(receipts).reports);
   assert.equal(core.tokensPerTask, 1501, '1500.5 rounds to a whole number');
 });
 
