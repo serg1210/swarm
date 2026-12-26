@@ -42,12 +42,23 @@ export function hold({ repoSpec, taskRef, workDir, branch, claim, receipt, summa
   return entry;
 }
 
+// A run stopped while writing an entry leaves a cut-off file. Skip it and leave it on disk, so one
+// damaged file does not hide the rest.
+function readEntry(file) {
+  try {
+    return readJson(file, null);
+  } catch {
+    return null;
+  }
+}
+
+/** Every readable entry that is waiting to be submitted. */
 export function held() {
   if (!fs.existsSync(dir())) return [];
   return fs
     .readdirSync(dir())
     .filter((f) => f.endsWith('.json'))
-    .map((f) => readJson(path.join(dir(), f), null))
+    .map((f) => readEntry(path.join(dir(), f)))
     .filter(Boolean);
 }
 
