@@ -159,6 +159,46 @@ test('paired consent starts once and waits for GitHub evidence', async ({ page, 
   expect(board.launches).toEqual([{ repo, ref: 'core/first', runner: 'codex' }]);
 });
 
+test('a task pairing survives another tab and a reload', async ({ page, board }) => {
+  await board.open('?task=core/first&runner=claude#pair=53001.' + 'b'.repeat(64));
+  await expect(page.locator('#work')).toBeEnabled();
+  await page.locator('#tab-Overview').click();
+  await page.reload();
+  await expect(page.locator('#work')).toBeEnabled();
+  expect(board.launches).toEqual([]);
+});
+
+test('views open from a task link before the project list loads', async ({ page, board }) => {
+  await board.open();
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/swarm/data.json*', async route => { await held; await route.fulfill({ json: snapshot() }); });
+  await page.goto(origin + '/swarm/?task=core/first');
+  await page.locator('#nav-setup').click();
+  await expect(page.locator('#start')).toBeVisible();
+  release();
+  await page.waitForResponse('**/swarm/data.json*');
+  await page.locator('#nav-projects').click();
+  await expect(row(page)).toBeVisible();
+  await expect(page).toHaveURL(origin + '/swarm/');
+});
+
+test('a repository check that finishes late leaves another view alone', async ({ page, board }) => {
+  await board.open('?view=add');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('https://api.github.com/repos/org/app', async route => {
+    await held;
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { id: 72, full_name: 'org/app', private: false, archived: false, disabled: false } });
+  });
+  await page.locator('#add-url').fill('org/app');
+  await page.locator('#check-project').click();
+  await page.locator('#nav-projects').click();
+  release();
+  await expect(page.locator('#project-preview')).not.toHaveAttribute('hidden', '');
+  await expect(page).toHaveURL(origin + '/swarm/');
+});
+
 test('missing vendor assets preserve preview and literal search', async ({ page, board }) => {
   const data = snapshot();
   data.projects.push(...others);

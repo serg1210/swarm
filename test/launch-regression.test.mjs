@@ -142,7 +142,10 @@ test('a pairing survives a reload of the same task link until it is used or expi
   const hash = '#pair=5000.' + 'a'.repeat(64), search = '?task=core/a', now = 1_000_000;
   assert.deepEqual(pairFragment(tab, hash, search, now), { hash, until: now + 600000 });
   assert.equal(pairFragment(tab, '', search, now + 1000).hash, hash);
-  assert.equal(pairFragment(tab, '', '?task=core/b', now + 1000), null);
+  assert.equal(pairFragment(tab, '', search + '&tab=overview&order=status', now + 1000).hash, hash);
+  for (const other of ['?task=core/b', search + '&runner=codex', search + '&projectKey=org/app%23core', search + '&task=core/b', '']) {
+    assert.equal(pairFragment(tab, '', other, now + 1000), null, other);
+  }
   assert.equal(state.size, 1);
   assert.equal(pairFragment(tab, '', search, now + 600000), null);
   assert.equal(state.size, 0);

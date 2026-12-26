@@ -134,6 +134,7 @@ try {
   assert.doesNotMatch(feed, /pull\/144"/);
   assert.ok(feed.includes('example opened <a href="https://github.com/serg1210/swarm/pull/145">pull request #145</a>: New work'));
   assert.ok(feed.includes('<a href="https://github.com/serg1210/swarm/pull/146">pull request #146</a>: New draft'));
+  assert.match(get('repo-pulls').innerHTML, /pull\/146">New draft<[\s\S]*Draft #146[\s\S]*pull\/145">New work</);
   assert.match(get('stream').innerHTML,/Running check: unit-tests/);
   assert.match(get('stream').innerHTML,/step 3 of 5/);
   assert.doesNotMatch(get('stream').innerHTML,/agent claude starting/);
@@ -147,6 +148,8 @@ try {
   render();
   // Dated events stay true when a read fails. What is open now is no longer claimed.
   assert.match(get('feed').innerHTML, /pull\/145/);
+  assert.match(get('repo-pulls').innerHTML, /GitHub has not confirmed the open pull requests/);
+  assert.doesNotMatch(get('repo-pulls').innerHTML, /pull\/14[56]/);
   assert.match(get('stream').innerHTML, /Codex, testing/);
   assert.match(get('project-rows').innerHTML, /Checking tasks/);
   samples.pulls.failed = false;

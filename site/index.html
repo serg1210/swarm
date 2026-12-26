@@ -796,7 +796,8 @@ html[data-view="activity"] #bar-sync { display: none; }
       if (S.dir === 'ascending') q.set('dir', 'asc');
     }
     if (S.grouped && (S.selected || S.view === 'projects')) q.set('order', 'status');
-    if (S.runner !== 'claude') q.set('runner', S.runner);
+    // A task pairing names its runner, so a reload can match it.
+    if (S.runner !== 'claude' || (paired && !pair.device && S.pickedRef)) q.set('runner', S.runner);
     const search = q.toString().replace(/%2F/g, '/');
     return location.pathname + (search ? '?' + search : '');
   }
@@ -804,7 +805,9 @@ html[data-view="activity"] #bar-sync { display: none; }
     closeTip();
     if (modal.open) modal.close();
     const before = S.selected || S.view;
-    Object.assign(S, changes, { missing: false });
+    // A choice made before the project list loads replaces the task or project in the link.
+    Object.assign(S, changes, { missing: false, linkChecked: true });
+    resume = null;
     const url = address();
     if (url !== location.pathname + location.search + (location.hash || '')) history[replace ? 'replaceState' : 'pushState'](null, '', url);
     render();
@@ -1690,7 +1693,8 @@ html[data-view="activity"] #bar-sync { display: none; }
         $('project-preview').scrollIntoView({ block: 'center' });
       }
       $('add-msg').textContent = '';
-      projectAddress(result.repo);
+      // The visitor may have opened another view while GitHub answered.
+      if (S.view === 'add' && !S.selected) projectAddress(result.repo);
     } finally {
       if (controller === lookupController) {
         lookupController = null;

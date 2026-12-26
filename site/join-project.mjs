@@ -45,6 +45,10 @@ const paired = (hash, search, at) => isDevice(hash)
   ? { hash, until: at + DEVICE_MS, device: true, runner: new URLSearchParams(search).get('runner') }
   : { hash, until: at + PAIR_MS };
 
+// A task pairing belongs to its task and runner. The open tab or filter does not matter.
+const samePick = (a, b) => ['task', 'projectKey', 'runner'].every(name =>
+  new URLSearchParams(a).getAll(name).join() === new URLSearchParams(b).getAll(name).join());
+
 // Keep an unused pairing for this tab only, so a reload of the same task link does not lose it.
 // A device pairing follows the tab to any task.
 export function pairFragment(store, hash, search, now) {
@@ -58,7 +62,7 @@ export function pairFragment(store, hash, search, now) {
     const live = typeof saved.hash === 'string' && Number.isSafeInteger(saved.at) && saved.at <= now &&
       now < saved.at + (isDevice(saved.hash) ? DEVICE_MS : PAIR_MS);
     if (!live) store.removeItem(PAIR_KEY);
-    else if (isDevice(saved.hash) || saved.search === search) return paired(saved.hash, saved.search, saved.at);
+    else if (isDevice(saved.hash) || samePick(saved.search, search)) return paired(saved.hash, saved.search, saved.at);
   } catch {}
   return null;
 }

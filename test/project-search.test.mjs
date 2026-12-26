@@ -8,15 +8,22 @@ const projects = ['alice', 'bob'].map(owner => Object.freeze({
   tasks: [{ ref: 'core/fix', title: owner === 'alice' ? 'Improve screenshots' : 'Repaint', outcome: 'Updated' }],
 }));
 
-function page(load) {
+const listings = [{ repo: 'charlie/other' }, { repo: 'dana/proposed', number: 3 }];
+
+function page(load, listed = []) {
   const input = { value: '', addEventListener(type, cb) { this[type] = cb; } };
   const status = {};
   const rows = projects.map(p => ({ dataset: { pid: p.key } }));
+  const community = listed.map(p => ({ querySelector: () => ({ dataset: { repository: p.repo } }) }));
+  const groups = { listed: {}, suggested: {} };
   const search = projectSearch(input, status, { querySelectorAll: () => rows },
-    { querySelectorAll: () => [], querySelector: () => null }, load);
-  search.update(projects, []);
+    { querySelectorAll: () => community, querySelector: s => {
+      const group = /data-group-of="(\w+)"/.exec(s)[1];
+      return listed.length ? { closest: () => groups[group] } : null;
+    } }, load);
+  search.update(projects, listed);
   return {
-    search, status,
+    search, status, groups, listed: () => community.map(r => !r.hidden),
     type(q) { input.value = q; input.input(); },
     visible: () => rows.map(r => !r.hidden),
   };
@@ -42,6 +49,20 @@ test('offline fallback matches project and task text, counts the matches and res
   assert.deepEqual(p.visible(), [true, true]);
   assert.equal(p.status.textContent, '');
   assert.equal(loads, 1);
+});
+
+test('search filters public listings and suggestions, and hides a group without a match', () => {
+  const p = page(async () => { throw Error('offline'); }, listings);
+  const hidden = () => [Boolean(p.groups.listed.hidden), Boolean(p.groups.suggested.hidden)];
+  p.type('DANA/proposed');
+  assert.deepEqual([p.visible(), p.listed(), hidden()], [[false, false], [false, true], [true, false]]);
+  assert.equal(p.status.textContent, '1 project');
+  p.type('charlie');
+  assert.deepEqual([p.visible(), p.listed(), hidden()], [[false, false], [true, false], [false, true]]);
+  p.type('Screenshots');
+  assert.deepEqual([p.visible(), p.listed(), hidden()], [[true, false], [false, false], [true, true]]);
+  p.type('');
+  assert.deepEqual([p.visible(), p.listed(), hidden()], [[true, true], [true, true], [false, false]]);
 });
 
 test('late Fuse load uses the current query and invalidates the index on catalog refresh', async () => {

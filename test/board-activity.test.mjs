@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { accept, freshness, openPulls, pageForReuse, projectRows, readActivity, retryAt } from '../site/activity.mjs';
 import { activeClaims, checkIns, workingNow, taskActivity } from '../site/live.mjs';
 import { liveProject, projectCard, pieceTip, selectedTask, projectLayers } from '../site/cards.mjs';
+import { impactSummary } from '../site/impact.mjs';
 import { projectLayers as projectPage } from '../site/project-list.mjs';
 
 const now = Date.parse('2026-12-12T20:00:00Z');
@@ -19,6 +20,9 @@ test('every open PR counts once, including older PRs, drafts and multiple submis
   const pulls = projectRows('pulls', [pr(44), pr(44), { ...pr(13), draft: true }, { ...pr(14), ...mapped },
     { ...pr(15), ...mapped }, { ...pr(16), state: 'closed', merged_at: ago(1) }]);
   assert.deepEqual(openPulls(pulls).map(p => p.number), [44, 15, 14, 13]);
+  const projects = [{ review: 1, open: 2 }];
+  assert.equal(impactSummary({ projects, live: true, openPRs: openPulls(pulls).length }).review, '4');
+  assert.equal(impactSummary({ projects, live: false, openPRs: 4 }).review, '4 last seen');
   assert.equal(checkIns(pulls, now).length, 0);
   const recent = Array.from({ length: 100 }, (_, i) => ({ ...pr(i + 2), state: 'closed', closed_at: ago(2) }));
   const rows = await readActivity('pulls', async url => url.includes('state=all') ? recent : [pr(1)], now);

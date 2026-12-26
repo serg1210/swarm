@@ -169,7 +169,7 @@ test('a cancelled draft, retry and clean browser preserve the GitHub identity ac
     if (page === 1) return response(first);
     return response(saved, offline ? 503 : 200);
   };
-  const original = await client(base(), request);
+  const original = await client(base(), request, { url: home + '?view=add' });
   const check = async tab => {
     tab.get('add-url').value = 'https://github.com/Org/App';
     tab.get('project-goal').value = 'Test the browser flow';
@@ -190,7 +190,7 @@ test('a cancelled draft, retry and clean browser preserve the GitHub identity ac
   original.get('cancel-project').fire('click');
   original.window.fire('focus');
   await settle();
-  assert.equal(original.location.href, home);
+  assert.equal(original.location.href, home + '?view=add');
   assert.equal(link.href, undefined);
   assert.deepEqual(pages, [1, 2]);
 
