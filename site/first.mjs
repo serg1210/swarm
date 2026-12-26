@@ -20,13 +20,13 @@ const noteField = `<div id="ai-note" hidden>
     </div>`;
 
 // Use only a number from an open GitHub PR. Never put third-party titles, URLs or bodies into the prompt.
-function findWork(projects, otherPulls, draw, reason) {
+function findWork(projects, otherPulls, draw, intro) {
   const tasks = projects.filter(p => (p.repo || homeRepo) === homeRepo).flatMap(p => p.tasks || []);
   const reviews = tasks.filter(t => t.state === 'r').map(t => t.pr).concat(otherPulls)
     .filter(p => Number.isSafeInteger(p?.n) && p.n > 0 && !p.closed && !p.merged && !p.draft);
   const pr = reviews[Math.floor(draw * reviews.length)]?.n;
   const repo = 'https://github.com/serg1210/swarm';
-  return `<h2>${reason}</h2>
+  return `${intro}
     <p>${pr ? `<a href="${repo}/pull/${pr}">Review change #${pr}</a>` : `<a href="${repo}/pulls">Browse proposed changes</a>`}.
       What might break for someone using Swarm?</p>
     <p>Or ask your AI to find one bug, missing test or small refactor. Check the idea before anyone starts work.</p>
@@ -36,6 +36,21 @@ function findWork(projects, otherPulls, draw, reason) {
     </div>
     ${noteField}
     <p><a href="#rows">Browse projects</a> · <a href="#help">Test the board</a></p>`;
+}
+
+// Why a listed task cannot be started, by its state on the board.
+const closedReasons = new Map([
+  ['w', "is no longer open. Someone's AI is working on it now."],
+  ['q', 'is no longer open. It is claimed, with no recent signal.'],
+  ['r', 'is no longer open. A pull request for it is open.'],
+  ['m', 'is no longer open. It is already done.'],
+  ['u', 'is not confirmed as available right now.'],
+]);
+
+function closedTask(repo, task) {
+  const pull = ['m', 'r'].includes(task.state) && pullLinks(repo, task.pr?.n);
+  const reason = closedReasons.get(task.state) || 'is no longer open.';
+  return `<h2>${esc(task.title)}</h2><p>${esc(repo)} · ${esc(task.ref)} ${esc(reason)}</p><p>${pull ? pull + ' · ' : ''}<a href="?">Find another task</a></p>`;
 }
 
 function unavailable(reason) {
@@ -80,16 +95,18 @@ export function firstCard(projects, search = '', draw = 0, otherPulls = []) {
   const entries = projects.map(p => ({ project: p.id, repo: p.repo || homeRepo }));
   const choice = resolveTarget(search, entries);
   if (new URLSearchParams(search).has('projectKey') && !choice) return unavailable('This project is unavailable.');
+  const open = openTasks(projects);
   if (choice) {
     const project = projects.find(p => (p.repo || homeRepo) === choice.repo && p.id === choice.ref.split('/')[0]);
     const task = project?.tasks?.find(t => t.ref === choice.ref);
-    const pull = ['m', 'r'].includes(task?.state) && pullLinks(choice.repo, task.pr?.n);
-    if (pull) return `<h2>${esc(task.title)}</h2><p>${esc(choice.repo)} · ${esc(choice.ref)} is no longer open.</p><p>${pull} · <a href="?">Find another task</a></p>`;
+    if (task && task.state !== 'o') {
+      const closed = closedTask(choice.repo, task);
+      return open.length ? closed : findWork(projects, otherPulls, draw, closed);
+    }
   }
-  const open = openTasks(projects);
   if (!open.length) {
     const reason = refs.length ? 'The linked task is missing or no longer open.' : 'No open tasks. Help find the next one.';
-    return findWork(projects, otherPulls, draw, reason);
+    return findWork(projects, otherPulls, draw, `<h2>${reason}</h2>`);
   }
   let pick;
   if (refs.length) {
