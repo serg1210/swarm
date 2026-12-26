@@ -122,7 +122,7 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
 .live .ev > span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live .sub { display: inline; }
 .live .sub::before { content: ", "; }
-.narrow { display: none; }
+.narrow, .key { display: none; }
 .matches { min-height: 21px; margin-top: 4px; font-size: 14px; color: var(--color-text-muted); }
 .table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .table th { padding: 0 0 8px; border-bottom: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 14px; font-weight: 400; text-align: left; white-space: nowrap; }
@@ -318,16 +318,16 @@ html[data-view="activity"] #bar-sync { display: none; }
 
 /* The table needs a laptop's width. */
 @media (max-width: 940px) {
-  .narrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .narrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   .narrow select { flex: 1 1 130px; min-width: 0; max-width: 220px; }
   /* A project becomes a block with its counts in one line and their names above them. */
   .table, .table tbody { display: block; }
   .table thead { display: none; }
-  .prow { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; padding: 16px 0; border-bottom: 1px solid var(--color-border); }
+  .prow { position: relative; display: grid; grid-template-columns: 10fr 17fr 15fr 10fr; gap: 10px 8px; padding: 16px 0; border-bottom: 1px solid var(--color-border); }
   .table .prow td, .table .prow td.n { width: auto; padding: 0; border: 0; text-align: left; }
   .prow .c-who, .prow .c-strip { grid-column: 1 / -1; }
   .table .prow .c-who { padding-right: 28px; }
-  .prow .n[data-label]::before { content: attr(data-label); display: block; color: var(--color-text-muted); font-size: 13px; }
+  .key { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--color-text-muted); font-size: 13px; }
   .table .prow td.n a { display: block; padding: 0 0 6px; }
   .table .prow td.go { position: absolute; top: 18px; right: 0; }
   .prow .bar-sq { height: 24px; }
@@ -441,6 +441,7 @@ html[data-view="activity"] #bar-sync { display: none; }
         <select class="btn" id="sort-by"><option value="open">Sort by open</option><option value="name">Sort by name</option><option value="progress">Sort by progress</option><option value="working">Sort by in progress</option><option value="review">Sort by in review</option><option value="quota">Sort by quota</option></select>
         <button class="btn" type="button" id="sort-dir" aria-label="Reverse order"><svg class="arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 2v8M2.5 6.5L6 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <button class="btn" type="button" data-group>Group by status</button>
+        <button class="info" type="button" aria-label="About progress and quota" data-info="Each mark is one task. The colors match the counts under it, and green is done. A dark line under a mark means the task belongs to the next goal. A blue outline means someone started it but has not reported recently. Gray without an outline means GitHub has not confirmed it. Quota is the measured API value agents used since Monday, UTC, from signed receipts. Estimates are left out. It is not a bill." aria-haspopup="dialog" aria-controls="task-tip" aria-expanded="false">i</button>
       </div>
     </div>
     <p class="matches" id="project-matches" role="status"></p>
@@ -769,7 +770,8 @@ html[data-view="activity"] #bar-sync { display: none; }
     S.pin = null;
     S.state = find(stateSlugs, q.get('state')) || 'o';
     S.all = S.missing = false;
-    S.linkChecked = !(q.has('task') || q.has('projectKey') || resume);
+    // A link to a tool opens that tool, even from a project's address.
+    S.linkChecked = Boolean(linkedTool(hash)) || !(q.has('task') || q.has('projectKey') || resume);
   }
   readUrl();
 
@@ -804,7 +806,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     const before = S.selected || S.view;
     Object.assign(S, changes, { missing: false });
     const url = address();
-    if (url !== location.pathname + location.search) history[replace ? 'replaceState' : 'pushState'](null, '', url);
+    if (url !== location.pathname + location.search + (location.hash || '')) history[replace ? 'replaceState' : 'pushState'](null, '', url);
     render();
     if ((S.selected || S.view) !== before) {
       window.scrollTo?.(0, 0);
@@ -816,7 +818,13 @@ html[data-view="activity"] #bar-sync { display: none; }
     go({ ...leave, selected: key, pickedRef, linked: Boolean(pickedRef), state });
     if (S.selected && currentModel.projects.find(p => p.key === key)?.repo !== REPO) sync();
   }
-  addEventListener('popstate', () => { readUrl(); render(); });
+  addEventListener('popstate', () => {
+    closeTip();
+    if (modal.open) modal.close();
+    S.joinStatus = '';
+    readUrl();
+    render();
+  });
   addEventListener('hashchange', () => {
     if (pairLink(location.hash) || linkedTool(location.hash) !== tool) return location.reload();
     readUrl();
@@ -1341,8 +1349,9 @@ html[data-view="activity"] #bar-sync { display: none; }
       b.setAttribute('aria-pressed', String(S.grouped));
     }
   }
+  const firstDir = sort => sort === 'name' ? 'ascending' : 'descending';
   const flipped = () => S.dir === 'ascending' ? 'descending' : 'ascending';
-  $('sort-by').addEventListener('change', () => go({ sort: $('sort-by').value, dir: 'descending' }, true));
+  $('sort-by').addEventListener('change', () => go({ sort: $('sort-by').value, dir: firstDir($('sort-by').value) }, true));
   $('sort-dir').addEventListener('click', () => go({ dir: flipped() }, true));
   function toggleMore(id, needed, expanded) {
     $(id).hidden = !needed;
@@ -1774,7 +1783,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     // Open a view in place. Modified clicks keep the browser's own behaviour.
     // From a project, the list of projects is another view.
     if (S.selected && el.closest('a[href="#rows"]')) {
-      ev.preventDefault();
+      e.preventDefault();
       return go({ ...leave, view: 'projects' });
     }
     const link = el.closest('a[data-nav], a[data-pid]:not([data-pid=""])');
@@ -1799,7 +1808,7 @@ html[data-view="activity"] #bar-sync { display: none; }
     if (el.matches('#activity-tabs [role="tab"]')) return go({ feedTab: el.textContent }, true);
     if (el.matches('[data-group]')) return go({ grouped: !S.grouped }, true);
     const sort = el.closest('[data-sort]')?.dataset.sort;
-    if (sort) return go({ sort, dir: sort === S.sort ? flipped() : sort === 'name' ? 'ascending' : 'descending' }, true);
+    if (sort) return go({ sort, dir: sort === S.sort ? flipped() : firstDir(sort) }, true);
     const pin = el.closest('[data-pin]')?.dataset.pin;
     if (pin) return go({ pin: pin === S.pin ? null : pin }, true);
     const ref = el.closest('[data-task]')?.dataset.task;

@@ -151,9 +151,12 @@ function count(p, n, state, known) {
   if (!known) return '<span class="zero" title="Not confirmed">—</span>';
   if (!n) return '<span class="zero">0</span>';
   const slug = stateSlugs[state];
-  return `<a href="${esc(projectLink(p) + (slug ? '&state=' + slug : ''))}" data-pid="${esc(p.key || p.id)}" data-show="${state}"
+  return `<a id="count-${state}-${esc(p.key || p.id)}" href="${esc(projectLink(p) + (slug ? '&state=' + slug : ''))}" data-pid="${esc(p.key || p.id)}" data-show="${state}"
     aria-label="${n} ${stateNames[state].toLowerCase()} in ${esc(p.name)}">${n}</a>`;
 }
+
+// Phones have no column headings, so each count carries its own name and color.
+const key = (name, state) => `<span class="key">${state ? `<i class="sw ${state}" aria-hidden="true"></i>` : ''}${name}</span>`;
 
 // The whole row opens the project, where the next task and the connect command are.
 export function projectCard(p, { grouped = false } = {}) {
@@ -161,10 +164,10 @@ export function projectCard(p, { grouped = false } = {}) {
   return `<tr class="prow" data-pid="${id}">
     <td class="c-who"><a class="pname" id="row-${id}" href="${esc(projectLink(p))}" data-pid="${id}">${esc(p.name)}</a><span class="desc">${esc(oneLine(p))}</span></td>
     <td class="c-strip">${progress(p, 'row', grouped)}<span class="cap">${caption(p)}</span></td>
-    <td class="n" data-label="Open">${count(p, p.open, 'o', p.available !== false && p.availabilityKnown !== false)}</td>
-    <td class="n w" data-label="In progress">${count(p, working(p), 'w', !p.offline)}</td>
-    <td class="n" data-label="In review">${count(p, p.review, 'r', !p.reviewsUnknown)}</td>
-    <td class="n q" data-label="Quota">${p.spend ? dollars(p.spend.week) : '<span class="zero" title="Not measured">—</span>'}</td>
+    <td class="n">${key('Open', 'o')}${count(p, p.open, 'o', p.available !== false && p.availabilityKnown !== false)}</td>
+    <td class="n w">${key('In progress', 'w')}${count(p, working(p), 'w', !p.offline)}</td>
+    <td class="n">${key('In review', 'r')}${count(p, p.review, 'r', !p.reviewsUnknown)}</td>
+    <td class="n q">${key('Quota')}${p.spend ? dollars(p.spend.week) : '<span class="zero" title="Not measured">—</span>'}</td>
     <td class="go">${chevron}</td></tr>`;
 }
 

@@ -37,7 +37,7 @@ Agents running outside Swarm need a launcher or a check-in. Older plugin install
 
 ## Checking the board against GitHub
 
-Use **Refresh from GitHub** to recheck the [PR list](https://github.com/serg1210/swarm/pulls) and [direct check-ins](https://github.com/serg1210/swarm/issues/120). Each source shows the time of its last successful read. The button respects GitHub's retry window. The project ledger has its own build time.
+On **Activity**, use **Refresh** to recheck the [PR list](https://github.com/serg1210/swarm/pulls) and [direct check-ins](https://github.com/serg1210/swarm/issues/120). Each source shows the time of its last successful read. The button respects GitHub's retry window. The project ledger has its own build time.
 
 A repository PR can be a draft, a design proposal, or a change outside the Swarm queue. Only a matching task branch puts a task in review. The [launch backlog](https://github.com/serg1210/swarm/milestone/1) tracks release issues separately from tasks published on the default branch. A previous contributor retains credit after a merge.
 

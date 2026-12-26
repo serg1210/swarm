@@ -103,6 +103,25 @@ test('shared tool links mount only the requested tool', async ({ page, board }) 
   await expect(page.locator('#help')).toHaveCount(0);
 });
 
+test('the device test opens from a project, and leaving it clears the address', async ({ page, board }) => {
+  await board.open(core);
+  await Promise.all([page.waitForEvent('load'), page.locator('footer a[href="#help"]').click()]);
+  await expect(page.locator('#device-check')).toBeVisible();
+  await page.locator('#nav-projects').click();
+  await expect(page).toHaveURL(origin + '/swarm/');
+  await page.reload();
+  await expect(row(page)).toBeVisible();
+});
+
+test('a project without open tasks leads back to the project list', async ({ page, board }) => {
+  const data = snapshot();
+  data.projects[0].tasks = [{ ref: 'core/done', title: 'Done', state: 'done' }];
+  await board.open(core, false, data);
+  await page.locator('#project-page a[href="#rows"]').click();
+  await expect(row(page)).toBeVisible();
+  await expect(page).toHaveURL(origin + '/swarm/');
+});
+
 test('a missing deep link never silently substitutes an available task', async ({ page, board }) => {
   await board.open('?task=core/missing');
   await expect(page.getByText(/no longer open|not listed/).filter({ visible: true })).toHaveCount(1);
@@ -383,7 +402,6 @@ test('projects sort and group from the page and keep it in the address', async (
   if (await page.locator('#sort-by').isVisible()) await page.locator('#sort-by').selectOption('name');
   else await page.locator('[data-sort="name"]').click();
   await expect(page).toHaveURL(/[?&]sort=name/);
-  if (await page.locator('#sort-dir').isVisible()) await page.locator('#sort-dir').click();
   await expect(names).toHaveText(['Communications', 'Sample tools']);
   await expect(page.locator('#project-rows .sq').first()).toHaveClass(/\bo\b/);
   await page.locator('#view-projects [data-group]:visible').click();
@@ -422,6 +440,26 @@ test('the overview explains the project and plays its trailer', async ({ page, b
   await expect(slide).toContainText('1 of 4');
   await page.keyboard.press('Escape');
   await expect(slide).toBeHidden();
+  // Back closes the trailer together with the page it belongs to.
+  await page.locator('#nav-projects').click();
+  await open(page);
+  await page.locator('#tab-Overview').click();
+  await page.locator('[data-action="trailer"]').click();
+  await page.goBack();
+  await expect(row(page)).toBeVisible();
+  await expect(slide).toBeHidden();
+});
+
+test('a redrawn list keeps focus on a count, and phones keep the color key', async ({ page, board }) => {
+  await board.open();
+  await count(page, 'o').focus();
+  await page.evaluate(() => { document.activeElement.closest('tr').dataset.old = ''; });
+  await page.locator('#sort-by').evaluate(el => { el.value = 'name'; el.dispatchEvent(new Event('change')); });
+  await expect(page.locator('tr[data-old]')).toHaveCount(0);
+  await expect(count(page, 'o')).toBeFocused();
+  expect(await page.locator('#rows .sw.r:visible').count()).toBeGreaterThan(0);
+  expect(await page.locator('#view-projects .info:visible').count()).toBeGreaterThan(0);
+  expect(await fits(page)).toBe(true);
 });
 
 test('Activity keeps pull requests, contributors and totals in shareable tabs', async ({ page, board }) => {

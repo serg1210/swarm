@@ -18,9 +18,9 @@ signed receipt and the pull request, under your own GitHub identity.
 ## Start one task from the project board
 
 On a computer with Node 20+, Git, GitHub CLI and Claude Code, Codex or OpenCode, sign in to
-GitHub CLI and your chosen agent. Select **Contribute**, choose your runner and
-copy the connection command from the project page into Terminal. On a phone use
-**Copy desktop link** to carry the selection to your computer.
+GitHub CLI and your chosen agent. Open a project, choose your agent and copy the
+command from the project page into Terminal. On a phone use **Copy link to this
+task** to carry the selection to your computer.
 
 What each runner can read:
 
@@ -44,7 +44,7 @@ quota and can publish under your GitHub login. The CLI checks the revision, task
 sandbox and quota again. A changed or unavailable task stops the attempt.
 Respond to any permission requests in Terminal. The board waits for GitHub to
 confirm a claim or PR. If the status is unconfirmed, check Terminal and GitHub
-before retrying. If the browser blocks local access, use **Copy AI preview request**
+before retrying. If the browser blocks local access, use **Copy request for your agent**
 or run the separate start command from the preview after checking it.
 
 See [launch evidence and untested environments](LAUNCH-EVAL.md).
