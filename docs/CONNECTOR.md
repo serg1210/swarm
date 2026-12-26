@@ -59,7 +59,8 @@ Scope it to a project, milestone, feature or task. Choose exactly one boost opti
   scope, two consecutive failures or manual cancellation.
 - `lanes` (2 to 6) with either of them works on that many tasks side by side instead of one
   after another: one agent per task, on tasks that share no file. The amount is shared, so the
-  boost as a whole never spends more than it. A regular donation refuses `lanes`.
+  boost as a whole never spends more than it. A regular donation refuses `lanes`, and so does an
+  unattended call.
 
 ## Connector mode
 

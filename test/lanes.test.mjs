@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { pathsOverlap, sharedPath, sameFile, planLanes, unfinishedLanes, DEFAULT_LANES, MAX_LANES, MAX_WAITING } from '../src/lanes.mjs';
+import { pathsOverlap, sharedPath, sameFile, planLanes, unfinishedLanes, laneHolds, holdTask, bindHold, dropHold, DEFAULT_LANES, MAX_LANES, MAX_WAITING } from '../src/lanes.mjs';
 import { inTurn, slotHolder } from '../src/util.mjs';
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm.mjs');
@@ -212,7 +212,7 @@ test('two lanes work at the same time as one worker, each in its own session and
   const again = swarm('team', 'w1', ['task', 'begin', '--repo', remote, '--task', 'demo/c', '--agent', 'claude']);
   assert.equal(again.json.resumed, true);
   assert.equal(again.json.task, 'demo/a');
-  assert.deepEqual(unfinishedLanes({ root: home }), [{ lane: 'w1', task: 'demo/a', session: one.json.session }, { lane: 'w2', task: 'demo/b', session: two.json.session }]);
+  assert.deepEqual(unfinishedLanes({ root: home }), [{ lane: 'w1', task: 'demo/a', session: one.json.session, repo: remote }, { lane: 'w2', task: 'demo/b', session: two.json.session, repo: remote }]);
   const plan = swarm('team', null, ['lanes', '--repo', remote, '--json']).json;
   assert.deepEqual(plan.lanes.slice(0, 2), [
     { lane: 'w1', task: 'demo/a', session: one.json.session, resume: true },
@@ -370,26 +370,42 @@ test('a lane takes a usable name and only writes', () => {
   for (const command of ['tasks', 'lanes', 'maintain', 'review', 'choose', 'doctor']) {
     const r = swarm('guard', 'w1', [command, '--repo', remote]);
     assert.equal(r.code, 1, command);
-    assert.match(r.out, new RegExp(`A lane only writes: SWARM_LANE works with \`swarm task\` and \`swarm run\`\\. Run \`swarm ${command}\` without it\\.`));
+    assert.match(r.out, new RegExp(`A lane only writes: SWARM_LANE works with \`swarm task\`\\. Run \`swarm ${command}\` without it\\.`));
   }
   assert.equal(swarm('guard', 'w1', ['--help']).code, 0);
   assert.equal(swarm('guard', 'w1', ['task', 'status']).json.unfinishedSession, null);
+
+  const before = branches();
+  // A lane is given its task. Left to pick, two lanes could take one task, or two on one file.
+  for (const args of [['task', 'begin', '--repo', remote, '--agent', 'claude'], ['task', 'begin', '--repo', remote, '--project', 'demo']]) {
+    const r = swarm('guard', 'w1', args);
+    assert.equal(r.code, 1, args.join(' '));
+    assert.match(r.out, /A lane is given its task: add --task <project\/task>, as `swarm lanes` lists it\./);
+  }
+  // A leftover run checks the reserve once, for one task: lanes would each pass on one reading.
+  for (const args of [['run', '--repo', remote, '--task', 'demo/a'], ['run', '--repo', remote, '--runner', 'mock', '--force']]) {
+    const r = swarm('guard', 'w1', args);
+    assert.equal(r.code, 1, args.join(' '));
+    assert.match(r.out, /A leftover run does one task at a time: it checks your reserve once, for one task\. Run it without SWARM_LANE\. For several side by side, name an amount: `swarm boost --lanes <n>`\./);
+  }
+  assert.deepEqual(branches(), before, 'nothing was claimed or submitted');
+  assert.equal(fs.existsSync(path.join(tmp, 'guard', 'lanes')), false, 'and no lane was made');
 });
 
-test('a run in a lane does its task and leaves reviewing to the run outside the lanes', () => {
-  const run = (home, lane, args, mock) => swarm(home, lane, ['run', '--repo', remote, '--runner', 'mock', ...SANDBOX, ...args], { SWARM_MOCK_CMD: mock });
-  const made = run('alice', null, ['--task', 'demo/c'], "echo 'export const c = () => 3;' > src/c.mjs");
+test('a lane of a boost does its task and leaves reviewing to the run outside the lanes', () => {
+  const mocked = (home, lane, args, mock) => swarm(home, lane, [...args, '--repo', remote, '--runner', 'mock', ...SANDBOX], { SWARM_MOCK_CMD: mock });
+  const made = mocked('alice', null, ['run', '--task', 'demo/c'], "echo 'export const c = () => 3;' > src/c.mjs");
   assert.match(made.out, /Submitted demo\/c/, made.out);
 
   // Bob's lane writes its task and reads nobody's submission, though one from Alice is waiting.
-  const lane = run('bob', 'w1', ['--task', 'demo/e'], "echo 'export const e = () => 5;' > src/e.mjs");
-  assert.match(lane.out, /Lane w1: writing only/, lane.out);
+  const lane = mocked('bob', 'w1', ['boost', '--usd', '1', '--task', 'demo/e'], "echo 'export const e = () => 5;' > src/e.mjs");
   assert.match(lane.out, /Submitted demo\/e/, lane.out);
   assert.doesNotMatch(lane.out, /Reviewing /);
   assert.ok(fs.existsSync(path.join(tmp, 'bob', 'lanes', 'w1', 'repos')));
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'bob', 'lanes', '.held')), [], 'the lane let go of its task');
 
   // His run outside the lanes is the one that reviews somebody else's waiting submission first.
-  const outside = run('bob', null, [], 'printf "Fine.\\nVERDICT: APPROVE\\n"');
+  const outside = mocked('bob', null, ['run'], 'printf "Fine.\\nVERDICT: APPROVE\\n"');
   assert.match(outside.out, /Reviewing demo\/\w+ from worker .*Review posted: approve/s, outside.out);
   assert.match(outside.out, /1 reviewed, /);
 });
@@ -490,10 +506,142 @@ test('a lane that is still busy keeps its name in the plan for another repositor
   swarm('multi', 'w1', ['task', 'abandon', '--session', begun.json.session, '--reason', 'test']);
 });
 
-test('a width that is not a number is refused, not replaced', () => {
-  for (const bad of ['many', '0', '2.5']) {
+test('a width that is not a number from one to six is refused, not replaced', () => {
+  for (const bad of ['many', '0', '2.5', '7', '99']) {
     const r = swarm('alice', null, ['lanes', '--repo', remote, '--width', bad]);
     assert.notEqual(r.code, 0, bad);
     assert.match(r.out, /--width must be a whole number, 6 at most\./, bad);
   }
+  const twice = swarm('alice', null, ['lanes', '--repo', remote, '--width', '2', '--width', '5']);
+  assert.notEqual(twice.code, 0);
+  assert.match(twice.out, /Specify --width only once\./);
+});
+
+/** A process that stays until told to go, so its number names a worker that is at work. */
+const bystander = (t) => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => child.kill('SIGKILL'));
+  return child;
+};
+
+test('on one machine one worker holds a task, a lane holds one task, and no two lanes share a file', async (t) => {
+  const root = path.join(tmp, 'holds');
+  const [one, two, three] = [bystander(t), bystander(t), bystander(t)];
+  const a = { ref: 'demo/a', paths: ['src/a.mjs', 'site/index.html'] };
+  const take = (task, lane, pid, repo = 'demo-repo') => holdTask({ repo, task, lane, pid }, { root });
+
+  assert.deepEqual(await take(a, 'w1', one.pid), { ok: true });
+  assert.deepEqual(laneHolds({ root }).map((h) => [h.lane, h.repo, h.task, h.pid, h.session]), [['w1', 'demo-repo', 'demo/a', one.pid, null]]);
+  // The same task again, from a lane and from the run outside the lanes.
+  assert.deepEqual(await take(a, 'w2', two.pid), { ok: false, reason: 'lane w1 is already on it' });
+  assert.deepEqual(await take(a, null, two.pid), { ok: false, reason: 'lane w1 is already on it' });
+  // Another task that could change one of its files: a named file, or a pattern that reaches one.
+  assert.deepEqual(await take({ ref: 'demo/d', paths: ['src/d.mjs', 'site/index.html'] }, 'w2', two.pid), { ok: false, reason: 'it changes site/index.html, like demo/a in lane w1' });
+  assert.deepEqual(await take({ ref: 'demo/e', paths: ['src/**'] }, 'w2', two.pid), { ok: false, reason: 'it changes src/a.mjs, like demo/a in lane w1' });
+  // A second task in a lane that is at work.
+  assert.deepEqual(await take({ ref: 'demo/b', paths: ['src/b.mjs'] }, 'w1', two.pid), { ok: false, reason: 'lane w1 is already on demo/a, and a lane holds one task' });
+  // What does go: a task that shares nothing, and the same names in another repository.
+  assert.deepEqual(await take({ ref: 'demo/b', paths: ['src/b.mjs'] }, 'w2', two.pid), { ok: true });
+  assert.deepEqual(await take(a, 'w3', three.pid, 'other-repo'), { ok: true });
+  // The run outside the lanes is no part of a wave: it is kept only from a task that is taken.
+  assert.deepEqual(await take({ ref: 'demo/d', paths: ['site/index.html'] }, null, process.pid), { ok: true });
+  assert.deepEqual(await take({ ref: 'demo/d', paths: ['site/index.html'] }, 'w4', process.pid), { ok: false, reason: 'the run outside the lanes is already on it' });
+  dropHold({ lane: null, pid: process.pid, root });
+
+  // A worker that let go, and one that ended without letting go, hold nothing.
+  dropHold({ lane: 'w2', pid: two.pid, root });
+  one.kill('SIGKILL');
+  await new Promise((resolve) => one.on('close', resolve));
+  assert.deepEqual(laneHolds({ root }).map((h) => h.lane), ['w3']);
+  assert.deepEqual(await take(a, 'w2', two.pid), { ok: true });
+
+  // A hold handed to a session lasts as long as the session, not the process that began it.
+  const workDir = path.join(root, 'work');
+  fs.mkdirSync(workDir, { recursive: true });
+  const session = (status) => write(path.join(root, 'lanes', 'w2', 'sessions', 's-1.json'), JSON.stringify({ id: 's-1', status, taskRef: 'demo/a', workDir, expiresAt: new Date(Date.now() + 60_000).toISOString() }));
+  session('active');
+  bindHold('s-1', { lane: 'w2', pid: two.pid, root });
+  two.kill('SIGKILL');
+  await new Promise((resolve) => two.on('close', resolve));
+  assert.deepEqual(await take(a, 'w5', process.pid), { ok: false, reason: 'lane w2 is already on it' });
+  dropHold({ lane: 'w2', pid: two.pid, root }); // a later command in that lane does not let go of the session's task
+  assert.deepEqual(laneHolds({ root }).map((h) => [h.lane, h.session]), [['w2', 's-1'], ['w3', null]]);
+  session('failed');
+  assert.deepEqual(await take(a, 'w5', process.pid), { ok: true });
+});
+
+test('lanes that reach for one task at the same moment: one of them gets it', async () => {
+  // Six lanes reach for the same task on the same millisecond, forty tasks in a row. A lane that
+  // gets one leaves a mark while it holds it: two marks at once are two workers on one task.
+  const worker = `
+    import fs from 'node:fs';
+    import path from 'node:path';
+    const { holdTask, dropHold } = await import(${SRC('lanes.mjs')});
+    const marks = process.env.MARKS, start = Number(process.env.START);
+    let got = 0, together = 0; const errors = [];
+    for (let i = 0; i < 40; i++) {
+      while (Date.now() < start + i * 60) { /* all six leave on the same tick */ }
+      try {
+        const mine = await holdTask({ repo: 'demo-repo', task: { ref: 'demo/t' + i, paths: ['src/t' + i + '.mjs'] } });
+        if (!mine.ok) continue;
+        got++;
+        try { fs.writeFileSync(path.join(marks, 't' + i), '', { flag: 'wx' }); } catch { together++; }
+        await new Promise((r) => setTimeout(r, 5));
+        fs.rmSync(path.join(marks, 't' + i), { force: true });
+        dropHold();
+      } catch (err) { errors.push(String(err.message)); }
+    }
+    console.log(JSON.stringify({ got, together, errors }));`;
+  const marks = path.join(tmp, 'marks');
+  fs.mkdirSync(marks);
+  const env = (lane) => ({ ...envOf('race', lane), MARKS: marks, START: String(Date.now() + 1500) });
+  const first = env('w1');
+  const answers = (await Promise.all(['w1', 'w2', 'w3', 'w4', 'w5', 'w6'].map((lane) => script(worker, { ...env(lane), START: first.START })))).map((r) => JSON.parse(r.stdout || '{"errors":["no result"]}'));
+  assert.deepEqual(answers.flatMap((x) => x.errors), []);
+  assert.equal(answers.reduce((n, x) => n + x.together, 0), 0, 'never two lanes on one task');
+  assert.ok(answers.reduce((n, x) => n + x.got, 0) >= 40, 'and every task was taken by one of them');
+  assert.deepEqual(laneHolds({ root: path.join(tmp, 'race') }), []);
+});
+
+test('a lane is refused a task that shares a file with another lane, whoever planned the wave', () => {
+  const seed = path.join(tmp, 'pair-seed');
+  write(path.join(seed, '.swarm/projects/demo/project.json'), JSON.stringify({ name: 'Demo', paths: ['src/**', 'site/**'], verify: [{ name: 'check', run: 'node -e 0' }] }));
+  for (const id of ['c', 'd', 'x']) write(path.join(seed, `.swarm/projects/demo/tasks/${id}.md`), `---\ntitle: Add module ${id}\nsize: S\npaths: ${JSON.stringify(id === 'x' ? ['src/x.mjs'] : [`src/${id}.mjs`, 'site/index.html'])}\n---\nCreate src/${id}.mjs.\n`);
+  write(path.join(seed, 'site/index.html'), '<!doctype html>\n');
+  sh('git', ['init', '-q', '-b', 'main'], seed);
+  sh('git', ['add', '-A'], seed);
+  sh('git', ['commit', '-q', '-m', 'seed'], seed);
+  const pair = path.join(tmp, 'pair.git');
+  sh('git', ['clone', '-q', '--bare', seed, pair], tmp);
+  const begin = (lane, task) => swarm('pair', lane, ['task', 'begin', '--repo', pair, '--task', task, '--agent', 'claude']);
+
+  // The plan would never put c and d in one wave. A coordinator does it anyway.
+  const first = begin('w1', 'demo/c');
+  assert.equal(first.json?.task, 'demo/c', first.out);
+  const second = begin('w2', 'demo/d');
+  assert.equal(second.json?.session, null, second.out);
+  assert.equal(second.json.message, 'Task demo/d cannot start here: it changes site/index.html, like demo/c in lane w1. Nothing was claimed.');
+  assert.equal(fs.existsSync(path.join(tmp, 'pair', 'lanes', 'w2', 'sessions')), false);
+  // A task that shares nothing starts beside it.
+  const third = begin('w2', 'demo/x');
+  assert.equal(third.json?.task, 'demo/x', third.out);
+
+  // When the first lane is done with its task, the other one is free to start.
+  swarm('pair', 'w1', ['task', 'abandon', '--session', first.json.session, '--reason', 'test']);
+  const again = begin('w1', 'demo/d');
+  assert.equal(again.json?.task, 'demo/d', again.out);
+  for (const [lane, r] of [['w1', again], ['w2', third]]) swarm('pair', lane, ['task', 'abandon', '--session', r.json.session, '--reason', 'test']);
+  assert.deepEqual(laneHolds({ root: path.join(tmp, 'pair') }), []);
+});
+
+test('a busy lane keeps the files of its task, and one in another repository keeps only its name', () => {
+  const busy = { ...row('a', ['src/a.mjs', 'site/index.html']), state: 'claimed' };
+  const open = [row('a', ['src/a.mjs']), row('p', ['site/*.html']), row('q', ['src/q.mjs'])];
+  // Its own repository: its task is not offered again, and nothing that reaches its files starts.
+  const here = planLanes(open, { resuming: [{ lane: 'w1', task: 'demo/a', session: 's-1' }], inFlight: [busy] });
+  assert.deepEqual(here.lanes.map((l) => [l.lane, l.task]), [['w1', 'demo/a'], ['w2', 'demo/q']]);
+  assert.deepEqual(here.later, [{ task: 'demo/p', title: 'Task p', reason: 'changes site/index.html, like demo/a in this wave' }]);
+  // Another repository with a task of the same name: that task is this repository's own.
+  const there = planLanes(open, { resuming: [{ lane: 'w1', task: 'demo/a', session: 's-1', elsewhere: true }] });
+  assert.deepEqual(there.lanes.map((l) => [l.lane, l.task, Boolean(l.resume)]), [['w1', 'demo/a', true], ['w2', 'demo/a', false], ['w3', 'demo/p', false], ['w4', 'demo/q', false]]);
 });

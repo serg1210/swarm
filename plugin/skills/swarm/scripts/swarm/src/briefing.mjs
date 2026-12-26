@@ -249,6 +249,7 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
 }
 
 const STAGES = [
+  [/^Boost: \S+ (?:of \S+ )?used/, 7, 'Boost finished', true],
   // Nothing was open, so the run works on the queue (issue-tasks.mjs). First and anchored: the
   // drafting line ends in an issue title, whose words must not pass for another step.
   [/^› No open task: drafting one from issue #(\d+):/, 4, (m) => `Drafting a task from issue #${m[1]}`],
@@ -276,7 +277,17 @@ const STAGES = [
  * `steps` in the briefing), what it is doing right now in a few words, and whether it has ended.
  */
 export function jobProgress(log) {
-  const lines = String(log || '').split('\n').filter((l) => l.trim());
+  const every = String(log || '').split('\n').filter((l) => l.trim());
+  // A boost with lanes shows each lane's lines under the lane's name. While a wave is at work no
+  // one lane's step is the job's, and a lane that submitted has not ended the job.
+  const ofLane = (l) => /^w\d+ /.test(l);
+  const wave = every.findLastIndex((l) => /^Side by side: /.test(l));
+  if (wave >= 0 && every.slice(wave + 1).every(ofLane)) {
+    const lanes = every[wave].match(/\bw\d+ \S+/g)?.length || 0;
+    const out = every.slice(wave + 1).filter((l) => / Submitted | Work kept:/.test(l)).length;
+    return { step: 5, now: `${lanes} tasks side by side, ${out} submitted`, done: false };
+  }
+  const lines = every.filter((l) => !ofLane(l));
   const claimed = lines.findLastIndex(l => /^› Claiming [^:]+:/.test(l));
   // With nothing to claim, a run drafts a task or tests the project instead: that is its work now.
   const started = Math.max(claimed, lines.findLastIndex((l) => /^› No open task(?::| and no issue)/.test(l)));

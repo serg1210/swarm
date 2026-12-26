@@ -25,7 +25,7 @@ export function ensureDir(dir) {
   return dir;
 }
 
-const alive = (pid) => {
+export const alive = (pid) => {
   try {
     process.kill(pid, 0);
     return true;

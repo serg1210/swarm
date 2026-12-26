@@ -16,6 +16,9 @@ import { projectHtml } from './project-app.mjs';
 import { runResult, plainLine, sessionCounts, countOutcome } from './run-result.mjs';
 import { workOn, openTasks, atClaimQuota, claimRoom, record } from './worker.mjs';
 import { planLanes, unfinishedLanes, DEFAULT_LANES, MAX_LANES, MAX_WAITING } from './lanes.mjs';
+
+/** The lanes that still hold a session, each marked when its task is in another repository than `repo`. */
+const busyLanes = (repo) => unfinishedLanes().map((r) => ({ ...r, elsewhere: resolveRepo(r.repo).slug !== repo.slug }));
 import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
@@ -116,7 +119,9 @@ ${c.bold('For an agent that does the task itself')} (cloud sessions, any host wi
   swarm presence pulse|stop --session <number>                 refresh or end your check-in
   swarm task abandon --session <id> [--reason <text>]          give the task back
   SWARM_LANE=<lane> swarm task begin --task <project/task>     one of several workers side by side: each lane from
-                                                 swarm lanes keeps its own session and clone, and only writes
+                                                 swarm lanes keeps its own session and clone, and only writes.
+                                                 A lane is given its task, and takes none that shares a file
+                                                 with another lane's
 
 ${c.bold('Maintainer')}
   swarm verify [--project <id>] [--task <id>]    run a project's verify steps on the current checkout
@@ -201,6 +206,8 @@ export function parseArgs(argv) {
     if (['usd', 'unlimited', 'budget-usd', 'attempts', 'lanes'].includes(key) && Object.hasOwn(out, key)) {
       boostError = `Specify --${key} only once.`;
     }
+    // Two widths are two plans: the last one given must not win without a word.
+    if (key === 'width' && Object.hasOwn(out, key)) throw new Error('Specify --width only once.');
     if (BOOLEANS.has(key)) out[key] = true;
     else if (inline !== undefined) out[key] = inline;
     else if (i + 1 < argv.length) out[key] = argv[++i];
@@ -280,9 +287,21 @@ async function runOptions(args, config, project, task) {
  */
 async function stoppingWith(work) {
   const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+  let stopping = false;
   const stop = (signal) => {
-    for (const child of lanesAtWork) child.kill(signal);
-    process.exit(signals[signal]);
+    if (stopping) return;
+    stopping = true;
+    // This process ends after its lanes have: one that outlived it would still hold its turn at
+    // the checks, and nobody would be left to collect it.
+    const leave = () => process.exit(signals[signal]);
+    const ended = () => lanesAtWork.size || leave();
+    for (const child of lanesAtWork) {
+      child.once('close', ended);
+      stopLane(child, signal);
+    }
+    setTimeout(() => lanesAtWork.forEach((child) => stopLane(child, 'SIGKILL')), 5000);
+    setTimeout(leave, 7000);
+    ended();
   };
   for (const signal of Object.keys(signals)) process.on(signal, stop);
   try {
@@ -298,9 +317,17 @@ async function stoppingWith(work) {
  * name as they come. Resolves to the result it printed, or null when it ended without one.
  */
 const lanesAtWork = new Set();
+// A lane leads its own process group, so stopping it stops its agent and its checks with it.
+const OWN_GROUP = process.platform !== 'win32';
+const stopLane = (child, signal) => {
+  try {
+    if (OWN_GROUP) process.kill(-child.pid, signal);
+    else child.kill(signal);
+  } catch { /* it has ended */ }
+};
 function boostLane({ lane, task }, pass) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [process.argv[1], 'boost', '--task', task, ...pass, '--json'], { env: { ...process.env, SWARM_LANE: lane }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [process.argv[1], 'boost', '--task', task, ...pass, '--json'], { env: { ...process.env, SWARM_LANE: lane }, stdio: ['ignore', 'pipe', 'pipe'], detached: OWN_GROUP });
     lanesAtWork.add(child);
     child.on('close', () => lanesAtWork.delete(child));
     let out = '';
@@ -1317,15 +1344,13 @@ const commands = {
 
   /**
    * Plan a parallel run: open tasks that cannot change the same file, one per lane. It claims
-   * nothing and starts nothing. Each lane is then one `task begin` or one `run` with SWARM_LANE set.
+   * nothing and starts nothing. Each lane is then one `task begin` with SWARM_LANE set, or one lane
+   * of a boost.
    */
   async lanes(args) {
-    if (args.width !== undefined && !/^[1-9]\d*$/.test(String(args.width))) throw new RangeError(`--width must be a whole number, ${MAX_LANES} at most.`);
+    if (args.width !== undefined && !(/^[1-9]\d*$/.test(String(args.width)) && Number(args.width) <= MAX_LANES)) throw new RangeError(`--width must be a whole number, ${MAX_LANES} at most.`);
     const config = loadConfig();
     const tier = checkTier(args.tier ?? config.tier);
-    // A lane that still holds a session resumes it, whatever task or repository it is given: it is
-    // named first in every plan, so no plan hands its name to another task.
-    const resuming = unfinishedLanes();
     let plan = null;
     for (const target of targets(args, config)) {
       const { mirror, board, repo } = await context(args, { repoSpec: target.repo });
@@ -1343,7 +1368,9 @@ const commands = {
       const next = { ...base, ...planLanes(rows.filter((r) => r.state === 'open' && fitsTier(r, tier)), {
         width: args.width,
         waiting,
-        resuming,
+        // A lane that still holds a session resumes it, whatever task or repository it is given: it
+        // is named first in every plan, so no plan hands its name to another task.
+        resuming: busyLanes(repo),
         inFlight: rows.filter((r) => r.state === 'claimed'),
         room: (row) => claimRoom(row.project, claims, mirror.dir),
         draw: (pool) => pickTask(pool, { siblings: rows, focus, tier }),
@@ -1358,7 +1385,7 @@ const commands = {
     for (const l of plan.lanes) log(`  ${c.green(l.lane.padEnd(4))} ${l.task.padEnd(34)} ${l.resume ? c.yellow(`unfinished session ${l.session}: finish or abandon it first`) : `${c.dim(`[${l.size}]`)} ${l.title}`}`);
     for (const l of plan.later) log(c.dim(`  later ${l.task.padEnd(33)} ${l.reason}`));
     if (plan.reason) warn(plan.reason);
-    else log(c.dim(`\nStart each lane with SWARM_LANE=<lane> and its task: swarm task begin --task <project/task>, or swarm run --task <project/task>.`));
+    else log(c.dim(`\nStart each lane with SWARM_LANE=<lane> and its task: swarm task begin --task <project/task>. With an amount, swarm boost --lanes <n> starts the lanes itself.`));
   },
 
   async run(args) {
@@ -1415,7 +1442,7 @@ const commands = {
       const target = list[(start + i) % list.length];
       if (broken.has(target.repo)) continue;
       const here = i === 0 && list.length === 1 ? ctx : await context(args, { repoSpec: target.repo });
-      if (!SWARM_LANE) showShipped(here, target, args);
+      showShipped(here, target, args);
       // Nobody's quota goes into a task whose result could not be submitted from here.
       const access = args['dry-run'] ? { ok: true } : await here.board.access({ prepare: true });
       if (!access.ok) {
@@ -1423,11 +1450,7 @@ const commands = {
         warn(`Cannot submit from here: ${access.reason}. No task was started and no quota was spent on one.`);
         continue;
       }
-      if (SWARM_LANE) {
-        // A lane only writes. Lanes run side by side, and several reviewing or merging the same
-        // submission at once would spend quota twice: that stays with the one run outside them.
-        step(`Lane ${SWARM_LANE}: writing only, reviews and merges are left to the run outside the lanes`);
-      } else if (!args['dry-run'] && (await here.board.canPush?.())) {
+      if (!args['dry-run'] && (await here.board.canPush?.())) {
         // A maintainer's run first clears what is waiting: every open submission is reviewed and
         // merged or closed, and pull requests that are not submissions (a release) are named.
         step(`You maintain ${here.repo.github || here.repo.url}: clearing waiting submissions first`);
@@ -1468,7 +1491,7 @@ const commands = {
           // Nothing queued: the run works on the queue itself, once per repository. It drafts a task
           // from an issue a maintainer stands behind, or tests the project and files what it proves.
           const sole = soleProject(here.mirror, target);
-          const mayPlan = !SWARM_LANE && !args.task && !args['dry-run'] && !tried.has(`${target.repo}#issues`)
+          const mayPlan = !args.task && !args['dry-run'] && !tried.has(`${target.repo}#issues`)
             && canDraft(sole, rows, claims, here.mirror.dir);
           // At the account's limit the planning ends, and so does the run, as after any task below.
           const goOn = (res) => {
@@ -1631,7 +1654,7 @@ const commands = {
         // wave as a whole cannot spend more than the boost.
         const waiting = (await here.board.submissions()).filter((sub) => !target.project || sub.taskRef.split('/')[0] === target.project).length;
         const plan = planLanes(candidates.filter((r) => fitsTier(r, tier)), {
-          width, waiting, draw, resuming: unfinishedLanes(),
+          width, waiting, draw, resuming: busyLanes(here.repo),
           inFlight: rows.filter((r) => r.state === 'claimed'),
           room: (row) => claimRoom(row.project, claims, here.mirror.dir),
         });
@@ -2153,9 +2176,14 @@ export async function main(argv) {
   // shared directory would put two workers in one checkout.
   if (process.env.SWARM_LANE && name !== 'help') {
     if (!SWARM_LANE) throw new Error('SWARM_LANE must be a short name of lowercase letters, digits and dashes, such as w1.');
-    // A boost starts its own lanes (--lanes); each of them is a boost on one task.
-    if (name === 'boost' && !args.task) throw new Error('In a lane a boost works on one task: add --task <project/task>. For several side by side, run `swarm boost --lanes <n>` without SWARM_LANE.');
-    if (!['task', 'run', 'boost'].includes(name)) throw new Error(`A lane only writes: SWARM_LANE works with \`swarm task\` and \`swarm run\`. Run \`swarm ${name}\` without it.`);
+    // A leftover run asks once whether the plan has quota to spare, for one task. Lanes start
+    // together, so each would get the same answer and the reserve would be passed once per lane.
+    if (name === 'run') throw new Error('A leftover run does one task at a time: it checks your reserve once, for one task. Run it without SWARM_LANE. For several side by side, name an amount: `swarm boost --lanes <n>`.');
+    // A lane is given its task. Left to pick one, two lanes could take the same task, or two that
+    // change the same file. A boost starts its own lanes (--lanes), each a boost on one task.
+    if (name === 'boost' && typeof args.task !== 'string') throw new Error('In a lane a boost works on one task: add --task <project/task>. For several side by side, run `swarm boost --lanes <n>` without SWARM_LANE.');
+    if (name === 'task' && args._[0] === 'begin' && typeof args.task !== 'string') throw new Error('A lane is given its task: add --task <project/task>, as `swarm lanes` lists it.');
+    if (!['task', 'boost'].includes(name)) throw new Error(`A lane only writes: SWARM_LANE works with \`swarm task\`. Run \`swarm ${name}\` without it.`);
   }
   if ((name === 'run' || name === 'boost') && args.json) {
     const restore = setLogSink(line => process.stderr.write(line + '\n'));

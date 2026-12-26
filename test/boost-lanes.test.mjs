@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { waveShares, BOOST_MIN_USD } from '../src/boost.mjs';
 import { donateArgs } from '../src/mcp.mjs';
+import { jobProgress } from '../src/briefing.mjs';
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm.mjs');
 const GIT_ENV = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid', GIT_CONFIG_GLOBAL: '/dev/null' };
@@ -157,6 +158,9 @@ test('the connector passes lanes to a boost, and refuses them on a leftover run'
   assert.ok(!donateArgs({ boost_unlimited: true, lanes: 1 }).includes('--lanes'));
   assert.throws(() => donateArgs({ lanes: 3 }), /lanes needs boost_usd or boost_unlimited: a leftover run does one task at a time\./);
   for (const lanes of [0, 7, 2.5, '2']) assert.throws(() => donateArgs({ boost_usd: 5, lanes }), /lanes must be a whole number from 1 to 6\./, String(lanes));
+  // Several at once is chosen by a person who is watching, never by a schedule.
+  assert.throws(() => donateArgs({ boost_usd: 5, lanes: 3, unattended: true }), /lanes is for a run the user is watching: an unattended run does one task at a time\./);
+  assert.ok(donateArgs({ boost_usd: 5, lanes: 1, unattended: true }).includes('boost'));
 });
 
 test('every wave shares what is left then, and each lane is given its share and no more', (t) => {
@@ -188,21 +192,77 @@ test('a wave holds no more tasks than the project lets one worker hold', (t) => 
   assert.doesNotMatch(r.out, /\bw3\b/);
 });
 
-test('stopping the boost stops its lanes', async (t) => {
-  const { meet, argv, envFor } = board(t, { a: ['src/a.mjs'], b: ['src/b.mjs'] });
-  // Each mock agent leaves the number of its lane's process, then stays busy.
-  const mock = `${FILE}; echo $PPID > "$MEET/$(basename "$f")"; sleep 20`;
-  const boost = spawn(process.execPath, argv(['boost', '--usd', '2', '--lanes', '2']), { env: envFor({ mock }), stdio: 'ignore' });
-  const ended = new Promise((resolve) => boost.on('close', (code, signal) => resolve({ code, signal })));
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  for (let i = 0; i < 300 && fs.readdirSync(meet).length < 2; i++) await sleep(100);
-  const lanes = fs.readdirSync(meet).map((f) => Number(fs.readFileSync(path.join(meet, f), 'utf8')));
-  t.after(() => lanes.forEach((pid) => { try { process.kill(pid, 'SIGKILL'); } catch { /* gone, as it should be */ } }));
-  assert.equal(lanes.length, 2, 'both lanes are at work');
-  assert.ok(lanes.every(alive));
-  boost.kill('SIGTERM');
-  assert.deepEqual(await ended, { code: 143, signal: null });
-  for (let i = 0; i < 50 && lanes.some(alive); i++) await sleep(100);
-  assert.deepEqual(lanes.map(alive), [false, false]);
+for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130]]) {
+  test(`stopping the boost (${signal}) stops its lanes and their agents, and ends after they have`, async (t) => {
+    const { home, meet, argv, envFor } = board(t, { a: ['src/a.mjs'], b: ['src/b.mjs'] });
+    // Each mock agent leaves the number of its lane's process, works for a while, then says it is done.
+    const mock = `${FILE}; echo $PPID > "$MEET/$(basename "$f")"; sleep 3; : > "$MEET/done-$(basename "$f")"`;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const boost = spawn(process.execPath, argv(['boost', '--usd', '2', '--lanes', '2']), { env: envFor({ mock }), stdio: 'ignore' });
+    const ended = new Promise((resolve) => boost.on('close', (exit, by) => resolve({ code: exit, signal: by })));
+    for (let i = 0; i < 300 && fs.readdirSync(meet).length < 2; i++) await sleep(100);
+    const lanes = fs.readdirSync(meet).map((f) => Number(fs.readFileSync(path.join(meet, f), 'utf8')));
+    t.after(() => lanes.forEach((pid) => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone, as it should be */ } }));
+    assert.equal(lanes.length, 2, 'both lanes are at work');
+    assert.ok(lanes.every(alive));
+    // Only the boost is told to stop, as when its job is stopped. It passes that on.
+    boost.kill(signal);
+    assert.deepEqual(await ended, { code, signal: null });
+    // The boost ended after its lanes, so none is left behind holding a turn or a task.
+    assert.deepEqual(lanes.map(alive), [false, false]);
+    const holds = path.join(home, 'lanes', '.held');
+    assert.deepEqual(fs.readdirSync(holds).filter((f) => f.endsWith('.json') && alive(JSON.parse(fs.readFileSync(path.join(holds, f), 'utf8')).pid)), []);
+    // An agent left running would have finished its work, and gone on spending.
+    await sleep(3500);
+    assert.deepEqual(fs.readdirSync(meet).filter((f) => f.startsWith('done-')), []);
+  });
+}
+
+test('a lane of a boost is refused a task that shares a file with a lane at work', async (t) => {
+  const { home, meet, argv, envFor, submitted } = board(t, { a: ['src/a.mjs', 'site/index.html'], b: ['src/b.mjs', 'site/index.html'] });
+  // Lane w1 is at work on a until told to go on.
+  const wait = `${FILE}; n=0; while [ ! -e "$MEET/go" ]; do n=$((n+1)); [ $n -gt 600 ] && exit 1; sleep 0.1; done; echo 'export const f = () => 1;' > "$f"`;
+  const lane = (name, task, mock) => new Promise((resolve) => {
+    const child = spawn(process.execPath, argv(['boost', '--usd', '1', '--task', task, '--json']), { env: envFor({ lane: name, mock }), stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+  const first = lane('w1', 'demo/a', wait);
+  const held = path.join(home, 'lanes', '.held', 'w1.json');
+  for (let i = 0; i < 300 && !fs.existsSync(held); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(JSON.parse(fs.readFileSync(held, 'utf8')).task, 'demo/a');
+
+  // A coordinator starts b beside it, though the plan would not have.
+  const second = await lane('w2', 'demo/b');
+  assert.match(second.stderr, /Not starting demo\/b here: it changes site\/index\.html, like demo\/a in lane w1\./);
+  const result = JSON.parse(second.stdout);
+  assert.deepEqual([result.submitted, result.spentUsd], [0, 0], second.stdout);
+  assert.equal(submitted().length, 0);
+
+  fs.writeFileSync(path.join(meet, 'go'), '');
+  assert.equal(JSON.parse((await first).stdout).submitted, 1);
+  assert.equal(fs.existsSync(held), false, 'the lane let go when its task was done');
+  // With a out of the way, b starts.
+  assert.equal(JSON.parse((await lane('w2', 'demo/b')).stdout).submitted, 1);
+});
+
+test('a job that runs a wave is not done when one lane has submitted', () => {
+  const log = [
+    '› Syncing /tmp/remote.git',
+    'Boost: up to $4.00 on /tmp/remote.git. This spends your plan quota now, beyond leftovers.',
+    '',
+    'Side by side: w1 demo/a, w2 demo/b (up to $2.00 each)',
+    'w1 › Claiming demo/a: Add module a',
+    'w2 › Claiming demo/b: Add module b',
+    'w2 › Agent mock working (attempt 1 of 2)',
+    'w1 ✓ Submitted demo/a → refs/heads/swarm/demo/a/1  ($0.60 API-equivalent, 1s)',
+  ];
+  assert.deepEqual(jobProgress(log.join('\n')), { step: 5, now: '2 tasks side by side, 1 submitted', done: false });
+  log.push('w2 ✗ Agent mock failed', '! Lane w2 ended without a result. Its whole share ($2.00) is counted as spent.');
+  assert.equal(jobProgress(log.join('\n')).done, false, 'the lanes have ended, the boost has not');
+  log.push('', 'Boost: $2.60 of $4.00 used, 1 submitted.');
+  assert.deepEqual(jobProgress(log.join('\n')), { step: 7, now: 'Boost finished', done: true });
 });

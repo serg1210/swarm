@@ -227,6 +227,8 @@ export function donateArgs(a) {
   if (a.lanes !== undefined && !(Number.isSafeInteger(a.lanes) && a.lanes >= 1 && a.lanes <= MAX_LANES)) throw new RangeError(`lanes must be a whole number from 1 to ${MAX_LANES}.`);
   // A leftover run is rationed one task at a time. Side by side is a choice to spend now: a boost.
   if (a.boost_usd === undefined && !a.boost_unlimited && a.lanes > 1) throw new RangeError('lanes needs boost_usd or boost_unlimited: a leftover run does one task at a time.');
+  // Several at once is a choice the user makes while watching, never one a schedule makes for them.
+  if (a.unattended && a.lanes > 1) throw new RangeError('lanes is for a run the user is watching: an unattended run does one task at a time.');
   if (a.boost_usd === undefined && !a.boost_unlimited) return ['run', ...runArgs(a)];
   if (a.boost_usd !== undefined && typeof a.boost_usd !== 'number') throw new RangeError('boost_usd must be a number.');
   const amount = parseBoostAmount({ usd: a.boost_usd, unlimited: a.boost_unlimited });

@@ -14,6 +14,7 @@ import { buildReport } from './report.mjs';
 import { saveTail } from './history.mjs';
 import { plainLine } from './run-result.mjs';
 import { makeWorkDir } from './repo.mjs';
+import { holdTask, dropHold } from './lanes.mjs';
 import { requiredQuorum, reviewableLines, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
 import { ClaimLostError } from './board/claim-error.mjs';
@@ -231,7 +232,22 @@ export function record(entry) {
 /**
  * Work on one task. Returns { status: 'submitted' | 'held' | 'failed' | 'lost-claim' | 'dry-run', ... }.
  */
-export async function workOn({ repo, mirror, board, identity, runner, project, task, opts }) {
+export async function workOn(job) {
+  if (job.opts.dryRun) return work(job);
+  // On this machine one worker holds a task, whatever the board says: see holdTask().
+  const held = await holdTask({ repo: job.repo.slug, task: job.task });
+  if (!held.ok) {
+    warn(`Not starting ${job.task.ref} here: ${held.reason}.`);
+    return { status: 'lost-claim', reason: held.reason };
+  }
+  try {
+    return await work(job);
+  } finally {
+    dropHold();
+  }
+}
+
+async function work({ repo, mirror, board, identity, runner, project, task, opts }) {
   const branch = board.branchFor(task);
   const workDir = await makeWorkDir(repo, mirror, { name: `${project.id}-${task.id}`, commit: mirror.base, branch });
   const keep = () => warn(`Work directory kept for inspection (removed after 7 days): ${workDir}`);

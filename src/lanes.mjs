@@ -7,7 +7,7 @@
 // Reviewing and merging stay with the one run outside the lanes.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_ROOT, LANE_NAME, matchesAny, readJson } from './util.mjs';
+import { SWARM_ROOT, SWARM_LANE, LANE_NAME, matchesAny, readJson, ensureDir, alive, inTurn } from './util.mjs';
 
 export const DEFAULT_LANES = 4;
 // Lanes share one machine's checks and one account's writes to GitHub, so the width has a ceiling
@@ -50,7 +50,7 @@ export function sameFile(a, b) {
   return (a.paths || []).find((p) => !GLOB.test(p) && named.has(p)) ?? null;
 }
 
-/** Lanes on this machine that still hold an unfinished session: [{ lane, task, session }], by lane name. */
+/** Lanes on this machine that still hold an unfinished session: [{ lane, task, session, repo }], by lane name. `repo` is as the session was given it. */
 export function unfinishedLanes({ root = SWARM_ROOT, now = Date.now() } = {}) {
   const base = path.join(root, 'lanes');
   if (!fs.existsSync(base)) return [];
@@ -62,12 +62,86 @@ export function unfinishedLanes({ root = SWARM_ROOT, now = Date.now() } = {}) {
       let s = null;
       try { s = readJson(path.join(dir, file), null); } catch { /* a damaged session file holds no lane */ }
       if (s?.status === 'active' && Date.parse(s.expiresAt) > now && fs.existsSync(s.workDir)) {
-        found.push({ lane, task: s.taskRef, session: s.id });
+        found.push({ lane, task: s.taskRef, session: s.id, repo: s.repoSpec });
         break;
       }
     }
   }
   return found;
+}
+
+// What each worker on this machine is on right now, one file per lane (or per process outside the
+// lanes). A board cannot keep the rules of a wave: on GitHub a claim belongs to the worker's key,
+// every lane signs with that one key, and so two lanes that claim one task both find themselves
+// first. The rules are kept here instead, whoever planned the wave and whoever started the lane.
+const HOLD_STALE_MS = 6 * 60 * 60_000; // no process works on one task for longer
+const holdDir = (root) => path.join(root, 'lanes', '.held');
+const holdFile = (root, lane, pid) => path.join(holdDir(root), lane ? `${lane}.json` : `run-${pid}.json`);
+function sessionLive(root, lane, id, now) {
+  let s = null;
+  try { s = readJson(path.join(root, ...(lane ? ['lanes', lane] : []), 'sessions', `${id}.json`), null); } catch { /* a damaged session holds nothing */ }
+  return s?.status === 'active' && Date.parse(s.expiresAt) > now && fs.existsSync(s.workDir);
+}
+const putHold = (root, hold) => {
+  const file = holdFile(root, hold.lane, hold.pid);
+  ensureDir(path.dirname(file));
+  // Written whole or not at all: a reader never sees half of it.
+  fs.writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(hold));
+  fs.renameSync(`${file}.${process.pid}.tmp`, file);
+};
+
+/**
+ * The tasks held on this machine: [{ lane, repo, task, paths, pid, session, at }]. A hold lasts
+ * as long as the process that took it, or the session it was handed to. One left behind is removed.
+ */
+export function laneHolds({ root = SWARM_ROOT, now = Date.now() } = {}) {
+  const dir = holdDir(root);
+  if (!fs.existsSync(dir)) return [];
+  const live = [];
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+    const file = path.join(dir, f);
+    let h = null;
+    try { h = readJson(file, null); } catch { /* damaged: removed below */ }
+    const held = h && typeof h.task === 'string' && (h.session ? sessionLive(root, h.lane, h.session, now) : alive(h.pid) && now - Date.parse(h.at) < HOLD_STALE_MS);
+    if (held) live.push(h);
+    else fs.rmSync(file, { force: true });
+  }
+  return live;
+}
+
+/**
+ * Take `task` for this worker process, or say why not: { ok: true } or { ok: false, reason }.
+ * One worker holds a task, a lane holds one task, and two lanes never hold tasks that could
+ * change the same file. `repo` is the repository's slug, the same in every lane.
+ */
+export function holdTask({ repo, task, lane = SWARM_LANE, pid = process.pid }, { root = SWARM_ROOT } = {}) {
+  return inTurn('hold', () => {
+    const others = laneHolds({ root }).filter((h) => !(h.lane === lane && h.pid === pid && !h.session));
+    const busy = lane && others.find((h) => h.lane === lane);
+    if (busy) return { ok: false, reason: `lane ${lane} is already on ${busy.task}, and a lane holds one task` };
+    for (const h of others.filter((x) => x.repo === repo)) {
+      const who = h.lane ? `lane ${h.lane}` : 'the run outside the lanes';
+      if (h.task === task.ref) return { ok: false, reason: `${who} is already on it` };
+      const file = lane && h.lane ? sharedPath(task, h) : null;
+      if (file) return { ok: false, reason: `it changes ${file}, like ${h.task} in ${who}` };
+    }
+    putHold(root, { lane: lane || null, repo, task: task.ref, paths: task.paths || [], pid, session: null, at: new Date().toISOString() });
+    return { ok: true };
+  }, { root, pollMs: 20 });
+}
+
+/** Hand this process's hold to the session that now owns the task: it lasts as long as the session. */
+export function bindHold(session, { lane = SWARM_LANE, pid = process.pid, root = SWARM_ROOT } = {}) {
+  const mine = laneHolds({ root }).find((h) => h.lane === (lane || null) && h.pid === pid && !h.session);
+  if (mine) putHold(root, { ...mine, session });
+}
+
+/** Let go of this process's hold. One handed to a session stays with the session. */
+export function dropHold({ lane = SWARM_LANE, pid = process.pid, root = SWARM_ROOT } = {}) {
+  const file = holdFile(root, lane, pid);
+  let h = null;
+  try { h = readJson(file, null); } catch { /* damaged: nothing to keep */ }
+  if (!h || (h.pid === pid && !h.session)) fs.rmSync(file, { force: true });
 }
 
 /**
@@ -97,13 +171,17 @@ export function planLanes(candidates, { width, draw = (rows) => rows[0], inFligh
   const chosen = [];
   const later = [];
   const used = new Map(); // project id -> claims this plan adds
-  const pool = candidates.filter((row) => !lanes.some((l) => l.task === row.task.ref));
+  // A busy lane's task in this repository is not offered again, and nothing that could change one
+  // of its files starts beside it. One in another repository only keeps its lane's name.
+  const here = new Set(resuming.filter((r) => !r.elsewhere).map((r) => r.task));
+  const mine = inFlight.filter((row) => here.has(row.task.ref));
+  const pool = candidates.filter((row) => !here.has(row.task.ref));
   while (pool.length) {
     const row = draw(pool) || pool[0];
     pool.splice(pool.indexOf(row), 1);
     const put = (reason) => later.push({ task: row.task.ref, title: row.task.title, reason });
-    const beside = chosen.map((other) => ({ other, file: sharedPath(row.task, other.task) })).find((x) => x.file);
-    const ahead = beside ? null : inFlight.filter((other) => other.task.ref !== row.task.ref).map((other) => ({ other, file: sameFile(row.task, other.task) })).find((x) => x.file);
+    const beside = [...mine, ...chosen].map((other) => ({ other, file: sharedPath(row.task, other.task) })).find((x) => x.file);
+    const ahead = beside ? null : inFlight.filter((other) => other.task.ref !== row.task.ref && !mine.includes(other)).map((other) => ({ other, file: sameFile(row.task, other.task) })).find((x) => x.file);
     if (beside) put(`changes ${beside.file}, like ${beside.other.task.ref} in this wave`);
     else if (ahead) put(`changes ${ahead.file}, like ${ahead.other.task.ref}, which is not merged yet`);
     else if ((used.get(row.project.id) || 0) >= room(row)) put(`the project limits how many tasks one worker holds at once`);
