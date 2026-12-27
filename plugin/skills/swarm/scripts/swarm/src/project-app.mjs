@@ -7,7 +7,7 @@ const styles = `
 main{background:var(--paper);margin:auto;max-width:780px;border:1px solid var(--rule);border-radius:18px;overflow:hidden;overflow-wrap:anywhere}
 body.snapshot{padding:clamp(8px,4vw,40px);background:var(--tint)}
 header{padding:18px 22px 16px;position:relative;isolation:isolate;background:linear-gradient(104deg,var(--tint),var(--sky));min-height:88px}
-header div,header h1{max-width:calc(100% - 150px)}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.85px;line-height:1.18;margin-top:4px}
+header div,header h1,header p{max-width:calc(100% - 150px)}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.85px;line-height:1.18;margin-top:4px}
 #art{position:absolute;bottom:0;right:0;width:166px;z-index:-1}
 #bee{animation:fly 4s ease-in-out infinite;transform-origin:78px 37px}
 @keyframes fly{50%{transform:translate(7px,-6px) rotate(-6deg)}}
@@ -19,6 +19,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--working);outline-of
 button:hover,a:hover{color:var(--green);text-decoration:underline}
 button:disabled{opacity:.55;cursor:wait}[hidden]{display:none!important}
 small,.sub,footer,#repo{color:var(--muted);font-size:12px}
+#vision{color:var(--muted);font-size:13px;margin-top:4px}
 #repo{font-family:ui-monospace,monospace}
 section{margin:0 22px;padding:17px 0;border-bottom:1px solid var(--rule)}
 .row,nav,footer,#legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -48,7 +49,7 @@ nav button[aria-pressed=true]{color:var(--green);border-color:currentColor}
 #detail{font-size:13px;background:var(--tint);padding:11px 13px;border-radius:10px}#detail p{margin-top:3px;color:var(--muted)}
 #cycle{display:flex;align-items:center;gap:6px}#cycle button{font-size:18px;line-height:26px;width:28px;border:1px solid var(--rule);border-radius:6px;background:var(--paper)}
 #map{padding-bottom:14px;border-bottom:0}footer{padding:0 22px 14px}
-@media(max-width:440px){header{padding:16px;min-height:76px}header div,header h1{max-width:calc(100% - 98px)}h1{font-size:21px}#art{width:117px}section{margin:0 15px}footer{padding:0 15px 12px}nav{gap:10px}nav button{font-size:12px}#grid{grid-template-columns:repeat(auto-fill,minmax(18px,1fr))}}
+@media(max-width:440px){header{padding:16px;min-height:76px}header div,header h1,header p{max-width:calc(100% - 98px)}h1{font-size:21px}#art{width:117px}section{margin:0 15px}footer{padding:0 15px 12px}nav{gap:10px}nav button{font-size:12px}#grid{grid-template-columns:repeat(auto-fill,minmax(18px,1fr))}}
 `;
 
 const meadow = `<svg id="art" aria-hidden="true" viewBox="0 0 166 90" fill="none">
@@ -71,7 +72,7 @@ export function projectHtml(snapshot = null) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Swarm project</title><style>${styles}</style>
 <body><main>
-<header>${meadow}<div id="repo">Swarm</div><h1 id="name">Loading project…</h1></header>
+<header>${meadow}<div id="repo">Swarm</div><h1 id="name">Loading project…</h1><p id="vision" hidden></p></header>
 <div id="board" hidden>
 <section id="focus"><div class="row"><span id="eyebrow"></span><a id="pr" target="_blank" rel="noopener noreferrer" hidden></a></div>
 <h2 id="title"></h2><p id="status" role="status"></p><div id="track" hidden></div></section>
@@ -165,6 +166,9 @@ function projectApp(initial) {
     el('board').hidden = false;
     write('repo', data.repo || 'Swarm');
     write('name', data.name);
+    const vision = String(data.vision ?? '').trim();
+    write('vision', vision);
+    el('vision').hidden = !vision;
     const focus = data.tasks.find(t => t.ref === data.focus);
     el('focus').hidden = !focus;
     if (focus) {

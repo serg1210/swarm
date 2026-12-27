@@ -155,7 +155,7 @@ export function completedTasks(root, projectId, tasks) {
   const done = new Set();
   if (fs.existsSync(dir)) {
     for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (d.isDirectory() && fs.readdirSync(path.join(dir, d.name)).some(f => f.endsWith('.json'))) done.add(d.name);
+      if (d.isDirectory() && fs.readdirSync(path.join(dir, d.name)).some(f => f.endsWith('.json') && receiptInPlace(root, path.posix.join(SWARM_DIR, 'receipts', projectId, d.name, f)))) done.add(d.name);
     }
   }
   const projectDir = path.join(root, SWARM_DIR, 'projects', projectId);
@@ -242,6 +242,26 @@ export function protectedGlobs(project) {
   return [...ALWAYS_PROTECTED, ...project.protect];
 }
 
+// Joined as written, never normalized: an empty or ".." project or task must not name another receipt's path.
 export function receiptPath(projectId, taskId, workerId) {
-  return path.posix.join(SWARM_DIR, 'receipts', projectId, taskId, `${workerId}.json`);
+  return [SWARM_DIR, 'receipts', projectId, taskId, `${workerId}.json`].join('/');
+}
+
+/** Receipts are filed by project and task, so each is one folder name: a string with no slash. */
+export const filedBy = (receipt) => [receipt?.project, receipt?.task].every((id) => typeof id === 'string' && !id.includes('/'));
+
+/**
+ * The receipt at `file` (a path from the repository root), or null unless it is signed and stored
+ * where its own project, task and signer say. A copy under another name, a receipt edited after
+ * signing and a file that does not parse earn no credit and finish no task.
+ * shortcut: renaming a project or task folder orphans its receipts, add an alias list when a project needs to rename.
+ */
+export function receiptInPlace(root, file) {
+  try {
+    const receipt = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+    return receipt?.kind === 'receipt' && filedBy(receipt) && verifyDoc(receipt).ok &&
+      file === receiptPath(receipt.project, receipt.task, receipt.signer.id) ? receipt : null;
+  } catch {
+    return null; // unreadable, not JSON, or a key that is not text
+  }
 }
