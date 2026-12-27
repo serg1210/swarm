@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { signDoc, verifyDoc } from './identity.mjs';
-import { receiptPath, findTask } from './project.mjs';
+import { receiptPath, receiptInPlace, filedBy, findTask } from './project.mjs';
 import { git, diffSummary, checkPolicy, isAncestor } from './verify.mjs';
 import { publicModel } from './report.mjs';
 
@@ -106,6 +106,11 @@ export async function checkSubmission(cwd, { base, head, projects }) {
   if (!sig.ok) problems.push(`receipt signature: ${sig.reason}`);
   if (receipt.kind !== 'receipt' || receipt.v !== RECEIPT_VERSION) problems.push('unsupported receipt kind or version');
 
+  // Before the lookup: it reads "project/task", and an empty project there means "any project".
+  if (!filedBy(receipt) || !receipt.project) {
+    problems.push('receipt.project and receipt.task must each be one id');
+    return out;
+  }
   const found = findTask(projects, `${receipt.project}/${receipt.task}`);
   if (!found) {
     problems.push(`task ${receipt.project}/${receipt.task} does not exist at the base commit`);
@@ -143,7 +148,8 @@ export function readLedger(root) {
       else if (e.name.endsWith('.json')) {
         try {
           const receipt = JSON.parse(fs.readFileSync(p, 'utf8'));
-          entries.push({ ...receipt, valid: verifyDoc(receipt).ok });
+          // Valid only at its own path: the same signed receipt copied to a second file is not a second contribution.
+          entries.push({ ...receipt, valid: Boolean(receiptInPlace(root, path.relative(root, p).split(path.sep).join('/'))) });
         } catch {
           /* unreadable receipts are ignored by the ledger; CI rejects them before merge */
         }

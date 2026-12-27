@@ -10,7 +10,7 @@ import { draftHeld, holdDraft } from './draft-holds.mjs';
 import { sourceIssues } from './refill-queue.mjs';
 import { atClaimQuota } from './worker.mjs';
 import { issueDraft, metadata, rejectHidden } from './issue-draft.mjs';
-import { loadProject, SWARM_DIR } from './project.mjs';
+import { loadProject, projectContext, SWARM_DIR } from './project.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { git, diffSummary, runVerify } from './verify.mjs';
 import { step, ok, warn, fail, removeTree } from './util.mjs';
@@ -118,6 +118,12 @@ export function draftSlotAvailable(dir, project, number) {
       !fs.lstatSync(path.join(dir, file), { throwIfNoEntry: false }));
 }
 
+/** What the project is for, as its maintainer wrote it, then `ask` when there is a vision to aim at. */
+function towardVision(project, ask) {
+  if (!project.description && !project.vision) return [];
+  return ['', ...projectContext(project), ...(project.vision ? [ask] : [])];
+}
+
 export function draftPrompt({ project, issue, files }) {
   // The issue is untrusted: anyone a maintainer trusted wrote it, but it can quote anyone. It is
   // fenced as data, and the result is checked in code (acceptDraft), not taken on the agent's word.
@@ -128,6 +134,7 @@ export function draftPrompt({ project, issue, files }) {
   const fence = '~'.repeat(Math.max(8, longest + 1));
   return [
     `You are drafting a task for the "${project.name || project.id}" project from GitHub issue #${issue.number}. Do not fix the issue.`,
+    ...towardVision(project, 'Choose an outcome that resolves the issue and moves the project toward the vision above.'),
     'Write exactly two files and change nothing else:',
     `1. \`${files.test}\`: an offline node:test file (node:test and node:assert/strict only) that fails on the code as it is now and passes once the issue is fixed. It must not edit files, use the network or read anything outside the repository.`,
     `2. \`${files.spec}\`: JSON with "title" and "outcome" (one line each, at most 120 characters), "goal" (a short paragraph in your own words), "acceptance" (an array of one-line criteria) and "paths" (1 to 10 existing or new .js/.mjs/.cjs files under src/ or test/ that a fix may change).`,
@@ -292,6 +299,7 @@ export async function refillQueue({ nextIssue, draft, probe = async () => null, 
 export function probePrompt({ project, files, closed = [] }) {
   return [
     `You are testing the "${project.name || project.id}" project. No task is open, so find one real defect in its code and prove it. Do not fix it.`,
+    ...towardVision(project, 'Of the defects you can prove, report the defect that most gets in the way of the vision above.'),
     'Write exactly two files and change nothing else:',
     `1. \`${files.test}\`: an offline node:test file (node:test and node:assert/strict only) that fails on the code as it is now because of the defect, and would pass once it is fixed. It must import the code it tests by relative path. It must not edit files, use the network or read anything outside the repository.`,
     `2. \`${files.spec}\`: JSON with "title" (one line, at most 120 characters, saying what is wrong) and "problem" (a short paragraph: what the code does, what it should do, and in which file).`,
