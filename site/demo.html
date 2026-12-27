@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Swarm project demo</title>
+    <link rel="stylesheet" href="./projects/ui.css" />
+  </head>
+  <body style="margin: 0; background: #101316">
+    <div id="projects-app"></div>
+    <script type="module">
+      import { mountProjects } from './swarm-projects.mjs';
+      mountProjects(document.getElementById('projects-app'), { demo: true });
+    </script>
+  </body>
+</html>

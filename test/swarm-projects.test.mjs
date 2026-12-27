@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  samples,
+  repository,
+  draft,
+  unpack,
+  escapeHTML,
+  filterProjects,
+  elapsed,
+  forecastScenario
+} from '../site/swarm-model.mjs';
+import { projectList } from '../site/swarm-bridge.mjs';
+
+test('invitations round-trip unusual text without accepting links to foreign hosts', () => {
+  const made = draft({ name: 'Ada & friends', v: '0.4', goal: 'See <photos> and 🌱', repo: 'Ada/photo' });
+  assert.deepEqual(unpack(made.id), made);
+  assert.equal(unpack('draft:unparseable'), null);
+  assert.equal(unpack('draft:' + encodeURIComponent('[{},null]')), null);
+  assert.equal(repository('https://github.com/Ada/pic.git'), 'Ada/pic');
+  assert.equal(repository('https://example.com/Ada/pic'), null);
+  assert.equal(repository('Ada/pic?x'), null);
+  assert.equal(draft({ ...made, v: 'Alpha' }), null);
+  assert.equal(escapeHTML('"><img>'), '&quot;&gt;&lt;img&gt;');
+});
+test('sort and search release benefits without mutating featured order', () => {
+  assert.equal(filterProjects(samples, 'private', 'Games', 'people')[0].id, 'afterhours');
+  assert.equal(filterProjects(samples, '', '', 'soon')[0].id, 'looproom');
+  assert.equal(samples[0].id, 'afterhours');
+});
+test('estimates reserve review time, use minutes, require simulated data', () => {
+  assert.equal(forecastScenario(samples[2], 91), 25);
+  assert.equal(forecastScenario(samples[0], 10000), 405);
+  assert.equal(forecastScenario({ ...samples[0], sim: false }, 100), null);
+  assert.equal(forecastScenario(samples[0], -1), null);
+});
+test('paused work preserves progress', () => {
+  assert.equal(elapsed({ at: 2000, spent: 1000, active: false }, 9000), 1000);
+  assert.equal(elapsed({ at: 2000, spent: 1000, active: true }, 9000), 8000);
+});
+test('matching task names never cross repository boundaries, unknown activity stays unknown', () => {
+  const base = {
+    name: 'Kit',
+    id: 'tools',
+    tasks: [{ ref: 'tools/try', state: 'o', title: 'Check' }],
+    merged: 0,
+    milestones: [],
+    available: true,
+    availabilityKnown: true
+  };
+  const projects = ['a/tools', 'b/tools'].map((repo, i) => ({
+    ...base,
+    key: repo + '#tools',
+    repo,
+    offline: !!i,
+    availabilityKnown: !i
+  }));
+  const groups = new Map(
+    projects.map(({ repo }, i) => [
+      repo,
+      {
+        live: i
+          ? []
+          : [
+              { who: 'Ada', ref: 'tools/try' },
+              { who: 'ada', ref: 'tools/try' }
+            ],
+        events: []
+      }
+    ])
+  );
+  const [one, two] = projectList({ projects, groups });
+  assert.equal(one.count, 1);
+  assert.equal(one.eligible, true);
+  assert.equal(two.eligible, false);
+  assert.equal(two.count, null);
+  assert.equal(two.live.length, 0);
+});
+
+test('project gallery distinguishes withdrawn, verified, expiring and preview builds', async () => {
+  const { publicBuild } = await import('../site/project-list.mjs');
+  const now = Date.parse('2026-03-05T00:00:00Z');
+  const demo = 'https://example.com/preview';
+  const delivery = {
+    state: 'available',
+    url: 'https://example.com/release',
+    build: '42',
+    verifiedAt: '2026-03-04T00:00:00Z'
+  };
+  assert.deepEqual(publicBuild({ delivery, demo }, now), { url: delivery.url, verified: true });
+  assert.equal(publicBuild({ delivery: { ...delivery, state: 'withdrawn' }, demo }, now).withdrawn, true);
+  assert.equal(
+    publicBuild({ delivery: { ...delivery, expiresAt: delivery.verifiedAt }, demo }, now).withdrawn,
+    true
+  );
+  assert.deepEqual(publicBuild({ delivery: { ...delivery, verifiedAt: '2027-01-01' }, demo }, now), {
+    url: demo,
+    verified: false
+  });
+  for (const url of ['http://example.com', 'https://me:password@example.com/', 'javascript:alert(1)']) {
+    assert.equal(publicBuild({ delivery: { ...delivery, url }, demo: url }, now).url, '');
+  }
+});
+
+test('direct check-ins, receipts and activity stay attached to their own project', () => {
+  const repo = 'owner/repo';
+  const task = { ref: 'test/example', title: 'Fix a typo', state: 'm' };
+  const projects = [
+    { id: 'test', name: 'Examples', key: repo + '#test', repo, merged: 1, tasks: [task], milestones: [] }
+  ];
+  const live = [
+    { direct: true, ref: 'test/session-1', project: 'test', who: 'Ada', phase: 'testing' },
+    { direct: true, ref: 'other/session-2', project: 'other', who: 'Lin', phase: 'coding' }
+  ];
+  const events = [{ kind: 'merged', ref: task.ref, pr: 9, receipt: { handle: 'Grace' } }];
+  const groups = new Map([[repo, { live, events }]]);
+  const [project] = projectList({ projects, groups });
+  assert.equal(project.count, 1);
+  assert.deepEqual(
+    project.live.map((a) => a.who),
+    ['Ada', 'Grace']
+  );
+  assert.equal(project.live[1].pr, 9);
+  assert.equal(project.pct, 100);
+  assert.equal(project.eligible, false);
+});
+
+test('only a published task can be previewed while checking availability', () => {
+  const repo = 'owner/repo';
+  const task = { ref: 'test/example', title: 'Try this', state: 'u', published: true };
+  const project = {
+    id: 'test',
+    name: 'Examples',
+    key: repo + '#test',
+    repo,
+    merged: 0,
+    tasks: [task],
+    milestones: [],
+    available: true,
+    availabilityKnown: false,
+    offline: true
+  };
+  const groups = new Map([[repo, { live: [], events: [] }]]);
+  const read = () => projectList({ projects: [project], groups })[0];
+  assert.equal(read().previewTask.ref, task.ref);
+  assert.equal(read().eligible, false);
+  assert.equal(read().count, null);
+  task.published = null;
+  assert.ok(!read().previewTask);
+  task.published = true;
+  project.available = false;
+  assert.ok(!read().previewTask);
+});

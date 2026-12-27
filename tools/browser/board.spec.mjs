@@ -44,7 +44,12 @@ const test = base.extend({
             return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
           }
           if (url.origin === origin && path === '/swarm/data.json') return route.fulfill({ json: data });
-          if (url.origin === origin && /^\/swarm\/(?:(?:vendor\/)?[\w.-]+\.(?:mjs|css))?$/.test(path)) {
+          if (url.origin === origin && /^\/swarm\/projects\/[\w.-]+\.(css|woff2|svg|webp)$/.test(path)) {
+            const body = await readFile(new URL('../../site/' + path.slice(7), import.meta.url));
+            const types = { css:'text/css', woff2:'font/woff2', svg:'image/svg+xml', webp:'image/webp' };
+            return route.fulfill({ body, contentType: types[path.split('.').at(-1)] });
+          }
+          if (url.origin === origin && /^\/swarm\/(?:(?:vendor\/)?[\w.-]+\.(?:mjs|css|html))?$/.test(path)) {
             const file = path.slice('/swarm/'.length) || 'index.html';
             if (file.startsWith('vendor/') && blockVendors) return route.abort();
             const contentType = file.endsWith('.css') ? 'text/css' :
@@ -62,7 +67,7 @@ const test = base.extend({
         errors.push(request.method() + ' ' + url.origin + path);
         return route.abort();
       });
-      await page.goto(origin + '/swarm/' + query);
+      await page.goto(origin + '/swarm/' + (query || '?board=1'));
       await expect(page.locator('#project-rows ' + start)).toHaveCount(1);
     }
     await use({ open, launches, assets });
@@ -375,4 +380,173 @@ test('project disclosure, active reports and GitHub totals stay distinct', async
   await page.locator('#project-search').fill('Communications');
   await expect(drawer).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('the project gallery hands off to the chosen AI without starting work', async ({ page, board }) => {
+  await board.open();
+  await page.goto(origin + '/swarm/');
+  const app = page.locator('#projects-app');
+  await app.locator('[data-act=join]').first().click();
+  await app.locator('[data-agent=claude]').click();
+  await expect(app.locator('[data-copy]').first()).toContainText('Copy request for Claude');
+  await expect(app.locator('[data-copy]').first()).toHaveAttribute('data-copy', /core\/first/);
+  await app.getByText('Open task details').click();
+  await expect(page.locator('#dock')).toContainText('Initial task');
+  expect(board.launches).toEqual([]);
+});
+
+test('one paired gallery start waits for confirmation and never duplicates the run', async ({ page, board }) => {
+  await board.open('?runner=codex#device=53001.' + 'b'.repeat(64));
+  await page.goto(origin + '/swarm/');
+  const app = page.locator('#projects-app');
+  await expect(app).toContainText('may publish');
+  const action = app.getByRole('button', {name:'Start with Codex'}).first();
+  await action.evaluate(el=>{ el.click(); el.click(); });
+  await expect(app).toContainText('Waiting for GitHub');
+  await page.reload();
+  await expect(app).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref:'core/first', runner:'codex' }]);
+});
+
+test('demo joins and pauses independently and can open a new project in the queue', async ({ page, board }) => {
+  await board.open();
+  await page.goto(origin + '/swarm/demo.html');
+  const app = page.locator('#projects-app');
+  await app.locator('[data-act=join]').first().click();
+  await app.getByText('Connect and contribute').click();
+  await app.getByText('Pause', {exact:true}).click();
+  await app.getByText('Explore', {exact:true}).click();
+  await app.locator('[data-act=join]').first().click();
+  await expect(app.locator('[data-act=toggle]')).toHaveCount(2);
+  await app.getByText('Create project', {exact:true}).click();
+  await app.locator('[name=name]').fill('Bike routes');
+  await app.locator('[name=goal]').fill('Save a place to meet');
+  await app.locator('form .primary').click();
+  await app.getByText('My projects',{exact:true}).click();
+  await page.reload();
+  await expect(app).toContainText('Created by you');
+  await expect(app.locator('[data-act=toggle]')).toHaveCount(2);
+  expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth)).toBe(true);
+  expect(board.launches).toEqual([]);
+});
+
+test('a repeat join shows the commitment and a waiting project still shows Following', async ({ page, board }) => {
+  await board.open();
+  await page.goto(origin + '/swarm/demo.html');
+  const app = page.locator('#projects-app');
+  await app.locator('[data-id="afterhours"][data-act=join]').click();
+  await app.locator('[name=freq]').selectOption({label:'Until this version ships'});
+  await app.getByText('Connect and contribute').click();
+  await expect(app.locator('#notice')).toBeEmpty();
+  await app.getByText('Explore', {exact:true}).click();
+  const join = app.locator('[data-id="looproom"][data-act=join]');
+  await expect(join).toHaveText('Contribute 5 credits until release');
+  await join.click();
+  await app.getByText('Simulate acceptance').click();
+  await app.getByText('Follow version 1.2', {exact:true}).click();
+  await app.getByText('Following in My projects').click();
+  await page.reload();
+  const selected = app.locator('.row.selected');
+  await expect(selected).toContainText('Following version 1.2');
+  await expect(selected).toContainText('Waiting for the next task');
+  await app.getByText('Release remaining credits').click();
+  await expect(selected).toContainText('Following version 1.2');
+  await expect(app).toContainText('6 of 100');
+  expect(board.launches).toEqual([]);
+});
+
+test('live project follows persist and version invitations stay separate from the demo', async ({ page, board }) => {
+  const data = snapshot();
+  data.projects[0].milestones=[{id:'3.1',benefit:'Save the route offline',tasks:[{ref:second}]}];
+  await board.open('',false,data);
+  await page.goto(origin+'/swarm/');
+  const app=page.locator('#projects-app');
+  await expect(app).not.toContainText('Afterhours');
+  await app.getByText('Save the route offline').click();
+  await app.getByText('Follow project',{exact:true}).click();
+  await app.getByText('Invite people',{exact:true}).click();
+  const url=new URL(await app.locator('[data-copy]').getAttribute('data-copy'));
+  expect(url.searchParams.get('version')).toBe('3.1');
+  expect(url.searchParams.get('id')).toBe(repo+'#core');
+  await page.goto(url.href);
+  await expect(app).toContainText('invited to help build');
+  await app.getByText('My projects',{exact:true}).click();
+  await page.reload();
+  await expect(app.locator('.row')).toContainText('Following');
+  await app.locator('[data-act=select]').click();
+  await app.getByText('Unfollow project').click();
+  await expect(app.locator('.row')).toHaveCount(0);
+  expect(board.launches).toEqual([]);
+});
+
+test('stale data cannot start a task on a connected computer', async ({ page, board }) => {
+  const data=snapshot();
+  data.projects[0].tasks[0].published=true;
+  await board.open('?runner=codex#device=53001.' + 'b'.repeat(64),false,data);
+  await page.clock.install();
+  await page.goto(origin+'/swarm/');
+  const app=page.locator('#projects-app');
+  await expect(app.locator('[data-act=join]')).toHaveText('Start with Codex');
+  await page.route('https://api.github.com/**',r=>r.fulfill({status:403,headers:{'access-control-allow-origin':'*'},json: {}}));
+  await page.clock.fastForward(240000);
+  await app.getByText('Preview task',{exact:true}).click();
+  await expect(app).toContainText('Availability is unknown');
+  await expect(app.locator('[data-act=join]')).toHaveCount(0);
+  expect(board.launches).toEqual([]);
+});
+
+test('gallery tracks a real claim after launch and survives returning from the board', async ({ page, board }) => {
+  const data=snapshot();
+  await board.open('?runner=codex#device=53001.' + 'b'.repeat(64),false,data);
+  await page.goto(origin+'/swarm/');
+  const app=page.locator('#projects-app');
+  await app.getByText('Start with Codex').click();
+  await expect(app).toContainText('Waiting for GitHub');
+  const at=new Date().toISOString();
+  data.generatedAt=at;
+  data.activity.comments={at:Date.now(),rows:[{
+    id:123,created_at:at,updated_at:at,user:{login:'tester'},
+    issue_url:'https://api.github.com/repos/'+repo+'/issues/52',
+    body:'<!-- swarm:claim '+Buffer.from(JSON.stringify({task:'core/first',signer:{id:'worker-key'}})).toString('base64')+' -->'
+  }]};
+  await page.reload();
+  await expect(app.locator('.row')).toContainText(/Claim recorded|GitHub confirmed/);
+  await app.getByText('Project tools',{exact:true}).click();
+  await expect(page.locator('#dock')).toContainText('Sample tools');
+  await page.getByLabel('Explore Swarm projects',{exact:true}).click();
+  await app.getByText('My projects',{exact:true}).click();
+  await expect(app.locator('.row')).toContainText(/Claim recorded|GitHub confirmed/);
+  expect(board.launches).toHaveLength(1);
+});
+
+test('a changed recommendation cannot silently replace the preview in setup', async ({ page, board }) => {
+  const data=snapshot();
+  await board.open('',false,data);
+  await page.goto(origin+'/swarm/');
+  const app=page.locator('#projects-app');
+  await app.locator('[data-act=join]').click();
+  await expect(app).toContainText('Initial task');
+  data.projects[0].tasks[0].state='done';
+  data.generatedAt=new Date().toISOString();
+  await page.reload();
+  await expect(app).toContainText('Task availability changed');
+  await expect(app.locator('[data-copy]')).toHaveCount(0);
+  await app.getByText('Check project').click();
+  await app.getByText('Contribute',{exact:true}).click();
+  await expect(app).toContainText('Observability');
+  expect(board.launches).toEqual([]);
+});
+
+test('a real GitHub project handoff carries the requested outcome into the existing form', async ({ page, board }) => {
+  await board.open();
+  await page.goto(origin+'/swarm/?view=create&tab=github');
+  const app=page.locator('#projects-app');
+  await app.locator('[name=repo]').fill('https://github.com/serg1210/swarm');
+  await app.locator('[name=v]').fill('1.3');
+  await app.locator('[name=goal]').fill('Read progress on a phone');
+  await app.getByText('Check project').click();
+  await expect(page.locator('#add-url')).toHaveValue(repo);
+  await expect(page.locator('#project-goal')).toHaveValue('1.3 Read progress on a phone');
+  await expect(page.locator('#project-preview')).toBeVisible();
+  expect(board.launches).toEqual([]);
 });
