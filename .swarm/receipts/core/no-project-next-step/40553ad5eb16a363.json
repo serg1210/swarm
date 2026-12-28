@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "no-project-next-step",
+  "base": "b5438ce10fc16b51c7e49e06d4bee6400992e971",
+  "work": "f511f22f53914849a1804278c574482b8636437a",
+  "tree": "aa8c7e96629bb2f2674273633bb4999e71f4fd38",
+  "diffSha256": "21e46617559d51f267e7648c4b90ce9e67c5edf9d8179062da76c14c6504518b",
+  "filesChanged": 2,
+  "linesChanged": 80,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-fable-5-2",
+    "version": "2.1.347"
+  },
+  "usage": {
+    "inputTokens": 73875,
+    "outputTokens": 4446,
+    "costUsd": 0.45083340000000005,
+    "turns": 13,
+    "durationMs": 39458
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 92873,
+      "outputSha256": "5cce2ef588fe9d1a5c55661a721e7186b16687fb44ed2406613f3d4f2689f4e6"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/no-project-next-step.test.mjs",
+      "exit": 0,
+      "ms": 1271,
+      "outputSha256": "2bec83746aa76353cf061e70285a1472840becff838fd3732592225d0b656556"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-fable-5-2",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.347",
+    "effort": null,
+    "tools": {
+      "Edit": 1,
+      "Glob": 2,
+      "Grep": 3,
+      "Read": 5,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 7,
+      "mcpServers": 0
+    },
+    "promptSha256": "f918a79d0b07458cc293a3ef4cc00c924c17b2fb857255082edd41a1dfc9ff3c",
+    "approach": "- **Pattern:** a single branch on the existing `repo.kind === 'github'` check and `repo.github` value that `context` already uses to pick the board. No new helpers, imports or dependencies.\n- **Why it fits:** all four commands named in the task go through this one throw, so one edit covers them without touching any command.\n- **Tests:** they follow the pinned check's setup, using only `node:test` and a scratch Git repository, so they run offline.\n  - The repository is reached as `acme/widgets` through Git's `insteadOf` rewriting, with a stub `gh` on the path.\n  - The GitHub case asserts the sentence, `swarm adopt acme/widgets`, `swarm projects` and exit code 1.\n  - The local case writes an uncommitted project file and asserts the \"committed files\" hint with no `swarm adopt`.\n  - After committing the file, `tasks` exits 0 without the message."
+  },
+  "ts": "2026-12-28T08:04:19.060Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "gjS9/h3lc64i05Gz8FmoFioKDJU4hXvGZmpg7Ku9AaI0HZtx8I6fpbXm218TaZQa1t30+JP3EYnNzcwAOwm8Bw=="
+}
