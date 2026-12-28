@@ -111,7 +111,10 @@
       "tasks": ["stats-week-future", "stats-vision-gap", "stats-tokens-left", "ledger-tokens-per-task", "begin-other-task", "pulse-time-left", "github-retry", "one-writer-per-file", "site-versions-at-deploy"] },
     { "id": "1.4", "title": "v1.4 One click from the page",
       "benefit": "A visitor gets from the page to a first task without a dead end, and sees what the project is building",
-      "tasks": ["connect-names-needs", "connect-returns-to-task", "blocked-keeps-connection", "stopped-names-check", "next-task-after-pr", "unavailable-not-empty", "taken-link-reason", "first-preview-vision", "board-refresh-retry", "board-shows-vision"] }
+      "tasks": ["connect-names-needs", "connect-returns-to-task", "blocked-keeps-connection", "stopped-names-check", "next-task-after-pr", "unavailable-not-empty", "taken-link-reason", "first-preview-vision", "board-refresh-retry", "board-shows-vision"] },
+    { "id": "1.5", "title": "v1.5 One click to a verified contribution",
+      "benefit": "A volunteer sees what will pass review, starts the chosen task in Claude Code or Codex and follows it to a verified PR",
+      "tasks": ["first-run-scorecard", "task-role-brief", "approved-task-start", "task-role-gate", "task-run-evidence", "open-task-prompt"] }
   ],
   "rules": [
     {"rule": "Change the wording of the review prompt in src/review.mjs only together with a new results file from eval/review.", "owner": "@serg1210", "until": "2027-06-01"}
