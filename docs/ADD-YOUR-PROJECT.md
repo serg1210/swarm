@@ -14,15 +14,15 @@ from the project's owner. Start at the level that matches what you are allowed t
 ## Level 1: suggest a project
 
 1. Open the [Swarm page](https://serg1210.github.io/swarm/).
-2. Under **Add a project**, type the project's GitHub name, for example `excalidraw/excalidraw`.
+2. Select **Add a project** and type the project's GitHub name, for example `excalidraw/excalidraw`.
    You can add a goal that says what needs help.
-3. Select **Check project**. If nobody has suggested it yet, select **Review draft on GitHub**
+3. Select **Check repository**. If nobody has suggested it yet, select **Review draft on GitHub**
    and then **Create**.
 
 That creates a public request and a pending row on the page. Swarm's maintainers review it
 before it becomes a full listing. Closing the tab before **Create** leaves nothing behind.
 
-A listed project has an **Explore work** button that shows its issues, pull requests,
+A listed project opens a page with its issues, pull requests,
 milestones and boards straight from GitHub. Swarm shows no invented activity for it and
 starts no automated work. A project is listed only when its own published rules allow
 AI-assisted contributions.

@@ -1,14 +1,18 @@
-import { validRepo } from './target-command.mjs';
 // Browser volunteers exercise the same board functions that render this release.
 // Fixtures never reach the task queue. A pass is local, not a vote or merge.
-import { firstCard } from './first.mjs';
+import { validRepo } from './target-command.mjs';
+import { projectLayers } from './project-list.mjs';
 import { liveProject } from './cards.mjs';
 import { activeClaims } from './live.mjs';
 import { forecast } from './forecast.mjs';
 
 const home = 'https://serg1210.github.io/swarm/';
-const issues = 'https://github.com/serg1210/swarm/issues';
 const validRef = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
+const issues = 'https://github.com/serg1210/swarm/issues';
+/** The request a copy button carries. Only checked refs and numbers reach the text. */
+export const requestText = ({ preview, repo, review }) => preview ? assistantNote(preview, repo) : discoveryNote(review === undefined ? undefined : Number(review));
+
+const startBlock = ([project], picked) => projectLayers(project, { picked });
 
 export function assistantNote(ref, repo = 'serg1210/swarm') {
   if (!validRepo(repo) || !validRef.test(ref)) throw new Error('Choose an available task.');
@@ -37,24 +41,24 @@ export function discoveryNote(number) {
   ].join('\n');
 }
 
-export function checkBoard({ fits, render = firstCard, claims = activeClaims, project = liveProject }) {
+export function checkBoard({ fits, render = startBlock, claims = activeClaims, project = liveProject }) {
   const a = { ref: 'core/a', state: 'open', title: 'First', size: 'S' };
   const b = { ...a, ref: 'core/b', title: 'Second' };
-  const sample = { id: 'core', tasks: [a, b] };
+  const sample = { id: 'core', name: 'Core', tasks: [a, b] };
   const now = Date.UTC(2026, 0, 1);
   const claim = { ref: a.ref, key: 'one', who: 'helper', kind: 'claimed', ttl: 10, t: new Date(now - 1000).toISOString() };
   const board = events => [{ ...sample, ...project(sample, { forecast, now, working: claims(events, now) }) }];
   const checks = [
-    ['Shared links open the right task', () => render(board([]), '?task=core/b').includes('--task core/b<')],
+    ['Shared links open the right task', () => render(board([]), 'core/b').includes('>Second</h2>')],
     ['Taken tasks stop accepting volunteers', () => {
-      const html = render(board([claim]), '?task=core/a');
-      return html.includes('no longer open') && !html.includes('--task ');
+      const html = render(board([claim]), 'core/a');
+      return html.includes('no longer open') && !html.includes('id="cmd"');
     }],
     ['Returned tasks become available again', () => {
       const release = { ...claim, kind: 'released', t: new Date(now).toISOString() };
-      return render(board([claim, release]), '?task=core/a').includes('--task core/a<');
+      return render(board([claim, release]), 'core/a').includes('id="cmd"');
     }],
-    ['Join buttons fit on this screen', fits],
+    ['Buttons fit on this screen', fits],
   ];
   return checks.map(([label, check]) => {
     try { return { label, pass: check() === true }; }
@@ -69,7 +73,7 @@ export function reportLinks(results, narrow) {
   const body = [
     'I ran the browser checks on ' + home,
     'Layout: ' + (narrow ? 'narrow' : 'wide'),
-    'Steps: Open Swarm, choose “Test on my device” and rerun the checks.',
+    'Steps: Open ' + home + '#help and run the check again.',
     'Failed checks:', ...failed.map(s => '- ' + s),
     'Expected: all four checks pass.',
     'What I noticed (optional, leave out personal details):',
@@ -107,26 +111,6 @@ export function setupHelp(doc, nav) {
   const share = $('share-help');
   let result;
   const buttons = $('help-actions');
-  $('first-task')?.addEventListener('click', async event => {
-    const button = event.target.closest('button[data-preview],button[data-review],button[data-discover]');
-    if (!button) return;
-    const { preview, review } = button.dataset;
-    const text = preview ? assistantNote(preview, button.dataset.repo) : discoveryNote(review === undefined ? undefined : Number(review));
-    const note = $('ai-message');
-    const status = $('ai-status');
-    note.value = text;
-    $('ai-note').hidden = false;
-    try {
-      await nav.clipboard.writeText(text);
-      status.textContent = preview
-        ? 'Copied. Paste this into Claude Code, Codex or OpenCode. Check its preview before starting.'
-        : 'Copied. Paste this into Claude Code, Codex or OpenCode for a private draft. Nothing gets posted automatically.';
-    } catch {
-      status.textContent = 'Copy the selected text and paste it into Claude Code, Codex or OpenCode.';
-      note.focus();
-      note.select();
-    }
-  });
   if (!run) return;
   run.disabled = share.disabled = false;
   if (!nav.share) {

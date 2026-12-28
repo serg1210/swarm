@@ -58,7 +58,7 @@ with a link to apply it. The job then becomes available again.
   issues into draft jobs.
 - **In any public project**, the sponsor preview lists up to 20 suitable issues: labelled
   `good first issue` or `help wanted`, unassigned, with no pull request open.
-- **On the Swarm page**, **Explore work** shows a project's issues, milestones and boards,
+- **On the Swarm page**, a listed project shows its issues, milestones and boards,
   and suggests up to three starting points. **Prepare a contribution** writes a short brief
   for one of them. It sends nothing.
 

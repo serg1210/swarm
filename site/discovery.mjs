@@ -7,7 +7,8 @@ const text = (v, n = 200) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim
 const ownerName = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i;
 export function githubOwner(input) {
   if (typeof input !== 'string') return null;
-  const owner = /^(?:https:\/\/)?github\.com\/(?:orgs\/)?([^/]+)\/?$/i.exec(input.trim())?.[1];
+  // A name without a slash cannot be a repository, so it is read as an owner.
+  const owner = /^(?:(?:https:\/\/)?github\.com\/(?:orgs\/)?)?([^/]+)\/?$/i.exec(input.trim())?.[1];
   return owner && ownerName.test(owner) ? owner.toLowerCase() : null;
 }
 

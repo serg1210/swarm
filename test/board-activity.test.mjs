@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accept, freshness, openPulls, pageForReuse, projectRows, readActivity, retryAt } from '../site/activity.mjs';
 import { activeClaims, checkIns, workingNow, taskActivity } from '../site/live.mjs';
-import { firstCard } from '../site/first.mjs';
 import { liveProject, projectCard, pieceTip, selectedTask, projectLayers } from '../site/cards.mjs';
 import { impactSummary } from '../site/impact.mjs';
+import { projectLayers as projectPage } from '../site/project-list.mjs';
 
 const now = Date.parse('2026-12-12T20:00:00Z');
 const ago = m => new Date(now - m * 60000).toISOString();
@@ -115,9 +115,11 @@ test('stale PRs and missing claim data never offer the two tasks from the Pages 
     assert.equal(stale.review, 0);
     assert.equal(selectedTask(stale), null);
     assert.equal(selectedTask(stale, tasks[0].ref), null);
-    assert.doesNotMatch(firstCard([stale]), /--task/);
-    assert.match(pieceTip(stale.tasks[0]), /Availability unknown/);
-    assert.doesNotMatch(pieceTip(stale.tasks[0]), /Work on this/);
+    // The page keeps the connect command, which needs no task, and names no task from the snapshot.
+    for (const checked of [false, true]) assert.doesNotMatch(projectPage(stale, { checked }), /id="work"|class="task-title">core|Copy link to this task/);
+    assert.match(projectPage(stale, { checked: true }), /<h2 class="task-title">Connect your computer<\/h2>[\s\S]*id="cmd"/);
+    assert.match(pieceTip(stale.tasks[0]), /Not confirmed/);
+    assert.doesNotMatch(pieceTip(stale.tasks[0]), /Choose this task/);
     const layers = projectLayers(stale);
     assert.match(layers, /unconfirmed/);
     assert.doesNotMatch(layers, /Open now|id="work"|id="cmd"/);

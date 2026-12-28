@@ -68,5 +68,5 @@ export function joinResult(selection, events, now, { active = false, syncedAt = 
       Date.parse(r.ts) >= sentAt && Date.parse(r.ts) <= merge.at) {
     return { state: 'verified', pr, worker: r.worker, text: 'Verified and merged. Your signed receipt records this contribution.' };
   }
-  return { state: 'merged', pr, text: 'Merged. A matching signed receipt is not yet visible.' };
+  return { state: 'merged', pr, text: 'Merged.' };
 }

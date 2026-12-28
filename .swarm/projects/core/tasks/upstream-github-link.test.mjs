@@ -9,7 +9,7 @@ async function githubLink(mode) {
   const work = browseWork({ full_name: 'acme/app', id: 1, owner: { type: 'User' } }, panel, request, (m) => m);
   work.select({ browse: mode });
   await wait(20);
-  return /href="([^"]+)"[^>]*>View on GitHub/.exec(panel.innerHTML)?.[1];
+  return /href="([^"]+)"[^>]*>Open this list on GitHub/.exec(panel.innerHTML)?.[1];
 }
 
 test('the link shows the same state as the list', async () => {

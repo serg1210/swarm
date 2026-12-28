@@ -115,7 +115,7 @@ const luminance = (hex) => {
 
 test('the page stays light', () => {
   assert.ok(!/prefers-color-scheme:\s*dark/.test(page), 'no dark color scheme');
-  for (const v of ['--paper', '--panel', '--cmd-bg']) {
+  for (const v of ['--color-bg', '--color-surface']) {
     const hex = (page.match(new RegExp(`${v}:\\s*(#[0-9a-fA-F]{3,6})`)) || [])[1];
     assert.ok(hex, `${v} is set`);
     assert.ok(luminance(hex) > 0.6, `${v} (${hex}) is light`);

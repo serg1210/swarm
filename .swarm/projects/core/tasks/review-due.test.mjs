@@ -40,9 +40,9 @@ test('the current open PR gets a local reminder at the exact target, even after 
       assert.equal(p.tasks[0].state, 'r');
       for (const html of views(p)) {
         assert.match(html, /href="https:\/\/github\.com\/org\/lib\/pull\/9"/);
-        if (offset < 0) assert.doesNotMatch(text(html), /check PR/i);
+        if (offset < 0) assert.doesNotMatch(text(html), /check (PR|pull request)/i);
         else {
-          assert.match(text(html), /check PR/i);
+          assert.match(text(html), /check (PR|pull request)/i);
           assert.match(text(html), /@Jo-dev/);
           assert.match(text(html), new RegExp(reviewHours + '\\s*h', 'i'));
           assert.doesNotMatch(text(html), /unreviewed|overdue|missed deadline/i);
@@ -63,6 +63,6 @@ test('unknown times, malformed metadata and inactive work never trigger reminder
       { created: 'unknown' }, { created: new Date(now + hour).toISOString() }]
       .map(extra => project(target, [{ ...old, ...extra }])),
   ]) {
-    for (const html of views(p)) assert.doesNotMatch(text(html), /check PR/i);
+    for (const html of views(p)) assert.doesNotMatch(text(html), /check (PR|pull request)/i);
   }
 });

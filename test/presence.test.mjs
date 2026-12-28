@@ -19,7 +19,7 @@ test('three agents behind one login get distinct tiles and links without earning
   const sessions = checkIns(comments, now);
   assert.equal(sessions.length, 3);
   assert.equal(new Set(sessions.map(e => e.url)).size, 3);
-  assert.equal(sessions[2].status, 'Claude · reviewing');
+  assert.equal(sessions[2].status, 'Claude, reviewing');
   const tasks = [{ ref: 'core/a', title: 'A', state: 'm' }, { ref: 'core/b', title: 'B', state: 'o' }];
   const html = projectCard({ id: 'core', tasks, sessions }, { live: sessions });
   assert.equal(html.match(/class="signal w"/g).length, 3);
@@ -66,9 +66,9 @@ test('CLI to dashboard lifecycle edits one comment and never publishes arbitrary
   const cmd = (action, options = {}) => presence({ _: [action], ...options }, { origin, api });
   const { session } = await cmd('start', { agent: 'codex' });
   assert.equal(calls[0].endpoint, thread + '/comments');
-  assert.equal(checkIns([comment], now)[0].status, 'Codex · coding');
+  assert.equal(checkIns([comment], now)[0].status, 'Codex, coding');
   await cmd('pulse', { session, phase: 'testing' });
-  assert.equal(checkIns([comment], now)[0].status, 'Codex · testing');
+  assert.equal(checkIns([comment], now)[0].status, 'Codex, testing');
   await cmd('stop', { session });
   assert.equal(checkIns([comment], now).length, 0);
   await assert.rejects(cmd('pulse', { session }));

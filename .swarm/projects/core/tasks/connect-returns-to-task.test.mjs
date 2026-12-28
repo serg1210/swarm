@@ -18,7 +18,7 @@ const { mount } = await import('data:text/javascript;base64,' + Buffer.from(impo
   const addEventListener = () => {}, matchMedia = () => ({ matches: false }), setInterval = () => {};
   const setTimeout = (...args) => globalThis.setTimeout(...args).unref();
   ${body}
-  return { S, work, openDock };\n}`).toString('base64'));
+  return { S, work, openProjectPage };\n}`).toString('base64'));
 
 function element() {
   return {
@@ -45,11 +45,10 @@ const data = () => ({
 async function tab(url, localStorage, sessionStorage = storage()) {
   const nodes = new Map([...html.matchAll(/ id="([\w-]+)"/g)].map(m => [m[1], element()]));
   const get = id => nodes.get(id) ?? (/^(tab-|row-|project-|work$|join-status$|runner$)/.test(id) ? nodes.set(id, element()).get(id) : null);
-  const pane = element();
-  get('dock').querySelector = selector => selector === '.d-body' ? pane : null;
   const location = new URL(url), starts = [];
   const document = { ...element(), getElementById: get, createElement: element, activeElement: element(), documentElement: { clientWidth: 1200 } };
-  const history = { replaceState(a, b, to) { location.href = new URL(to, location).href; } };
+  const go = (a, b, to) => { location.href = new URL(to, location).href; };
+  const history = { replaceState: go, pushState: go };
   const fetch = async (to, options) => {
     if (to === 'data.json') return reply(data());
     if (String(to).startsWith('http://127.0.0.1:53001/start')) {
@@ -61,14 +60,14 @@ async function tab(url, localStorage, sessionStorage = storage()) {
   const app = mount({ document, window: { ...element(), localStorage, sessionStorage }, history, location, fetch, localStorage, sessionStorage,
     navigator: { locks: { request: (key, run) => run() } } });
   for (let i = 0; i < 5; i++) await settle();
-  return { ...app, starts, location, dock: () => get('dock').innerHTML };
+  return { ...app, starts, location, dock: () => get('project-page').innerHTML };
 }
 
 test('the link from swarm connect opens on the task chosen before connecting, ready to start', async () => {
   const browser = storage();
   const chooser = await tab(home, browser);
-  chooser.openDock(core, 'Contribute', 'core/first');
-  chooser.openDock(core, 'Contribute', 'core/second'); // the visitor changed their mind
+  chooser.openProjectPage(core, 'core/first');
+  chooser.openProjectPage(core, 'core/second'); // the visitor changed their mind
   assert.match(chooser.dock(), /connect --runner claude/);
 
   const connected = await tab(device, browser);
@@ -82,7 +81,7 @@ test('the link from swarm connect opens on the task chosen before connecting, re
 
 test('a task that was already started is not offered again by the next connection', async () => {
   const browser = storage();
-  (await tab(home, browser)).openDock(core, 'Contribute', 'core/second');
+  (await tab(home, browser)).openProjectPage(core, 'core/second');
   const connected = await tab(device, browser);
   await connected.work();
   assert.deepEqual(connected.starts, ['core/second']);
@@ -92,7 +91,7 @@ test('a task that was already started is not offered again by the next connectio
 test('other links and visits keep their own selection', async () => {
   const browser = storage();
   assert.equal((await tab(device, browser)).S.selected, null, 'nothing was chosen in this browser');
-  (await tab(home, browser)).openDock(core, 'Contribute', 'core/second');
+  (await tab(home, browser)).openProjectPage(core, 'core/second');
   assert.equal((await tab(home, browser)).S.selected, null, 'an ordinary visit opens no panel');
   assert.match((await tab(home + '?task=core/third', browser)).dock(), /Title of third/);
   assert.match((await tab(device, browser)).dock(), /Title of third/, 'a task opened by a shared link is remembered too');
@@ -104,12 +103,12 @@ test('other links and visits keep their own selection', async () => {
 
 test('damaged or blocked storage still opens the page and the connection', async () => {
   const damaged = storage();
-  (await tab(home, damaged)).openDock(core, 'Contribute', 'core/second');
+  (await tab(home, damaged)).openProjectPage(core, 'core/second');
   for (const key of damaged.map.keys()) damaged.map.set(key, '{"repo":["<b>"],"ref":7');
   assert.equal((await tab(device, damaged)).S.selected, null);
   const blocked = new Proxy({}, { get() { throw new DOMException('Denied', 'SecurityError'); } });
   const connected = await tab(device, blocked);
   assert.equal(connected.S.selected, null);
-  connected.openDock(core, 'Contribute', 'core/first');
+  connected.openProjectPage(core, 'core/first');
   assert.match(connected.dock(), /Title of first/);
 });

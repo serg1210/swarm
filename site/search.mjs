@@ -33,17 +33,21 @@ export function projectSearch(input, status, registered, directory, load = () =>
       row.hidden = Boolean(found && !found.has(row.dataset.pid));
       if (!row.hidden) count++;
     }
-    let hasSuggestion = false;
-    for (const row of directory.querySelectorAll('tr.prow')) {
+    let hasSuggestion = false, hasListing = false;
+    for (const row of directory.querySelectorAll('li')) {
       const repo = row.querySelector('[data-repository]').dataset.repository;
       row.hidden = Boolean(found && !found.has(repo));
       if (!row.hidden) {
         count++;
         if (suggested.has(repo)) hasSuggestion = true;
+        else hasListing = true;
       }
     }
-    const heading = directory.querySelector('th[scope="rowgroup"]');
-    if (heading) heading.closest('tr').hidden = !hasSuggestion;
+    // A group without a match hides with its heading.
+    for (const [group, shown] of [['listed', hasListing], ['suggested', hasSuggestion]]) {
+      const heading = directory.querySelector(`[data-group-of="${group}"] h2`);
+      if (heading) heading.closest('section').hidden = !shown;
+    }
     status.textContent = !found ? '' : count ? count + (count === 1 ? ' project' : ' projects') : 'No matching projects';
   }
 

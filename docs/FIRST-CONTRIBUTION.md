@@ -51,7 +51,7 @@ npx github:serg1210/swarm connect --runner claude
 
 Open the private link it prints, in a browser on the same computer. While the
 terminal stays open, for up to 8 hours, every open task on the page shows
-**Agree and start this task**. Each click starts one attempt. A click while a run
+**Contribute**. Each click starts one attempt. A click while a run
 is still going is refused, so try again when the terminal says it is ready. Before each start your computer checks that the
 project is still listed, the task is still open and your quota allows it.
 The page remembers the pairing in that browser tab only, for the runner you named.

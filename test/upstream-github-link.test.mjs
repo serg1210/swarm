@@ -5,7 +5,7 @@ import { browseWork } from '../site/upstream.mjs';
 
 const root = 'https://github.com/acme/app';
 
-// Returns the "View on GitHub" link and the API path of the list shown above it.
+// Returns the "Open this list on GitHub" link and the API path of the list shown above it.
 async function shown(selection, { ok = true, type = 'User' } = {}) {
   const panel = { innerHTML: '', focus() {} };
   const paths = [];
@@ -16,7 +16,7 @@ async function shown(selection, { ok = true, type = 'User' } = {}) {
   const work = browseWork({ full_name: 'Acme/App', id: 1, owner: { type } }, panel, request, m => m);
   if (selection) work.select(selection);
   await settled();
-  return { link: /href="([^"]+)"[^>]*>View on GitHub/.exec(panel.innerHTML)?.[1], path: paths.at(-1), html: panel.innerHTML };
+  return { link: /href="([^"]+)"[^>]*>Open this list on GitHub/.exec(panel.innerHTML)?.[1], path: paths.at(-1), html: panel.innerHTML };
 }
 
 test('each tab links to the same items on GitHub as it lists', async () => {

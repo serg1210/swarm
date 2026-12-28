@@ -28,11 +28,11 @@ test('the card says exactly why the linked task cannot be started', () => {
 
 test('pull request links belong to a submitted or finished task, with or without other open tasks', () => {
   for (const others of [[], [spare]]) {
-    for (const state of ['r', 'm']) assert.match(card({ state, pr: { n: 7 } }, others), /org\/app\/pull\/7">View PR #7<\/a> · .*pull\/7\/checks/);
+    for (const state of ['r', 'm']) assert.match(card({ state, pr: { n: 7 } }, others), /org\/app\/pull\/7">View pull request #7<\/a> .*pull\/7\/checks/);
     assert.doesNotMatch(card({ state: 'w', pr: { n: 7 } }, others), /pull\/7/);
     assert.doesNotMatch(card({ state: 'm' }, others), /View PR/);
   }
-  assert.match(card({ state: 'm', pr: { n: 7 } }, [], [{ n: 42 }]), /View PR #7[\s\S]*data-review="42"/);
+  assert.match(card({ state: 'm', pr: { n: 7 } }, [], [{ n: 42 }]), /View pull request #7[\s\S]*data-review="42"/);
 });
 
 test('a link to a task that is not in the list keeps its card', () => {

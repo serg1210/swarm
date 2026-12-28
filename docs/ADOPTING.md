@@ -425,9 +425,9 @@ comments or shell commands into the task's instructions.
 
 ## Submit a project from the browser
 
-Open [the Swarm site](https://serg1210.github.io/swarm/). Under **Add a
+Open [the Swarm site](https://serg1210.github.io/swarm/). Select **Add a
 project**, enter a public repository such as `excalidraw/excalidraw`, add an
-optional volunteer goal and select **Check project**. No token or other
+optional volunteer goal and select **Check repository**. No token or other
 credential is needed.
 
 If no proposal exists yet, select **Review draft on GitHub**. GitHub opens a

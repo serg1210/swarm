@@ -28,3 +28,21 @@ export function rememberedTask(store, now) {
 export function forgetTask(store) {
   try { store.removeItem(TASK_KEY); } catch {}
 }
+
+const RUNS_KEY = 'serg1210/swarm/runs/v1';
+const RUN_MS = 7 * 24 * 3600000;
+
+// The last few tasks started from this browser, newest first, so a visitor can follow each to its merge.
+export function savedRuns(store, now) {
+  try {
+    const rows = JSON.parse(store.getItem(RUNS_KEY));
+    return (Array.isArray(rows) ? rows : []).filter(r => targetCommand(r) && typeof r.login === 'string' &&
+      Number.isSafeInteger(r.sentAt) && r.sentAt <= now && now < r.sentAt + RUN_MS)
+      .map(({ repo, ref, runner, login, sentAt }) => ({ repo, ref, runner, login, sentAt })).slice(0, 5);
+  } catch { return []; }
+}
+
+export function rememberRun(store, { repo, ref, runner, login, sentAt }, now) {
+  const earlier = savedRuns(store, now).filter(r => r.repo !== repo || r.ref !== ref);
+  try { store.setItem(RUNS_KEY, JSON.stringify([{ repo, ref, runner, login, sentAt }, ...earlier].slice(0, 5))); } catch {}
+}

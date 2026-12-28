@@ -14,14 +14,14 @@ export function impactSummary({ projects = [], impact, generatedAt, live, synced
   const tokens = count(impact?.tokens);
   const measured = reports > 0 && tokens > 0 && reports <= receipts;
   const queue = live ? 'GitHub updated ' + clock(syncedAt)
-    : partial && syncedAt ? 'Partial data · oldest update ' + clock(syncedAt) + ' · check availability on GitHub'
-    : 'Snapshot only · check availability in the CLI';
+    : partial && syncedAt ? 'Partial data, oldest update ' + clock(syncedAt) + '. Check availability on GitHub'
+    : 'Snapshot only. Check availability on GitHub';
   return {
     merged: impact ? count(impact.merged).toLocaleString() : '—',
     open: live ? String(sum('open')) : '—',
     review: openPRs != null ? String(count(openPRs)) + (prsFresh ? '' : ' last seen') : live ? String(sum('review')) : '—',
     tokens: measured ? tokens.toLocaleString() : '—',
     coverage: measured ? 'Reported by ' + reports + ' of ' + receipts + (receipts === 1 ? ' receipt' : ' receipts') : 'No usage reported',
-    freshness: queue + ' · Ledger built ' + clock(generatedAt),
+    freshness: queue + '. Ledger built ' + clock(generatedAt),
   };
 }

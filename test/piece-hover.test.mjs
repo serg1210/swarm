@@ -27,14 +27,13 @@ test('every square in the map is one task, labelled', () => {
   }
 });
 
-test('tip shows title, outcome, size and state', () => {
+test('tip shows state, title and outcome, with the task size', () => {
   const s = text(pieceTip(tasks[3]));
-  assert.match(s, /Task 4/);
-  assert.match(s, /Outcome 4/);
-  assert.match(s, /\bsmall\b/);
-  assert.match(s, /\bOpen\b/);
-  assert.match(text(pieceTip(tasks[4])), /\blarge\b/);
-  assert.match(text(pieceTip(tasks[0])), /\bmedium\b/);
+  assert.match(s, /^Open(, \w+)? Task 4 Outcome 4\b/);
+  assert.match(text(pieceTip({ ...tasks[3], size: 'M' })), /^Open, medium\b/);
+  assert.match(text(pieceTip({ ...tasks[0], pr: null, deliveredBy: 'maintainer' })), /^Done by a maintainer\b/);
+  assert.match(text(pieceTip({ ...tasks[1], pr: { n: 9, draft: true } })), /^In review, draft\b/);
+  assert.match(text(pieceTip({ ...tasks[2], state: 'q' })), /^In progress, no recent update\b/);
 });
 
 test('tip names who is on it', () => {
@@ -42,18 +41,19 @@ test('tip names who is on it', () => {
   assert.match(merged, /href="https:\/\/github\.com\/o\/r\/pull\/7"/);
   assert.match(text(merged), /#7/);
   assert.match(text(merged), /alice/);
-  assert.match(text(merged), /Merged/);
-  assert.match(text(pieceTip(tasks[1])), /Open PR/);
+  assert.match(text(merged), /^Done\b/);
+  assert.match(text(pieceTip(tasks[1])), /^In review\b/);
+  assert.match(text(pieceTip(tasks[2])), /^In progress\b/);
   assert.match(text(pieceTip(tasks[2])), /carol/);
 });
 
 test('only open tasks can be picked', () => {
   const open = pieceTip(tasks[3]);
   assert.match(open, /data-task="core\/t4"/);
-  assert.match(text(open), /Work on this/);
+  assert.match(text(open), /Choose this task/);
   for (const i of [0, 1, 2]) {
     assert.doesNotMatch(pieceTip(tasks[i]), /data-task=/);
-    assert.doesNotMatch(text(pieceTip(tasks[i])), /Work on this/);
+    assert.doesNotMatch(text(pieceTip(tasks[i])), /Choose this task/);
   }
 });
 
