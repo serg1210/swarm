@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assistantNote, discoveryNote, checkBoard, reportLinks, setupHelp, shareHelp } from '../site/help.mjs';
+import { assistantNote, startNote, openLink, discoveryNote, checkBoard, reportLinks, setupHelp, shareHelp } from '../site/help.mjs';
 import { firstCard } from '../site/first.mjs';
 
 test('check actual board behavior and detect wrong links, missed claims, exceptions and overflow', () => {
@@ -30,6 +30,22 @@ test('empty and stale queues have a fallback, the AI gets only a preview of one 
   assert.match(note, /explicit approval/);
   assert.doesNotMatch(note, /--start|swarm run|--yes/);
   assert.doesNotMatch(note.split('\n')[1], /--runner/);
+});
+
+test('app links carry the whole start request for one exact task', () => {
+  const claude = new URL(openLink('core/fix', 'org/app', 'claude'));
+  assert.equal(claude.protocol + claude.host + claude.pathname, 'claude:code/new');
+  assert.equal(claude.searchParams.get('q'), startNote('core/fix', 'org/app', 'claude'));
+  const codex = new URL(openLink('core/fix', 'org/app', 'codex'));
+  assert.equal(codex.protocol + codex.host + codex.pathname, 'codex:threads/new');
+  assert.equal(codex.searchParams.get('mode'), 'codex', 'a plain chat cannot run commands');
+  const note = codex.searchParams.get('prompt');
+  assert.equal(note, startNote('core/fix', 'org/app', 'codex'));
+  assert.match(note, /first --repo org\/app --task core\/fix\n/);
+  assert.match(note, /once, with --runner codex added/);
+  assert.match(note, /By sending this I approve one attempt.*pull request under my GitHub account/);
+  assert.equal(openLink('core/fix', 'org/app', 'opencode'), null);
+  assert.throws(() => openLink('core/fix --start now', 'org/app', 'claude'));
 });
 
 test('share a stable invitation, honor cancellation and fall back to a selectable message', async () => {

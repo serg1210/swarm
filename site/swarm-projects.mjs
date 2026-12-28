@@ -82,7 +82,7 @@ const read = (key, fallback) => {
 export function mountProjects(root, api) {
   const demo = !!api.demo,
     key = demo ? 'swarm.projects.v1.demo' : api.storageKey;
-  let state = read(key, { runs: {}, created: [], agent: 'codex', limit: '20', frequency: 'Once' }),
+  let state = read(key, { runs: {}, created: [], agent: demo ? 'codex' : 'claude', limit: '20', frequency: 'Once' }),
     toast = '',
     noticeTimer,
     network = [],
@@ -92,7 +92,7 @@ export function mountProjects(root, api) {
     state.runs = state.runs && typeof state.runs === 'object' ? state.runs : {};
     state.created = [];
     state.followed = Array.isArray(state.followed) ? state.followed : [];
-    state.agent = Object.hasOwn(providers, state.agent) ? state.agent : 'codex';
+    state.agent = Object.hasOwn(providers, state.agent) ? state.agent : 'claude';
     state.connected = false;
   }
   let query = params(),
@@ -157,6 +157,9 @@ export function mountProjects(root, api) {
     if (p.previewTask) return nav('setup', 'Preview task', { id: p.id, ref: p.previewTask.ref }, cl);
     if (!p.sim && !p.eligible)
       return nav('project', p.complete ? 'View results' : 'View project', { id: p.id }, cl);
+    const open = !demo && !state.connected && api.desktop && p.open(state.agent);
+    if (open)
+      return `<a class="${cl}" data-open data-id="${e(p.id)}" href="${e(open)}">${providerIcon(state.agent)}Contribute with ${providers[state.agent]}</a>`;
     let action = 'Contribute';
     if (state.connected) {
       const cost = creditCost(state) === 1 ? '1 credit once' : '5 credits until release';
@@ -356,7 +359,7 @@ export function mountProjects(root, api) {
     const agent = Object.hasOwn(providers, get('agent')) ? get('agent') : state.agent;
     if (!demo) {
       if (p && get('ref') && get('ref') !== (p.eligible ? p.ref : p.previewTask?.ref)) {
-        return '<h1>Task availability changed</h1>' + projectLink(p, 'Check project', 'primary');
+        return '<h1>Task availability changed</h1><p>If you just started it, follow it on the project page.</p>' + projectLink(p, 'Check project', 'primary');
       }
       return api.setup(p, agent);
     }
@@ -518,6 +521,13 @@ export function mountProjects(root, api) {
     }
   }
   root.addEventListener('click', async (ev) => {
+    const app = ev.target.closest('a[data-open]');
+    // The browser opens the app. The page moves on to the same task, with other ways to start it.
+    if (app) {
+      const p = items.find((a) => a.id === app.dataset.id);
+      if (p) setTimeout(() => to('setup', { id: p.id, ref: p.ref, agent: state.agent }));
+      return;
+    }
     const b = ev.target.closest('button');
     if (!b) return;
     const d = b.dataset,
