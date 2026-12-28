@@ -665,10 +665,24 @@ input, textarea { min-width: 0; }
 .pr-assignment button { padding-right: 72px; }
 .pr-assignment a { position: absolute; top: 10px; right: 10px; font-size: var(--font-size-xs); }
 </style>
+<script>
+  // Keep saved task, device, proposal and board links on their original routes.
+  const boardRoute = ['board', 'task', 'project', 'projectKey', 'runner', 'repositoryId'];
+  if (!location.hash && !boardRoute.some(key => new URLSearchParams(location.search).has(key))) {
+    document.documentElement.classList.add('project-home');
+  }
+</script>
+<style>
+  .project-home body { margin:0; padding:0; background:#101316; max-width:none }
+  .project-home body > :not(#project-host) { display:none!important }
+  html:not(.project-home) #project-host { display:none }
+  @font-face {font-family:InterSwarm;src:url(./projects/inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
+</style>
 </head>
 <body>
+<div id="project-host"></div>
 <header class="top"><div>
-  <span class="mark">swarm</span>
+  <a class="mark" href="?view=explore" aria-label="Explore Swarm projects">Swarm</a>
   <span class="live off" id="live">Loading</span>
   <a href="#signals" id="see-work">Activity</a>
   <a href="https://github.com/serg1210/swarm">GitHub</a>
@@ -935,6 +949,8 @@ input, textarea { min-width: 0; }
 }
 </script>
 <script type="module">
+  import { mountProjects } from './swarm-projects.mjs';
+  import { projectList, connectionPage, liveKey, saveLaunch, describeRun } from './swarm-bridge.mjs';
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
   import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
@@ -1214,7 +1230,7 @@ input, textarea { min-width: 0; }
     const index = Math.max(0, Math.min(n - 1, Math.floor(n * (e.clientX - rect.left) / rect.width)));
     if (anchor !== input || input.valueAsNumber !== index) inspectSlice(input, index);
   });
-  let currentModel;
+  let currentModel, projectsApp;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const syncStreams = connectStreams(document, reduced);
   let tasks = new Map(), anchor = null, hideTimer, restoringFocus = false;
@@ -1318,6 +1334,20 @@ input, textarea { min-width: 0; }
     S.comments = samples.comments?.rows;
     S.pulls = samples.pulls?.rows;
     const m = model();
+    if (projectsApp) {
+      currentModel = m;
+      setExpiry(m);
+      for (const project of m.projects) {
+        const run = projectsApp.state.runs[project.key];
+        if (!run || run.repo !== project.repo || run.finished) continue;
+        const updated = describeRun(run, confirmLaunch(project, run));
+        projectsApp.state.runs[project.key] = updated;
+        if (updated.finished || updated.phase !== run.phase) projectsApp.save();
+      }
+      projectsApp.state.connected = deviceReady(projectsApp.state.agent);
+      projectsApp.update(projectList(m));
+      return;
+    }
     if (modal.open && visionProject) {
       const visible = m.projects.find(p => p.key === visionProject);
       if (!visible) modal.close();
@@ -1347,6 +1377,7 @@ input, textarea { min-width: 0; }
     tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
     if (!S.linkChecked) {
       S.linkChecked = true;
+      if (params.get('board') === '1') S.selected = params.get('focus');
       const chosen = connecting && rememberedTask(taskStore, Date.now());
       const target = resolveTarget(chosen ? taskLink(chosen.repo, chosen.ref) : location.search, S.data.projects);
       if (target) Object.assign(S, { selected: target.repo + '#' + target.ref.split('/')[0], pickedRef: target.ref, layer: 'Contribute' });
@@ -1464,7 +1495,7 @@ input, textarea { min-width: 0; }
     pauseReport.textContent = paused ? 'Resume' : 'Pause';
   });
   setInterval(() => {
-    if (!currentModel || paused || document.hidden || reduced.matches || pauseReport.hidden ||
+    if (projectsApp || !currentModel || paused || document.hidden || reduced.matches || pauseReport.hidden ||
         $('report').matches(':hover, :focus-within')) return;
     reportIndex++;
     renderReport(currentModel);
@@ -1473,14 +1504,19 @@ input, textarea { min-width: 0; }
   }, 6500);
 
   // Reuse each session across the board, dock and detailed activity feed.
-  function renderStream(m) {
+  function setExpiry(m) {
     const now = Date.now();
     const deadlines = [...m.projects.flatMap(p => (p.milestones || []).map(ms => Date.parse(ms.delivery?.expiresAt))),
       ...m.live.filter(e => e.direct).map(e => e.expires),
       ...[...m.groups.values()].flatMap(g => [...g.working.values()].map(c => c.expires)),
       ...m.projects.flatMap(p => p.tasks.filter(t => t.claim).map(t => Date.parse(t.claim.t) + t.claim.ttl * 60000)),
       ...[...m.groups.keys()].flatMap(repo => feeds.map(k => source(repo)[k]?.at + freshFor[k]))];
+    if (paired && pair?.device) deadlines.push(pair.until);
     S.expires = Math.min(...deadlines.filter(t => t > now));
+  }
+  function renderStream(m) {
+    setExpiry(m);
+    const now = Date.now();
     const links = m.repoPulls.map(p => `<span class="pull"><a href="${esc(p.html_url)}">#${p.number} ${esc(p.title)}${p.draft ? ' · draft' : ''}</a><a href="${esc(p.html_url)}/checks" aria-label="Checks for PR ${p.number}">Checks ↗</a></span>`).join('');
     const heading = plural(m.repoPulls.length, 'open pull request');
     $('see-work').textContent = S.prs ? 'Activity · ' + plural(m.repoPulls.length, 'PR') : 'Activity';
@@ -1566,8 +1602,7 @@ input, textarea { min-width: 0; }
     if (el) { el.innerHTML = `<strong>${esc(text)}</strong>`; el.hidden = !text; }
   }
 
-  function confirmLaunch(project) {
-    const pending = S.pending;
+  function confirmLaunch(project, pending = S.pending) {
     const events = activityFor(project, currentModel.events).map(e => ({ ...e, login: e.who, at: Date.parse(e.t) }));
     const now = Date.now();
     const active = currentModel.groups.get(project.repo).live.some(e => e.ref === pending.ref &&
@@ -1603,6 +1638,7 @@ input, textarea { min-width: 0; }
       forgetTask(taskStore);
       if (!pair.device) unpair(); // a connected computer stays paired for the next task
       S.pending = { ...choice, sentAt, login: S.login };
+      saveLaunch(taskStore, S.pending, project);
       setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
       S.joinStatus = S.busy ? 'Your computer is still running a task. Start this one when the terminal says it is ready.'
@@ -1674,10 +1710,11 @@ input, textarea { min-width: 0; }
     if (button) workBrowser?.select(button.dataset);
   });
   let expectedRepoId = params.has('repositoryId') ? Number(params.get('repositoryId')) : null;
-  let sharedProject = params.get('project');
+  let sharedProject = params.get('project'), initialOutcome = params.has('outcome');
 
   function projectAddress(repo) {
     const address = new URL(location.href);
+    address.searchParams.delete('outcome');
     if (repo) address.searchParams.set('project', repo);
     else address.searchParams.delete('project');
     if (repo && positiveId(expectedRepoId)) address.searchParams.set('repositoryId', expectedRepoId);
@@ -1754,7 +1791,7 @@ input, textarea { min-width: 0; }
       if (version === directoryVersion) $('community-more').disabled = false;
     }
   }
-  window.addEventListener('load', () => refreshSuggestions(), { once: true });
+  window.addEventListener('load', () => { if (!projectsApp) refreshSuggestions(); }, { once: true });
   $('project-profile').addEventListener('click', event => {
     if (!event.target.closest('[data-load-profile]') || !loadProfile) return;
     const load = loadProfile;
@@ -2171,8 +2208,10 @@ input, textarea { min-width: 0; }
 
   function tick(expire = true) {
     const now = Date.now();
-    if (expire && (now >= S.expires || now < S.lastTick)) return render();
+    const clockChanged = now < S.lastTick;
     S.lastTick = now;
+    if (expire && (now >= S.expires || clockChanged)) return render();
+    if (projectsApp) return;
     const check = $('check-now');
     const retryIn = Math.ceil((Math.max(manualAfter, ...Object.values(nextTry)) - now) / 1000);
     check.disabled = syncing || now < holdUntil || retryIn > 0;
@@ -2254,7 +2293,11 @@ input, textarea { min-width: 0; }
     if (restore()) render();
     const selected = currentModel?.projects.find(p => p.key === S.selected);
     const expanded = currentModel?.projects.filter(p => drawers.get(p.key)?.expanded).map(p => p.repo) || [];
-    const repos = new Set([S.pending?.repo, selected?.repo, REPO, ...expanded]);
+    const tracked = projectsApp ? currentModel?.projects.filter(p => {
+      const run = projectsApp.state.runs[p.key];
+      return run && !run.finished;
+    }).map(p => p.repo) || [] : [];
+    const repos = new Set([S.pending?.repo, selected?.repo, REPO, ...tracked, ...expanded]);
     for (const repo of repos) {
       if (!repo || !S.data.projects.some(p => p.repo === repo && p.available)) continue;
       const state = source(repo);
@@ -2323,8 +2366,12 @@ input, textarea { min-width: 0; }
     readingSnapshot = true;
     try { await snapshot(); } finally { readingSnapshot = false; }
     // A direct public project link works even during a ledger outage.
-    if (sharedProject && add.value === sharedProject && !goal.value && (S.data || communityCatalog.some(p => p.repo === sharedProject))) previewProject();
+    if (sharedProject && add.value === sharedProject && (!goal.value || initialOutcome) && (S.data || communityCatalog.some(p => p.repo === sharedProject))) {
+      initialOutcome = false;
+      previewProject();
+    }
     if (!S.data) {
+      if (projectsApp) { projectsApp.update([]); return; }
       const fallback = `<p class="muted">Retrying the project list… <a href="https://github.com/${REPO}/tree/main/.swarm/projects">Browse tasks on GitHub</a>.</p>`;
       if ($('first-task')) put('first-task', fallback);
       put('project-rows', '<tr><td colspan="7">' + fallback + '</td></tr>');
@@ -2332,8 +2379,77 @@ input, textarea { min-width: 0; }
     }
     await sync();
   }
+  function deviceReady(agent) {
+    return Boolean(pair?.device && paired && pair.runner === agent && Date.now() < pair.until);
+  }
+  async function startProject(p, agent) {
+    if (S.sending) return projectsApp.flash('Waiting for your computer.');
+    const project = currentModel.projects.find(item => item.key === p.id);
+    if (!project || !p.eligible || !deviceReady(agent)) return projectsApp.to('setup', { id:p.id, ref:p.ref, agent });
+    if (!freshness(source(p.repo)).live || Date.now() >= S.expires) {
+      render();
+      projectsApp.flash('Checking task availability. Try again once the board refreshes.');
+      sync();
+      return;
+    }
+    const catalog = entries(currentModel.projects);
+    const target = routeProject(taskLink(p.repo, p.ref), catalog, agent);
+    if (!target) return projectsApp.flash('This task is unavailable. Refresh to find another.');
+    const choice = {repo:target.repo, ref:target.ref, runner:agent};
+    const sentAt = Date.now();
+    S.sending = true;
+    S.busy = false;
+    projectsApp.flash('Connecting to your computer…');
+    try {
+      const result = await contribute(choice, catalog.flatMap(item => item.tasks), true, paired);
+      if (result.state !== 'sent') {
+        return projectsApp.flash(S.busy ? 'Your computer is busy. Wait for the current task to finish.' :
+          'Start unconfirmed. Check your computer before trying again.');
+      }
+      forgetTask(taskStore);
+      S.pending = {...choice, sentAt, login:S.login};
+      projectsApp.state.runs[p.id] = saveLaunch(taskStore, S.pending, project);
+      projectsApp.save();
+      projectsApp.to('mine', {id:p.id});
+      setTimeout(render, CONFIRM_MS + 100);
+      poll();
+    } finally { S.sending = false; render(); }
+  }
+  if (document.documentElement?.classList?.contains('project-home')) {
+    const shadow = $('project-host').attachShadow({mode:'open'});
+    shadow.innerHTML = '<link rel="stylesheet" href="./projects/ui.css"><div id="projects-app" hidden></div>';
+    const root = shadow.getElementById('projects-app');
+    shadow.querySelector('link').onload = () => { root.hidden = false; };
+    shadow.querySelector('link').onerror = () => location.replace('?board=1');
+    projectsApp = mountProjects(root, {
+      storageKey:liveKey,
+      start:startProject,
+      select(id) {
+        if (S.selected === id) return;
+        S.selected = id;
+        if (currentModel?.projects.some(p => p.key === id && p.repo !== REPO)) queueMicrotask(() => sync());
+      },
+      refresh:() => poll(),
+      setup:(p, agent) => connectionPage(p, agent, deviceReady(agent)),
+      copied(p, b) {
+        if (p && b.dataset.copy.includes('connect --runner')) {
+          const ref = p.eligible ? p.ref : p.previewTask?.ref;
+          if (ref) rememberTask(taskStore, {repo:p.repo, ref}, Date.now());
+        }
+      },
+      create(p) {
+        const outcome = p.v + ' ' + p.goal;
+        location.href = p.repo ? '?' + new URLSearchParams({project:p.repo,outcome}) + '#project-preview' :
+          'https://github.com/new?' + new URLSearchParams({name:p.name,description:outcome});
+      },
+    });
+    if (pair?.device) projectsApp.state.agent = S.runner;
+  }
   restore();
-  if (sharedProject) add.value = sharedProject;
+  if (sharedProject) {
+    add.value = sharedProject;
+    if (initialOutcome) goal.value = params.get('outcome').slice(0,280);
+  }
   poll();
   // Watch for a shared feed between GitHub reads. Keep idle tabs at the normal cadence.
   let nextIdle = Date.now() + 20000;

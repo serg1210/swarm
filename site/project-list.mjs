@@ -283,12 +283,12 @@ function taskRows(p, expanded) {
 
 const stages = { playable: 'Playable', 'vertical-slice': 'Vertical slice', alpha: 'Alpha', beta: 'Beta', '1.0': '1.0' };
 
-function tryLink(value) {
+function safeBuildUrl(value) {
   if (typeof value !== 'string' || !/^https:\/\/[^/\\\s]/i.test(value) || /[\\\s\x00-\x1f\x7f]/.test(value)) return '';
   try {
     const url = new URL(value);
     if (url.username || url.password) return '';
-    return `<a href="${esc(value)}" rel="noopener">Try it</a>`;
+    return value;
   } catch {
     return '';
   }
@@ -296,20 +296,26 @@ function tryLink(value) {
 
 // A demo listed by a maintainer is a preview. Only the delivery record can
 // identify a verified public build, and a withdrawal retires both links.
+export function publicBuild({ delivery, demo }, now = Date.now()) {
+  if (delivery?.state === 'withdrawn' || (delivery?.expiresAt && !(Date.parse(delivery.expiresAt) > now))) return { withdrawn:true };
+  const url = safeBuildUrl(delivery?.url);
+  if (delivery?.state === 'available' && url && typeof delivery.build === 'string' && delivery.build.trim() &&
+      dayText(delivery.verifiedAt) && Date.parse(delivery.verifiedAt) <= now) return { url, verified:true };
+  return { url:safeBuildUrl(demo), verified:false };
+}
+
 function deliveryLine({ delivery, demo, promise }) {
-  if (delivery?.state === 'withdrawn' || (delivery?.expiresAt && !(Date.parse(delivery.expiresAt) > Date.now()))) return 'Public build withdrawn';
-  if (delivery?.state === 'available') {
-    const { url, build, verifiedAt } = delivery;
-    const link = tryLink(url);
-    if (link && typeof build === 'string' && build.trim() && dayText(verifiedAt) && Date.parse(verifiedAt) <= Date.now()) {
-      const utc = new Date(verifiedAt).toISOString().slice(0, 16).replace('T', ' ');
-      const target = delivery.targetAt || promise?.promiseAt;
-      const result = promiseLine({ promiseAt: target, shippedAt: verifiedAt });
-      const timing = result ? ` · Target ${dayText(target)} · ${esc(result)}` : '';
-      return `Available · Build ${esc(build)} · Verified <time datetime="${esc(verifiedAt)}">${utc} UTC</time>${timing} · ${link}`;
-    }
+  const release = publicBuild({ delivery, demo });
+  if (release.withdrawn) return 'Public build withdrawn';
+  const link = release.url ? `<a href="${esc(release.url)}" rel="noopener">Try it</a>` : '';
+  if (release.verified) {
+    const { build, verifiedAt } = delivery;
+    const utc = new Date(verifiedAt).toISOString().slice(0, 16).replace('T', ' ');
+    const target = delivery.targetAt || promise?.promiseAt;
+    const result = promiseLine({ promiseAt: target, shippedAt: verifiedAt });
+    const timing = result ? ` · Target ${dayText(target)} · ${esc(result)}` : '';
+    return `Available · Build ${esc(build)} · Verified <time datetime="${esc(verifiedAt)}">${utc} UTC</time>${timing} · ${link}`;
   }
-  const link = tryLink(demo);
   const target = delivery?.targetAt;
   const date = dayText(target) ? ` · Release target ${esc(target)}` : '';
   const preview = link ? ` · Unverified demo · ${link}` : '';
