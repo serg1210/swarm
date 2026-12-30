@@ -48,7 +48,7 @@ import { receiptSamples, tokensBySize, dailyTokens, versionEffort, effortHours }
 import { deliveryState, changedContract } from './delivery.mjs';
 import { promisesKept } from './promise.mjs';
 import { milestoneNotes } from './release.mjs';
-import { lintRepo, overlapWarnings, agentOverlapWarnings, lapsedRuleWarnings } from './lint.mjs';
+import { lintRepo, overlapWarnings, agentOverlapWarnings, lapsedRuleWarnings, unplannedTaskWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory, dayLine } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -1343,6 +1343,7 @@ const commands = {
       }
       if (rows.some((r) => r.state === 'stuck')) log(c.dim('\n  stuck: reviewers rejected several submissions for this task. A maintainer fixes the task, then runs `swarm reopen <project/task>`.'));
       if (rows.some((r) => r.state === 'unpublished')) log(c.dim('\n  unpublished: the task file is merged but has no log issue yet. A maintainer runs `swarm sync`.'));
+      rows.filter((r) => r.state === 'waiting').forEach((r, i) => log(c.dim(`${i ? '' : '\n'}  waiting: ${r.task.ref} is held back until ${r.waitsFor.task} is finished or given up, because both change ${r.waitsFor.path}.`)));
     }
     if (args.json) log(JSON.stringify(all, null, 2));
     else log();
@@ -1883,7 +1884,7 @@ const commands = {
     const root = process.cwd();
     const problems = lintRepo(root);
     for (const p of problems) log(`${p.file}: ${p.problem}`);
-    const warnings = [...lapsedRuleWarnings(root), ...overlapWarnings(root)];
+    const warnings = [...lapsedRuleWarnings(root), ...unplannedTaskWarnings(root), ...overlapWarnings(root)];
     if (args['ask-agent']) {
       const runner = await pickRunner(args, loadConfig());
       warnings.push(...(await agentOverlapWarnings(root, runner, {

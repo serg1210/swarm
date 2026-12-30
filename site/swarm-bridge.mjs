@@ -145,7 +145,7 @@ export function projectList(model) {
   });
 }
 
-export function connectionPage(p, agent, ready, desktop, run) {
+export function connectionPage(p, agent, ready, desktop, run, unsure) {
   const options = Object.entries(providers)
     .map(
       ([k, n]) =>
@@ -162,7 +162,7 @@ export function connectionPage(p, agent, ready, desktop, run) {
   const preview = p?.eligible ? { ref: p.ref, title: p.task } : p?.previewTask;
   // An earlier start may still be running, so another attempt needs its own approval.
   const earlier = run && !run.finished;
-  const ask = !p?.eligible || !!earlier;
+  const ask = !p?.eligible || !!earlier || !!unsure;
   const open = desktop && p?.eligible ? p.open(agent, ask) : null;
   const handoff = preview
     ? '<h2>' +

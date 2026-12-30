@@ -155,6 +155,15 @@ Volunteers' agents never talk to each other, so the host enforces how they work 
   on this repository had none of this and showed why: with eleven workers on four processors,
   submissions came out at the pace of the verification queue, about one a minute, and all of them
   were still waiting for review when the wave ended.
+- **One writer per file, where a project asks for it.** With `"limits": { "exclusivePaths":
+  ["src/**"] }` in its manifest, a project holds an open task back as `waiting` while another
+  unfinished task of the same repository is claimed or in review and both name the same file in
+  `paths`, if that file matches one of the globs (`openTasks()` in `src/worker.mjs`). Two such
+  submissions would conflict, and a signed one cannot be rebased, so the second would be lost. Only
+  files named one by one count: a glob or a directory in a task's `paths` holds nothing back. The
+  task opens again when the other one is finished or its claim ends, and `swarm tasks` names the
+  task and the file it waits for. Two workers that claim in the same moment can still overlap.
+  Without the setting nothing waits.
 - **A short rulebook that runs out.** A manifest's `rules` are shown to every worker and reviewer
   agent (`activeRules()` in `src/project.mjs`). There are ten at most, each with an owner and a
   date at most 180 days away, after which it is no longer shown. Manifests are closed to

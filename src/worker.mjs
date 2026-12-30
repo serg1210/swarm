@@ -3,7 +3,7 @@ import { parked, noteFailure, PARK_REASON } from './retry-budget.mjs';
 // in the sandbox, sign a receipt, submit.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, SWARM_ROOT, SWARM_LANE, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree } from './util.mjs';
+import { SWARM_HOME, SWARM_ROOT, SWARM_LANE, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree, matchesAny } from './util.mjs';
 import { completedTasks, protectedGlobs, verifySteps, receiptPath, projectContext, activeRules, waitsOn } from './project.mjs';
 import { payload, next } from './dispatch.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
@@ -169,13 +169,33 @@ export function claimRoom(project, claims, mirrorDir) {
   return Math.max(0, cap - held);
 }
 
+/** The files a task names one by one. A glob or a directory is not one file, so it is left out. */
+const literalPaths = (task) => (Array.isArray(task.paths) ? task.paths : []).filter((p) => !/[*?{]|\/$/.test(p));
+const exclusivePaths = (project) => (Array.isArray(project.limits?.exclusivePaths) ? project.limits.exclusivePaths : []);
+
 /**
  * Tasks that are ready, not finished, and not already claimed by enough workers.
  * A task whose submissions were rejected in review `review.maxRejections` times is "stuck": more
  * attempts would likely spend quota the same way, so it waits for a maintainer (`swarm reopen`).
+ * "limits": { "exclusivePaths": ["src/**"] } gives each matching file one writer at a time: an open task
+ * is "waiting" while another unfinished task that names the same file is claimed or in review.
  */
 export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unpublished = new Set(), rejected = new Map() } = {}) {
   const open = [];
+  // Work in flight in the whole repository, whichever rows were asked for.
+  const inFlight = !projects.some((p) => exclusivePaths(p).length) ? [] : projects.flatMap((p) => {
+    const busy = p.tasks.filter((t) => claims.get(t.ref)?.length);
+    const done = busy.length ? completedTasks(mirrorDir, p.id) : null;
+    return busy.filter((t) => !done.has(t.id));
+  });
+  const waitsFor = (project, task) => {
+    const files = literalPaths(task).filter((f) => matchesAny(f, exclusivePaths(project)));
+    for (const other of inFlight) {
+      const file = other.ref !== task.ref && files.find((f) => literalPaths(other).includes(f));
+      if (file) return { task: other.ref, path: file };
+    }
+    return null;
+  };
   for (const project of projects) {
     if (projectId && project.id !== projectId) continue;
     const done = completedTasks(mirrorDir, project.id);
@@ -187,7 +207,8 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
       // first to be verified and merged, then starts from that result.
       const waiting = waitsOn(task, done);
       const state = done.has(task.id) ? 'done' : task.status !== 'ready' ? task.status : waiting ? 'blocked' : unpublished.has(task.ref) ? 'unpublished' : stuck ? 'stuck' : live.length >= project.replication ? 'claimed' : parked(project, task, mirrorDir) ? 'parked' : 'open';
-      open.push({ project, task, state, claims: live });
+      const held = state === 'open' ? waitsFor(project, task) : null;
+      open.push({ project, task, state: held ? 'waiting' : state, claims: live, ...(held && { waitsFor: held }) });
     }
   }
   return open;

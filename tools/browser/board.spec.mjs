@@ -464,6 +464,33 @@ test('one paired gallery start waits for confirmation and never duplicates the r
   expect(board.launches).toEqual([{ repo, ref:'core/first', runner:'codex' }]);
 });
 
+test('a refused gallery start offers the connect command and keeps the connection for a retry', async ({ page, board }) => {
+  await board.open('?runner=codex#device=53001.' + 'b'.repeat(64));
+  await page.goto(origin + '/swarm/');
+  const app = page.locator('#projects-app');
+  const command = app.getByText('npx github:serg1210/swarm connect --runner codex', {exact:true});
+  // A closed terminal and a blocked local network look the same to the page.
+  const refuse = route => route.abort('connectionrefused');
+  await page.route(origin + '/start', refuse);
+  await app.locator('[data-act=join]').first().click();
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(command).toBeVisible();
+    await expect(app).toContainText('allow local network access for this page');
+    await expect(app).not.toContainText('Computer connected');
+    await expect(app.locator('[data-copy^="Preview one Swarm task"]')).toHaveAttribute('data-copy', startNote('core/first', repo, 'codex', true));
+  }
+  expect(board.launches).toEqual([]);
+  await page.unroute(origin + '/start', refuse);
+  await app.getByText('View project',{exact:true}).click();
+  await app.locator('[data-act=join]').first().click();
+  await expect(app).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref:'core/first', runner:'codex' }]);
+  await app.getByText('Connection settings',{exact:true}).click();
+  await expect(app).toContainText('Computer connected');
+  await expect(command).toHaveCount(0);
+});
+
 test('demo joins and pauses independently and can open a new project in the queue', async ({ page, board }) => {
   await board.open();
   await page.goto(origin + '/swarm/demo.html');
