@@ -304,13 +304,20 @@ function writing(session, board, project, task) {
 
 // A one-shot shell command has no background timer. Only pulse an explicit,
 // still-active session. Never choose a new task or extend a claim here.
+// The answer reminds the agent of its task and how many whole minutes its claim still lasts.
 export async function pulseSession(id, { identity }) {
   const session = activeById(id);
   if (!(Date.parse(session.expiresAt) > Date.now())) throw new Error('This session has expired.');
-  if (!session.claim?.issue) return { github: false };
+  const left = (github) => ({
+    github,
+    task: session.taskRef,
+    expiresAt: session.expiresAt,
+    minutesLeft: Math.max(0, Math.floor((Date.parse(session.expiresAt) - Date.now()) / 60_000)),
+  });
+  if (!session.claim?.issue) return left(false);
   const { board, project, task } = await reopen(session, identity);
   writing(session, board, project, task);
-  return { github: true };
+  return left(true);
 }
 
 /** Resolve a repository-relative path, refusing anything that leaves the clone or enters .git. */
