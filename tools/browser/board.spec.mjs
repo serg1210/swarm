@@ -416,6 +416,7 @@ test('an unconfirmed start asks before a second attempt', async ({ page, board, 
   await page.clock.install();
   await page.goto(origin + '/swarm/');
   const app = page.locator('#projects-app');
+  await readOffer(page);
   await app.getByRole('button', { name: /^Start with Claude/ }).first().click();
   await expect(app).toContainText('Waiting for GitHub');
   const copy = app.locator('[data-copy^="Preview one Swarm task"]');
@@ -451,12 +452,35 @@ test('the project gallery hands off to the chosen AI without starting work', asy
   expect(board.launches).toEqual([]);
 });
 
+// A start button that has just appeared, changed or moved ignores clicks for a second.
+async function readOffer(page) {
+  await expect(page.locator('#projects-app .start button').first()).toBeVisible();
+  await page.waitForTimeout(1200);
+}
+
+// Deliver new data to a page with a paused clock. No page time passes between the redraw and the next click.
+async function refresh(page, data) {
+  data.generatedAt = new Date(await page.evaluate(() => Date.now())).toISOString();
+  const read = page.waitForResponse(r => r.url().endsWith('/data.json'));
+  await page.clock.fastForward(21000);
+  await read;
+  await page.evaluate(() => fetch('data.json').then(r => r.json()));
+}
+
+// The middle of an element in page coordinates, and a real mouse click there without scrolling to it.
+const middle = async (page, target) => {
+  const box = await target.boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 + await page.evaluate(() => scrollY) };
+};
+const clickAt = async (page, at) => page.mouse.click(at.x, at.y - await page.evaluate(() => scrollY));
+
 test('one paired gallery start waits for confirmation and never duplicates the run', async ({ page, board }) => {
   await board.open('?runner=codex#device=53001.' + 'b'.repeat(64));
   await page.goto(origin + '/swarm/');
   const app = page.locator('#projects-app');
   await expect(app).toContainText('may publish');
   const action = app.getByRole('button', {name:'Start with Codex'}).first();
+  await readOffer(page);
   await action.evaluate(el=>{ el.click(); el.click(); });
   await expect(app).toContainText('Waiting for GitHub');
   await page.reload();
@@ -472,6 +496,7 @@ test('a refused gallery start offers the connect command and keeps the connectio
   // A closed terminal and a blocked local network look the same to the page.
   const refuse = route => route.abort('connectionrefused');
   await page.route(origin + '/start', refuse);
+  await readOffer(page);
   await app.locator('[data-act=join]').first().click();
   for (const reload of [false, true]) {
     if (reload) await page.reload();
@@ -483,12 +508,223 @@ test('a refused gallery start offers the connect command and keeps the connectio
   expect(board.launches).toEqual([]);
   await page.unroute(origin + '/start', refuse);
   await app.getByText('View project',{exact:true}).click();
+  await readOffer(page);
   await app.locator('[data-act=join]').first().click();
   await expect(app).toContainText('Waiting for GitHub');
   expect(board.launches).toEqual([{ repo, ref:'core/first', runner:'codex' }]);
   await app.getByText('Connection settings',{exact:true}).click();
   await expect(app).toContainText('Computer connected');
   await expect(command).toHaveCount(0);
+});
+
+test('a connected start names the task and OpenCode billing beside its button before the click', async ({ page, board }) => {
+  await board.open('?runner=opencode#device=53001.' + 'b'.repeat(64));
+  const id = encodeURIComponent(repo + '#core');
+  for (const path of ['', '?layout=queue', '?view=project&id=' + id]) {
+    await page.goto(origin + '/swarm/' + path);
+    const offer = page.locator('#projects-app .start');
+    await expect(offer).toHaveCount(1);
+    const action = offer.getByRole('button', { name: 'Start with OpenCode: Initial task', exact: true });
+    await expect(action).toHaveAccessibleDescription(/OpenCode bills your provider.*public pull request/);
+    await action.scrollIntoViewIfNeeded();
+    for (const text of ['Initial task', /OpenCode bills your provider for one attempt.*per-attempt budget.*a fork, a task claim and progress updates.*public pull request/]) {
+      await expect(offer.getByText(text)).toBeInViewport({ ratio: 1 });
+    }
+    await expect(action).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  expect(board.launches).toEqual([]);
+  await readOffer(page);
+  await page.locator('#projects-app .start button').click();
+  await expect(page.locator('#projects-app')).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref: 'core/first', runner: 'opencode' }]);
+});
+
+async function pausedGallery(page, board, data) {
+  await board.open('?runner=codex#device=53001.' + 'b'.repeat(64), false, data);
+  await page.clock.install();
+  return async () => {
+    await page.goto(origin + '/swarm/');
+    await expect(page.locator('#projects-app article')).toHaveCount(2);
+    await page.clock.pauseAt(Date.now() + 5000);
+  };
+}
+
+for (const change of ['taken', 'renamed']) for (const typing of [true, false]) {
+  test('a task ' + change + ' before the click starts nothing until the new one is clicked, ' + (typing ? 'while searching' : 'after a refresh'), async ({ page, board }) => {
+    const data = snapshot();
+    const show = await pausedGallery(page, board, data);
+    await show();
+    const app = page.locator('#projects-app');
+    const offer = app.locator('.start');
+    await expect(offer).toContainText('Initial task');
+    // The page does not redraw while the visitor types, so the old task stays on screen.
+    if (typing) await app.locator('#find').focus();
+    const task = data.projects[0].tasks[0];
+    if (change === 'taken') task.state = 'done';
+    else task.title = 'Renamed task';
+    const [title, ref] = change === 'taken' ? ['Observability', second] : ['Renamed task', 'core/first'];
+    await refresh(page, data);
+    await expect(offer.locator('b')).toHaveText(typing ? 'Initial task' : title);
+    await offer.locator('button').scrollIntoViewIfNeeded();
+    // The second click of a double click must not start the task that replaced the first one.
+    const at = await middle(page, offer.locator('button'));
+    await clickAt(page, at);
+    await clickAt(page, at);
+    await expect(offer.locator('b')).toHaveText(title);
+    await expect(app.locator('#notice')).toHaveText('The page just changed. Nothing started. Check the task, then click again.');
+    expect(board.launches).toEqual([]);
+    await page.clock.runFor(1500);
+    await clickAt(page, await middle(page, offer.locator('button')));
+    await expect(app).toContainText('Waiting for GitHub');
+    expect(board.launches).toEqual([{ repo, ref, runner: 'codex' }]);
+  });
+}
+
+test('a start button that replaces View project ignores a click aimed at the old button', async ({ page, board, isMobile }) => {
+  const data = snapshot();
+  const show = await pausedGallery(page, board, data);
+  await show();
+  const card = page.locator('#projects-app article').nth(1);
+  const old = card.getByText('View project', { exact: true });
+  await old.scrollIntoViewIfNeeded();
+  const aimed = await middle(page, old);
+  data.projects[1].tasks.push({ ref: 'gtm/post', title: 'Write a post', state: 'open', size: 'S' });
+  await refresh(page, data);
+  const button = card.getByRole('button', { name: 'Start with Codex: Write a post', exact: true });
+  await expect(button).toBeVisible();
+  // On a phone the card grows downwards, so the button does not land on the old one.
+  if (isMobile) await button.scrollIntoViewIfNeeded();
+  const at = await middle(page, button);
+  if (!isMobile) expect(Math.abs(at.y - aimed.y)).toBeLessThan(5);
+  await clickAt(page, isMobile ? at : aimed);
+  await expect(page.locator('#projects-app #notice')).toContainText('Nothing started');
+  expect(board.launches).toEqual([]);
+  await page.clock.runFor(1500);
+  await clickAt(page, await middle(page, button));
+  await expect(page.locator('#projects-app')).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref: 'gtm/post', runner: 'codex' }]);
+});
+
+test('a start button that moves under a tap for another project starts nothing', async ({ page, board, isMobile }) => {
+  const data = snapshot();
+  const show = await pausedGallery(page, board, data);
+  // Without a recent read, the page opens with availability unknown.
+  await page.evaluate(() => localStorage.clear());
+  await page.route('https://api.github.com/**', r => r.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' }, json: {} }));
+  for (const feed of Object.values(data.activity)) feed.at -= 3600000;
+  await show();
+  const cards = page.locator('#projects-app article');
+  await expect(cards.first()).toContainText('View project');
+  await expect(page.locator('#projects-app .start')).toHaveCount(0);
+  const tile = await cards.nth(1).locator('.tile').boundingBox();
+  const top = tile.y + await page.evaluate(() => scrollY);
+  for (const feed of Object.values(data.activity)) feed.at = await page.evaluate(() => Date.now());
+  await page.evaluate(y => scrollTo(0, y - 300), top);
+  await refresh(page, data);
+  const button = cards.first().getByRole('button', { name: 'Start with Codex: Initial task', exact: true });
+  await expect(button).toBeVisible();
+  const at = await middle(page, button);
+  if (isMobile) expect(at.y > top && at.y < top + tile.height).toBe(true);
+  else await button.scrollIntoViewIfNeeded();
+  await clickAt(page, at);
+  await expect(page.locator('#projects-app #notice')).toContainText('Nothing started');
+  expect(board.launches).toEqual([]);
+  await page.clock.runFor(1500);
+  await clickAt(page, await middle(page, button));
+  await expect(page.locator('#projects-app')).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref: 'core/first', runner: 'codex' }]);
+});
+
+test('a start button that a shorter page pulls under the pointer starts nothing', async ({ page, board, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1000, height: 420 });
+  const data = snapshot(), at = new Date().toISOString();
+  data.activity.comments.rows = [{ id: 7, created_at: at, updated_at: at, user: { login: 'tester' },
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/52',
+    body: '<!-- swarm:claim ' + Buffer.from(JSON.stringify({ task: second, signer: { id: 'worker-key' } })).toString('base64') + ' -->' }];
+  const show = await pausedGallery(page, board, data);
+  data.projects[1].tasks.push({ ref: 'gtm/post', title: 'Write a post', state: 'open', size: 'S' });
+  await show();
+  await expect(page.locator('#projects-app .now')).toHaveCount(1);
+  await page.evaluate(() => scrollTo(0, 1e6));
+  await page.clock.runFor(3000);
+  const button = page.locator('#projects-app .start button').last();
+  const before = await button.boundingBox();
+  data.activity.comments = { at: await page.evaluate(() => Date.now()) + 20000, rows: [] };
+  await refresh(page, data);
+  await expect(page.locator('#projects-app .now')).toHaveCount(0);
+  const after = await button.boundingBox();
+  expect(after.y - before.y).toBeGreaterThan(20);
+  await page.mouse.click(after.x + after.width / 2, after.y + after.height / 2);
+  await expect(page.locator('#projects-app #notice')).toContainText('Nothing started');
+  expect(board.launches).toEqual([]);
+});
+
+test('a task that changed in a hidden tab needs reading before the click', async ({ page, board }) => {
+  const data = snapshot();
+  const show = await pausedGallery(page, board, data);
+  await show();
+  await page.clock.runFor(1500);
+  const hide = hidden => page.evaluate(hidden => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await hide(true);
+  // Another tab shares the claim. This one redraws, but nobody sees it.
+  await page.evaluate(([row]) => {
+    const key = 'serg1210/swarm/activity/v3', saved = JSON.parse(localStorage.getItem(key)) || {}, at = Date.now() - 1;
+    saved.samples = { comments: { at, rows: [row], source: 'github' }, pulls: { at, rows: [], source: 'github' } };
+    localStorage.setItem(key, JSON.stringify(saved));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  }, [{ id: 8, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), user: { login: 'tester' },
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/52',
+    body: '<!-- swarm:claim ' + Buffer.from(JSON.stringify({ task: 'core/first', signer: { id: 'worker-key' } })).toString('base64') + ' -->' }]);
+  await expect(page.locator('#projects-app .start b')).toHaveText('Observability');
+  await page.clock.runFor(5000);
+  await hide(false);
+  const button = page.locator('#projects-app .start button');
+  await button.scrollIntoViewIfNeeded();
+  await clickAt(page, await middle(page, button));
+  await expect(page.locator('#projects-app #notice')).toContainText('Nothing started');
+  expect(board.launches).toEqual([]);
+});
+
+test('a start button that a late font moves starts nothing', async ({ page, board, isMobile }) => {
+  test.skip(isMobile, 'The page grows with the text there, which the first check covers.');
+  let release;
+  const font = new Promise(done => { release = done; });
+  const data = snapshot();
+  data.projects[0].tasks[0].title = 'Long title '.repeat(40);
+  await board.open('?runner=codex#device=53001.' + 'b'.repeat(64), false, data);
+  await page.route('**/inter.woff2', async route => { await font; await route.fallback(); });
+  // A long title in a wide fallback takes more lines on every system, so the real font moves the button.
+  const css = await readFile(new URL('../../site/projects/ui.css', import.meta.url), 'utf8');
+  expect(css).toContain('system-ui,');
+  await page.route('**/projects/ui.css', route => route.fulfill({ body: css.replace('system-ui,', 'monospace,'), contentType: 'text/css' }));
+  await page.setViewportSize({ width: 1170, height: 1500 });
+  await page.goto(origin + '/swarm/?view=project&id=' + encodeURIComponent(repo + '#core'));
+  await readOffer(page);
+  const button = page.locator('#projects-app .start button'), before = await button.boundingBox();
+  release();
+  await expect.poll(async () => (await button.boundingBox()).y).not.toBe(before.y);
+  await clickAt(page, await middle(page, button));
+  await expect(page.locator('#projects-app #notice')).toContainText('Nothing started');
+  expect(board.launches).toEqual([]);
+});
+
+test('a start button that stayed put still starts when another project changes', async ({ page, board }) => {
+  const data = snapshot();
+  const show = await pausedGallery(page, board, data);
+  await show();
+  await page.clock.runFor(1500);
+  data.projects[1].tasks.push({ ref: 'gtm/post', title: 'Write a post', state: 'open', size: 'S' });
+  await refresh(page, data);
+  await expect(page.locator('#projects-app .start')).toHaveCount(2);
+  const button = page.locator('#projects-app .start button').first();
+  await button.scrollIntoViewIfNeeded();
+  await clickAt(page, await middle(page, button));
+  await expect(page.locator('#projects-app')).toContainText('Waiting for GitHub');
+  expect(board.launches).toEqual([{ repo, ref: 'core/first', runner: 'codex' }]);
 });
 
 test('demo joins and pauses independently and can open a new project in the queue', async ({ page, board }) => {
@@ -583,6 +819,7 @@ test('gallery tracks a real claim after launch and survives returning from the b
   await board.open('?runner=codex#device=53001.' + 'b'.repeat(64),false,data);
   await page.goto(origin+'/swarm/');
   const app=page.locator('#projects-app');
+  await readOffer(page);
   await app.getByText('Start with Codex').click();
   await expect(app).toContainText('Waiting for GitHub');
   const at=new Date().toISOString();

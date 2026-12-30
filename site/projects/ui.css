@@ -490,6 +490,9 @@
     text-align: left;
     min-width: 0;
   }
+  .row:has(> .start) > .cols {
+    margin-right: 148px;
+  }
   .labels {
     margin-right: 148px;
     margin-bottom: 14px;
@@ -503,6 +506,25 @@
     width: 134px;
     font-size: 15px;
     padding: 8px;
+  }
+  .start {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-wrap: anywhere;
+  }
+  .start p {
+    font-size: 14px;
+    margin-bottom: 6px;
+  }
+  .row > .start,
+  .tools > .start {
+    flex: 0 0 100%;
+    align-items: flex-start;
+  }
+  .row:has(> .start) {
+    flex-wrap: wrap;
+    padding-bottom: 20px;
   }
   .rowname .cover {
     width: 68px;
@@ -690,6 +712,12 @@
     }
     .row {
       display: block;
+    }
+    .row:has(> .start) > .cols {
+      margin-right: 0;
+    }
+    .row > .start {
+      margin-top: 8px;
     }
     .rowname,
     .rowgoal,
@@ -1155,7 +1183,8 @@
   .change {
     width: 100%;
   }
-  .row.selected > .surface {
+  .row.selected > .surface,
+  .row.selected .start .surface {
     background: #303a42;
   }
   .steps .done {

@@ -1,5 +1,5 @@
 import { dayText } from './promise.mjs';
-import { publicBuild } from './project-list.mjs';
+import { publicBuild, startTerms } from './project-list.mjs';
 import { validRepo, validRef } from './target-command.mjs';
 import { selectedTask } from './cards.mjs';
 import { openLink, startNote } from './help.mjs';
@@ -125,6 +125,7 @@ export function projectList(model) {
       known: p.availabilityKnown,
       repositoryUrl: 'https://github.com/' + p.repo,
       previewTask,
+      terms: startTerms,
       illustration: info?.illustration,
       category: info?.category || 'Community',
       v: target?.id || '',
