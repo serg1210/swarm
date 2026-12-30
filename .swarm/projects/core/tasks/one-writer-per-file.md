@@ -3,6 +3,8 @@ title: Hold back a task while another one is changing the same file
 outcome: A project can stop two agents from doing work that will conflict, so no finished attempt is thrown away
 feature: Effective loop
 size: M
+status: blocked
+deliveredBy: maintainer
 paths: ["src/worker.mjs","src/cli.mjs","docs/ARCHITECTURE.md","test/one-writer-per-file.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/one-writer-per-file.test.mjs"]
 ---
