@@ -386,6 +386,9 @@ function taskHeading(p, task) {
 
 const signIn = { claude: 'claude auth login', codex: 'codex login', opencode: 'opencode auth login' };
 
+/** What one start costs and may publish. Shown beside every button that starts a run. */
+export const startTerms = runner => `${runner === 'opencode' ? 'OpenCode bills your provider for one attempt to make this change, stopped at your per-attempt budget (default $3.00).' : 'Your AI quota covers one attempt to make this change and run the project checks.'} Starting may publish a fork, a task claim and progress updates under your GitHub account. If checks pass, your AI can open a public pull request for review.`;
+
 function join(p, picked, runner, paired, result) {
   const destination = p.repo ?? repo;
   if (result && picked && !((result.state === 'stopped' || result.retryable) && selectedTask(p, picked))) {
@@ -412,7 +415,7 @@ function join(p, picked, runner, paired, result) {
   const link = address.href;
   return `${taskHeading(p, next)}
     <label>Use <select id="runner">${Object.entries(runnerLabels).map(([k, label]) => `<option value="${k}"${runner === k ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
-    <p class="small">${runner === 'opencode' ? 'OpenCode bills your provider for one attempt to make this change, stopped at your per-attempt budget (default $3.00).' : 'Your AI quota covers one attempt to make this change and run the project checks.'} Starting may publish a fork, a task claim and progress updates under your GitHub account. If checks pass, your AI can open a public pull request for review.</p>
+    <p class="small">${startTerms(runner)}</p>
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
     ${paired && p.availabilityKnown === false ? '<p class="small">Your computer checks availability before starting.</p>' : ''}
     <details${paired ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>

@@ -101,6 +101,7 @@ export function mountProjects(root, api) {
     current,
     more = false,
     choices = {};
+  let offers = {}; // cleared on navigation, which also scrolls
   const save = () => {
     try {
       const persisted = demo ? state : { agent: state.agent, runs: state.runs, followed: state.followed };
@@ -123,6 +124,7 @@ export function mountProjects(root, api) {
     query = new URLSearchParams(local ? new URL(url).hash.slice(1) : new URL(url).search);
     more = false;
     choices = {};
+    offers = {};
     render();
     window.scrollTo(0, 0);
   };
@@ -144,13 +146,31 @@ export function mountProjects(root, api) {
       if (t) t.textContent = '';
     }, 4500);
   };
+  // One click spends quota and publishes, so the exact task and its terms sit beside the button.
+  const startButton = (p, label, cl) =>
+    `<div class="start"><b>${e(p.task)}</b><p id="${e('terms-' + p.id)}">${e(p.terms(state.agent))}</p><button class="${cl}" data-act="join" data-id="${e(p.id)}" data-ref="${e(p.ref)}" aria-label="${e(label + ': ' + p.task)}" aria-describedby="${e('terms-' + p.id)}">${label}</button></div>`;
+  // Note when each start button appeared, changed or moved, so a click aimed at the old page starts nothing.
+  const watchOffers = (scrolled) => {
+    if (document.hidden) return; // nobody is reading it yet
+    const page = root.getBoundingClientRect(),
+      last = offers;
+    offers = {};
+    for (const el of root.querySelectorAll('.start')) {
+      const b = el.querySelector('button'),
+        at = b.getBoundingClientRect(),
+        place = [Math.round(at.x - page.x), Math.round(at.y - page.y)],
+        drawn = JSON.stringify([b.dataset.ref, el.textContent, place]),
+        same = scrolled !== true && last[b.dataset.id]?.drawn === drawn;
+      offers[b.dataset.id] = same ? last[b.dataset.id] : { drawn, since: Date.now() };
+    }
+  };
   const join = (p, featured = false) => {
     let r = state.runs[p.id],
       cl = featured ? 'primary' : 'surface';
     if (r && demo && finished(r)) return nav('release', 'View credit', { id: p.id }, cl);
     if (r && !demo && (r.finished || r.retryable) && p.eligible) {
       if (state.connected && !r.retryable)
-        return button('Start next task with ' + providers[state.agent], 'join', cl, p.id);
+        return startButton(p, 'Start next task with ' + providers[state.agent], cl);
       return nav('setup', r.retryable ? 'Check contribution' : 'Choose next task', { id: p.id, ref: p.ref }, cl);
     }
     if (r) return nav('mine', r.active ? 'View progress' : 'View contribution', { id: p.id }, cl);
@@ -160,11 +180,9 @@ export function mountProjects(root, api) {
     const open = !demo && !state.connected && api.desktop && p.open(state.agent);
     if (open)
       return `<a class="${cl}" data-open data-id="${e(p.id)}" href="${e(open)}">${providerIcon(state.agent)}Contribute with ${providers[state.agent]}</a>`;
+    if (!demo && state.connected) return startButton(p, 'Start with ' + providers[state.agent], cl);
     let action = 'Contribute';
-    if (state.connected) {
-      const cost = creditCost(state) === 1 ? '1 credit once' : '5 credits until release';
-      action = demo ? 'Contribute ' + cost : 'Start with ' + providers[state.agent];
-    }
+    if (state.connected) action += creditCost(state) === 1 ? ' 1 credit once' : ' 5 credits until release';
     return button(action, 'join', cl, p.id);
   };
   const projectLink = (p, label, cl = 'plain', tab = '') =>
@@ -479,12 +497,10 @@ export function mountProjects(root, api) {
       const origin = Object.fromEntries(new URLSearchParams(get('back')));
       back = nav(origin.view || 'explore', icon('arrow-left') + 'Back', origin, 'plain back');
     }
+    const top = root.getBoundingClientRect().y;
     root.innerHTML =
       header() +
       '<main class="wrap">' +
-      (!demo && state.connected && ['explore', 'project', 'mine'].includes(view)
-        ? '<p class="invited">Your computer runs one task at a time. Starting uses AI credits and may publish a change under your GitHub name.</p>'
-        : '') +
       back +
       page +
       '</main><footer class="wrap">' +
@@ -494,10 +510,25 @@ export function mountProjects(root, api) {
       '</footer><div id="notice" role="status">' +
       e(toast) +
       '</div>';
+    // A shorter page can pull the scroll position up.
+    if (!demo) watchOffers(root.getBoundingClientRect().y !== top);
   }
-  function start(p) {
+  function start(p, b) {
     if (state.runs[p.id] && (demo || !state.runs[p.id].finished)) return to('mine', { id: p.id });
-    if (!demo) return api.start(p, state.agent);
+    if (!demo) {
+      const next = network.find((a) => a.id === p.id);
+      // Start only the task named beside this button, and only after the visitor had time to read it.
+      if (state.connected && (next?.ref !== b.dataset.ref || next?.task !== p.task || !(Date.now() - offers[p.id]?.since >= 1000))) {
+        render();
+        root.querySelector(`[data-act=join][data-id="${CSS.escape(p.id)}"]`)?.focus({ preventScroll: true });
+        return flash(
+          next?.ref
+            ? 'The page just changed. Nothing started. Check the task, then click again.'
+            : 'Task availability changed. Nothing started.'
+        );
+      }
+      return api.start(p, state.agent);
+    }
     if (!state.connected) return to('setup', { id: p.id });
     if (creditUse(state) + creditCost(state) > 100 - Number(state.limit)) {
       to('setup', { id: p.id });
@@ -560,7 +591,7 @@ export function mountProjects(root, api) {
         more = false;
         return update({ [k]: d[k] });
       }
-    if (d.act === 'join' && p) return start(p);
+    if (d.act === 'join' && p) return start(p, b);
     if (d.act === 'retry' && !demo) {
       b.textContent = 'Retrying…';
       b.disabled = true;
@@ -694,6 +725,7 @@ export function mountProjects(root, api) {
     query = params();
     more = false;
     choices = {};
+    offers = {};
     toast = '';
     render();
   });
@@ -712,6 +744,12 @@ export function mountProjects(root, api) {
           .forEach((el) => el.classList.toggle('done', +el.dataset.step <= stage(r)));
     }, 1000);
   render();
+  // These move or reveal buttons without a new draw.
+  if (!demo) {
+    new ResizeObserver(() => watchOffers()).observe(root);
+    document.fonts.addEventListener('loadingdone', watchOffers);
+    document.addEventListener('visibilitychange', watchOffers);
+  }
   return {
     update(data) {
       network = data;
