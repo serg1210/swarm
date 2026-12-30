@@ -2,6 +2,8 @@
 title: Tell the host session what today's agent runs did and when the last one was
 outcome: swarm_status carries what today's runs produced and the time of the last run on record
 feature: Observability
+status: blocked
+deliveredBy: maintainer
 size: S
 after: "day-line"
 paths: ["src/mcp.mjs", "test/**"]
