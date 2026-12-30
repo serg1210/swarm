@@ -1343,6 +1343,7 @@ const commands = {
       }
       if (rows.some((r) => r.state === 'stuck')) log(c.dim('\n  stuck: reviewers rejected several submissions for this task. A maintainer fixes the task, then runs `swarm reopen <project/task>`.'));
       if (rows.some((r) => r.state === 'unpublished')) log(c.dim('\n  unpublished: the task file is merged but has no log issue yet. A maintainer runs `swarm sync`.'));
+      rows.filter((r) => r.state === 'waiting').forEach((r, i) => log(c.dim(`${i ? '' : '\n'}  waiting: ${r.task.ref} is held back until ${r.waitsFor.task} is finished or given up, because both change ${r.waitsFor.path}.`)));
     }
     if (args.json) log(JSON.stringify(all, null, 2));
     else log();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +11,8 @@ const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'one-writer-')
 process.env.SWARM_HOME = path.join(tmp, 'home'); // read when util.mjs loads
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const { openTasks } = await import('../../../../src/worker.mjs');
+const { signDoc, fingerprint } = await import('../../../../src/identity.mjs');
+const { receiptPath } = await import('../../../../src/project.mjs');
 
 const task = (ref, paths, extra = {}) => ({ id: ref.split('/')[1], ref, title: ref, size: 'S', status: 'ready', paths, after: [], ...extra });
 const project = (id, tasks, limits = { exclusivePaths: ['src/**'] }) => ({ id, limits, review: { quorum: 1 }, replication: 1, tasks });
@@ -75,7 +78,11 @@ test('other states win, and a claim left on a finished task holds nothing', () =
 
   const receipts = path.join(mirror, '.swarm/receipts/p/a');
   fs.mkdirSync(receipts, { recursive: true });
-  fs.writeFileSync(path.join(receipts, 'w.json'), '{}');
+  // Only a signed receipt at its own path finishes a task.
+  const keys = generateKeyPairSync('ed25519');
+  const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const signer = { id: fingerprint(publicKey), handle: 't', publicKey, privateKey: keys.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') };
+  fs.writeFileSync(path.join(mirror, receiptPath('p', 'a', signer.id)), JSON.stringify(signDoc({ kind: 'receipt', v: 1, project: 'p', task: 'a' }, signer)));
   try {
     assert.deepEqual(states([p], [['p/a', [claimed]]], opts), { 'p/a': 'done', 'p/draft': 'draft', 'p/later': 'open', 'p/hidden': 'unpublished', 'p/both': 'open', 'p/next': 'open' });
   } finally {
