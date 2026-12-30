@@ -32,7 +32,8 @@ const workKey = (e) => JSON.stringify([e.repo, e.task]);
 
 /**
  * Totals by status and by runner. Costs are rounded to cents. Held work that was submitted later
- * is in the history twice with the same usage, so only the submitted entry counts its cost.
+ * is in the history twice with the same usage, so only the submitted entry counts its cost. A run
+ * whose agent never started (`setup`) is `blocked`, not failed; the count is there only above 0.
  */
 export function summarizeHistory(entries) {
   const lastSubmitted = new Map();
@@ -47,6 +48,9 @@ export function summarizeHistory(entries) {
     if (e.status === 'submitted') {
       total.submitted++;
       r.submitted++;
+    } else if (e.status === 'failed' && e.setup === true) {
+      total.blocked = (total.blocked || 0) + 1;
+      r.blocked = (r.blocked || 0) + 1;
     } else if (e.status === 'failed') {
       total.failed++;
       r.failed++;
@@ -56,7 +60,7 @@ export function summarizeHistory(entries) {
     if (usage?.costEstimated) r.costEstimated = true;
   }
   for (const r of Object.values(byRunner)) r.costUsd = cents(r.costUsd);
-  return { submitted: total.submitted, failed: total.failed, costUsd: cents(total.costUsd), byRunner };
+  return { ...total, costUsd: cents(total.costUsd), byRunner };
 }
 
 /**

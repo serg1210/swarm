@@ -2,6 +2,8 @@
 title: Count runs that could not start apart from tasks that failed
 outcome: swarm history shows blocked runs as blocked, so a signed-out week does not read as seven failed tasks
 feature: Observability
+status: blocked
+deliveredBy: maintainer
 size: S
 after: "history-held-cost"
 paths: ["src/history.mjs", "src/cli.mjs", "test/**"]
