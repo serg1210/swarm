@@ -262,7 +262,13 @@ async function context(args, { needsIdentity = true, repoSpec } = {}) {
   if (repo.kind === 'github' && !(await which('gh'))) throw new Error('GitHub repositories need the `gh` CLI (https://cli.github.com), logged in.');
   step(`Syncing ${repo.github || repo.url}`);
   const mirror = await syncMirror(repo);
-  if (!mirror.projects.length) throw new Error('This repository has no Swarm projects (.swarm/projects/*/project.json).');
+  if (!mirror.projects.length) {
+    // `swarm adopt` reads GitHub only; any other repository is read from its committed files.
+    const next = repo.kind === 'github'
+      ? `If you maintain it, \`swarm adopt ${repo.github}\` sets one up. \`swarm projects\` lists the projects that take tasks.`
+      : 'Swarm reads the project from committed files, so commit a new project file first.';
+    throw new Error(`This repository has no Swarm projects (.swarm/projects/*/project.json). ${next}`);
+  }
   const board = repo.kind === 'github' ? new GitHubBoard({ repo: repo.github, mirror, identity }) : new GitBoard({ mirror, identity });
   return { config, identity, repo, mirror, board };
 }
