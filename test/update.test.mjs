@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { compareVersions, stageRelease, newestRelease, pickEntry, skillUpdate, SNAPSHOT_DIR } from '../src/update.mjs';
+import { handle } from '../src/mcp.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), `swarm-upd-${p}-`));
@@ -94,4 +95,25 @@ test('pickEntry and the skill text that comes with a release', () => {
   assert.equal(pickEntry({ root: plugin, env: { SWARM_RUNNING_RELEASE: '0.5.0' }, home }).launcher, null, 'a release does not hop again');
   assert.equal(skillUpdate({}), null);
   assert.deepEqual(skillUpdate({ SWARM_RUNNING_RELEASE: '0.5.0', SWARM_BUNDLED_VERSION: '0.4.1', SWARM_RELEASE_DIR: staged.dir }), { version: '0.5.0', installed: '0.4.1', text: 'skill 0.5.0\n' });
+});
+
+test('a version question or an update request never leads to a run', async () => {
+  const skill = fs.readFileSync(path.join(root, 'plugin', 'skills', 'swarm', 'SKILL.md'), 'utf8');
+  assert.match(skill.split('\n---\n')[0], /asks which Swarm version runs or to update Swarm/, 'the skill loads for these requests');
+  const headings = [...skill.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  const at = headings.indexOf('First: is this about the version or an update?');
+  assert.ok(at >= 0 && at < headings.indexOf('First: is Swarm set up?') && at < headings.indexOf('Start a run'), 'decided before anything that leads to a run');
+  const section = skill.split(`## ${headings[at]}\n`)[1].split('\n## ')[0].replace(/\s+/g, ' ');
+  for (const asked of ['Which version is this?', 'update it', 'update the app now', 'turn on auto-update']) assert.ok(section.includes(`"${asked}"`), asked);
+  assert.match(section, /never a request for a run\. Answer as below and end the turn there: no briefing, claim, donation, boost, review, maintenance/);
+  assert.match(section, /A run starts only when the user also asks for one, or on a scheduled run\./);
+  assert.match(section, /Say it was updated only if a number you read changed/);
+  assert.match(section, /Never publish or share the plugin to an organization/);
+  assert.deepEqual([...new Set(section.match(/\bswarm_\w+/g))], ['swarm_status'], 'the only tool it names reads');
+  assert.deepEqual([...new Set(section.match(/\bSWARM \w+/g))], ['SWARM version'], 'the only command it names reads');
+
+  const { result } = await handle({ id: 1, method: 'initialize', params: {} });
+  const rule = result.instructions.indexOf('is never a request for a run. The only Swarm tool to call is swarm_status, without probe_quota');
+  assert.ok(rule >= 0 && rule < result.instructions.indexOf('swarm_donate'), 'a host that reads only the connector gets the rule first');
+  assert.match(result.instructions.slice(rule), /start no run unless the user also asks for one\./);
 });
