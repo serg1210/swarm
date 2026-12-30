@@ -2,6 +2,8 @@
 title: Name the tools and sign-in commands beside the connect command
 outcome: A first-time visitor can install and sign in to everything before running swarm connect, not one error at a time
 feature: One-click start
+status: blocked
+deliveredBy: maintainer
 size: S
 after: ["unavailable-not-empty"]
 paths: ["site/project-list.mjs","site/index.html","test/connect-names-needs.test.mjs"]

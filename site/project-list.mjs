@@ -384,6 +384,8 @@ function taskHeading(p, task) {
     ${goal ? `<p class="small">${esc(goal)}</p>` : ''}`;
 }
 
+const signIn = { claude: 'claude auth login', codex: 'codex login', opencode: 'opencode auth login' };
+
 function join(p, picked, runner, paired, result) {
   const destination = p.repo ?? repo;
   if (result && picked && !((result.state === 'stopped' || result.retryable) && selectedTask(p, picked))) {
@@ -414,7 +416,8 @@ function join(p, picked, runner, paired, result) {
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
     ${paired && p.availabilityKnown === false ? '<p class="small">Your computer checks availability before starting.</p>' : ''}
     <details${paired ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>
-      <p class="small">Sign in to GitHub CLI and your AI on a computer. Run this once in Terminal and open the private link it prints. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if prompted.</p>
+      <p class="small">On a computer, install Node 20 or later, git, <a href="https://cli.github.com">GitHub CLI</a> and ${runnerLabels[runner]}${runner === 'codex' ? ' 0.131.0 or later' : ''}. Sign in with <code>gh auth login</code> and <code>${signIn[runner]}</code>.</p>
+      <p class="small">Run this once in Terminal and open the private link it prints. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if prompted.</p>
       <div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn copy" type="button" data-copy="cmd">Copy</button></div>
       <div class="ov-actions"><button type="button" class="btn quiet sm" data-copy="preview-request">Copy AI preview request</button>
         <button type="button" class="btn quiet sm" data-copy="desktop-link">Copy desktop link</button>
