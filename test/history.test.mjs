@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { readHistory, summarizeHistory, lastProblem } from '../src/history.mjs';
 
 test('readHistory returns [] for a missing file and skips malformed lines', () => {
@@ -26,6 +28,39 @@ test('summarizeHistory totals by status and runner, tolerating missing usage', (
   assert.deepEqual(s.byRunner.claude, { submitted: 1, failed: 1, costUsd: 1.5 });
   assert.deepEqual(s.byRunner.codex, { submitted: 1, failed: 0, costUsd: 0 });
   assert.deepEqual(summarizeHistory([]), { submitted: 0, failed: 0, costUsd: 0, byRunner: {} });
+});
+
+test('summarizeHistory counts runs that could not start as blocked, only where there are any', () => {
+  const s = summarizeHistory([
+    { task: 'a/1', status: 'failed', runner: 'claude', usage: { costUsd: 0.5 } },
+    { status: 'failed', runner: 'claude', setup: true },
+    { task: 'a/2', status: 'failed', runner: 'claude', setup: true, usage: { costUsd: 0.25 } },
+    { task: 'a/3', status: 'failed', runner: 'codex', setup: false },
+    { task: 'a/4', status: 'submitted', runner: 'codex', setup: true },
+  ]);
+  assert.deepEqual(s, {
+    submitted: 1, failed: 2, blocked: 2, costUsd: 0.75,
+    byRunner: { claude: { submitted: 0, failed: 1, blocked: 2, costUsd: 0.75 }, codex: { submitted: 1, failed: 1, costUsd: 0 } },
+  });
+});
+
+test('swarm history prints blocked runs apart from failed ones', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));
+  const show = (entries) => {
+    fs.writeFileSync(path.join(home, 'history.jsonl'), entries.map((e) => JSON.stringify(e)).join('\n'));
+    const bin = fileURLToPath(new URL('../bin/swarm.mjs', import.meta.url));
+    return execFileSync(process.execPath, [bin, 'history'], { env: { ...process.env, NO_COLOR: '1', SWARM_HOME: home }, encoding: 'utf8' });
+  };
+  const failed = { ts: '2026-12-20T08:00:00.000Z', task: 'a/1', status: 'failed', runner: 'claude' };
+  const blocked = { ts: '2026-12-21T08:00:00.000Z', status: 'failed', runner: 'claude', setup: true };
+  try {
+    const out = show([failed, blocked]);
+    assert.match(out, /^Donated: 0 submitted, 1 failed, 1 blocked, \$0\.00 API-equivalent quota used\.\n  claude: 0 submitted, 1 failed, 1 blocked, \$0\.00\n/);
+    assert.match(out, /2026-12-21T08:00:00  blocked .*\n  2026-12-20T08:00:00  failed +a\/1/);
+    assert.doesNotMatch(show([failed]), /blocked/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('lastProblem reports only a latest run that failed and said why', () => {

@@ -1754,11 +1754,12 @@ const commands = {
     if (args.today) return log(dayLine(entries, { fixes: Object.fromEntries(agentNames.map((n) => [n, getRunner(n).loginCommand])) }));
     const summary = summarizeHistory(entries);
     if (args.json) return log(JSON.stringify(summary, null, 2));
-    log(`${c.bold('Donated')}: ${summary.submitted} submitted, ${summary.failed} failed, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);
-    for (const [name, r] of Object.entries(summary.byRunner)) log(c.dim(`  ${name}: ${r.submitted} submitted, ${r.failed} failed, ${fmtUsd(r.costUsd)}${r.costEstimated ? ' (estimated)' : ''}`));
+    const counts = (s) => `${s.submitted} submitted, ${s.failed} failed${s.blocked ? `, ${s.blocked} blocked` : ''}`;
+    log(`${c.bold('Donated')}: ${counts(summary)}, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);
+    for (const [name, r] of Object.entries(summary.byRunner)) log(c.dim(`  ${name}: ${counts(r)}, ${fmtUsd(r.costUsd)}${r.costEstimated ? ' (estimated)' : ''}`));
     if (!entries.length) return log(c.dim('Nothing yet. Try `swarm run`.'));
     log(`\n${c.bold('Most recent')}`);
-    for (const e of entries.slice(-10).reverse()) log(`  ${String(e.ts || '').slice(0, 19)}  ${String(e.status || '?').padEnd(10)} ${e.task || ''} ${c.dim(e.repo || '')}`);
+    for (const e of entries.slice(-10).reverse()) log(`  ${String(e.ts || '').slice(0, 19)}  ${String(e.status === 'failed' && e.setup === true ? 'blocked' : e.status || '?').padEnd(10)} ${e.task || ''} ${c.dim(e.repo || '')}`);
   },
 
   async sync(args) {
