@@ -91,10 +91,15 @@ export function sessionProgress(session, board, project, task, fresh = false) {
   return report;
 }
 
-/** Claim a task and prepare its clone. One session at a time; an unfinished one is resumed. */
+/** Claim a task and prepare its clone. One session at a time; an unfinished one is resumed, unless another task was asked for. */
 export async function beginSession({ identity, targets, taskRef, agent, model, mode = 'connector' }) {
   const existing = activeSession();
   if (existing) {
+    if (taskRef && taskRef !== existing.taskRef && taskRef !== existing.taskRef.split('/')[1]) {
+      const { id, taskRef: task, expiresAt } = existing;
+      const end = existing.mode === 'shell' ? `task finish --session ${id} or task abandon --session ${id}` : 'swarm_finish or swarm_abandon';
+      return { session: null, unfinished: { session: id, task, expiresAt }, message: `Task ${taskRef} was not started because session ${id} for task ${task} is still open, and nothing was claimed. End that session first with ${end}.` };
+    }
     const { mirror, board } = await openRepo(existing.repoSpec, identity, { at: existing });
     const found = findTask(mirror.projects, existing.taskRef);
     const sandbox = await sandboxMode(found.project);

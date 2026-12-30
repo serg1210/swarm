@@ -208,10 +208,10 @@ test('two lanes work at the same time as one worker, each in its own session and
   assert.equal(lost.code, 1);
   assert.match(lost.out, new RegExp(`Session "${one.json.session}" belongs to lane w1\\. Run this command with SWARM_LANE=w1\\.`));
   assert.match(swarm('team', 'w2', ['task', 'pulse', '--session', one.json.session]).out, /belongs to lane w1/);
-  // A lane given another task still resumes the one it holds, so the plan names such lanes first.
+  // A lane given another task is told about the one it holds, so the plan names such lanes first.
   const again = swarm('team', 'w1', ['task', 'begin', '--repo', remote, '--task', 'demo/c', '--agent', 'claude']);
-  assert.equal(again.json.resumed, true);
-  assert.equal(again.json.task, 'demo/a');
+  assert.equal(again.json.session, null);
+  assert.equal(again.json.unfinished.task, 'demo/a');
   assert.deepEqual(unfinishedLanes({ root: home }), [{ lane: 'w1', task: 'demo/a', session: one.json.session, repo: remote }, { lane: 'w2', task: 'demo/b', session: two.json.session, repo: remote }]);
   const plan = swarm('team', null, ['lanes', '--repo', remote, '--json']).json;
   assert.deepEqual(plan.lanes.slice(0, 2), [
