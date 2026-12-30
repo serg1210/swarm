@@ -22,9 +22,10 @@ export function pairedLauncher(fragment, request, accepted, gone = () => {}, bus
       body: JSON.stringify(choice), signal: AbortSignal.timeout(60000), // time to answer the browser's local network prompt
       });
     } catch (error) {
-      // The local server stops listening once its link is used or expires, so a refused connection
-      // (a TypeError) ends the pairing. A timeout means an unanswered prompt and keeps it for a retry.
-      if (error?.name === 'TypeError') gone();
+      // A #pair server stops listening once its link is used or expires, so a refused connection
+      // (a TypeError) ends that pairing. A #device server listens for hours, and a browser that blocks
+      // local network access fails the same way, so it stays. A timeout means an unanswered prompt.
+      if (error?.name === 'TypeError' && !isDevice(fragment)) gone();
       throw error;
     }
     if (r.status === 410) gone(); // used or expired: a retry cannot succeed

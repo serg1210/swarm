@@ -1642,6 +1642,7 @@ input, textarea { min-width: 0; }
       setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
       S.joinStatus = S.busy ? 'Your computer is still running a task. Start this one when the terminal says it is ready.'
+        : paired && pair.device ? 'Start unconfirmed. Check your terminal first. If nothing started, allow local network access for this page and try again. If the terminal is closed, run swarm connect again.'
         : paired ? 'Delivery unconfirmed. Check your terminal before retrying. If nothing started, allow local access and try again.'
         : 'This link expired or was already used. Run swarm connect again. If your browser blocked local network access, allow it first.';
     }
