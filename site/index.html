@@ -2432,7 +2432,7 @@ input, textarea { min-width: 0; }
         if (currentModel?.projects.some(p => p.key === id && p.repo !== REPO)) queueMicrotask(() => sync());
       },
       refresh:() => poll(),
-      setup:(p, agent) => connectionPage(p, agent, deviceReady(agent), desktop),
+      setup:(p, agent, run) => connectionPage(p, agent, deviceReady(agent), desktop, run),
       desktop,
       copied(p, b) {
         if (p && b.dataset.copy.includes('connect --runner')) {

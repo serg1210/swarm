@@ -361,7 +361,7 @@ export function mountProjects(root, api) {
       if (p && get('ref') && get('ref') !== (p.eligible ? p.ref : p.previewTask?.ref)) {
         return '<h1>Task availability changed</h1><p>If you just started it, follow it on the project page.</p>' + projectLink(p, 'Check project', 'primary');
       }
-      return api.setup(p, agent);
+      return api.setup(p, agent, p && state.runs[p.id]);
     }
     const freq = choices.freq || state.frequency,
       limit = choices.limit || state.limit;
