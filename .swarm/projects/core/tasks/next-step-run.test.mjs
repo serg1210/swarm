@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-next-step-'));
 process.env.SWARM_HOME = path.join(home, 'swarm');
@@ -18,6 +19,13 @@ const mayPlanStep = (...args) => {
 const { loadProject } = await import('../../../../src/project.mjs');
 const { runResult } = await import('../../../../src/run-result.mjs');
 const { buildBriefing } = await import('../../../../src/briefing.mjs');
+const { signDoc, fingerprint } = await import('../../../../src/identity.mjs');
+const { receiptPath } = await import('../../../../src/project.mjs');
+
+// Only a receipt signed by its worker, at its own path, finishes a task.
+const keys = generateKeyPairSync('ed25519');
+const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+const receipt = signDoc({ kind: 'receipt', project: 'city', task: 'map' }, { handle: 'w', id: fingerprint(publicKey), publicKey, privateKey: keys.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') });
 
 const TASKS = '.swarm/projects/city/tasks';
 const target = { repo: 'acme/city', project: 'city' };
@@ -40,7 +48,7 @@ function world({ project = manifest, canPush = true, issues = [] } = {}) {
   put('.swarm/projects/city/project.json', JSON.stringify(project));
   put(`${TASKS}/map.md`, '---\ntitle: Draw the map\noutcome: The city has a map\n---\nDone.\n');
   put(`${TASKS}/lamps.md`, '---\ntitle: Light the lamps\nstatus: blocked\n---\nLater.\n');
-  put('.swarm/receipts/city/map/w.json', '{}');
+  put(receiptPath('city', 'map', receipt.signer.id), JSON.stringify(receipt));
   git('init', '-q', '-b', 'main'); git('add', '-A');
   assert.equal(git('commit', '-qm', 'base').status, 0);
   const mirror = { dir: src, branch: 'main', projects: [loadProject(src, 'city')], base: git('rev-parse', 'HEAD').stdout.trim() };

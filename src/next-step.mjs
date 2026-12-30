@@ -22,10 +22,10 @@ function list(label, values, { newestLast = false } = {}) {
 
 /**
  * The prompt that asks for one step toward the milestone, or toward the vision without one. Null
- * without a vision. Titles and outcomes can come from anyone, so all project text is quoted as data.
+ * without a vision in text. Titles and outcomes can come from anyone, so all project text is quoted as data.
  */
 export function nextStepPrompt({ project, milestone, merged, open, closed, files }) {
-  if (!clean(project?.vision)) return null;
+  if (typeof project?.vision !== 'string' || !clean(project.vision)) return null;
   const goal = [...field('Milestone', milestone?.title), ...field('Milestone benefit', milestone?.benefit)];
   return [
     `You are planning for a software project that has no open task. Propose ONE small step toward the ${goal.length ? 'milestone' : 'vision'} in the data below, and prove with a test that the code does not do it yet. Do not build it.`,

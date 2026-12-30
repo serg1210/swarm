@@ -47,14 +47,17 @@ export function blocker({ runner, error, fix } = {}) {
   return `The agent could not start: ${plain}. Nothing submitted.`;
 }
 
-/** `why` ({ runner, error, fix }) says what stopped a run whose agent never started. */
+/**
+ * `why` ({ runner, error, fix }) says what stopped a run whose agent never started. Its `step` says
+ * that what a run filed is a step toward the vision, not a defect.
+ */
 export function runResult(status, where, why) {
   const pullRequest = (status === 'submitted' || status === 'proposed') && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(where) ? where : null;
   // proposed: a task drafted from an issue, waiting for a maintainer to merge it (issue-tasks.mjs).
   const report = status === 'submitted' ? pullRequest || 'Submitted for review.'
     : status === 'proposed' ? `Task drafted from an issue, waiting for a maintainer: ${pullRequest || 'pull request opened'}`
-    // found: nothing to claim or draft, so the run tested the project and filed what it proved (issue-tasks.mjs).
-    : status === 'found' ? `Defect proved with a failing test and filed: ${/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9]\d*$/.test(where) ? where : 'issue opened'}`
+    // found: nothing to claim or draft, so the run tested the project, or planned a step, and filed what it proved (issue-tasks.mjs).
+    : status === 'found' ? `${why?.step ? 'Next step toward the vision filed' : 'Defect proved with a failing test and filed'}: ${/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9]\d*$/.test(where) ? where : 'issue opened'}`
     : status === 'setup' && why ? blocker(why)
     : messages[status] || messages.interrupted;
   return { status, report, pullRequest };
