@@ -294,6 +294,25 @@ export function lapsedRuleWarnings(root, now = new Date()) {
     isoDate(r?.until) && r.until < today ? [{ file: `.swarm/projects/${p.id}/project.json`, problem: `rules[${i}] lapsed on ${r.until}: renew it with a new date or remove it` }] : []));
 }
 
+/** One warning per project with milestones: its unfinished ready tasks that no milestone lists. */
+export function unplannedTaskWarnings(root) {
+  let projects = [];
+  try {
+    projects = loadProjects(root);
+  } catch {
+    return []; // a project that does not load is already a lint problem
+  }
+  return projects.flatMap((p) => {
+    if (!Array.isArray(p.milestones) || !p.milestones.length) return [];
+    const planned = new Set(p.milestones.flatMap((m) => (Array.isArray(m?.tasks) ? m.tasks : [])));
+    const done = completedTasks(root, p.id, p.tasks);
+    const ids = p.tasks.filter((t) => t.status === 'ready' && !done.has(t.id) && !planned.has(t.id)).map((t) => t.id).sort();
+    if (!ids.length) return [];
+    const more = ids.length > 3 ? ` and ${ids.length - 3} more` : '';
+    return [{ file: `.swarm/projects/${p.id}/project.json`, problem: `${ids.length} ready ${ids.length === 1 ? 'task is' : 'tasks are'} in no milestone: ${ids.slice(0, 3).join(', ')}${more}` }];
+  });
+}
+
 /**
  * Heuristic warnings, never errors: a ready task that reads like one already done (it has a merged
  * receipt), or like another open task over the same paths. Token overlap only, so it can miss

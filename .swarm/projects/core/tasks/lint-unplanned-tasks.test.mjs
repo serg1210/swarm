@@ -3,16 +3,25 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { generateKeyPairSync } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import { fingerprint, signDoc } from '../../../../src/identity.mjs';
 import { lintRepo } from '../../../../src/lint.mjs';
+import { receiptPath } from '../../../../src/project.mjs';
 
 const bin = fileURLToPath(new URL('../../../../bin/swarm.mjs', import.meta.url));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-lint-unplanned-'));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 // Titles and bodies share no words, so no other warning applies.
 const words = { alpha: 'Paint bridges', beta: 'Measure rainfall', charlie: 'Translate menus', delta: 'Sort postcards', echo: 'Record birdsong', foxtrot: 'Polish lanterns', golf: 'Stack firewood' };
+
+// Only a signed receipt at its own path finishes a task.
+const keys = generateKeyPairSync('ed25519');
+const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+const signer = { id: fingerprint(publicKey), handle: 'test', publicKey, privateKey: keys.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') };
+const receipt = (project, task) => signDoc({ v: 1, kind: 'receipt', project, task, verify: [], ts: '2026-12-16T10:00:00.000Z' }, signer);
 
 /** projects: { id: { milestones?, tasks: { id: status }, done?: [id] } } */
 function repo(projects) {
@@ -22,7 +31,7 @@ function repo(projects) {
     const base = `.swarm/projects/${id}`;
     put(`${base}/project.json`, p.raw ?? JSON.stringify({ name: id, verify: [{ name: 'unit', run: 'true' }], ...(p.milestones && { milestones: p.milestones }) }));
     for (const [task, status] of Object.entries(p.tasks || {})) put(`${base}/tasks/${task}.md`, `---\ntitle: ${words[task]}\nstatus: ${status}\npaths: ["src/${task}.mjs"]\n---\n## Goal\n\n${words[task]}.\n`);
-    for (const task of p.done || []) put(`.swarm/receipts/${id}/${task}/w.json`, '{}');
+    for (const task of p.done || []) put(receiptPath(id, task, signer.id), JSON.stringify(receipt(id, task)));
   }
   return root;
 }

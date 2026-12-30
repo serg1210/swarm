@@ -2,6 +2,8 @@
 title: Warn about ready tasks that belong to no milestone
 outcome: swarm lint shows a maintainer how much offered work is in no milestone, in one line per project
 feature: Vision to work
+status: blocked
+deliveredBy: maintainer
 size: S
 after: ["lint-blank-fields"]
 paths: ["src/lint.mjs","src/cli.mjs","test/lint-unplanned-tasks.test.mjs"]
