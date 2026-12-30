@@ -1,6 +1,6 @@
 ---
 name: swarm
-description: Spend leftover Claude quota on an open-source project the user chose. Use when the user asks to set up Swarm, choose a project to donate quota to, donate leftover quota, do a Swarm task, do several Swarm tasks at once or in parallel, review or merge Swarm submissions, maintain a Swarm project, show the Swarm project board, stats, progress or milestones, put a fixed amount on a project or feature now (boost), or when a scheduled Swarm run starts.
+description: Spend leftover Claude quota on an open-source project the user chose. Use when the user asks to set up Swarm, choose a project to donate quota to, donate leftover quota, do a Swarm task, do several Swarm tasks at once or in parallel, review or merge Swarm submissions, maintain a Swarm project, show the Swarm project board, stats, progress or milestones, put a fixed amount on a project or feature now (boost), asks which Swarm version runs or to update Swarm, or when a scheduled Swarm run starts.
 ---
 
 Swarm is three steps: the user installs this plugin, chooses a project, and their leftover quota
@@ -33,6 +33,30 @@ The Swarm CLI ships inside this skill. Wherever these instructions say `SWARM`, 
 ```
 node "${CLAUDE_SKILL_DIR}/scripts/swarm/cli/swarm.mjs"
 ```
+
+## First: is this about the version or an update?
+
+"Which version is this?", "update it", "update the app now" and "turn on auto-update" are about the
+plugin. They are never a request for a run. Answer as below and end the turn there: no briefing,
+claim, donation, boost, review, maintenance, project choice or schedule, and no offer of one. A run
+starts only when the user also asks for one, or on a scheduled run.
+
+- **Which version.** Call `swarm_status` without `probe_quota`, or run `SWARM version` when there is
+  no connector, and use nothing else from the result. `version` is the release that runs now.
+  `installedPluginVersion`, when present, is the older copy installed in the app: give both.
+  Neither says whether a newer release exists, so do not call it the latest.
+- **Update.** Swarm saves a newer release when it syncs its own repository. Commands run it from
+  then on, the connector after the app restarts it. That does not touch the copy installed in the
+  app, which the app updates by its own rules: `/plugin` in Claude Code, Customize > Plugins in the
+  desktop app or claude.ai. If this app lets you update the user's own copy, update that one and
+  nothing else. If not, say so and where to do it: the user asked, so this is not a chore. Never
+  publish or share the plugin to an organization instead, and never remove a copy. Then read the
+  versions again. Say it was updated only if a number you read changed, or `installedPluginVersion`
+  went away while `version` stayed the same; otherwise say that it is not confirmed.
+- **Auto-update.** Swarm's own is on unless `~/.swarm/config.json` has `"autoUpdate": false` or
+  `SWARM_NO_AUTO_UPDATE` is set. With a shell, check both and change only that setting, only when
+  asked. Without one, say that you could not check. The installed copy follows the app's switch: in
+  Claude Code, one per marketplace under `/plugin` > Marketplaces.
 
 ## First: are these instructions the newest?
 
