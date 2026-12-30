@@ -2,6 +2,8 @@
 title: Keep a computer connected when the browser blocks the first try
 outcome: After allowing local network access, the visitor starts the task with one click instead of connecting again
 feature: One-click start
+status: blocked
+deliveredBy: maintainer
 size: S
 after: ["connect-returns-to-task"]
 paths: ["site/join-project.mjs","site/index.html","test/blocked-keeps-connection.test.mjs"]

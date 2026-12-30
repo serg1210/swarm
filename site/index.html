@@ -1011,7 +1011,14 @@ input, textarea { min-width: 0; }
   const connecting = location.hash.startsWith('#device=') && !params.has('task');
   const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
   const unpair = () => { paired = null; forgetPair(tabStore); };
-  let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; }, unpair, () => { S.busy = true; });
+  // A gallery start the connected computer never confirmed. Kept across a reload, so setup offers the connect command.
+  const UNSURE_KEY = 'serg1210/swarm/unsure/v1';
+  try { S.unsure = tabStore.getItem(UNSURE_KEY) === String(pair?.until); } catch {}
+  const setUnsure = on => {
+    S.unsure = on;
+    try { if (on) tabStore.setItem(UNSURE_KEY, String(pair.until)); else tabStore.removeItem(UNSURE_KEY); } catch {}
+  };
+  let paired = pair && pairedLauncher(pair.hash, (...args) => fetch(...args), login => { S.login = login; setUnsure(false); }, unpair, () => { S.busy = true; setUnsure(false); });
   if (pair?.device && Object.hasOwn(runnerLabels, pair.runner || '')) S.runner = pair.runner;
   const pairLink = hash => /^#(?:pair|device)=/.test(hash || '');
   if (pairLink(location.hash)) history.replaceState(null, '', location.pathname + location.search);
@@ -1642,6 +1649,7 @@ input, textarea { min-width: 0; }
       setTimeout(render, CONFIRM_MS + 100);
     } else if (S.selected === project.key && S.pickedRef === choice.ref) {
       S.joinStatus = S.busy ? 'Your computer is still running a task. Start this one when the terminal says it is ready.'
+        : paired && pair.device ? 'Start unconfirmed. Check your terminal first. If nothing started, allow local network access for this page and try again. If the terminal is closed, run swarm connect again.'
         : paired ? 'Delivery unconfirmed. Check your terminal before retrying. If nothing started, allow local access and try again.'
         : 'This link expired or was already used. Run swarm connect again. If your browser blocked local network access, allow it first.';
     }
@@ -2403,8 +2411,10 @@ input, textarea { min-width: 0; }
     try {
       const result = await contribute(choice, catalog.flatMap(item => item.tasks), true, paired);
       if (result.state !== 'sent') {
-        return projectsApp.flash(S.busy ? 'Your computer is busy. Wait for the current task to finish.' :
-          'Start unconfirmed. Check your computer before trying again.');
+        if (S.busy) return projectsApp.flash('Your computer is busy. Wait for the current task to finish.');
+        setUnsure(true);
+        projectsApp.to('setup', { id:p.id, ref:p.ref, agent });
+        return projectsApp.flash('Start unconfirmed. Check your computer before trying again.');
       }
       forgetTask(taskStore);
       S.pending = {...choice, sentAt, login:S.login};
@@ -2432,7 +2442,8 @@ input, textarea { min-width: 0; }
         if (currentModel?.projects.some(p => p.key === id && p.repo !== REPO)) queueMicrotask(() => sync());
       },
       refresh:() => poll(),
-      setup:(p, agent) => connectionPage(p, agent, deviceReady(agent), desktop),
+      setup:(p, agent) => (S.unsure && deviceReady(agent) ? '<p class="invited">Start unconfirmed. Check your terminal first. If nothing started, allow local network access for this page, then go back and try again. If the terminal is closed, connect again with the command on this page.</p>' : '') +
+        connectionPage(p, agent, deviceReady(agent) && !S.unsure, desktop),
       desktop,
       copied(p, b) {
         if (p && b.dataset.copy.includes('connect --runner')) {
