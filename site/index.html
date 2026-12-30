@@ -2442,8 +2442,8 @@ input, textarea { min-width: 0; }
         if (currentModel?.projects.some(p => p.key === id && p.repo !== REPO)) queueMicrotask(() => sync());
       },
       refresh:() => poll(),
-      setup:(p, agent) => (S.unsure && deviceReady(agent) ? '<p class="invited">Start unconfirmed. Check your terminal first. If nothing started, allow local network access for this page, then go back and try again. If the terminal is closed, connect again with the command on this page.</p>' : '') +
-        connectionPage(p, agent, deviceReady(agent) && !S.unsure, desktop),
+      setup:(p, agent, run) => (S.unsure && deviceReady(agent) ? '<p class="invited">Start unconfirmed. Check your terminal first. If nothing started, allow local network access for this page, then go back and try again. If the terminal is closed, connect again with the command on this page.</p>' : '') +
+        connectionPage(p, agent, deviceReady(agent) && !S.unsure, desktop, run, S.unsure),
       desktop,
       copied(p, b) {
         if (p && b.dataset.copy.includes('connect --runner')) {

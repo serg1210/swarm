@@ -2,7 +2,7 @@ import { dayText } from './promise.mjs';
 import { publicBuild } from './project-list.mjs';
 import { validRepo, validRef } from './target-command.mjs';
 import { selectedTask } from './cards.mjs';
-import { assistantNote, openLink, startNote } from './help.mjs';
+import { openLink, startNote } from './help.mjs';
 import { taskLink } from './target-links.mjs';
 import { providers, escapeHTML } from './swarm-model.mjs';
 import { icon } from './swarm-icons.mjs';
@@ -137,7 +137,7 @@ export function projectList(model) {
       complete: done,
       hours: (target || p).forecast?.likely || null,
       eligible: !!(next && validRef(next.ref) && p.available && p.availabilityKnown),
-      open: (agent) => openLink(next.ref, p.repo, agent),
+      open: (agent, ask) => openLink(next.ref, p.repo, agent, ask),
       ref: next?.ref,
       task: next?.title,
       url: '?board=1&focus=' + encodeURIComponent(p.key)
@@ -145,7 +145,7 @@ export function projectList(model) {
   });
 }
 
-export function connectionPage(p, agent, ready, desktop) {
+export function connectionPage(p, agent, ready, desktop, run, unsure) {
   const options = Object.entries(providers)
     .map(
       ([k, n]) =>
@@ -160,16 +160,22 @@ export function connectionPage(p, agent, ready, desktop) {
     )
     .join('');
   const preview = p?.eligible ? { ref: p.ref, title: p.task } : p?.previewTask;
-  const open = desktop && p?.eligible ? p.open(agent) : null;
+  // An earlier start may still be running, so another attempt needs its own approval.
+  const earlier = run && !run.finished;
+  const ask = !p?.eligible || !!earlier || !!unsure;
+  const open = desktop && p?.eligible ? p.open(agent, ask) : null;
   const handoff = preview
     ? '<h2>' +
       e(preview.title) +
       '</h2>' +
       (p.eligible ? '' : '<p>Availability is unknown. Ask your AI to check before starting.</p>') +
+      (earlier ? '<p>You already started “' + e(run.title || run.ref) + '”. ' + e(run.status) + '</p>' : '') +
       (open
         ? '<p>' +
           providers[agent] +
-          ' opens with the request filled in. Send it to start.</p><a class="primary" data-open href="' +
+          ' opens with the request filled in. ' +
+          (ask ? 'It asks you before starting.' : 'Send it to start.') +
+          '</p><a class="primary" data-open href="' +
           e(open) +
           '">Open in ' +
           providers[agent] +
@@ -180,7 +186,7 @@ export function connectionPage(p, agent, ready, desktop) {
       '<button class="' +
       (open ? 'surface' : 'primary') +
       '" data-copy="' +
-      e(p.eligible ? startNote(preview.ref, p.repo, agent) : assistantNote(preview.ref, p.repo)) +
+      e(startNote(preview.ref, p.repo, agent, ask)) +
       '" data-feedback="Request copied. Paste it into ' +
       providers[agent] +
       '.">Copy request for ' +
@@ -199,7 +205,11 @@ export function connectionPage(p, agent, ready, desktop) {
     (p && !preview
       ? '<p>That task is no longer available.</p><a href="' + e(p.url) + '">Browse project tasks</a>'
       : '') +
-    '<p>One task uses your AI credits and may publish a change under your GitHub name. Your computer must stay on. Stop it in the app or terminal where it runs.</p></div><div><h2>' +
+    '<p>' +
+    (agent === 'opencode'
+      ? 'OpenCode bills your provider for one task, up to your per-attempt budget (default $3.00). It'
+      : 'One task uses your AI credits and') +
+    ' may publish a change under your GitHub name. Your computer must stay on. Stop it in the app or terminal where it runs.</p></div><div><h2>' +
     (ready ? 'Computer connected' : 'Start tasks without opening an app') +
     '</h2>' +
     (ready

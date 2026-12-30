@@ -1,6 +1,6 @@
 import { test as base, expect } from 'playwright/test';
 import { readFile } from 'node:fs/promises';
-import { openLink } from '../../site/help.mjs';
+import { openLink, startNote } from '../../site/help.mjs';
 
 // No sockets. Serve the actual Pages files at a virtual same-origin loopback
 // address, including the paired start endpoint. Unexpected requests fail.
@@ -407,7 +407,36 @@ test('one click on Contribute opens the chosen AI app with the task request', as
   await app.locator('[data-agent=opencode]').click();
   await expect(open).toHaveCount(0);
   await expect(app.locator('[data-copy]').first()).toHaveText('Copy request for OpenCode');
+  await expect(app).toContainText('OpenCode bills your provider for one task');
   expect(board.launches).toEqual([]);
+});
+
+test('an unconfirmed start asks before a second attempt', async ({ page, board, isMobile }) => {
+  await board.open('?runner=claude#device=53001.' + 'b'.repeat(64));
+  await page.clock.install();
+  await page.goto(origin + '/swarm/');
+  const app = page.locator('#projects-app');
+  await app.getByRole('button', { name: /^Start with Claude/ }).first().click();
+  await expect(app).toContainText('Waiting for GitHub');
+  const copy = app.locator('[data-copy^="Preview one Swarm task"]');
+  const expectAsk = async () => {
+    await expect(app).toContainText('You already started “Initial task”.');
+    await expect(copy).toHaveAttribute('data-copy', startNote('core/first', repo, 'claude', true));
+    if (isMobile) await expect(app.locator('a[data-open]')).toHaveCount(0);
+    else {
+      await expect(app.locator('a[data-open]')).toHaveAttribute('href', openLink('core/first', repo, 'claude', true));
+      await expect(app).toContainText('It asks you before starting.');
+    }
+  };
+  // Reopening the page directly while the first start is still waiting.
+  await page.goto(origin + '/swarm/?view=setup&id=' + encodeURIComponent(repo + '#core') + '&ref=core/first');
+  await expectAsk();
+  await page.goto(origin + '/swarm/?view=explore');
+  await page.clock.fastForward(240000);
+  await app.getByText('Check contribution', { exact: true }).first().click();
+  await expect(app).toContainText('Start unconfirmed. Check your terminal');
+  await expectAsk();
+  expect(board.launches).toHaveLength(1);
 });
 
 test('the project gallery hands off to the chosen AI without starting work', async ({ page, board }) => {
@@ -449,6 +478,7 @@ test('a refused gallery start offers the connect command and keeps the connectio
     await expect(command).toBeVisible();
     await expect(app).toContainText('allow local network access for this page');
     await expect(app).not.toContainText('Computer connected');
+    await expect(app.locator('[data-copy^="Preview one Swarm task"]')).toHaveAttribute('data-copy', startNote('core/first', repo, 'codex', true));
   }
   expect(board.launches).toEqual([]);
   await page.unroute(origin + '/start', refuse);

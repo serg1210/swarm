@@ -41,11 +41,24 @@ test('app links carry the whole start request for one exact task', () => {
   assert.equal(codex.searchParams.get('mode'), 'codex', 'a plain chat cannot run commands');
   const note = codex.searchParams.get('prompt');
   assert.equal(note, startNote('core/fix', 'org/app', 'codex'));
-  assert.match(note, /first --repo org\/app --task core\/fix\n/);
-  assert.match(note, /once, with --runner codex added/);
+  assert.match(note, /first --repo org\/app --task core\/fix --runner codex\n/, 'the preview shows the cost and full start command');
   assert.match(note, /By sending this I approve one attempt.*pull request under my GitHub account/);
   assert.equal(openLink('core/fix', 'org/app', 'opencode'), null);
   assert.throws(() => openLink('core/fix --start now', 'org/app', 'claude'));
+});
+
+test('the request states who pays, and a second attempt waits for approval', () => {
+  const billed = startNote('core/fix', 'org/app', 'opencode');
+  assert.match(billed, /My provider bills it, up to my per-attempt budget \(default \$3\.00\)/);
+  assert.match(billed, /--task core\/fix --runner opencode\n/);
+  assert.doesNotMatch(billed, /quota/);
+  for (const runner of ['claude', 'codex', 'opencode']) {
+    const again = startNote('core/fix', 'org/app', runner, true);
+    assert.doesNotMatch(again, /By sending this I approve/);
+    assert.match(again, /Do not start it until I approve one attempt\./);
+    assert.match(again, /then ask me\. Only if I say yes, run the exact start command/);
+  }
+  assert.equal(new URL(openLink('core/fix', 'org/app', 'claude', true)).searchParams.get('q'), startNote('core/fix', 'org/app', 'claude', true));
 });
 
 test('share a stable invitation, honor cancellation and fall back to a selectable message', async () => {

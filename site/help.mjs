@@ -21,15 +21,19 @@ export function assistantNote(ref, repo = 'serg1210/swarm') {
   ].join('\n');
 }
 
-/** The request a volunteer sends to start one task. Sending it is their approval. */
-export function startNote(ref, repo, runner) {
+/** The request a volunteer sends to start one task. Sending it is their approval, unless `ask` makes the agent wait for one. */
+export function startNote(ref, repo, runner, ask) {
   const preview = targetCommand({ repo, ref, runner });
   if (!preview) throw new Error('Choose an available task.');
   return [
-    'Do one Swarm task for ' + repo + ' with my spare ' + runnerLabels[runner] + ' quota: ' + ref,
-    'By sending this I approve one attempt at this task. It uses my quota and may publish a fork, a claim, progress and a pull request under my GitHub account.',
-    '1. Preview it: ' + preview,
-    '2. If the task is open, tell me in one sentence what it changes. Then run the exact start command from the preview, once, with --runner ' + runner + ' added. It can take several minutes, so wait for it to finish.',
+    (ask ? 'Preview' : 'Do') + ' one Swarm task for ' + repo + ' with ' + runnerLabels[runner] + ': ' + ref,
+    (ask ? 'Do not start it until I approve one attempt. ' : 'By sending this I approve one attempt at this task. ') +
+      (runner === 'opencode' ? 'My provider bills it, up to my per-attempt budget (default $3.00).' : 'It uses my quota.') +
+      ' It may publish a fork, a claim, progress and a pull request under my GitHub account.',
+    // Naming the runner here makes the preview show its cost warning and the complete start command.
+    '1. Preview it: ' + preview + ' --runner ' + runner,
+    '2. If the task is open, tell me in one sentence what it changes' + (ask ? ' and what it costs, then ask me. Only if I say yes,' : '. Then') +
+      ' run the exact start command from the preview, once. It can take several minutes, so wait for it to finish.',
     '3. Give me the pull request link, or explain where it stopped.',
     'If setup is missing or the task is unavailable, stop and tell me what to do. Never substitute another task or schedule anything.',
   ].join('\n');
@@ -38,8 +42,8 @@ export function startNote(ref, repo, runner) {
 // Documented links that open a new session with the request filled in. The volunteer still sends it.
 // OpenCode documents none, so it keeps the copied request.
 const newSession = { claude: 'claude://code/new?q=', codex: 'codex://threads/new?mode=codex&prompt=' };
-export function openLink(ref, repo, runner) {
-  return Object.hasOwn(newSession, runner) ? newSession[runner] + encodeURIComponent(startNote(ref, repo, runner)) : null;
+export function openLink(ref, repo, runner, ask) {
+  return Object.hasOwn(newSession, runner) ? newSession[runner] + encodeURIComponent(startNote(ref, repo, runner, ask)) : null;
 }
 
 export function discoveryNote(number) {
