@@ -29,7 +29,7 @@ import { jobProgress, statusLine } from './briefing.mjs';
 import { BOOST_MAX_USD, BOOST_MIN_USD, parseBoostAmount } from './boost.mjs';
 import { MAX_LANES } from './lanes.mjs';
 import { skillUpdate } from './update.mjs';
-import { readHistory, lastProblem } from './history.mjs';
+import { readHistory, lastProblem, dayLine } from './history.mjs';
 import { parseArgs, targets, loadConfig, saveConfig, defaultHandle, quotaDecision, gatherBriefing, gatherProject, gatherStats, paceOn, checkBoostBudget } from './cli.mjs';
 import { sponsorWork } from './sponsor-work.mjs';
 import { previewSponsor } from './sponsor-preview.mjs';
@@ -253,7 +253,7 @@ const REPO = str('Project repository as owner/name, a git URL or a local path. D
 export const TOOLS = [
   {
     name: 'swarm_status',
-    description: 'Check that this machine is ready to donate: identity, chosen projects, available agent CLIs, sandbox, any unfinished session or running job, and why the last run failed (lastRunProblem, with the local file holding the end of the agent output). Set probe_quota to also read the Claude plan windows (costs one tiny request). Call this first.',
+    description: 'Check that this machine is ready to donate: identity, chosen projects, available agent CLIs, sandbox, any unfinished session or running job, what the last 24 hours of agent runs did (today), when the last run on record was (lastRunAt; a run that ended before an agent started may leave no record, so an old time does not prove the schedule stopped), and why the last run failed (lastRunProblem, with the local file holding the end of the agent output). Set probe_quota to also read the Claude plan windows (costs one tiny request). Call this first.',
     inputSchema: S({ probe_quota: { type: 'boolean', description: 'Also ask the Claude CLI for the 5-hour and weekly quota windows.' } }),
     readOnly: true,
     async run(a) {
@@ -275,6 +275,7 @@ export const TOOLS = [
       } catch (err) {
         canSubmit = { ok: false, reason: String(err.message).split('\n')[0] };
       }
+      const history = readHistory(path.join(SWARM_ROOT, 'history.jsonl'));
       const out = {
         version: PKG.version,
         // Set when this machine runs a release newer than the installed plugin (src/update.mjs).
@@ -291,9 +292,11 @@ export const TOOLS = [
         waitingToSubmit: held().length,
         unfinishedSession: sessions.activeSession()?.id || null,
         runningJob: runningJob(),
+        today: dayLine(history, { fixes: Object.fromEntries(agentNames.map((n) => [n, getRunner(n).loginCommand])) }),
+        lastRunAt: history.findLast((e) => !Number.isNaN(Date.parse(e.ts)))?.ts ?? null,
       };
       // A failure nobody watched (a scheduled run) is reported here until a run gets through.
-      const problem = lastProblem(readHistory(path.join(SWARM_ROOT, 'history.jsonl')));
+      const problem = lastProblem(history);
       if (problem) out.lastRunProblem = problem;
       if (a.probe_quota && runners.includes('claude')) {
         const rl = await getRunner('claude').probeQuota();
