@@ -1,5 +1,6 @@
 import { test as base, expect } from 'playwright/test';
 import { readFile } from 'node:fs/promises';
+import { openLink } from '../../site/help.mjs';
 
 // No sockets. Serve the actual Pages files at a virtual same-origin loopback
 // address, including the paired start endpoint. Unexpected requests fail.
@@ -382,11 +383,37 @@ test('project disclosure, active reports and GitHub totals stay distinct', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('the project gallery hands off to the chosen AI without starting work', async ({ page, board }) => {
+test('one click on Contribute opens the chosen AI app with the task request', async ({ page, board, isMobile }) => {
   await board.open();
   await page.goto(origin + '/swarm/');
   const app = page.locator('#projects-app');
-  await app.locator('[data-act=join]').first().click();
+  const open = app.locator('a[data-open]').first();
+  if (isMobile) {
+    await expect(app.locator('[data-act=join]').first()).toHaveText('Contribute');
+    await expect(open).toHaveCount(0);
+    return;
+  }
+  // Keep the operating system out of the test: record the address instead of leaving the page.
+  await page.evaluate(() => document.addEventListener('click', ev => {
+    const link = ev.composedPath().find(el => el.matches?.('a[data-open]'));
+    if (link) { window.opened = link.href; ev.preventDefault(); }
+  }));
+  await expect(open).toHaveText('Contribute with Claude');
+  await open.click();
+  await expect(app).toContainText('Claude opens with the request filled in');
+  expect(await page.evaluate(() => window.opened)).toBe(openLink('core/first', repo, 'claude'));
+  await app.locator('[data-agent=codex]').click();
+  await expect(open).toHaveAttribute('href', openLink('core/first', repo, 'codex'));
+  await app.locator('[data-agent=opencode]').click();
+  await expect(open).toHaveCount(0);
+  await expect(app.locator('[data-copy]').first()).toHaveText('Copy request for OpenCode');
+  expect(board.launches).toEqual([]);
+});
+
+test('the project gallery hands off to the chosen AI without starting work', async ({ page, board }) => {
+  await board.open();
+  await page.goto(origin + '/swarm/?view=setup&id=' + encodeURIComponent(repo + '#core') + '&ref=core/first');
+  const app = page.locator('#projects-app');
   await app.locator('[data-agent=claude]').click();
   await expect(app.locator('[data-copy]').first()).toContainText('Copy request for Claude');
   await expect(app.locator('[data-copy]').first()).toHaveAttribute('data-copy', /core\/first/);
@@ -524,7 +551,7 @@ test('a changed recommendation cannot silently replace the preview in setup', as
   await board.open('',false,data);
   await page.goto(origin+'/swarm/');
   const app=page.locator('#projects-app');
-  await app.locator('[data-act=join]').click();
+  await page.goto(origin + '/swarm/?view=setup&id=' + encodeURIComponent(repo + '#core') + '&ref=core/first');
   await expect(app).toContainText('Initial task');
   data.projects[0].tasks[0].state='done';
   data.generatedAt=new Date().toISOString();
@@ -532,8 +559,10 @@ test('a changed recommendation cannot silently replace the preview in setup', as
   await expect(app).toContainText('Task availability changed');
   await expect(app.locator('[data-copy]')).toHaveCount(0);
   await app.getByText('Check project').click();
-  await app.getByText('Contribute',{exact:true}).click();
-  await expect(app).toContainText('Observability');
+  const next=app.locator('a[data-open], [data-act=join]');
+  await expect(next).toHaveText(/^Contribute/);
+  const href=await next.getAttribute('href');
+  if (href) expect(decodeURIComponent(href)).not.toContain('core/first');
   expect(board.launches).toEqual([]);
 });
 

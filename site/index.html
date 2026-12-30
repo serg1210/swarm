@@ -2421,6 +2421,8 @@ input, textarea { min-width: 0; }
     const root = shadow.getElementById('projects-app');
     shadow.querySelector('link').onload = () => { root.hidden = false; };
     shadow.querySelector('link').onerror = () => location.replace('?board=1');
+    // Phones have no agent app that can run a task.
+    const desktop = matchMedia('(any-pointer: fine)').matches;
     projectsApp = mountProjects(root, {
       storageKey:liveKey,
       start:startProject,
@@ -2430,7 +2432,8 @@ input, textarea { min-width: 0; }
         if (currentModel?.projects.some(p => p.key === id && p.repo !== REPO)) queueMicrotask(() => sync());
       },
       refresh:() => poll(),
-      setup:(p, agent) => connectionPage(p, agent, deviceReady(agent)),
+      setup:(p, agent) => connectionPage(p, agent, deviceReady(agent), desktop),
+      desktop,
       copied(p, b) {
         if (p && b.dataset.copy.includes('connect --runner')) {
           const ref = p.eligible ? p.ref : p.previewTask?.ref;

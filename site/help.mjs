@@ -1,4 +1,4 @@
-import { validRepo } from './target-command.mjs';
+import { runnerLabels, targetCommand, validRepo } from './target-command.mjs';
 // Browser volunteers exercise the same board functions that render this release.
 // Fixtures never reach the task queue. A pass is local, not a vote or merge.
 import { firstCard } from './first.mjs';
@@ -19,6 +19,27 @@ export function assistantNote(ref, repo = 'serg1210/swarm') {
     'If setup is missing or this task is unavailable, stop and ask whether I want to review a change or find a small fix instead. Never substitute another task.',
     'Wait for my explicit approval before starting. Only then use the exact start command from the preview, once. For Codex or OpenCode append --runner codex or --runner opencode to the start command only. Do not schedule anything. Return the pull request link or explain where it stopped.',
   ].join('\n');
+}
+
+/** The request a volunteer sends to start one task. Sending it is their approval. */
+export function startNote(ref, repo, runner) {
+  const preview = targetCommand({ repo, ref, runner });
+  if (!preview) throw new Error('Choose an available task.');
+  return [
+    'Do one Swarm task for ' + repo + ' with my spare ' + runnerLabels[runner] + ' quota: ' + ref,
+    'By sending this I approve one attempt at this task. It uses my quota and may publish a fork, a claim, progress and a pull request under my GitHub account.',
+    '1. Preview it: ' + preview,
+    '2. If the task is open, tell me in one sentence what it changes. Then run the exact start command from the preview, once, with --runner ' + runner + ' added. It can take several minutes, so wait for it to finish.',
+    '3. Give me the pull request link, or explain where it stopped.',
+    'If setup is missing or the task is unavailable, stop and tell me what to do. Never substitute another task or schedule anything.',
+  ].join('\n');
+}
+
+// Documented links that open a new session with the request filled in. The volunteer still sends it.
+// OpenCode documents none, so it keeps the copied request.
+const newSession = { claude: 'claude://code/new?q=', codex: 'codex://threads/new?mode=codex&prompt=' };
+export function openLink(ref, repo, runner) {
+  return Object.hasOwn(newSession, runner) ? newSession[runner] + encodeURIComponent(startNote(ref, repo, runner)) : null;
 }
 
 export function discoveryNote(number) {
