@@ -48,6 +48,10 @@ When nothing could be planned, the owner's run tests the project instead.
 A volunteer's run never files issues. Code that was tested and showed nothing is left alone
 for seven days. A finding the owner closed is not filed again.
 
+When the test shows nothing and the project has a vision, the owner's run suggests one next
+step toward it instead: an issue with a failing test, and a draft job to build it. That is a
+suggestion, not a defect.
+
 After every merge, Swarm also runs the project's tests again. If a merged change broke
 something that worked before, it prepares a branch that undoes the change and opens an issue
 with a link to apply it. The job then becomes available again.

@@ -23,7 +23,8 @@ import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
 import { draftHeld } from './draft-holds.mjs';
-import { proposeIssueTask, proposeFinding, refillQueue, probeRoom, probeHeld, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
+import { proposeIssueTask, proposeFinding, refillQueue, probeRoom, probeHeld, stepHeld, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
+import { nextStepPrompt } from './next-step.mjs';
 import { supply, sourceIssues } from './refill-queue.mjs';
 import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
@@ -571,6 +572,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
         const issue = await issueForDraft({ board, mirror }, target).catch(() => undefined); // unread, which is not "none"
         if (issue) drafts[`${spec}#${project.id}`] = { number: issue.number, title: issue.title, url: issue.html_url };
         else if (issue === null && await mayProbe({ board, mirror }, target)) drafts[`${spec}#${project.id}`] = { probe: true, title: 'Test the project and file what fails' };
+        else if (issue === null && await mayPlanStep({ board, mirror }, target)) drafts[`${spec}#${project.id}`] = { probe: true, step: true, title: 'Plan one step toward the vision' };
       }
       const has = (taskRef, worker) => submitted.some((x) => x.taskRef === taskRef && String(worker).startsWith(String(x.worker).slice(0, 8)));
       for (const p of mirror.projects) {
@@ -639,9 +641,14 @@ export async function issueForDraft(here, target, skip = new Set()) {
  * issue in the project's name, so only a maintainer's run does it, and only while there is room
  * (probeRoom). A board that cannot be read is not an empty one: the answer is then no.
  */
-export async function mayProbe(here, target) {
+export const mayProbe = (here, target) => mayFile(here, target, probeHeld);
+
+/** The same for planning one step toward the vision. Without a vision there is no prompt, so no step. */
+export const mayPlanStep = (here, target) => mayFile(here, target, (ctx) => !nextStepPrompt({ project: ctx.project, files: {} }) || stepHeld(ctx));
+
+async function mayFile(here, target, held) {
   const project = soleProject(here.mirror, target);
-  if (!here.board.proposeTask || !project || probeHeld({ ...here, project })) return false;
+  if (!here.board.proposeTask || !project || held({ ...here, project })) return false;
   if (!(await here.board.canPush?.().catch(() => false))) return false;
   return sourceIssues(here).then(probeRoom, () => false);
 }
@@ -655,6 +662,9 @@ export async function planFromIssues(here, runner, target, args, goOn) {
     nextIssue: (skip) => issueForDraft(here, target, skip).catch(() => ((unread = true), null)),
     draft: (issue) => proposeIssueTask({ ...ctx, issue }),
     probe: async () => (!unread && (await mayProbe(here, target)) ? proposeFinding(ctx) : null),
+    // Only for code whose test for a defect found nothing, now or in the last 7 days. A test that
+    // broke off, or a proven defect that could not be filed, leaves no hold and so no step.
+    plan: async () => (!unread && probeHeld(ctx) && (await mayPlanStep(here, target)) ? proposeFinding({ ...ctx, planning: true }) : null),
     goOn,
   });
   // Planning leaves a trace like any task: what it cost, what it left, and why the agent could not
@@ -1512,7 +1522,7 @@ const commands = {
             const found = planned.at(-1).status === 'proposed' ? null : planned.find((r) => r.status === 'found');
             for (const res of found ? [...planned.filter((r) => r !== found), found] : planned) {
               const status = res.setupError ? 'setup' : res.status === 'proposed' || res.status === 'found' ? res.status : 'undrafted';
-              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where, { runner: runner.name, error: res.setupError, fix: runner.loginCommand }) });
+              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where, { runner: runner.name, error: res.setupError, fix: runner.loginCommand, step: res.step }) });
               total.costUsd += res.usage?.costUsd || 0;
             }
             // One slot for the planning, however many issues it took.

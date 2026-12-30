@@ -98,6 +98,8 @@ Use the first that applies:
    With `next.probe` there is no such issue either: a maintainer's run tests the project, files
    the one defect it can prove as an issue and drafts its task. Report the issue and the task
    pull request, not a fix. A result of `found` is that issue without a task yet.
+   With `next.step`, or when the result says "Next step toward the vision filed", the issue is a
+   suggested next step toward the project's vision. Report it as that, never as a defect.
 
 ## Show the project inside the conversation
 

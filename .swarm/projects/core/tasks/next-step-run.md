@@ -2,6 +2,8 @@
 title: Plan one step toward the vision when a run finds nothing else to do
 outcome: A project with a vision and no open tasks or issues still gets a next task to claim
 feature: Vision to work
+status: blocked
+deliveredBy: maintainer
 size: M
 after: ["next-step-prompt","draft-toward-vision","brief-current-milestone"]
 paths: ["src/issue-tasks.mjs","src/cli.mjs","src/briefing.mjs","src/run-result.mjs","docs/EMPTY-QUEUE-INTAKE.md","test/next-step-run.test.mjs"]

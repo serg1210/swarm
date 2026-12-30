@@ -10,7 +10,10 @@ import { draftHeld, holdDraft } from './draft-holds.mjs';
 import { sourceIssues } from './refill-queue.mjs';
 import { atClaimQuota } from './worker.mjs';
 import { issueDraft, metadata, rejectHidden } from './issue-draft.mjs';
-import { loadProject, projectContext, SWARM_DIR } from './project.mjs';
+import { milestoneProgress } from './milestones.mjs';
+import { nextStepPrompt } from './next-step.mjs';
+import { completedTasks, loadProject, projectContext, SWARM_DIR } from './project.mjs';
+import { readLedger } from './receipt.mjs';
 import { makeWorkDir } from './repo.mjs';
 import { git, diffSummary, runVerify } from './verify.mjs';
 import { step, ok, warn, fail, removeTree } from './util.mjs';
@@ -262,17 +265,20 @@ export function probeRoom({ issues }) {
 }
 
 // Code that was tested and gave nothing is not tested again until it changes: the hold an issue gets.
-const probeHold = ({ board, mirror, project }) => ({ board, mirror, project, issue: { id: 'probe', number: 0, title: '', body: '', html_url: `https://github.com/${board.repo.toLowerCase()}/issues/0` } });
+// Planning a step toward the vision has a hold of its own ('step').
+const probeHold = ({ board, mirror, project }, id = 'probe') => ({ board, mirror, project, issue: { id, number: 0, title: '', body: '', html_url: `https://github.com/${board.repo.toLowerCase()}/issues/0` } });
 export const probeHeld = (here) => draftHeld(probeHold(here));
+export const stepHeld = (here) => draftHeld(probeHold(here, 'step'));
 
 /**
  * A run that finds nothing to claim works on the queue instead of stopping. It drafts a task
  * from the next eligible issue and moves on when one yields none, DRAFT_ATTEMPTS at most. When
- * no task came of that it tests the project (`probe`, which answers null when it may not) and
- * drafts the task for what that found. Returns one outcome per attempt, in order: none means
- * there was nothing to plan from, and a 'proposed' one is always last.
+ * no task came of that it tests the project (`probe`), and when that filed nothing it plans a
+ * step toward the vision (`plan`); each answers null when it may not run. It drafts the task for
+ * what either filed. Returns one outcome per attempt, in order: none means there was nothing to
+ * plan from, and a 'proposed' one is always last.
  */
-export async function refillQueue({ nextIssue, draft, probe = async () => null, attempts = DRAFT_ATTEMPTS, goOn = () => true }) {
+export async function refillQueue({ nextIssue, draft, probe = async () => null, plan = async () => null, attempts = DRAFT_ATTEMPTS, goOn = () => true }) {
   const outcomes = [];
   const skip = new Set(); // an issue is tried once per run: a second try would fail the same way
   const attempt = async (issue) => {
@@ -287,12 +293,17 @@ export async function refillQueue({ nextIssue, draft, probe = async () => null, 
     if (!issue) break;
     if (!(await attempt(issue))) return outcomes;
   }
-  const found = await probe();
-  if (!found) return outcomes;
-  outcomes.push(found);
-  const go = goOn(found);
-  // The finding is an issue like any other now, so its task is drafted in the same run.
-  if (found.status === 'found' && !found.setupError && go) await attempt(found.issue);
+  for (const look of [probe, plan]) {
+    const found = await look();
+    if (!found) continue;
+    outcomes.push(found);
+    const go = goOn(found);
+    if (found.setupError || found.stale || !go) break;
+    if (found.status !== 'found') continue;
+    // The finding is an issue like any other now, so its task is drafted in the same run.
+    await attempt(found.issue);
+    break;
+  }
   return outcomes;
 }
 
@@ -309,11 +320,25 @@ export function probePrompt({ project, files, closed = [] }) {
   ].join('\n');
 }
 
+/** nextStepPrompt with what this project finished, what it has not, and its first unfinished milestone. */
+function stepPrompt({ mirror, project, files, closed }) {
+  const done = completedTasks(mirror.dir, project.id, project.tasks);
+  // Oldest first. A task without a signed receipt has no date, so it counts as the oldest.
+  const order = readLedger(mirror.dir).filter((r) => r.valid && r.kind === 'receipt' && r.project === project.id).map((r) => r.task);
+  return nextStepPrompt({
+    project, files, closed,
+    milestone: milestoneProgress(project, (t) => (done.has(t.id) ? 'done' : 'open')).find((m) => !m.complete),
+    merged: project.tasks.filter((t) => done.has(t.id)).sort((a, b) => order.lastIndexOf(a.id) - order.lastIndexOf(b.id)),
+    open: project.tasks.filter((t) => !done.has(t.id)),
+  });
+}
+
 /**
  * The issue a finding becomes, or an error. The agent wrote only the proof and two fields of
- * text. The text is public and unreviewed, so it may hide nothing and notify nobody.
+ * text. The text is public and unreviewed, so it may hide nothing and notify nobody. With
+ * `planning` it is a step toward the vision, not a defect.
  */
-export function acceptFinding({ files, changed, specText, testSource, base, worker }) {
+export function acceptFinding({ files, changed, specText, testSource, base, worker, planning = false }) {
   const extra = changed.filter((f) => f !== files.spec && f !== files.test);
   if (extra.length) throw new Error(`the finding changed files other than its proof and its description: ${extra.join(', ')}`);
   if (!changed.includes(files.test) || !changed.includes(files.spec)) throw new Error('the finding is missing its proof or its description');
@@ -340,8 +365,11 @@ export function acceptFinding({ files, changed, specText, testSource, base, work
   if (testSource.length > 4000 || testSource.includes('~~~~')) throw new Error('the proof must be under 4000 characters and must not close its own quote');
   // A check that fails by itself, such as assert.equal(1, 2), says nothing about the project.
   if (!/\b(from|import)\s*\(?\s*['"]\.{1,2}\//.test(testSource)) throw new Error('the proof must import the code it tests by relative path');
+  const at = String(base).slice(0, 12);
   const body = [
-    `Swarm found this while the task queue was empty. An agent tested the code at ${String(base).slice(0, 12)}, and the check below fails there. Nothing has been fixed.`,
+    planning
+      ? `Swarm suggests this as the next step toward the project's vision, because the task queue was empty. An agent read the code at ${at}, and the check below fails there. Nothing has been built.`
+      : `Swarm found this while the task queue was empty. An agent tested the code at ${at}, and the check below fails there. Nothing has been fixed.`,
     '', problem.replaceAll('&', '&amp;').replaceAll('<', '&lt;'), '',
     `Proof, an offline \`node:test\` file written as \`${files.test}\`:`,
     '', '~~~~js', testSource.trimEnd(), '~~~~', '',
@@ -354,8 +382,10 @@ export function acceptFinding({ files, changed, specText, testSource, base, work
  * Test the project for one defect, prove it with a failing check and file it as an issue.
  * Returns { status: 'found', where, issue } or { status: 'failed', reason }. Nothing is fixed
  * and no task exists yet: the issue goes through proposeIssueTask like one a person filed.
+ * With `planning` the agent looks for one step toward the vision instead, under the same rules,
+ * and what it files has `step: true`.
  */
-export async function proposeFinding({ repo, mirror, board, identity, runner, project, opts }) {
+export async function proposeFinding({ repo, mirror, board, identity, runner, project, opts, planning = false }) {
   const files = { spec: '.swarm-found.json', test: path.posix.join(SWARM_DIR, 'projects', project.id, 'tasks', 'found.test.mjs') };
   if (fs.lstatSync(path.join(mirror.dir, files.test), { throwIfNoEntry: false })) return { status: 'failed', reason: 'the proof file name is already in use' };
   // A finding the maintainer closed is not theirs to read twice: the agent is told, and the same title is refused.
@@ -364,31 +394,34 @@ export async function proposeFinding({ repo, mirror, board, identity, runner, pr
     (rows) => rows.filter((i) => !i.pull_request && TRUSTED_AUTHORS.has(i.author_association) && String(i.body || '').includes(FOUND_MARK)).map((i) => String(i.title).trim().slice(0, 120)),
     () => null);
   if (!closed) return { status: 'failed', reason: 'earlier findings could not be read' };
-  const workDir = await makeWorkDir(repo, mirror, { name: `${project.id}-found`, commit: mirror.base });
+  const readHead = () => board.api('GET', board.repoPath + '/commits/' + encodeURIComponent(mirror.branch)).catch(() => null);
+  // The test for a defect may just have run for minutes. What is planned on old code would be thrown away.
+  if (planning && (await readHead())?.sha !== mirror.base) return { status: 'failed', reason: 'the base changed or could not be confirmed' };
+  const workDir = await makeWorkDir(repo, mirror, { name: `${project.id}-${planning ? 'step' : 'found'}`, commit: mirror.base });
   let usage = null, rateLimit = null;
   const failed = (reason) => {
     fail(`Nothing filed: ${reason}`);
     warn(`Work directory kept for inspection (removed after 7 days): ${workDir}`);
     return { status: 'failed', reason, usage, rateLimit };
   };
-  step('No open task and no issue to draft from: testing the project for one defect it can prove');
-  const res = await runner.runAgent({ cwd: workDir, prompt: probePrompt({ project, files, closed }), model: opts.model, effort: opts.effort, budgetUsd: opts.budgetUsd, timeoutMs: opts.timeoutMinutes * 60_000 });
+  step(`No open task and no issue to draft from: ${planning ? 'planning one step toward the vision' : 'testing the project for one defect it can prove'}`);
+  const res = await runner.runAgent({ cwd: workDir, prompt: planning ? stepPrompt({ mirror, project, files, closed }) : probePrompt({ project, files, closed }), model: opts.model, effort: opts.effort, budgetUsd: opts.budgetUsd, timeoutMs: opts.timeoutMinutes * 60_000 });
   usage = res.usage || null;
   rateLimit = res.rateLimit || null;
   if (!res.ok) return { ...failed(`the agent stopped (${res.error})`), ...(res.started === false ? { setupError: res.error } : {}) };
   // The agent finished and proved nothing: tomorrow's run would pay for the same answer.
-  const nothing = (reason) => failed(reason + (holdDraft(probeHold({ board, mirror, project })) ? ' (this code is not tested again for 7 days)' : ''));
+  const nothing = (reason) => failed(reason + (holdDraft(probeHold({ board, mirror, project }, planning ? 'step' : 'probe')) ? ` (${planning ? 'no step is planned for this code again' : 'this code is not tested again'} for 7 days)` : ''));
 
   await git(workDir, ['add', '-A']);
   const diff = await diffSummary(workDir, mirror.base);
   if (diff.files.some((f) => f.mode !== '100644')) return nothing('the outputs must be regular files');
   const changed = diff.files.map((f) => f.file);
-  if (!changed.length) return nothing('the agent found no defect it could prove');
+  if (!changed.length) return nothing(`the agent found no ${planning ? 'step' : 'defect'} it could prove`);
   let finding;
   try {
     // Read before the check runs, so nothing the check does can change what is published.
     const read = (f) => fs.readFileSync(path.join(workDir, f), 'utf8');
-    finding = acceptFinding({ files, changed, specText: read(files.spec), testSource: read(files.test), base: mirror.base, worker: identity.id });
+    finding = acceptFinding({ files, changed, specText: read(files.spec), testSource: read(files.test), base: mirror.base, worker: identity.id, planning });
   } catch (err) {
     return nothing(err.message);
   }
@@ -396,13 +429,15 @@ export async function proposeFinding({ repo, mirror, board, identity, runner, pr
   step('Checking that the proof fails on the code as it is');
   const verify = await runVerify({ ...project, verify: [], retainAcceptedChecks: false }, { verify: [{ name: 'proof', run: TAP_TEST + files.test }] }, { workDir, sandbox: opts.sandbox });
   if (!checkProves(verify)) return nothing('its proof needs a failing assertion on the code as it is; a passing or broken check proves nothing');
-  const head = await board.api('GET', board.repoPath + '/commits/' + encodeURIComponent(mirror.branch)).catch(() => null);
+  const head = await readHead();
   if (head?.sha !== mirror.base) return { ...failed('the base changed or could not be confirmed'), ...(typeof head?.sha === 'string' ? { stale: true } : {}) };
   // Asked again: the agent ran for minutes, and another run may have filed its finding meanwhile.
   if (!(await sourceIssues({ board, mirror }).then(probeRoom, () => false))) return failed('another finding was filed meanwhile, or the board could not be read');
   const issue = await board.api('POST', board.repoPath + '/issues', finding).catch(() => null);
   if (typeof issue?.html_url !== 'string' || !Number.isSafeInteger(issue.number)) return failed('GitHub did not accept the issue');
-  ok(`Defect proved and filed → ${issue.html_url}`);
+  // A step the maintainer closes would otherwise be followed by another one for the same code.
+  if (planning) holdDraft(probeHold({ board, mirror, project }, 'step'));
+  ok(`${planning ? 'Next step toward the vision filed' : 'Defect proved and filed'} → ${issue.html_url}`);
   removeTree(workDir);
-  return { status: 'found', where: issue.html_url, issue, usage, rateLimit };
+  return { status: 'found', where: issue.html_url, issue, usage, rateLimit, ...(planning ? { step: true } : {}) };
 }
