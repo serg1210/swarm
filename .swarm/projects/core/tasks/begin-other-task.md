@@ -2,6 +2,8 @@
 title: Say so when a session for another task is still open
 outcome: An agent that asks for one task is never handed a different one and never spends its budget on it by mistake
 feature: Effective loop
+status: blocked
+deliveredBy: maintainer
 size: S
 paths: ["src/session.mjs","test/connector.test.mjs","test/begin-other-task.test.mjs"]
 verify: ["node --test .swarm/projects/core/tasks/begin-other-task.test.mjs"]

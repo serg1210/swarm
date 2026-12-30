@@ -207,8 +207,8 @@ test('connector mode: abandoning releases the claim; an unfinished session is re
   assert.equal(refs('refs/swarm/claims').length, 1);
   assert.deepEqual(await c.call('swarm_pulse', { session: begun.session }), { github: false });
   const again = await c.call('swarm_begin', { repo: remote, task: 'demo/three' });
-  assert.equal(again.resumed, true);
-  assert.equal(again.session, begun.session);
+  assert.equal(again.session, null);
+  assert.deepEqual(again.unfinished, { session: begun.session, task: 'demo/two', expiresAt: begun.expiresAt });
   const out = await c.call('swarm_abandon', { session: begun.session, reason: 'cannot be done' });
   assert.match(out.problem, /Abandoned/);
   assert.deepEqual(refs('refs/swarm/claims'), []);
