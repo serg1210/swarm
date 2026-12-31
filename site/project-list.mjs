@@ -162,7 +162,7 @@ const vision = p => action(p, 'vision', 'Read vision');
 const trailer = p => action(p, 'trailer', 'Watch trailer');
 const letters = p => String(p.name || p.id).split(/\s+/).slice(0, 2).map(s => s.charAt(0)).join('').toUpperCase();
 const count = (n, cls) => `<span class="${n ? cls : 'zero'}">${n}</span>`;
-const oneLine = p => p.repo && p.repo !== repo ? p.repo : ({ __proto__: null, core: 'Turn spare AI quota into tested open-source changes.', gtm: 'Help people discover Swarm with clear, verified examples.' })[p.id] || p.description || p.vision;
+const oneLine = p => p.repo && p.repo !== repo ? p.repo : ({ __proto__: null, core: 'Turn unused AI credits into tested open-source changes.', gtm: 'Help people discover Swarm with clear, verified examples.' })[p.id] || p.description || p.vision;
 
 // Counts only: see docs/PACE.md. The last merge time ticks on the page between refreshes.
 function paceLine(p) {
