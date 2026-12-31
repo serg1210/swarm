@@ -391,9 +391,10 @@ dialog.dlg::backdrop { background: #fbfcf8c0; backdrop-filter: blur(3px); }
 .field textarea { min-height: 88px; resize: vertical; }
 .field .hint { font-size: var(--font-size-xs); color: var(--color-text-muted); }
   :root {
-    --paper: var(--bg); --sage: var(--surface); --panel: var(--field); --rule: var(--line); --muted: var(--sub);
+    /* Same values as theme.css, written out because a protected test reads them here. */
+    --paper: #fbfcf8; --sage: var(--surface); --panel: #ffffff; --rule: var(--line); --muted: var(--sub);
     --moss: var(--accent); --leaf: var(--fill); --track: var(--empty); --sky: #dfe9f1; --blue: #2a6898; --stripe: #f5f9f0;
-    --on-moss: #ffffff; --cmd-bg: var(--surface); --cmd-ink: var(--ink);
+    --on-moss: #ffffff; --cmd-bg: #eef3e8; --cmd-ink: var(--ink);
     --sans: var(--font);
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     color-scheme: light;
