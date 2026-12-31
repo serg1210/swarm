@@ -420,6 +420,7 @@ function join(p, picked, runner, paired, result) {
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
     ${paired && p.availabilityKnown === false ? '<p class="small">Your computer checks availability before starting.</p>' : ''}
     ${app ? `<div class="ov-actions app-start"><a class="btn primary" href="${esc(app)}">Open in ${runner === 'codex' ? 'Codex' : 'Claude'}</a><span class="small">Opens with this task filled in. Send it to start.</span></div>` : ''}
+    ${paired ? '' : `<div class="ov-actions away-start"><a class="btn primary" data-join-away="${esc(p.key)}" data-ref="${esc(next.ref)}" data-title="${esc(next.title)}" href="?${esc(new URLSearchParams({ view: 'setup', id: p.key, agent: runner }))}">Join and finish on my computer</a></div>`}
     <details${paired || app ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>
       <p class="small">On a computer, install Node 20 or later, git, <a href="https://cli.github.com">GitHub CLI</a> and ${runnerLabels[runner]}${runner === 'codex' ? ' 0.131.0 or later' : ''}. Sign in with <code>gh auth login</code> and <code>${signIn[runner]}</code>.</p>
       <p class="small">Run this once in Terminal and open the private link it prints. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if prompted.</p>

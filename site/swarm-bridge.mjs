@@ -73,6 +73,18 @@ export function saveBrought(store, { repo, id, state }, own) {
   }
 }
 
+// A task taken from the board on a phone joins the project, exactly as it does on the front page.
+export function saveJoin(store, id, { ref, title, agent }) {
+  try {
+    const saved = JSON.parse(store.getItem(liveKey)) || {};
+    saved.followed = [...new Set([...(Array.isArray(saved.followed) ? saved.followed : []), id])];
+    saved.sent = { ...saved.sent, [id]: { ref, title, agent, handed: false, at: new Date().toISOString() } };
+    store.setItem(liveKey, JSON.stringify(saved));
+  } catch {
+    /* Private browsing can refuse storage. The setup page still opens. */
+  }
+}
+
 export function describeRun(run, result) {
   const finished = ['merged', 'verified', 'stopped', 'closed'].includes(result.state);
   return {
@@ -171,6 +183,7 @@ export function projectList(model) {
       ref: next?.ref,
       task: next?.title,
       outcome: next?.outcome,
+      taskVersion: p.milestones?.find((ms) => ms.tasks?.some((t) => t.ref === next?.ref))?.id,
       taskState: (ref) => {
         const t = byRef.get(ref);
         return t && { state: t.state, who: t.pr?.who || t.claim?.who, pr: t.pr?.n };
@@ -220,7 +233,7 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
       '">Send link to my computer</button>'
     : '';
   const handoff = preview
-    ? '<h2><small>Your task</small>' +
+    ? '<h2><small>Your task' + (p.eligible && p.taskVersion && p.taskVersion !== p.v ? ', part of version ' + e(p.taskVersion) : '') + '</small>' +
       e(preview.title) +
       '</h2>' +
       (p.eligible && p.outcome ? '<p>' + e(p.outcome) + '</p>' : '') +

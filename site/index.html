@@ -722,6 +722,7 @@ input, textarea { min-width: 0; }
   .box > h2 { background: none; padding: 20px 24px 6px; font-size: 20px; }
   .plist th { background: none; }
   .tabs [role=tab] { font-weight: 535; }
+  @media (max-width: 580px) { .tabs { padding: 0 6px; } .tabs [role=tab] { padding-inline: 5px; letter-spacing: -.03em; } }
   .bar { background: var(--field); }
   .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; border-top: 1px solid var(--line); padding: 14px 0; margin-bottom: 10px; }
   .foot a { color: var(--sub); font-size: 14px; font-weight: 535; min-height: 44px; display: inline-flex; align-items: center; }
@@ -742,6 +743,11 @@ input, textarea { min-width: 0; }
   #project-panel > details > * { margin-left: 0; margin-right: 0; }
   #project-panel summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
   #runner { font: inherit; min-height: 44px; margin-left: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); color: inherit; }
+  #proposal-steps li { opacity: .75; }
+  #proposal-steps[data-at=draft] li:nth-child(1), #proposal-steps[data-at=pending] li:nth-child(2) { opacity: 1; font-weight: 650; }
+  #proposal-steps[data-at=pending] li:nth-child(1)::after { content: "✓ done"; }
+  .away-start { display: none; }
+  @media (pointer: coarse) { .away-start { display: flex; } }
   .app-start { align-items: center; }
   @media (pointer: coarse) { .app-start { display: none; } }
   @media (max-width: 580px) { #upstream ul { max-height: none; } }
@@ -796,12 +802,13 @@ input, textarea { min-width: 0; }
     <div class="t"><h2 id="proposal-title"></h2><b><a id="repo-link"></a></b>
       <p id="proposal-status" role="status"></p>
       <ol class="steps" id="proposal-steps" hidden><li><b>1</b> You send the request</li><li><b>2</b> A maintainer approves it</li><li><b>3</b> People's AI can take tasks</li></ol>
-      <p id="proposal-saved" hidden>Saved in <a href="?view=mine">My projects</a>.</p>
+      <p id="proposal-saved" tabindex="-1" hidden>Saved in <a href="?view=mine">My projects</a>.</p>
       <code hidden id="share-project"></code></div>
     <a class="btn primary" id="project-join" hidden>Join this project</a>
     <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener noreferrer">Review proposal on GitHub</a>
     <a class="btn quiet sm" href="./launch.html" id="launch-kit" hidden>Create launch kit</a>
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
+    <button class="btn quiet sm" type="button" id="project-keep" hidden>Save to My projects</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
   <section class="discovery" id="project-profile" aria-label="Project and contribution guide" tabindex="-1" hidden></section>
@@ -927,6 +934,7 @@ input, textarea { min-width: 0; }
   <section class="box" id="start" aria-labelledby="start-h">
     <h2 id="start-h">Set up your AI for Swarm</h2>
     <div class="start">
+      <p>Just trying one task? <a href="?view=explore">Pick a project</a> and choose Contribute. It lists what your computer needs. For regular runs with leftover quota, install the Claude plugin:</p>
       <div class="cmd primary-cmd" data-install="primary"><code id="c-main">claude plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-main">Copy</button></div>
       <ol class="steps">
         <li><b>1</b> Install in a terminal</li>
@@ -1046,7 +1054,7 @@ input, textarea { min-width: 0; }
 </script>
 <script type="module">
   import { mountProjects } from './swarm-projects.mjs';
-  import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought } from './swarm-bridge.mjs';
+  import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought, saveJoin } from './swarm-bridge.mjs';
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
   import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
@@ -1107,6 +1115,8 @@ input, textarea { min-width: 0; }
   try { tabStore = sessionStorage; } catch { /* Storage blocked: the pairing lasts until reload. */ }
   let taskStore;
   try { taskStore = localStorage; } catch { /* Storage blocked: the connect link opens the plain page. */ }
+  // Keep the AI chosen on the front page.
+  if (!params.has('runner')) try { const agent = JSON.parse(taskStore?.getItem(liveKey))?.agent; if (Object.hasOwn(runnerLabels, agent || '')) S.runner = agent; } catch { /* Use the default. */ }
   const connecting = location.hash.startsWith('#device=') && !params.has('task');
   const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
   const unpair = () => { paired = null; forgetPair(tabStore); };
@@ -1821,6 +1831,7 @@ input, textarea { min-width: 0; }
     const button = event.target.closest('[data-browse]');
     if (button) workBrowser?.select(button.dataset);
   });
+  let checked = null;
   let expectedRepoId = params.has('repositoryId') ? Number(params.get('repositoryId')) : null;
   let sharedProject = params.get('project'), initialOutcome = params.has('outcome');
 
@@ -2073,11 +2084,16 @@ input, textarea { min-width: 0; }
       link.classList.toggle('quiet', Boolean(listing));
       link.classList.toggle('primary', !listing);
       $('proposal-saved').hidden = !saveBrought(taskStore, { repo: result.repo, id: result.id, state }, own);
+      checked = { repo: result.repo, id: result.id, state };
+      $('project-keep').hidden = !['draft', 'pending', 'closed', 'community'].includes(state) || !$('proposal-saved').hidden;
       $('proposal-steps').hidden = !['draft', 'pending'].includes(state);
+      $('proposal-steps').dataset.at = state;
+      if (document.documentElement.classList?.contains('importing')) $('cancel-project').textContent = 'Back to projects';
       $('project-preview').hidden = false;
       $('project-preview').focus({ preventScroll: true });
       if (location.hash === '#project-preview' && params.get('project') === result.repo) {
-        ($('row-' + match?.key) || $('project-preview')).scrollIntoView({ block: 'center' });
+        const row = $('row-' + match?.key);
+        if (row || !document.documentElement.classList?.contains('importing')) (row || $('project-preview')).scrollIntoView({ block: 'center' });
       }
       $('add-msg').textContent = '';
       projectAddress(result.repo);
@@ -2096,6 +2112,16 @@ input, textarea { min-width: 0; }
   });
   goal.addEventListener('input', clearProposal);
   $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(true); });
+  $('project-keep').addEventListener('click', () => {
+    if (!saveBrought(taskStore, checked, true)) return;
+    $('project-keep').hidden = true;
+    $('proposal-saved').hidden = false;
+    $('proposal-saved').focus();
+  });
+  document.addEventListener('click', event => {
+    const away = event.target.closest?.('[data-join-away]');
+    if (away) saveJoin(taskStore, away.dataset.joinAway, { ref: away.dataset.ref, title: away.dataset.title, agent: S.runner });
+  });
   $('cancel-project').addEventListener('click', () => {
     if (document.documentElement.classList?.contains('importing')) return location.assign('?view=explore');
     clearProposal();
@@ -2108,6 +2134,7 @@ input, textarea { min-width: 0; }
   $('project-draft').addEventListener('click', event => {
     if (returning) return event.preventDefault();
     returning = true;
+    if (checked?.state === 'draft') saveBrought(taskStore, { ...checked, state: 'sent' });
   });
   function checkReturn() {
     if (returning && !document.hidden) previewProject();

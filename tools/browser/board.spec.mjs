@@ -939,7 +939,17 @@ test('a project brought from GitHub stays on the front page until it is removed'
   await expect(own).toBeVisible();
   await page.goto(origin + '/swarm/?view=mine');
   await expect(own).toBeVisible();
-  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  const row = page.locator('.others .other').filter({ hasText: 'octo/widgets' });
+  const remove = page.getByRole('button', { name: 'Remove', exact: true });
+  await remove.click();
+  await expect(row).toHaveCount(0);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect(row).toHaveCount(1);
+  await remove.click();
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'My projects' })).toBeVisible();
   await expect(own).toHaveCount(0);
 });
 
@@ -982,4 +992,17 @@ test('an old activity sample shows loading until GitHub answers, never unknown a
   const seen = await page.evaluate(() => window.seen);
   expect(seen.some(t => t.includes('Reading live activity'))).toBe(true);
   expect(seen.filter(t => /No live data|Preview task/.test(t))).toEqual([]);
+});
+
+test('the board uses the AI chosen on the front page, and a phone can join from it', async ({ page, board, isMobile }) => {
+  await board.open();
+  await page.evaluate(() => localStorage.setItem('swarm.projects.v1.board', JSON.stringify({ agent: 'codex' })));
+  await page.goto(origin + '/swarm/?board=1&view=contribute&task=core/first');
+  await expect(page.locator('#runner')).toHaveValue('codex');
+  const away = page.locator('[data-join-away]').first();
+  if (!isMobile) return expect(away).toBeHidden();
+  await away.click();
+  await expect(page.locator('#projects-app')).toContainText('Send link to my computer');
+  await page.goto(origin + '/swarm/?view=mine');
+  await expect(page.locator('#projects-app')).toContainText('is saved. Start it from your computer.');
 });

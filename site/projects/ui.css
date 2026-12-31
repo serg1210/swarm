@@ -1541,6 +1541,10 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+  .bringrow,
+  .bringrow input {
+    min-width: 0;
+  }
   .bringrow input {
     flex: 1;
     background: none;
