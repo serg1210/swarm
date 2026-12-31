@@ -889,7 +889,9 @@ test('the front page opens on live work and one click joins a project', async ({
   if (page.viewportSize().width < 600) { // A phone cannot open the desktop app. It hands the link to a computer.
     await expect(join).toHaveCount(0);
     await app.locator('button[data-act=join]').first().click();
-    await expect(app.getByRole('button', { name: 'Copy link for my computer' })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Send link to my computer' })).toBeVisible();
+    await app.getByRole('button', { name: 'My projects', exact: true }).click();
+    await expect(app.locator('.row')).toContainText('Start it from your computer');
     return;
   }
   await page.evaluate(() => addEventListener('click', ev => ev.target.closest('a[data-open]') && ev.preventDefault(), true));
@@ -913,7 +915,7 @@ test('a pasted GitHub link lands on a page about that project alone', async ({ p
   await expect(page.locator('#repo-link')).toHaveText(repo);
   await expect(page.locator('#project-rows')).toBeHidden();
   await page.locator('#cancel-project').click();
-  await expect(page.locator('#project-rows')).toBeVisible();
+  await expect(page.locator('#projects-app #bring')).toBeVisible();
 });
 
 test('a project brought from GitHub stays on the front page until it is removed', async ({ page, board }) => {
@@ -939,4 +941,21 @@ test('a project brought from GitHub stays on the front page until it is removed'
   await expect(own).toBeVisible();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(own).toHaveCount(0);
+});
+
+test('keyboard focus survives filters and moves to the heading of a new page', async ({ page, board, isMobile }) => {
+  test.skip(isMobile, 'Keyboard journey');
+  await board.open();
+  await page.goto(origin + '/swarm/');
+  const app = page.locator('#projects-app');
+  const queue = app.getByRole('button', { name: 'Queue' });
+  await queue.focus();
+  await page.keyboard.press('Enter');
+  await expect(app.locator('.table')).toBeVisible();
+  await expect(queue).toBeFocused();
+  await app.getByRole('button', { name: 'Activity', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(app.getByRole('heading', { level: 1, name: 'Activity' })).toBeFocused();
+  await page.goBack();
+  await expect(app.locator('.table')).toBeVisible();
 });

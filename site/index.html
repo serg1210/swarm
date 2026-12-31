@@ -735,6 +735,14 @@ input, textarea { min-width: 0; }
   .importing .preview { background: #dff0cf; border-color: transparent; }
   .importing .preview .btn.quiet { background: var(--field); }
   .discovery .btn { white-space: normal; }
+  .work-tools [aria-pressed=true] { box-shadow: inset 0 0 0 2px currentColor; }
+  #project-panel > label, #project-panel > details { margin: 14px 20px; display: block; }
+  #project-panel > details > * { margin-left: 0; margin-right: 0; }
+  #project-panel summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+  #runner { font: inherit; min-height: 44px; margin-left: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); color: inherit; }
+  .app-start { align-items: center; }
+  @media (pointer: coarse) { .app-start { display: none; } }
+  @media (max-width: 580px) { #upstream ul { max-height: none; } }
   @media (max-width: 850px) {
     .shell-in { flex-wrap: wrap; gap: 0; padding-top: 12px; min-height: 0; }
     .shell .mark { font-size: 22px; }
@@ -785,6 +793,8 @@ input, textarea { min-width: 0; }
   <div class="preview" id="project-preview" tabindex="-1" hidden>
     <div class="t"><h2 id="proposal-title"></h2><b><a id="repo-link"></a></b>
       <p id="proposal-status" role="status"></p>
+      <ol class="steps" id="proposal-steps" hidden><li><b>1</b> You send the request</li><li><b>2</b> A maintainer approves it</li><li><b>3</b> People's AI can take tasks</li></ol>
+      <p id="proposal-saved" hidden>Saved in <a href="?view=mine">My projects</a>.</p>
       <code hidden id="share-project"></code></div>
     <a class="btn primary" id="project-join" hidden>Join this project</a>
     <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener noreferrer">Review proposal on GitHub</a>
@@ -958,7 +968,7 @@ input, textarea { min-width: 0; }
   </section>
   </div>
   <footer>
-    <nav class="foot" aria-label="More"><a href="?board=1">All board tools</a><a href="?board=1#community-list">Community projects</a><a href="./#help">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a></nav>
+    <nav class="foot" aria-label="More"><a href="?board=1">All board tools</a><a href="?board=1#community-list">Community projects</a><a href="?board=1#start">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a></nav>
     <p>It runs on your machine under your own login, through the official CLI. No token leaves it. It keeps 20% of your Claude Code or Codex quota for you and stops OpenCode at a per-attempt budget. Coordination is git and GitHub pull requests; there is no Swarm server.</p>
     <p><a href="https://github.com/serg1210/swarm/blob/main/docs/HOW-SWARM-WORKS.md">How Swarm works</a> &nbsp; <a href="https://github.com/serg1210/swarm/blob/main/docs/INSTALL.md">Install on Codex, Hermes or a cloud session</a> &nbsp; <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Add your project</a> &nbsp; <a href="https://github.com/serg1210/swarm#how-it-works">How a change gets merged</a></p>
     <p>MITNC-1.1 licensed. Not affiliated with Anthropic or OpenAI. Providers can change plan terms; read yours.</p>
@@ -1109,6 +1119,7 @@ input, textarea { min-width: 0; }
   // Keep existing shared links usable without mounting their controls on the homepage.
   const linkedTool = hash => hash === '#help' ? 'device-view' : hash === '#adopt' ? 'adopt-view' : null;
   const tool = linkedTool(location.hash);
+  let jump = ['#start', '#community-list'].includes(location.hash) ? location.hash.slice(1) : '';
   addEventListener('hashchange', () => {
     if (pairLink(location.hash) || linkedTool(location.hash) !== tool) location.reload();
   });
@@ -1465,6 +1476,8 @@ input, textarea { min-width: 0; }
       put('first-task', S.live ? firstCard(m.projects, query, firstDraw, availableReviews) : pairedCard(m.projects) || pending);
     }
     currentModel = m;
+    // The list above has just grown, so go to the linked section again, once.
+    if (jump) { const to = $(jump); jump = ''; if (to) requestAnimationFrame(() => to.scrollIntoView({ block: 'start' })); }
     tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
     if (!S.linkChecked) {
       S.linkChecked = true;
@@ -2031,10 +2044,10 @@ input, textarea { min-width: 0; }
         pending: 'Saved on GitHub. Awaiting maintainer review.',
         closed: 'This proposal was closed. See the issue for the decision.',
         listed: 'This project is listed.',
-        community: 'Community listing only. Browse its open work below or share it. Agent tasks require approval in the Swarm registry.',
+        community: 'Browse its open work below and share it. AI tasks require approval from a Swarm maintainer first.',
         unknown: lookupMessage('Could not verify proposal history. Check again before submitting.'),
-        goal: 'No saved proposal found. Enter a goal of up to 280 characters without HTML comments and check again.',
-        draft: 'No saved proposal found. The request is already written for you. Sign in to GitHub and select Create. It becomes a public issue in serg1210/swarm that a maintainer reviews. Keep the title and first line unchanged.',
+        goal: 'Not requested yet. Enter a goal of up to 280 characters without HTML comments and check again.',
+        draft: 'The request is already written. Sign in to GitHub and select Create. It becomes a public issue in serg1210/swarm, so keep its title and first line as they are.',
       }[state];
       if (state === 'goal') goal.setAttribute('aria-invalid', 'true');
       $('repo-link').href = 'https://github.com/' + result.repo;
@@ -2051,7 +2064,8 @@ input, textarea { min-width: 0; }
       if (listing) $('project-join').href = '?' + new URLSearchParams({ view: 'project', id: match.key, via: 'invite' });
       link.classList.toggle('quiet', Boolean(listing));
       link.classList.toggle('primary', !listing);
-      saveBrought(taskStore, { repo: result.repo, id: result.id, state }, own);
+      $('proposal-saved').hidden = !saveBrought(taskStore, { repo: result.repo, id: result.id, state }, own);
+      $('proposal-steps').hidden = !['draft', 'pending'].includes(state);
       $('project-preview').hidden = false;
       $('project-preview').focus({ preventScroll: true });
       if (location.hash === '#project-preview' && params.get('project') === result.repo) {
@@ -2074,6 +2088,7 @@ input, textarea { min-width: 0; }
   goal.addEventListener('input', clearProposal);
   $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(true); });
   $('cancel-project').addEventListener('click', () => {
+    if (document.documentElement.classList?.contains('importing')) return location.assign('?view=explore');
     clearProposal();
     expectedRepoId = null;
     add.value = goal.value = '';

@@ -97,7 +97,7 @@ test('a single draft handoff, cancellation, page two, empty storage and registry
   assert.equal(link.fire('click'), true);
   a.window.fire('focus');
   await settle();
-  assert.match(a.get('proposal-status').textContent, /No saved proposal/);
+  assert.match(a.get('proposal-status').textContent, /request is already written/);
   saved = true;
   link.fire('click');
   a.document.fire('visibilitychange');
@@ -194,7 +194,7 @@ test('a cancelled draft, retry and clean browser preserve the GitHub identity ac
 
   const storage = new Map();
   const next = await client(base(), request, { url, storage });
-  assert.match(next.get('proposal-status').textContent, /No saved proposal/);
+  assert.match(next.get('proposal-status').textContent, /request is already written/);
   first[7].body = issue.body;
   first[7].state = 'closed';
   // Only the simulated GitHub confirmation publishes the issue.
@@ -505,7 +505,7 @@ test('a public listing is in Projects without per-project reads and opens the fu
   await settle();
   assert.equal(tab.location.href, upstreamLink);
   assert.equal(tab.get('project-draft').href, 'https://github.com/excalidraw/excalidraw');
-  assert.match(tab.get('proposal-status').textContent, /Community listing only.*require approval/);
+  assert.match(tab.get('proposal-status').textContent, /AI tasks require approval/);
   assert.match(tab.get('project-profile').innerHTML, /GitHub owner · <a href="https:\/\/github.com\/excalidraw"/);
   assert.match(tab.get('upstream').innerHTML, /issues\/101/);
   assert.equal(calls.filter(u => u.startsWith(api + 'serg1210/swarm/issues?')).length, 1);

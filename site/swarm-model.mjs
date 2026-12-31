@@ -70,7 +70,7 @@ export const samples = [
   sim: true
 }));
 export function repository(input) {
-  const text = input.trim();
+  const text = input.trim().replace(/^(?:ssh:\/\/)?git@github\.com[:/]/i, 'github.com/');
   // A link copied from any page of a repository still names that repository.
   const link = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+\/[^/\s?#]+)/i.exec(text);
   const repo = (link ? link[1] : text.replace(/\/$/, '')).replace(/\.git$/i, '');

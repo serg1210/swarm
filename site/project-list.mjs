@@ -4,7 +4,7 @@ import { validRepo, runnerLabels } from './target-command.mjs';
 // Live implementation of the project list in design #130. All labels from GitHub are text.
 import { selectedTask, forecastText } from './cards.mjs';
 import { adoptCommand } from './adopt.mjs';
-import { assistantNote } from './help.mjs';
+import { assistantNote, openLink } from './help.mjs';
 import { dayText, keptText, promiseLine } from './promise.mjs';
 import { pullLinks, taskGoal } from './first.mjs';
 
@@ -413,12 +413,14 @@ function join(p, picked, runner, paired, result) {
   const address = new URL(taskLink(destination, next.ref), 'https://serg1210.github.io/swarm/');
   if (runner !== 'claude') address.searchParams.set('runner', runner);
   const link = address.href;
+  const app = !paired && p.availabilityKnown !== false && openLink(next.ref, destination, runner, false);
   return `${taskHeading(p, next)}
     <label>Use <select id="runner">${Object.entries(runnerLabels).map(([k, label]) => `<option value="${k}"${runner === k ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
     <p class="small">${startTerms(runner)}</p>
     ${paired ? `<button type="button" class="btn primary" id="work" aria-label="Agree and start this task: ${esc(next.title)}">Agree and start this task</button>` : ''}
     ${paired && p.availabilityKnown === false ? '<p class="small">Your computer checks availability before starting.</p>' : ''}
-    <details${paired ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>
+    ${app ? `<div class="ov-actions app-start"><a class="btn primary" href="${esc(app)}">Open in ${runner === 'codex' ? 'Codex' : 'Claude'}</a><span class="small">Opens with this task filled in. Send it to start.</span></div>` : ''}
+    <details${paired || app ? '' : ' open'}><summary>${paired ? 'Reconnect or get help' : 'Connect your computer'}</summary>
       <p class="small">On a computer, install Node 20 or later, git, <a href="https://cli.github.com">GitHub CLI</a> and ${runnerLabels[runner]}${runner === 'codex' ? ' 0.131.0 or later' : ''}. Sign in with <code>gh auth login</code> and <code>${signIn[runner]}</code>.</p>
       <p class="small">Run this once in Terminal and open the private link it prints. Keep the terminal open: for 8 hours, any open task on this page starts with one click. Allow local network access if prompted.</p>
       <div class="cmd"><code id="cmd">${esc(command)}</code><button class="btn copy" type="button" data-copy="cmd">Copy</button></div>

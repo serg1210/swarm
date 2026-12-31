@@ -58,7 +58,7 @@ footer a{font-size:14px}
 </div></header>
 <main>
 <h1>Launch your Swarm</h1>
-<p>Show people what they’ll get and invite them to help with spare AI credits.</p>
+<p>Show people what they’ll get and invite them to help with spare AI credits. This works for projects already on Swarm with open tasks. <a href="./?view=create">Bring yours in first</a>.</p>
 <div class="grid">
 <form id="brief">
 <h2>Project details</h2>
@@ -83,7 +83,7 @@ footer a{font-size:14px}
 </section>
 </div>
 </main>
-<footer><a href="./?board=1">All board tools</a><a href="./?board=1#community-list">Community projects</a><a href="./#help">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a></footer>
+<footer><a href="./?board=1">All board tools</a><a href="./?board=1#community-list">Community projects</a><a href="./?board=1#start">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a></footer>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
@@ -221,6 +221,7 @@ el('brief').onsubmit=async e=>{
   try{
     const res=await fetch('https://api.github.com/repos/'+repo,{credentials:'omit',redirect:'manual',signal:AbortSignal.timeout(12000)});
     if(res.type==='opaqueredirect'&&token===version)return status('This repository moved. Enter its new owner/repository.');
+    if(res.status===404&&token===version)return status('No public repository at that address. Check the spelling.');
     if(!res.ok)throw Error();
     const data=await res.json();
     if(token!==version)return;
@@ -234,7 +235,7 @@ el('brief').onsubmit=async e=>{
     if(token!==version)return;
     // Same rule as openProject in route-project.mjs: listed, available and with open tasks.
     if(!projects?.some(p=>(p.repo??sample).toLowerCase()===repo&&p.repoId===data.id&&p.available!==false&&p.tasks?.some(t=>t.state==='open')))
-      return status('Only listed Swarm projects with open tasks can create a launch kit.');
+      return status('This project is not on Swarm yet, or has no open tasks. Bring it in first, then create its launch kit.');
     const result=render(data.id);
     const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!png)throw Error();

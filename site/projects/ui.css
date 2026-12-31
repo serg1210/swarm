@@ -185,6 +185,16 @@
     padding-left: 14px;
     color: var(--sub);
   }
+  .search:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .search input:focus-visible {
+    outline: none;
+  }
+  main h1:focus {
+    outline: none;
+  }
   .search input {
     width: 210px;
     padding-left: 9px;
@@ -1629,10 +1639,12 @@
   .tools.after {
     margin-top: 32px;
   }
+  h2 + .tools.after {
+    margin-top: 16px;
+  }
   .invited {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: 4px 8px;
     background: var(--pressed);
     border-radius: 10px;

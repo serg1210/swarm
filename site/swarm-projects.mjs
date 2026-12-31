@@ -42,7 +42,7 @@ const nav = (view, label, params = {}, cl = 'plain') =>
   `<button class="${cl}" data-go="${e(view)}" data-params="${e(JSON.stringify(params))}">${label}</button>`;
 const ppl = (p) =>
   p.count == null
-    ? 'Checking activity'
+    ? 'No live data'
     : p.count || p.sim
       ? fmt(p.count) + ' working'
       : !p.openTasks
@@ -129,6 +129,7 @@ export function mountProjects(root, api) {
     }
   };
   const get = (k) => query.get(k) || '';
+  const sameControl = (x) => x?.matches('button,a[href],select') ? JSON.stringify([x.tagName, x.id, x.getAttribute('href'), { ...x.dataset }]) : '';
   const link = (v, params = {}) => {
     const url = new URL(location.href);
     url.search = '';
@@ -137,6 +138,9 @@ export function mountProjects(root, api) {
   };
   const to = (v, params = {}, replace = false) => {
     toast = '';
+    // The bare address shows Explore or My projects depending on what is followed. Pin it, so Back returns here.
+    if (!get('view')) history.replaceState({}, '', link(view, Object.fromEntries(query)));
+    const held = !!root.querySelector(':focus');
     let url = link(v, params);
     history[replace ? 'replaceState' : 'pushState']({}, '', url);
     query = new URLSearchParams(local ? new URL(url).hash.slice(1) : new URL(url).search);
@@ -144,6 +148,12 @@ export function mountProjects(root, api) {
     choices = {};
     offers = {};
     render();
+    // A new page starts at its heading, so the keyboard and screen readers continue from there.
+    const h = held && root.querySelector('main h1');
+    if (h) {
+      h.tabIndex = -1;
+      h.focus({ preventScroll: true });
+    }
     window.scrollTo(0, 0);
   };
   const update = (props, replace = false) => {
@@ -228,7 +238,7 @@ export function mountProjects(root, api) {
         const run = state.runs[p.id],
           active = get('id') === p.id;
         const status = mine ? (run ? runStatus(p, run) : demo ? 'Created by you' : sentStatus(p) || 'Following') : p.goal;
-        return `<div class="row ${active ? 'selected' : ''}"><button class="cols" data-act="select" data-id="${e(p.id)}" aria-expanded="${active}"><span class="rowname">${cover(p)}<b>${e(p.name)}</b>${icon(active ? 'chevron-down' : 'chevron-right', 16)}</span><span class="rowgoal">${mine ? (run ? providerIcon(run.agent) : '') : '<b>' + e(p.v) + '</b>'} <span>${e(status)}</span></span><span class="progress">${meter(p, 30)} ${p.pct}%</span><span class="rcount">${p.count == null ? 'Unknown' : p.count || p.sim ? fmt(p.count) + ' <span class="mob">working</span>' : ppl(p)}</span><span class="rtime">${time(p).replace(' left', '')}</span></button>${mine && run ? control(p, run) : join(p, !mine && i === 0)}</div>
+        return `<div class="row ${active ? 'selected' : ''}"><button class="cols" data-act="select" data-id="${e(p.id)}" aria-expanded="${active}"><span class="rowname">${cover(p)}<b>${e(p.name)}</b>${icon(active ? 'chevron-down' : 'chevron-right', 16)}</span><span class="rowgoal">${mine ? (run ? providerIcon(run.agent) : '') : '<b>' + e(p.v) + '</b>'} <span>${e(status)}</span></span><span class="progress">${meter(p, 30)} ${p.pct}%</span><span class="rcount">${p.count || p.sim ? fmt(p.count) + ' <span class="mob">working</span>' : ppl(p)}</span><span class="rtime">${time(p).replace(' left', '')}</span></button>${mine && run ? control(p, run) : join(p, !mine && i === 0)}</div>
  ${active ? '<div class="expand"><div><h2>' + e(p.name) + '</h2><p>' + e(mine ? version(p) + '  ' + p.goal : p.benefits.slice(0, 3).join('. ')) + '</p></div><div class="tools">' + projectLink(p, 'View project ' + icon('arrow-right')) + nav('invite', 'Invite people', { id: p.id }, 'surface') + '</div></div>' : ''}${active && mine ? (demo ? (run ? personal(p, run) : '') : livePersonal(p, run)) : ''}`;
       })
       .join('')}</div>`;
@@ -242,6 +252,7 @@ export function mountProjects(root, api) {
     if (now?.state === 'w') return name + ' is being worked on' + (now.who ? ' by ' + now.who : '');
     if (now?.state === 'r') return name + ' has an open pull request';
     if (now?.state === 'm') return name + ' is merged';
+    if (sent.handed === false) return name + ' is saved. Start it from your computer.';
     return name + ' sent to ' + (providers[sent.agent] || 'your AI') + ' ' + ago(sent.at) + '. It shows here once your AI claims it.';
   }
   function follow(p) {
@@ -348,6 +359,7 @@ export function mountProjects(root, api) {
     );
   }
   function explore() {
+    const wanted = demo || !get('q').includes('/') ? null : repository(get('q'));
     const list = filterProjects(items, get('q'), get('category'), get('sort')),
       table = get('layout') === 'queue';
     const cats = [...new Set(items.map((p) => p.category))];
@@ -364,7 +376,7 @@ export function mountProjects(root, api) {
  ]
    .map(([k, s]) => `<option value="${k}" ${k === get('sort') ? 'selected' : ''}>${s}</option>`)
    .join('')}</select></div>
- ${loading ? '<div class="gallery skeleton" aria-label="Loading projects">' + '<div></div>'.repeat(4) + '</div>' : !items.length ? '<h2>Projects unavailable</h2><a href="?board=1">Open board tools</a>' : !list.length ? '<h2>No matches</h2>' + nav('explore', 'Clear filters', {}, 'surface') : table ? rows(shown) : gallery(shown)}
+ ${loading ? '<div class="gallery skeleton" aria-label="Loading projects">' + '<div></div>'.repeat(4) + '</div>' : !items.length ? '<h2>Projects unavailable</h2><a href="?board=1">Open board tools</a>' : !list.length ? '<h2>No matches</h2><div class="tools after">' + (wanted ? button('Bring in ' + e(wanted), 'bring', 'primary', wanted) : '') + nav('explore', 'Clear filters', table ? { layout: 'queue' } : {}, 'surface') + '</div>' : table ? rows(shown) : gallery(shown)}
  ${shown.length < list.length ? button('Show more', 'more') : ''}
  ${demo ? '' : bringForm() + others()}
  ${list.some((p) => p.live?.length || state.runs[p.id]) ? '<section class="now"><div class="title"><h2>Latest changes</h2>' + nav('activity', 'All activity ' + icon('arrow-right', 16)) + '</div>' + feed(list, 3) + '</section>' : ''}`;
@@ -383,7 +395,10 @@ export function mountProjects(root, api) {
     };
     const row = (x, yours) =>
       `<div class="other"><a class="event" href="?${e(new URLSearchParams({ project: x.repo, repositoryId: x.id }))}#project-preview">${face(x.repo.split('/')[1], yours)}<b>${e(x.repo)}</b><span>${says[x.state] || says.community}</span><span class="of">${own ? '' : yours ? 'Yours' : 'Community'}</span>${icon('chevron-right', 17)}</a>${own ? button('Remove', 'forget', 'plain', x.repo) : ''}</div>`;
-    const list = [...mine.map((x) => row(x, true)), ...community.map((x) => row(x, false))];
+    const q = own ? '' : get('q').trim().toLowerCase();
+    if (!own && get('category')) return '';
+    const found = (x) => x.repo.includes(q);
+    const list = [...mine.filter(found).map((x) => row(x, true)), ...community.filter(found).map((x) => row(x, false))];
     return list.length ? `<section class="others"><h2>${own ? 'Projects you brought in' : 'More GitHub projects'}</h2>${list.join('')}</section>` : '';
   }
   // Paste any public repository. The next page checks it and shows its open work at once.
@@ -457,7 +472,7 @@ export function mountProjects(root, api) {
         return '<h1>Task availability changed</h1><p>If you just started it, follow it on the project page.</p>' + projectLink(p, 'Check project', 'primary');
       }
       const joined = p && state.sent[p.id] && state.followed.includes(p.id) && !state.runs[p.id];
-      return (joined ? '<p class="invited">' + icon('circle-check', 18) + ' You joined ' + e(p.name) + '. ' + nav('mine', 'Follow it in My projects', { id: p.id }, 'inline') + '</p>' : '') + api.setup(p, agent, p && state.runs[p.id]);
+      return (joined ? '<p class="invited">' + icon('circle-check', 18) + '<span>' + (state.sent[p.id].handed === false ? e(p.name) + ' is in My projects. Finish on your computer. ' : 'You joined ' + e(p.name) + '. ') + nav('mine', state.sent[p.id].handed === false ? 'See it' : 'Follow it in My projects', { id: p.id }, 'inline') + '</span></p>' : '') + api.setup(p, agent, p && state.runs[p.id]);
     }
     const freq = choices.freq || state.frequency,
       limit = choices.limit || state.limit;
@@ -584,6 +599,7 @@ export function mountProjects(root, api) {
       back = nav(origin.view || 'explore', icon('arrow-left') + 'Back', origin, 'plain back');
     }
     const top = root.getBoundingClientRect().y;
+    const held = sameControl(root.querySelector(':focus'));
     root.innerHTML =
       header() +
       '<main class="wrap">' +
@@ -591,19 +607,22 @@ export function mountProjects(root, api) {
       page +
       '</main><footer class="wrap">' +
       (demo
-        ? '<span>Interactive demo. Simulated projects and credits.</span>' + button('Reset demo', 'reset', 'plain')
-        : '<a href="?board=1">All board tools</a><a href="?board=1#community-list">Community projects</a><a href="?board=1#help">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a>') +
+        ? '<span>Interactive demo. Simulated projects and credits.</span><a href="./?view=explore">Join a real project</a>' + button('Reset demo', 'reset', 'plain')
+        : '<a href="?board=1">All board tools</a><a href="?board=1#community-list">Community projects</a><a href="?board=1#start">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a>') +
       '</footer><div id="notice" role="status">' +
       e(toast) +
       '</div>';
+    // The same control keeps the keyboard focus. One that now means another task does not.
+    if (held) Array.from(root.querySelectorAll('button,a[href],select')).find((x) => sameControl(x) === held)?.focus({ preventScroll: true });
     // A shorter page can pull the scroll position up.
     if (!demo) watchOffers(root.getBoundingClientRect().y !== top);
   }
   // Contributing joins the project: it appears in My projects from the first click.
-  function remember(p) {
+  // handed is false when nothing was opened yet: a phone, or an AI without an app link.
+  function remember(p, handed = true) {
     const agent = view === 'setup' && Object.hasOwn(providers, get('agent')) ? get('agent') : state.agent;
     if (!state.followed.includes(p.id)) state.followed = [...state.followed, p.id];
-    state.sent = { ...state.sent, [p.id]: { ref: p.ref, title: p.task, agent, at: new Date().toISOString() } };
+    state.sent = { ...state.sent, [p.id]: { ref: p.ref, title: p.task, agent, handed, at: new Date().toISOString() } };
     save();
   }
   function start(p, b) {
@@ -666,6 +685,17 @@ export function mountProjects(root, api) {
       }
       return to(d.go, target);
     }
+    if (d.send) {
+      const page = { title: 'Swarm', text: 'Contribute to ' + (p?.name || 'Swarm'), url: d.send };
+      try {
+        if (navigator.share) return await navigator.share(page);
+        await navigator.clipboard.writeText(d.send);
+        flash('Link copied. Open it on your computer.');
+      } catch (error) {
+        if (error?.name !== 'AbortError') window.prompt('Copy this link', d.send);
+      }
+      return;
+    }
     if (d.copy) {
       try {
         await navigator.clipboard.writeText(d.copy);
@@ -686,7 +716,16 @@ export function mountProjects(root, api) {
         more = false;
         return update({ [k]: d[k] });
       }
-    if (d.act === 'join' && p) return start(p, b);
+    if (d.act === 'bring') {
+      return api.create({ repo: d.id, goal: '' });
+    }
+    if (d.act === 'join' && p) {
+      if (!demo && !state.connected && p.eligible && !state.runs[p.id]) {
+        remember(p, false);
+        return to('setup', { id: p.id, ref: p.ref, agent: state.agent });
+      }
+      return start(p, b);
+    }
     if (d.act === 'retry' && !demo) {
       b.textContent = 'Retrying…';
       b.disabled = true;
@@ -790,7 +829,7 @@ export function mountProjects(root, api) {
     if (!demo && f.repo !== undefined) {
       // An owner alone lists their repositories to choose from.
       const owner = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?@?([a-z\d](?:-?[a-z\d]){0,38})\/?$/i.exec(f.repo.trim());
-      const repo = repository(f.repo) || owner?.[1];
+      const repo = repository(f.repo) || (owner && 'github.com/' + owner[1]);
       if (repo) return api.create({ repo, goal: [f.v, f.goal].map((x) => x?.trim()).filter(Boolean).join(' ') });
       const input = ev.target.querySelector('[name=repo]');
       input.setAttribute('aria-invalid', 'true');

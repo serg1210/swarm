@@ -16,6 +16,10 @@ const labels = new Map([
     'A maintainer with only a vision gets set up, and the project keeps drafting tasks that move toward that vision',
     'Turn a project idea into tasks your AI can start'
   ],
+  [
+    'You see what a merged task costs and how far the vision is, and no attempt is lost to a clash or a brief outage',
+    'See what every task costs, and never lose finished work'
+  ],
   ['Every piece of copy is checked against a rubric for its channel', 'Check announcements before publishing them']
 ]);
 const presentation = {
@@ -63,6 +67,7 @@ export function saveBrought(store, { repo, id, state }, own) {
     if (!entry) return;
     saved.brought = [entry, ...known.filter((x) => x.repo !== repo)].slice(0, 12);
     store.setItem(liveKey, JSON.stringify(saved));
+    return true;
   } catch {
     /* Private browsing can refuse storage. The page itself still works. */
   }
@@ -201,6 +206,15 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
   const earlier = run && !run.finished;
   const ask = !p?.eligible || !!earlier || !!unsure;
   const open = desktop && p?.eligible ? p.open(agent, ask) : null;
+  // Agents need a computer. A phone carries the project and the chosen AI there.
+  const away = !desktop && !ready && !!p;
+  const send = away
+    ? '<p>Your AI runs on a computer. Send yourself this page and start there.</p><button class="primary" data-id="' +
+      e(p.id) +
+      '" data-send="' +
+      e(new URL('?' + new URLSearchParams({ view: 'setup', id: p.id, agent }), globalThis.location?.href || 'https://serg1210.github.io/swarm/').href) +
+      '">Send link to my computer</button>'
+    : '';
   const handoff = preview
     ? '<h2>' +
       e(preview.title) +
@@ -226,7 +240,7 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
       providers[agent] +
       ' stops and tells you what to do.</p>' +
       '<button class="' +
-      (open ? 'surface' : 'primary') +
+      (open || away ? 'surface' : 'primary') +
       '" data-copy="' +
       e(startNote(preview.ref, p.repo, agent, ask)) +
       '" data-feedback="Request copied. Paste it into ' +
@@ -243,6 +257,7 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
     '</h1><div class="duo"><div><div class="tools">' +
     options +
     '</div>' +
+    send +
     handoff +
     (p && !preview
       ? '<p>That task is no longer available.</p><a href="' + e(p.url) + '">Browse project tasks</a>'
@@ -254,20 +269,15 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
     ' may publish a change under your GitHub name. Your computer must stay on. Stop it in the app or terminal where it runs.</p></div><div><h2>' +
     (ready ? 'Computer connected' : 'Start tasks without opening an app') +
     '</h2>' +
-    (desktop || ready || !p
-      ? ''
-      : '<p>Your AI runs on a computer. Send yourself this page and start there.</p><button class="surface" data-copy="' +
-        e(new URL('?view=setup&id=' + encodeURIComponent(p.id), globalThis.location?.href || 'https://serg1210.github.io/swarm/').href) +
-        '" data-feedback="Link copied. Open it on your computer.">Copy link for my computer</button>') +
     (ready
       ? ''
       : '<p>Run this command on your computer. Open the link it gives you.</p><code>npx github:serg1210/swarm connect --runner ' +
         agent +
         '</code><button class="' +
-        (handoff ? 'surface' : 'primary') +
+        (handoff || away ? 'surface' : 'primary') +
         '" data-copy="npx github:serg1210/swarm connect --runner ' +
         agent +
         '" data-feedback="Connection command copied">Copy command</button>') +
-    '<a href="?board=1#help">Setup help</a></div></div>'
+    '<a href="?board=1#start">Setup help</a></div></div>'
   );
 }
