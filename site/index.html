@@ -723,6 +723,7 @@ input, textarea { min-width: 0; }
   .plist th { background: none; }
   .tabs [role=tab] { font-weight: 535; }
   @media (max-width: 580px) { .tabs { padding: 0 6px; } .tabs [role=tab] { padding-inline: 5px; letter-spacing: -.03em; } }
+  @media (max-width: 350px) { .tabs { padding: 0 2px; } .tabs [role=tab] { padding-inline: 3px; font-size: 12.5px; } }
   .bar { background: var(--field); }
   .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; border-top: 1px solid var(--line); padding: 14px 0; margin-bottom: 10px; }
   .foot a { color: var(--sub); font-size: 14px; font-weight: 535; min-height: 44px; display: inline-flex; align-items: center; }
@@ -1054,7 +1055,7 @@ input, textarea { min-width: 0; }
 </script>
 <script type="module">
   import { mountProjects } from './swarm-projects.mjs';
-  import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought, saveJoin } from './swarm-bridge.mjs';
+  import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought, saveJoin, saveAgent } from './swarm-bridge.mjs';
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
   import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
@@ -1104,7 +1105,9 @@ input, textarea { min-width: 0; }
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
   let asked = false;
   const openedAt = Date.now();
-  setTimeout(() => { if (projectsApp && !asked) render(); }, 4100);
+  // Claims and pull requests arrive separately. Until both are in, no task can be called open or taken.
+  const checking = () => !asked && !S.live && Date.now() - openedAt < 15000;
+  for (const wait of [4100, 15100]) setTimeout(() => { if (projectsApp && !asked) render(); }, wait);
   const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, pickedRef: null,
     layer: 'Overview', all: false, mode: 'radar', sort: 'open', direction: 'descending' };
   const drawers = new Map([[REPO + '#core', { expanded: true }]]);
@@ -1464,7 +1467,7 @@ input, textarea { min-width: 0; }
         if (updated.finished || updated.phase !== run.phase) projectsApp.save();
       }
       projectsApp.state.connected = deviceReady(projectsApp.state.agent);
-      projectsApp.update(projectList(m), networkFacts(m, S.data));
+      projectsApp.update(projectList(m), { ...networkFacts(m, S.data), checking: checking() });
       return;
     }
     if (modal.open && visionProject) {
@@ -1734,6 +1737,7 @@ input, textarea { min-width: 0; }
   dock.addEventListener('change', e => {
     if (e.target.id !== 'runner') return;
     S.runner = e.target.value;
+    saveAgent(taskStore, S.runner);
     render();
     $('runner')?.focus();
   });

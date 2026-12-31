@@ -46,7 +46,7 @@ const ppl = (p) =>
     : p.count || p.sim
       ? fmt(p.count) + ' working'
       : !p.openTasks
-        ? p.complete ? 'All tasks done' : 'No tasks open'
+        ? p.complete ? 'All tasks done' : p.openTasks == null && p.available ? 'Tasks not confirmed' : 'No tasks open'
       : fmt(p.openTasks) + (p.openTasks === 1 ? ' task open' : ' tasks open');
 const ago = (at) => {
   const s = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
@@ -102,7 +102,7 @@ export function mountProjects(root, api) {
     network = [],
     facts = {},
     bring = '',
-    undone = null,
+    undone = [],
     loading = !demo;
   if (!demo) {
     if (!state || typeof state !== 'object' || Array.isArray(state)) state = {};
@@ -148,14 +148,10 @@ export function mountProjects(root, api) {
     more = false;
     choices = {};
     offers = {};
-    undone = null;
+    undone = [];
     render();
     // A new page starts at its heading, so the keyboard and screen readers continue from there.
-    const h = held && root.querySelector('main h1');
-    if (h) {
-      h.tabIndex = -1;
-      h.focus({ preventScroll: true });
-    }
+    if (held) focusHeading();
     window.scrollTo(0, 0);
   };
   const update = (props, replace = false) => {
@@ -194,6 +190,12 @@ export function mountProjects(root, api) {
       offers[b.dataset.id] = same ? last[b.dataset.id] : { drawn, since: Date.now() };
     }
   };
+  function focusHeading() {
+    const h = root.querySelector('main h1');
+    if (!h) return;
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
+  }
   const join = (p, featured = false) => {
     let r = state.runs[p.id],
       cl = featured ? 'primary' : 'surface';
@@ -204,6 +206,7 @@ export function mountProjects(root, api) {
       return nav('setup', r.retryable ? 'Check contribution' : 'Choose next task', { id: p.id, ref: p.ref }, cl);
     }
     if (r) return nav('mine', r.active ? 'View progress' : 'View contribution', { id: p.id }, cl);
+    if (facts.checking && p.available && !p.known) return '<button class="' + cl + '" disabled>Checking tasks…</button>';
     if (p.previewTask) return nav('setup', 'Preview task', { id: p.id, ref: p.previewTask.ref }, cl);
     if (!p.sim && !p.eligible)
       return nav('project', p.complete ? 'View results' : 'View project', { id: p.id }, cl);
@@ -380,7 +383,7 @@ export function mountProjects(root, api) {
    .join('')}</select></div>
  ${loading ? '<div class="gallery skeleton" aria-label="Loading projects">' + '<div></div>'.repeat(4) + '</div>' : !items.length ? '<h2>Projects unavailable</h2><a href="?board=1">Open board tools</a>' : !list.length ? (others().includes('class="other"') ? '<h2>Not on Swarm yet. See the match below.</h2>' : '<h2>No matches</h2>') + '<div class="tools after">' + (wanted ? button('Bring in ' + e(wanted), 'bring', 'primary', wanted) : '') + nav('explore', 'Clear filters', table ? { layout: 'queue' } : {}, 'surface') + '</div>' : table ? rows(shown) : gallery(shown)}
  ${shown.length < list.length ? button('Show more', 'more') : ''}
- ${demo || loading || facts.active == null || items.some((p) => p.eligible) ? '' : '<p class="invited"><span>Every open task is taken right now. Follow a project to come back to it, <a class="inline" href="https://github.com/serg1210/swarm/issues">suggest a task</a>, or bring your own project below.</span></p>'}
+ ${demo || loading || facts.active == null || facts.checking || !items.some((p) => p.available && p.known) || items.some((p) => p.eligible) ? '' : '<p class="invited"><span>Every open task is taken right now. Follow a project to come back to it, <a class="inline" href="https://github.com/serg1210/swarm/issues">suggest a task</a>, or bring your own project below.</span></p>'}
  ${demo ? '' : bringForm() + others()}
  ${list.some((p) => p.live?.length || state.runs[p.id]) ? '<section class="now"><div class="title"><h2>Latest changes</h2>' + nav('activity', 'All activity ' + icon('arrow-right', 16)) + '</div>' + feed(list, 3) + '</section>' : ''}`;
   }
@@ -403,7 +406,7 @@ export function mountProjects(root, api) {
     if (!own && get('category')) return '';
     const found = (x) => x.repo.includes(q);
     const list = [...mine.filter(found).map((x) => row(x, true)), ...community.filter(found).map((x) => row(x, false))];
-    const undo = own && undone ? `<p class="invited"><span>${e(undone.repo)} removed. ${button('Undo', 'undo', 'inline')}</span></p>` : '';
+    const undo = own && undone.length ? `<p class="invited"><span>${e(undone.map((x) => x.repo).join(', '))} removed. ${button('Undo', 'undo', 'inline')}</span></p>` : '';
     return list.length || undo ? `<section class="others"><h2>${own ? 'Projects you brought in' : 'More GitHub projects'}</h2>${list.join('')}${undo}</section>` : '';
   }
   // Paste any public repository. The next page checks it and shows its open work at once.
@@ -576,6 +579,8 @@ export function mountProjects(root, api) {
         '<a href="?board=1">All board tools</a></div>';
     else if (loading && view !== 'explore' && view !== 'create' && view !== 'mine')
       page = '<div class="duo skeleton" aria-label="Loading project"><div></div><div></div></div>';
+    else if (view === 'setup' && facts.checking && current?.available && !current.known)
+      page = '<h1>' + e(current.name) + '</h1><p role="status">Checking which task is open…</p><div class="duo skeleton"><div></div><div></div></div>';
     else if (view === 'explore') page = explore();
     else if (view === 'mine') page = mine();
     else if (view === 'setup') page = setup(current);
@@ -586,7 +591,7 @@ export function mountProjects(root, api) {
         '<div class="title"><div class="lede"><h1>Activity</h1><p>Every change people and their AI make, as GitHub shows it.</p></div>' + nav('explore', 'Join a project', {}, 'primary') + '</div>' +
         strip() +
         '<div class="board"><div>' +
-        (demo ? '' : '<h2>Happening now</h2>' + (feed(items, 12, false, true) || '<div class="empty"><p>' + (loading || facts.active == null ? 'Waiting for GitHub to confirm who is working.' : 'No agent is working this minute. Start a task and yours appears here.') + '</p></div>') + '<h2>Recent changes</h2>') +
+        (demo ? '' : '<h2>Happening now</h2>' + (feed(items, 12, false, true) || '<div class="empty"><p>' + (loading || facts.checking ? 'Checking GitHub for who is working.' : facts.active == null ? 'GitHub did not answer, so nobody can be shown as working. This page keeps trying.' : 'No agent is working this minute. Start a task and yours appears here.') + '</p></div>') + '<h2>Recent changes</h2>') +
         feed(items, more ? total : 10, false, demo ? undefined : false) +
         (!more && total > 10 ? button('Show more', 'more') : '') +
         '</div>' + builders() + '</div>';
@@ -742,15 +747,15 @@ export function mountProjects(root, api) {
       return api.refresh();
     }
     if (d.act === 'forget') {
-      undone = savedProjects(state.brought).find((x) => x.repo === d.id);
+      undone = [...undone, ...savedProjects(state.brought).filter((x) => x.repo === d.id)];
       state.brought = savedProjects(state.brought).filter((x) => x.repo !== d.id);
       save();
       render();
       return root.querySelector('[data-act=undo]')?.focus({ preventScroll: true });
     }
-    if (d.act === 'undo' && undone) {
-      state.brought = savedProjects([undone, ...savedProjects(state.brought)]);
-      undone = null;
+    if (d.act === 'undo' && undone.length) {
+      state.brought = savedProjects([...undone, ...savedProjects(state.brought)]);
+      undone = [];
       save();
       return render();
     }
@@ -903,8 +908,10 @@ export function mountProjects(root, api) {
     more = false;
     choices = {};
     offers = {};
+    undone = [];
     toast = '';
     render();
+    focusHeading();
   });
   if (demo)
     setInterval(() => {

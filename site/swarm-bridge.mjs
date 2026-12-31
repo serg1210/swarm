@@ -73,12 +73,22 @@ export function saveBrought(store, { repo, id, state }, own) {
   }
 }
 
+// The AI picked on the board is the one the other pages use next.
+export function saveAgent(store, agent) {
+  try {
+    store.setItem(liveKey, JSON.stringify({ ...JSON.parse(store.getItem(liveKey)), agent }));
+  } catch {
+    /* Private browsing can refuse storage. The choice lasts for this page. */
+  }
+}
+
 // A task taken from the board on a phone joins the project, exactly as it does on the front page.
 export function saveJoin(store, id, { ref, title, agent }) {
   try {
     const saved = JSON.parse(store.getItem(liveKey)) || {};
     saved.followed = [...new Set([...(Array.isArray(saved.followed) ? saved.followed : []), id])];
     saved.sent = { ...saved.sent, [id]: { ref, title, agent, handed: false, at: new Date().toISOString() } };
+    saved.agent = agent;
     store.setItem(liveKey, JSON.stringify(saved));
   } catch {
     /* Private browsing can refuse storage. The setup page still opens. */

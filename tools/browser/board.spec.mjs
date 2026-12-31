@@ -968,6 +968,7 @@ test('keyboard focus survives filters and moves to the heading of a new page', a
   await expect(app.getByRole('heading', { level: 1, name: 'Activity' })).toBeFocused();
   await page.goBack();
   await expect(app.locator('.table')).toBeVisible();
+  await expect(app.locator('main h1')).toBeFocused();
 });
 
 test('an old activity sample shows loading until GitHub answers, never unknown activity first', async ({ page, board }) => {
@@ -1000,9 +1001,35 @@ test('the board uses the AI chosen on the front page, and a phone can join from 
   await page.goto(origin + '/swarm/?board=1&view=contribute&task=core/first');
   await expect(page.locator('#runner')).toHaveValue('codex');
   const away = page.locator('[data-join-away]').first();
-  if (!isMobile) return expect(away).toBeHidden();
+  if (!isMobile) {
+    await expect(away).toBeHidden();
+    await page.locator('#runner').selectOption('claude');
+    await page.goto(origin + '/swarm/?view=explore');
+    return expect(page.locator('#projects-app article').first()).toContainText('Contribute with Claude');
+  }
   await away.click();
   await expect(page.locator('#projects-app')).toContainText('Send link to my computer');
   await page.goto(origin + '/swarm/?view=mine');
   await expect(page.locator('#projects-app')).toContainText('is saved. Start it from your computer.');
+});
+
+test('while pull requests are still loading no task is called taken or offered from an old sample', async ({ page, board }) => {
+  const data = snapshot(), at = Date.now() - 10 * 60000;
+  data.activity = { comments: { at, rows: [] }, pulls: { at, rows: [] } };
+  await board.open('?board=1');
+  await page.evaluate(() => localStorage.clear());
+  await page.route('**/swarm/data.json', route => route.fulfill({ json: data }));
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('https://api.github.com/**', async route => {
+    if (route.request().url().includes('/pulls')) await held;
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
+  });
+  await page.goto(origin + '/swarm/?view=explore');
+  const app = page.locator('#projects-app');
+  await expect(app.getByRole('button', { name: 'Checking tasks…' }).first()).toBeDisabled();
+  await expect(app).not.toContainText('Every open task is taken');
+  await expect(app).not.toContainText('Preview task');
+  release();
+  await expect(app.locator('article').first()).toContainText('Contribute');
 });
