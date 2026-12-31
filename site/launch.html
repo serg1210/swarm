@@ -4,42 +4,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Launch studio · Swarm</title>
+<link rel="stylesheet" href="./projects/theme.css">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f6f8f6;color:#102d26;font:15px/1.5 system-ui,sans-serif}
-header{background:white;border-bottom:1px solid #dde5e1}
-nav,main{width:min(1170px,92%);margin:auto}
-nav,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
-nav{height:72px}
-nav strong{font-size:22px;letter-spacing:-1px}
-i{display:inline-block;width:7px;height:20px;background:#09ad7b;transform:skew(-22deg);box-shadow:10px 0 #06845e,20px 0 #064d38;margin:0 30px -2px 4px}
-a{color:#076849;text-underline-offset:3px;font-weight:600}
-nav a{text-decoration:none;font-size:14px}
-h1{font-size:clamp(32px,4vw,46px);letter-spacing:-.05em;line-height:1.1;margin:40px 0 8px}
-p,small{color:#546a62;margin:0}
-.grid{display:grid;grid-template-columns:35% minmax(0,1fr);gap:26px;margin:30px 0 60px;align-items:start}
-form,section{background:white;border:1px solid #dae3de;padding:26px;border-radius:20px;box-shadow:0 4px 12px #123a2505;min-width:0}
-h2{font-size:19px;letter-spacing:-.03em;margin:0}
-label,b{display:block;margin:19px 0 6px;font-weight:600;font-size:14px}
-input,textarea,select,button{font:inherit;border-radius:9px;border:1px solid #cad8d1;padding:11px 12px;color:inherit;background:white;max-width:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);letter-spacing:-.012em}
+header{border-bottom:1px solid var(--line)}
+.shell,main,footer{width:min(92%,1450px);margin:auto}
+.shell{min-height:78px;display:flex;align-items:center;gap:5vw}
+.shell a,footer a{text-decoration:none;font-weight:535;min-height:44px;display:inline-flex;align-items:center;color:var(--sub)}
+.shell a:hover,footer a:hover{color:var(--accent)}
+.shell .mark{gap:14px;color:var(--ink);font-size:26px;font-weight:715;letter-spacing:-.05em}
+.cells{display:grid;grid-template:repeat(3,6.5px)/repeat(4,6.5px);gap:1.7px}
+.cells i{background:var(--fill);border-radius:1px}
+.cells i:first-child,.cells i:last-child{grid-column:2}
+nav{display:flex;gap:32px}
+.shell .add{margin-left:auto;color:var(--ink);gap:8px}
+.add span{font-size:22px;font-weight:400;line-height:1}
+.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+a{color:var(--accent);text-underline-offset:3px;font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1{font-size:clamp(28px,2.55vw,42px);font-weight:625;letter-spacing:-.05em;line-height:1.15;margin:36px 0 8px}
+p,small{color:var(--sub);margin:0}
+.grid{display:grid;grid-template-columns:35% minmax(0,1fr);gap:26px;margin:28px 0 60px;align-items:start}
+form,section{background:var(--field);border:1px solid var(--line);padding:26px;border-radius:12px;min-width:0}
+form{background:var(--surface);border-color:transparent}
+h2{font-size:20px;font-weight:620;letter-spacing:-.036em;margin:0}
+label,b{display:block;margin:19px 0 6px;font-weight:600;font-size:15px}
+input,textarea,select,button{font:inherit;border-radius:9px;border:1px solid var(--line);padding:11px 14px;min-height:46px;color:inherit;background:var(--field);max-width:100%}
 input,textarea,select,form button{width:100%}
 textarea{resize:vertical;display:block}
-button{cursor:pointer;font-weight:600;font-size:14px}
-button:hover{background:#eff8f3}
-.primary{background:#07563f;color:white;border-color:#07563f}
-.primary:hover{background:#053e2e}
+button{cursor:pointer;font-weight:600;font-size:15px;background:var(--surface);color:var(--accent);border-color:transparent}
+button:hover{background:var(--pressed)}
+button.primary{background:var(--lime);color:var(--on-lime)}
+button.primary:hover{filter:brightness(.96)}
 form button{margin-top:22px}
-small{display:block;font-size:13px;margin-top:7px}
-canvas{width:100%;display:block;border:1px solid #d2e0da;border-radius:13px;margin:18px 0 22px}
-#post{margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px}
+small{display:block;font-size:14px;margin-top:7px}
+canvas{width:100%;display:block;border:1px solid var(--line);border-radius:12px;margin:18px 0 22px}
+#post{margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 #post a{font-weight:400}
 .actions{margin-top:20px;justify-content:flex-start;flex-wrap:wrap}
 .actions .primary{min-width:150px}
 #status{overflow-wrap:anywhere}
 [hidden]{display:none}
-@media(max-width:840px){.grid{grid-template-columns:1fr;gap:16px}form,section{padding:18px}h1{margin-top:25px}nav{height:60px}input,select,textarea{font-size:16px}.actions button{flex:auto}}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px;border-top:1px solid var(--line);padding:14px 0 30px}
+footer a{font-size:14px}
+@media(max-width:850px){.shell{flex-wrap:wrap;gap:0;padding-top:12px;min-height:0}.shell .mark{font-size:22px}nav{order:3;width:100%;height:53px;gap:26px;font-size:15px}.shell .add{font-size:14px}.grid{grid-template-columns:1fr;gap:16px}form,section{padding:18px}h1{margin-top:22px}.actions button{flex:auto}}
+@media(max-width:580px){.shell,main,footer{width:calc(100% - 36px)}nav{justify-content:space-between;gap:8px}.shell .mark{font-size:20px;gap:6px}.shell .add{font-size:13px}h1{font-size:25px}footer{justify-content:start}}
 </style>
-<header><nav><strong><i></i>Swarm</strong><a href="https://serg1210.github.io/swarm/">← Project board</a></nav></header>
+<header><div class="shell">
+<a class="mark" href="./?view=explore" aria-label="Explore Swarm projects"><span class="cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Swarm</a>
+<nav aria-label="Main"><a href="./?view=explore">Explore</a><a href="./?view=mine">My projects</a><a href="./?view=activity">Activity</a></nav>
+<a class="add" href="./?view=create"><span aria-hidden="true">+</span> Create project</a>
+</div></header>
 <main>
 <h1>Launch your Swarm</h1>
 <p>Show people what they’ll get and invite them to help with spare AI credits.</p>
@@ -67,6 +83,7 @@ canvas{width:100%;display:block;border:1px solid #d2e0da;border-radius:13px;marg
 </section>
 </div>
 </main>
+<footer><a href="./?board=1">All board tools</a><a href="./?board=1#community-list">Community projects</a><a href="./#help">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a></footer>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
@@ -91,7 +108,7 @@ function line(points,color,width=1){
 function pill(x,y,w,h,color){
   c.beginPath();c.roundRect(x,y,w,h,h/2);c.fillStyle=color;c.fill();
 }
-function type(text,x,y,size,width,color='#082c23',font='Arial',weight=700){
+function type(text,x,y,size,width,color='#14201a',font='Arial',weight=700){
   c.font=weight+' '+size+'px '+font;
   c.fillStyle=color;c.fillText(text,x,y,width);
 }
@@ -116,13 +133,13 @@ function wrap(text,y,size,width,color){
   return y+(lines.length-1)*(size+6);
 }
 function artwork(){
-  c.fillStyle='#f9fcfa';c.fillRect(0,0,1200,628);
+  c.fillStyle='#fbfcf8';c.fillRect(0,0,1200,628);
   const glow=c.createRadialGradient(957,318,0,957,318,450);
-  glow.addColorStop(0,'#74efbf');glow.addColorStop(1,'#ddfff100');
+  glow.addColorStop(0,'#b7f576');glow.addColorStop(1,'#dff0cf00');
   c.fillStyle=glow;c.fillRect(0,0,1200,628);
   c.save();c.translate(954,305);
   for(let r of [72,143,220,273,327]){
-    c.beginPath();c.arc(0,0,r,0,7);c.strokeStyle='#175f4638';c.lineWidth=1.5;c.stroke();
+    c.beginPath();c.arc(0,0,r,0,7);c.strokeStyle='#2c6a1238';c.lineWidth=1.5;c.stroke();
   }
   let prev=[[0,0]];
   for(let r of [72,143,220]){
@@ -131,20 +148,20 @@ function artwork(){
       return [r*Math.cos(a),r*Math.sin(a)];
     });
     ring.forEach((p,i)=>{
-      line([prev[i%prev.length],p,ring[(i+1)%8],prev[(i+2)%prev.length]],'#12543f88',1.6);
+      line([prev[i%prev.length],p,ring[(i+1)%8],prev[(i+2)%prev.length]],'#2c6a1288',1.6);
     });
-    for(const [x,y] of ring){pill(x-8,y-8,16,16,'#08533c');pill(x-6,y-6,12,12,'#61e5b5')}
+    for(const [x,y] of ring){pill(x-8,y-8,16,16,'#2c6a12');pill(x-6,y-6,12,12,'#b7f576')}
     prev=ring;
   }
   function plane(x,y,k){
     c.save();c.translate(x,y);c.scale(k,k);
-    for(const [points,color] of [[[[0,0],[-74,13],[-46,26],[-41,50],[-31,34],[-15,42]],'#fff'],[[[0,0],[-46,26],[-41,50],[-36,31]],'#0ab782'],[[[0,0],[-36,31],[-15,42]],'#80f4cc']]){
-      line([...points,points[0]],'#063f31',3);c.fillStyle=color;c.fill();
+    for(const [points,color] of [[[[0,0],[-74,13],[-46,26],[-41,50],[-31,34],[-15,42]],'#fff'],[[[0,0],[-46,26],[-41,50],[-36,31]],'#4f9a1c'],[[[0,0],[-36,31],[-15,42]],'#b7f576']]){
+      line([...points,points[0]],'#14201a',3);c.fillStyle=color;c.fill();
     }
     c.restore();
   }
   for(let [x,y,k] of [[-172,192,.43],[-125,144,.7],[198,-210,.62],[145,-135,.42],[53,-38,1.46]]){
-    line([[x-100*k,y+52*k],[x-245*k,y+136*k]],'#eebe45',3);
+    line([[x-100*k,y+52*k],[x-245*k,y+136*k]],'#9fd45f',3);
     plane(x,y,k);
   }
   c.restore();
@@ -153,11 +170,11 @@ const action='Help build it with spare AI credits  →';
 function draw(scope,benefit){
   artwork();
   type('I’m building',52,140,60,620);
-  const bottom=wrap(scope,216,72,645,'#007954');
-  wrap(benefit,bottom+53,32,625,'#285146');
+  const bottom=wrap(scope,216,72,645,'#2c6a12');
+  wrap(benefit,bottom+53,32,625,'#3c4a40');
   c.font='bold 29px Arial';
-  pill(52,486,c.measureText(action).width+64,74,'#074e39');
-  type(action,84,533,29,590,'white');
+  pill(52,486,c.measureText(action).width+64,74,'#b7f576');
+  type(action,84,533,29,590,'#112006');
 }
 let version=0, bundle=null;
 function render(id){

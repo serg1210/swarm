@@ -39,13 +39,24 @@ const cover = (p) =>
 const tag = (key, id, on) => `data-${key}="${e(id)}" aria-pressed="${on}"`;
 const nav = (view, label, params = {}, cl = 'plain') =>
   `<button class="${cl}" data-go="${e(view)}" data-params="${e(JSON.stringify(params))}">${label}</button>`;
-const ppl = (p) => (p.count == null ? 'Activity unavailable' : fmt(p.count) + ' working');
+const ppl = (p) =>
+  p.count == null
+    ? 'Checking activity'
+    : p.count || p.sim || !p.openTasks
+      ? fmt(p.count) + ' working'
+      : fmt(p.openTasks) + (p.openTasks === 1 ? ' task open' : ' tasks open');
+const ago = (at) => {
+  const s = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
+  return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+};
+const stamp = (at) => (Number.isFinite(Date.parse(at)) ? `<time datetime="${e(at)}" title="${e(new Date(at).toLocaleString())}">${ago(at)}</time>` : '');
+const face = (who, on) => `<i class="face${on ? ' on' : ''}" aria-hidden="true">${e(String(who || '?').replace(/^Your /, '').slice(0, 1).toUpperCase())}</i>`;
 function time(p) {
   if (!p.hours) return p.complete ? 'Work complete' : 'No estimate';
   const n = Math.max(1, Math.round(p.hours));
   const duration =
     n >= 48 ? Math.floor(n / 24) + 'd ' + (n % 24 ? (n % 24) + 'h' : '') : n === 1 ? '1 hour' : n + ' hours';
-  return duration.trim() + (p.sim ? ' left' : ' estimated');
+  return (p.sim ? '' : 'About ') + duration.trim() + ' left';
 }
 const cowork = [
   [
@@ -69,8 +80,8 @@ const creditLabel = (freq, limit) =>
 
 const stats = (p) =>
   `<div class="stats"><span>${icon('users', 17)} ${ppl(p)}</span><span title="${p.sim ? 'Estimated release' : 'Estimated time to merge remaining work. Public release is separate.'}">${time(p)}</span></div>`;
-const field = (label, name, value, max = 100) =>
-  `<label>${label}<input required name="${name}" value="${e(value)}" maxlength="${max}" autocomplete="off"></label>`;
+const field = (label, name, value, max = 100, required = true) =>
+  `<label>${label}<input ${required ? 'required ' : ''}${name === 'repo' ? 'placeholder="github.com/owner/project" autocapitalize="off" spellcheck="false" ' : ''}name="${name}" value="${e(value)}" maxlength="${max}" autocomplete="off"></label>`;
 const read = (key, fallback) => {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
@@ -86,12 +97,15 @@ export function mountProjects(root, api) {
     toast = '',
     noticeTimer,
     network = [],
+    facts = {},
+    bring = '',
     loading = !demo;
   if (!demo) {
     if (!state || typeof state !== 'object' || Array.isArray(state)) state = {};
     state.runs = state.runs && typeof state.runs === 'object' ? state.runs : {};
     state.created = [];
     state.followed = Array.isArray(state.followed) ? state.followed : [];
+    state.sent = state.sent && typeof state.sent === 'object' ? state.sent : {};
     state.agent = Object.hasOwn(providers, state.agent) ? state.agent : 'claude';
     state.connected = false;
   }
@@ -101,10 +115,11 @@ export function mountProjects(root, api) {
     current,
     more = false,
     choices = {};
+  let beat = 0;
   let offers = {}; // cleared on navigation, which also scrolls
   const save = () => {
     try {
-      const persisted = demo ? state : { agent: state.agent, runs: state.runs, followed: state.followed };
+      const persisted = demo ? state : { agent: state.agent, runs: state.runs, followed: state.followed, sent: state.sent };
       localStorage.setItem(key, JSON.stringify(persisted));
     } catch {
       flash('Storage unavailable. Keep this tab open.');
@@ -179,7 +194,7 @@ export function mountProjects(root, api) {
       return nav('project', p.complete ? 'View results' : 'View project', { id: p.id }, cl);
     const open = !demo && !state.connected && api.desktop && p.open(state.agent);
     if (open)
-      return `<a class="${cl}" data-open data-id="${e(p.id)}" href="${e(open)}">${providerIcon(state.agent)}Contribute with ${providers[state.agent]}</a>`;
+      return `<a class="${cl}" data-open data-join data-id="${e(p.id)}" href="${e(open)}">${providerIcon(state.agent)}Contribute with ${providers[state.agent]}</a>`;
     if (!demo && state.connected) return startButton(p, 'Start with ' + providers[state.agent], cl);
     let action = 'Contribute';
     if (state.connected) action += creditCost(state) === 1 ? ' 1 credit once' : ' 5 credits until release';
@@ -209,11 +224,22 @@ export function mountProjects(root, api) {
       .map((p, i) => {
         const run = state.runs[p.id],
           active = get('id') === p.id;
-        const status = mine ? (run ? runStatus(p, run) : demo ? 'Created by you' : 'Following') : p.goal;
+        const status = mine ? (run ? runStatus(p, run) : demo ? 'Created by you' : sentStatus(p) || 'Following') : p.goal;
         return `<div class="row ${active ? 'selected' : ''}"><button class="cols" data-act="select" data-id="${e(p.id)}" aria-expanded="${active}"><span class="rowname">${cover(p)}<b>${e(p.name)}</b>${icon(active ? 'chevron-down' : 'chevron-right', 16)}</span><span class="rowgoal">${mine ? (run ? providerIcon(run.agent) : '') : '<b>' + e(p.v) + '</b>'} <span>${e(status)}</span></span><span class="progress">${meter(p, 30)} ${p.pct}%</span><span class="rcount">${p.count == null ? 'Unknown' : fmt(p.count)} <span class="mob">working</span></span><span class="rtime">${time(p).replace(' left', '')}</span></button>${mine && run ? control(p, run) : join(p, !mine && i === 0)}</div>
  ${active ? '<div class="expand"><div><h2>' + e(p.name) + '</h2><p>' + e(mine ? version(p) + '  ' + p.goal : p.benefits.slice(0, 3).join('. ')) + '</p></div><div class="tools">' + projectLink(p, 'View project ' + icon('arrow-right')) + nav('invite', 'Invite people', { id: p.id }, 'surface') + '</div></div>' : ''}${active && mine ? (demo ? (run ? personal(p, run) : '') : livePersonal(p, run)) : ''}`;
       })
       .join('')}</div>`;
+  }
+  // A request handed to an AI app says nothing back, so report only what GitHub shows for that task.
+  function sentStatus(p) {
+    const sent = state.sent?.[p.id];
+    if (!sent || typeof sent.title !== 'string') return '';
+    const now = p.taskState?.(sent.ref);
+    const name = '“' + sent.title + '”';
+    if (now?.state === 'w') return name + ' is being worked on' + (now.who ? ' by ' + now.who : '');
+    if (now?.state === 'r') return name + ' has an open pull request';
+    if (now?.state === 'm') return name + ' is merged';
+    return name + ' sent to ' + (providers[sent.agent] || 'your AI') + ' ' + ago(sent.at) + '. It shows here once your AI claims it.';
   }
   function follow(p) {
     return button(state.followed.includes(p.id) ? 'Unfollow project' : 'Follow project', 'watch', 'plain', p.id);
@@ -248,7 +274,36 @@ export function mountProjects(root, api) {
     if (finished(r)) return nav('release', 'View credit', { id: p.id }, 'surface');
     return button(r.active ? icon('pause', 16) + 'Pause' : icon('play', 16) + 'Resume', 'toggle', 'surface', p.id);
   }
-  function feed(all, limit = 3, peersOnly = false) {
+  // What is happening right now, on every page a visitor lands on. It keeps one height, so buttons below never move.
+  function beats() {
+    const all = items.flatMap((p) => (p.live || []).map((a) => ({ p, ...a, active: a.active || demo })));
+    const active = all.filter((a) => a.active);
+    return (active.length ? active : all.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))).slice(0, 5);
+  }
+  const beatLine = (a) =>
+    a ? `<b>${e(a.who)}</b> <span>${e(a.text)}</span> <em>${e(a.p.name)}</em>${a.active ? '' : ' ' + stamp(a.at)}` : '';
+  function strip() {
+    const active = demo ? items.reduce((n, p) => n + (p.count || 0), 0) : facts.active;
+    const line = beats();
+    const status = loading || (active == null && !line.length)
+        ? 'Checking GitHub'
+        : active == null
+          ? 'Latest change'
+          : active
+            ? fmt(active) + (active === 1 ? ' agent' : ' agents') + ' working now'
+            : 'Quiet right now';
+    const totals = demo
+      ? []
+      : [
+          facts.merged && fmt(facts.merged) + ' changes merged',
+          facts.review && fmt(facts.review) + ' in review'
+        ].filter(Boolean);
+    return `<div class="pulsebar${active ? ' on' : ''}"><button data-go="activity" data-params="{}" aria-label="${e(status)}. See all activity"><i></i>${e(status)}</button><p id="beat">${beatLine(line[beat % (line.length || 1)]) || (loading ? 'Reading live activity…' : 'Your change could be the next one here.')}</p>${totals.length ? '<span class="totals">' + totals.join('<i></i>') + '</span>' : ''}</div>`;
+  }
+  // Rows that point at a pull request open it from the Activity views. Elsewhere they open the project.
+  const opensChange = (a) =>
+    !demo && Number.isSafeInteger(a.pr) && a.pr > 0 && (view === 'activity' || (view === 'project' && get('tab') === 'activity'));
+  function feed(all, limit = 3, peersOnly = false, only) {
     const activity = all.flatMap((p) =>
       [
         ...(!peersOnly && state.runs[p.id]
@@ -256,7 +311,7 @@ export function mountProjects(root, api) {
           : []),
         ...(p.live || [])
       ].map((a) => ({ p, ...a }))
-    );
+    ).filter((a) => only === undefined || !!(a.active || a.own) === only);
     if (!demo)
       activity.sort(
         (a, b) =>
@@ -268,16 +323,9 @@ export function mountProjects(root, api) {
       activity
         .slice(0, limit)
         .map((a) => {
-          const when =
-            !demo && !a.active && Number.isFinite(Date.parse(a.at))
-              ? '<time datetime="' +
-                e(a.at) +
-                '">' +
-                e(new Date(a.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) +
-                '</time>'
-              : '';
-          const content = `<b>${e(a.who)}</b><span ${a.peer != null ? 'data-peer="' + a.p.art + ',' + a.peer + '"' : ''}>${e(a.text)}</span>${when}${all.length > 1 || view === 'activity' || view === 'explore' ? '<span>' + e(a.p.name) + '</span>' : ''}`;
-          if (!demo && view === 'project' && get('tab') === 'activity' && Number.isSafeInteger(a.pr) && a.pr > 0) {
+          const when = a.active && !demo ? '<time class="nowtag">Now</time>' : demo ? '' : stamp(a.at);
+          const content = `${face(a.who, a.active)}<b>${e(a.who)}</b><span ${a.peer != null ? 'data-peer="' + a.p.art + ',' + a.peer + '"' : ''}>${e(a.text)}</span>${when}${all.length > 1 || view === 'activity' || view === 'explore' ? '<span class="of">' + e(a.p.name) + '</span>' : ''}`;
+          if (opensChange(a)) {
             return (
               '<a class="event" href="' +
               e(a.p.repositoryUrl) +
@@ -285,7 +333,7 @@ export function mountProjects(root, api) {
               a.pr +
               '">' +
               content +
-              icon('arrow-right', 17) +
+              icon('external-link', 15) +
               '</a>'
             );
           }
@@ -293,7 +341,7 @@ export function mountProjects(root, api) {
             ? '<div class="event">' + content + '</div>'
             : projectLink(a.p, content + icon('chevron-right', 17), 'event', 'activity');
         })
-        .join('') || '<p>No recent updates.</p>'
+        .join('') || (only ? '' : '<p>No recent updates.</p>')
     );
   }
   function explore() {
@@ -301,8 +349,9 @@ export function mountProjects(root, api) {
       table = get('layout') === 'queue';
     const cats = [...new Set(items.map((p) => p.category))];
     const shown = list.slice(0, more ? list.length : 8);
-    return `<div class="title"><h1>Help build with your AI credits</h1><div class="tools"><label class="search">${icon('search')}<input type="search" id="find" aria-label="Search projects" placeholder="Search projects" value="${e(get('q'))}"></label>
+    return `<div class="title"><div class="lede"><h1>Help build with your AI credits</h1><p>Pick a project. Your AI takes one task and opens a pull request in your name.</p></div><div class="tools"><label class="search">${icon('search')}<input type="search" id="find" aria-label="Search projects" placeholder="Search projects" value="${e(get('q'))}"></label>
  <div class="switch"><button aria-label="Gallery" ${tag('layout', 'gallery', !table)}>${icon('grid-2x2')}</button><button aria-label="Queue" ${tag('layout', 'queue', table)}>${icon('list')}</button></div></div></div>
+ ${strip()}
  <div class="filters"><div class="tabs">${['', ...cats].map((s) => `<button ${tag('category', s, get('category') === s)}>${e(s || 'All projects')}</button>`).join('')}</div>
  <select id="sort" aria-label="Sort projects">${[
    ['', 'Featured'],
@@ -314,7 +363,13 @@ export function mountProjects(root, api) {
    .join('')}</select></div>
  ${loading ? '<div class="gallery skeleton" aria-label="Loading projects">' + '<div></div>'.repeat(4) + '</div>' : !items.length ? '<h2>Projects unavailable</h2><a href="?board=1">Open board tools</a>' : !list.length ? '<h2>No matches</h2>' + nav('explore', 'Clear filters', {}, 'surface') : table ? rows(shown) : gallery(shown)}
  ${shown.length < list.length ? button('Show more', 'more') : ''}
- ${list.some((p) => p.live?.length || state.runs[p.id]) ? '<div class="now">' + feed(list, 1) + nav('activity', 'All activity') + '</div>' : ''}`;
+ ${demo ? '' : bringForm()}
+ ${list.some((p) => p.live?.length || state.runs[p.id]) ? '<section class="now"><div class="title"><h2>Latest changes</h2>' + nav('activity', 'All activity ' + icon('arrow-right', 16)) + '</div>' + feed(list, 3) + '</section>' : ''}`;
+  }
+  // Paste any public repository. The next page checks it and shows its open work at once.
+  function bringForm() {
+    return `<form id="bring" class="bring"><div><h2>Bring your GitHub project</h2><p>Paste a link. See its open work right away and invite people to help.</p></div>
+ <div class="bringrow">${icon('github', 20)}<input name="repo" id="bring-repo" aria-label="GitHub project link" placeholder="github.com/owner/project" value="${e(bring)}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="150"><button class="primary">Bring it in</button></div><p id="error" role="alert"></p></form>`;
   }
   function liveRelease(p) {
     const build = p.release;
@@ -366,11 +421,13 @@ export function mountProjects(root, api) {
  </div></div>`;
   }
   function create() {
-    let github = get('tab') === 'github';
-    return `<h1>Create a project</h1><div class="duo"><form id="create"><div class="tabs"><button type="button" ${tag('tab', 'idea', !github)}>From an idea</button><button type="button" ${tag('tab', 'github', github)}>From GitHub</button></div>
- ${github ? field('GitHub link', 'repo', '', 150) : field('Project name', 'name', '', 72)}
- ${field(github ? 'Next version' : 'First version', 'v', '0.1', 14)}${field('What will people be able to do?', 'goal', '', 160)}
- <p id="error" role="alert"></p><button class="primary">${demo ? 'Create project' : github ? 'Check project' : 'Draft on GitHub'}</button></form>
+    const github = get('tab') ? get('tab') === 'github' : !demo;
+    const optional = !demo && github;
+    return `<h1>Create a project</h1><div class="duo"><form id="create"><div class="tabs">${(demo ? ['idea', 'github'] : ['github', 'idea']).map((k) => `<button type="button" ${tag('tab', k, github === (k === 'github'))}>${k === 'github' ? 'From GitHub' : 'From an idea'}</button>`).join('')}</div>
+ ${github ? field('GitHub link', 'repo', bring, 150) : field('Project name', 'name', '', 72)}
+ ${optional ? '<details><summary>Add a goal (optional)</summary>' : ''}${field(github ? 'Next version' : 'First version', 'v', optional ? '' : '0.1', 14, !optional)}${field('What will people be able to do?', 'goal', '', 160, !optional)}${optional ? '</details>' : ''}
+ <p id="error" role="alert"></p><button class="primary">${demo ? 'Create project' : github ? 'Check project' : 'Draft on GitHub'}</button>
+ ${demo ? '' : '<p>' + (github ? 'Any public repository. You see its open work next. Nothing is published until you say so on GitHub.' : 'Opens a new repository on GitHub with this filled in. Bring it back here once it exists.') + '</p>'}</form>
  <div class="projectcard"><h2>Project preview</h2><div class="cover monogram" id="previewName">Your project</div><p id="previewText"></p></div></div>`;
   }
   function setup(p) {
@@ -379,7 +436,8 @@ export function mountProjects(root, api) {
       if (p && get('ref') && get('ref') !== (p.eligible ? p.ref : p.previewTask?.ref)) {
         return '<h1>Task availability changed</h1><p>If you just started it, follow it on the project page.</p>' + projectLink(p, 'Check project', 'primary');
       }
-      return api.setup(p, agent, p && state.runs[p.id]);
+      const joined = p && state.sent[p.id] && state.followed.includes(p.id) && !state.runs[p.id];
+      return (joined ? '<p class="invited">' + icon('circle-check', 18) + ' You joined ' + e(p.name) + '. ' + nav('mine', 'Follow it in My projects', { id: p.id }, 'inline') + '</p>' : '') + api.setup(p, agent, p && state.runs[p.id]);
     }
     const freq = choices.freq || state.frequency,
       limit = choices.limit || state.limit;
@@ -419,7 +477,7 @@ export function mountProjects(root, api) {
       (p) => state.runs[p.id] || state.created.includes(p.id) || state.followed?.includes(p.id)
     );
     if (loading) return '<h1>My projects</h1><div class="skeleton" aria-label="Loading projects"><div></div></div>';
-    return `<div class="title"><h1>My projects</h1>${nav('setup', icon('settings') + (demo ? 'Contribution limits' : 'Connection settings'))}</div>${a.length ? rows(a, true) : '<p>You haven’t joined a project yet.</p>' + nav('explore', 'Explore projects', {}, 'primary')}
+    return `<div class="title"><h1>My projects</h1>${nav('setup', icon('settings') + (demo ? 'Contribution limits' : 'Connection settings'))}</div>${strip()}${a.length ? rows(a, true) : '<div class="empty"><h2>Your first project goes here</h2><p>Contribute to one below and it appears here with its live progress.</p></div>' + gallery([...items].sort((x, y) => Number(!!y.eligible) - Number(!!x.eligible)).slice(0, 3)) + '<div class="tools after">' + nav('explore', 'Explore projects', {}, 'surface') + nav('create', icon('plus') + 'Bring your own', {}, 'plain') + '</div>'}
  `;
   }
   function personal(p, r) {
@@ -430,6 +488,10 @@ export function mountProjects(root, api) {
  ${waiting(r) ? '<p>One credit used. Four reserved until another task opens or this version ships.</p>' + button('Release remaining credits', 'cancel', 'plain', p.id) : ''}
  <div class="steps" aria-label="Your task progress">${steps.map((t, i) => '<span data-step="' + i + '" class="' + (i <= step ? 'done' : '') + '">' + e(t) + '</span>').join('')}</div>
  ${p.live?.length ? '<h3>Working with you</h3>' + feed([p], 2, true) : ''}</section>`;
+  }
+  function builders() {
+    if (demo || !facts.people?.length) return '';
+    return `<aside><h2>People building</h2><ol class="people">${facts.people.map((x) => `<li>${face(x.who)}<span><b>${e(x.who)}</b>${fmt(x.tasks)} ${x.tasks === 1 ? 'task' : 'tasks'} merged</span></li>`).join('')}<li class="you">${face('?')}<span><b>You</b>One merged task puts you here</span></li></ol>${nav('explore', 'Pick your first task', {}, 'surface')}</aside>`;
   }
   function release(p) {
     const r = state.runs[p.id];
@@ -481,9 +543,13 @@ export function mountProjects(root, api) {
     else if (view === 'activity') {
       const total = items.reduce((n, p) => n + (p.live?.length || 0) + Number(!!state.runs[p.id]), 0);
       page =
-        '<h1>Activity</h1>' +
-        feed(items, more ? total : 6) +
-        (!more && total > 6 ? button('Show more', 'more') : '');
+        '<div class="title"><div class="lede"><h1>Activity</h1><p>Every change people and their AI make, as GitHub shows it.</p></div>' + nav('explore', 'Join a project', {}, 'primary') + '</div>' +
+        strip() +
+        '<div class="board"><div>' +
+        (demo ? '' : '<h2>Happening now</h2>' + (feed(items, 12, false, true) || '<div class="empty"><p>' + (loading || facts.active == null ? 'Waiting for GitHub to confirm who is working.' : 'No agent is working this minute. Start a task and yours appears here.') + '</p></div>') + '<h2>Recent changes</h2>') +
+        feed(items, more ? total : 10, false, demo ? undefined : false) +
+        (!more && total > 10 ? button('Show more', 'more') : '') +
+        '</div>' + builders() + '</div>';
     } else if (!current) page = '<h1>Project unavailable</h1>' + nav('explore', 'Explore projects', {}, 'primary');
     else if (view === 'invite') page = inviteView(current);
     else if (view === 'release' && demo) page = release(current);
@@ -512,6 +578,13 @@ export function mountProjects(root, api) {
       '</div>';
     // A shorter page can pull the scroll position up.
     if (!demo) watchOffers(root.getBoundingClientRect().y !== top);
+  }
+  // Contributing joins the project: it appears in My projects from the first click.
+  function remember(p) {
+    const agent = view === 'setup' && Object.hasOwn(providers, get('agent')) ? get('agent') : state.agent;
+    if (!state.followed.includes(p.id)) state.followed = [...state.followed, p.id];
+    state.sent = { ...state.sent, [p.id]: { ref: p.ref, title: p.task, agent, at: new Date().toISOString() } };
+    save();
   }
   function start(p, b) {
     if (state.runs[p.id] && (demo || !state.runs[p.id].finished)) return to('mine', { id: p.id });
@@ -556,7 +629,9 @@ export function mountProjects(root, api) {
     // The browser opens the app. The page moves on to the same task, with other ways to start it.
     if (app) {
       const p = items.find((a) => a.id === app.dataset.id);
-      if (p) setTimeout(() => to('setup', { id: p.id, ref: p.ref, agent: state.agent }));
+      if (p && app.dataset.join !== undefined) remember(p);
+      if (p && view !== 'setup') setTimeout(() => to('setup', { id: p.id, ref: p.ref, agent: state.agent }));
+      else if (p) setTimeout(render);
       return;
     }
     const b = ev.target.closest('button');
@@ -662,6 +737,7 @@ export function mountProjects(root, api) {
       n.focus();
       n.setSelectionRange(pos, pos);
     }
+    if (b.name === 'repo') bring = b.value;
     if (b.id === 'extra') {
       let n = Number(b.value);
       root.querySelector('#scenario').textContent = fmt(n) + ' more could finish ' + acceleration(current, n);
@@ -685,6 +761,17 @@ export function mountProjects(root, api) {
   root.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const f = Object.fromEntries(new FormData(ev.target));
+    if (!demo && f.repo !== undefined) {
+      // An owner alone lists their repositories to choose from.
+      const owner = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?@?([a-z\d](?:-?[a-z\d]){0,38})\/?$/i.exec(f.repo.trim());
+      const repo = repository(f.repo) || owner?.[1];
+      if (repo) return api.create({ repo, goal: [f.v, f.goal].map((x) => x?.trim()).filter(Boolean).join(' ') });
+      const input = ev.target.querySelector('[name=repo]');
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+      ev.target.querySelector('#error').textContent = f.repo.trim() ? 'Enter a public GitHub link, like github.com/owner/project.' : 'Paste a GitHub link first.';
+      return;
+    }
     if (ev.target.id === 'create') {
       const repo = f.repo ? repository(f.repo) : '';
       const p = draft({ ...f, name: f.name?.trim() || repo?.split('/')[1], repo });
@@ -719,6 +806,7 @@ export function mountProjects(root, api) {
       const saved = read(key, {});
       state.runs = saved.runs || {};
       state.followed = Array.isArray(saved.followed) ? saved.followed : [];
+      state.sent = saved.sent || {};
       if (!['create', 'setup'].includes(view)) render();
     });
   window.addEventListener('popstate', () => {
@@ -744,6 +832,16 @@ export function mountProjects(root, api) {
           .forEach((el) => el.classList.toggle('done', +el.dataset.step <= stage(r)));
     }, 1000);
   render();
+  // Walk through the real updates on hand, one at a time. Nothing here is made up to look busy.
+  setInterval(() => {
+    const el = root.querySelector('#beat');
+    if (!el || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || el.matches(':hover')) return;
+    const lines = beats();
+    if (lines.length < 2) return;
+    beat = (beat + 1) % lines.length;
+    el.innerHTML = beatLine(lines[beat]);
+    el.animate?.([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+  }, 5000);
   // These move or reveal buttons without a new draw.
   if (!demo) {
     new ResizeObserver(() => watchOffers()).observe(root);
@@ -751,13 +849,14 @@ export function mountProjects(root, api) {
     document.addEventListener('visibilitychange', watchOffers);
   }
   return {
-    update(data) {
+    update(data, totals) {
       network = data;
+      if (totals) facts = totals;
       const wasLoading = loading;
       loading = false;
       if (
         (wasLoading && view !== 'create') ||
-        (!['create', 'invite'].includes(view) && !root.querySelector('#find:focus'))
+        (!['create', 'invite'].includes(view) && !root.querySelector('#find:focus, #bring-repo:focus'))
       ) {
         const focus = root.querySelector(':focus');
         const controls = 'button,select,a[href]';

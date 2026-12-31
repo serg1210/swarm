@@ -1,0 +1,26 @@
+/* The one palette for every Swarm page: light backgrounds, dark text, a lime action.
+   Lime is only ever a background for dark text. Use --accent for text and lines, --fill for progress. */
+@font-face {
+  font-family: InterSwarm;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(inter.woff2) format('woff2');
+}
+:root {
+  color-scheme: light;
+  --bg: #fbfcf8;
+  --ink: #14201a;
+  --sub: #55605a;
+  --lime: #b7f576;
+  --on-lime: #112006;
+  --accent: #2c6a12;
+  --fill: #4f9a1c;
+  --empty: #dbe3d3;
+  --surface: #eef3e8;
+  --field: #ffffff;
+  --pressed: #e0f3ca;
+  --line: #dce3d5;
+  --danger: #a12a17;
+  --shadow: 0 1px 2px #14201a0f, 0 8px 28px #14201a1a;
+  --font: InterSwarm, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}

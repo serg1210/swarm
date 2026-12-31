@@ -59,8 +59,8 @@ export function play(root, el, action) {
   if (action === 'drum') {
     el.animate(
       [
-        { background: '#b7f576', color: '#101316' },
-        { background: '#20252d', color: '#b7f576' }
+        { background: '#b7f576', color: '#112006' },
+        { background: '#eef3e8', color: '#2c6a12' }
       ],
       { duration: 280 }
     );

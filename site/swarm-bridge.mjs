@@ -77,6 +77,7 @@ export function projectList(model) {
     const people = new Set(live.map((a) => a.who?.toLowerCase()).filter(Boolean));
     const activity = live.map((a) => ({
       who: a.who,
+      phase: a.phase || 'coding',
       text: a.direct
         ? { coding: 'Writing a change', testing: 'Checking a change', reviewing: 'Reviewing a change' }[a.phase] ||
           'Working on this project'
@@ -88,14 +89,18 @@ export function projectList(model) {
       const who = task.claim?.who;
       if (p.offline || task.state !== 'w' || !who) continue;
       people.add(who.toLowerCase());
-      if (!live.some((a) => a.ref === task.ref)) activity.push({ who, text: task.title, active: true });
+      if (!live.some((a) => a.ref === task.ref)) activity.push({ who, text: task.title, active: true, phase: 'coding', at: task.claim.t });
     }
+    const opened = new Set(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => a.pr));
     const authors = new Map(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => [a.pr, a.who]));
     for (const a of group.events) {
       const who = a.who || authors.get(a.pr) || a.receipt?.handle;
       if (!byRef.has(a.ref) || !who || !['merged', 'submitted', 'report'].includes(a.kind)) continue;
+      // The pull request itself is already listed, so its worker's closing note says nothing new.
+      if (a.kind === 'report' && opened.has(Number(/#(\d+)/.exec(a.status)?.[1]))) continue;
       activity.push({
         who,
+        kind: a.kind,
         pr: a.pr,
         text: a.status || (a.kind === 'merged' ? 'Completed “' : 'Submitted “') + byRef.get(a.ref).title + '”',
         at: a.t
@@ -136,14 +141,30 @@ export function projectList(model) {
       count: p.offline ? null : people.size,
       live: activity,
       complete: done,
+      openTasks: p.availabilityKnown && p.available ? p.tasks.filter((t) => t.state === 'o').length : null,
       hours: (target || p).forecast?.likely || null,
       eligible: !!(next && validRef(next.ref) && p.available && p.availabilityKnown),
       open: (agent, ask) => openLink(next.ref, p.repo, agent, ask),
       ref: next?.ref,
       task: next?.title,
+      taskState: (ref) => {
+        const t = byRef.get(ref);
+        return t && { state: t.state, who: t.pr?.who || t.claim?.who, pr: t.pr?.n };
+      },
       url: '?board=1&focus=' + encodeURIComponent(p.key)
     };
   });
+}
+
+/** Totals and people for the live strip and the Activity page. Null means GitHub has not confirmed it. */
+export function networkFacts(model, data) {
+  const own = model.groups.get('serg1210/swarm');
+  return {
+    active: [...model.groups.values()].some((g) => g.projects.some((p) => !p.offline)) ? model.active : null,
+    review: own?.projects.some((p) => !p.reviewsUnknown) ? own.repoPulls.length : null,
+    merged: Number.isSafeInteger(model.overall?.total) ? model.overall.total : null,
+    people: (data.fame || []).slice(0, 5).map((x) => ({ who: String(x.handle), tasks: x.tasks, lines: x.linesChanged }))
+  };
 }
 
 export function connectionPage(p, agent, ready, desktop, run, unsure) {
@@ -213,6 +234,11 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
     ' may publish a change under your GitHub name. Your computer must stay on. Stop it in the app or terminal where it runs.</p></div><div><h2>' +
     (ready ? 'Computer connected' : 'Start tasks without opening an app') +
     '</h2>' +
+    (desktop || ready || !p
+      ? ''
+      : '<p>Your AI runs on a computer. Send yourself this page and start there.</p><button class="surface" data-copy="' +
+        e(new URL('?view=setup&id=' + encodeURIComponent(p.id), globalThis.location?.href || 'https://serg1210.github.io/swarm/').href) +
+        '" data-feedback="Link copied. Open it on your computer.">Copy link for my computer</button>') +
     (ready
       ? ''
       : '<p>Run this command on your computer. Open the link it gives you.</p><code>npx github:serg1210/swarm connect --runner ' +

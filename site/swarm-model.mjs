@@ -70,11 +70,10 @@ export const samples = [
   sim: true
 }));
 export function repository(input) {
-  const repo = input
-    .trim()
-    .replace(/^https:\/\/github\.com\//i, '')
-    .replace(/\/$/, '')
-    .replace(/\.git$/i, '');
+  const text = input.trim();
+  // A link copied from any page of a repository still names that repository.
+  const link = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+\/[^/\s?#]+)/i.exec(text);
+  const repo = (link ? link[1] : text.replace(/\/$/, '')).replace(/\.git$/i, '');
   return validRepo(repo) ? repo : null;
 }
 export const escapeHTML = (v) =>

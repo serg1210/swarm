@@ -864,6 +864,7 @@ test('a real GitHub project handoff carries the requested outcome into the exist
   await page.goto(origin+'/swarm/?view=create&tab=github');
   const app=page.locator('#projects-app');
   await app.locator('[name=repo]').fill('https://github.com/serg1210/swarm');
+  await app.locator('form summary').click();
   await app.locator('[name=v]').fill('1.3');
   await app.locator('[name=goal]').fill('Read progress on a phone');
   await app.getByText('Check project').click();
