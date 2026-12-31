@@ -378,6 +378,7 @@ export function mountProjects(root, api) {
    .join('')}</select></div>
  ${loading ? '<div class="gallery skeleton" aria-label="Loading projects">' + '<div></div>'.repeat(4) + '</div>' : !items.length ? '<h2>Projects unavailable</h2><a href="?board=1">Open board tools</a>' : !list.length ? '<h2>No matches</h2><div class="tools after">' + (wanted ? button('Bring in ' + e(wanted), 'bring', 'primary', wanted) : '') + nav('explore', 'Clear filters', table ? { layout: 'queue' } : {}, 'surface') + '</div>' : table ? rows(shown) : gallery(shown)}
  ${shown.length < list.length ? button('Show more', 'more') : ''}
+ ${demo || loading || facts.active == null || items.some((p) => p.eligible) ? '' : '<p class="invited"><span>Every open task is taken right now. Follow a project to come back to it, <a class="inline" href="https://github.com/serg1210/swarm/issues">suggest a task</a>, or bring your own project below.</span></p>'}
  ${demo ? '' : bringForm() + others()}
  ${list.some((p) => p.live?.length || state.runs[p.id]) ? '<section class="now"><div class="title"><h2>Latest changes</h2>' + nav('activity', 'All activity ' + icon('arrow-right', 16)) + '</div>' + feed(list, 3) + '</section>' : ''}`;
   }
@@ -462,7 +463,7 @@ export function mountProjects(root, api) {
  ${github ? field('GitHub link', 'repo', bring, 150) : field('Project name', 'name', '', 72)}
  ${optional ? '<details><summary>Add a goal (optional)</summary>' : ''}${field(github ? 'Next version' : 'First version', 'v', optional ? '' : '0.1', 14, !optional)}${field('What will people be able to do?', 'goal', '', 160, !optional)}${optional ? '</details>' : ''}
  <p id="error" role="alert"></p><button class="primary">${demo ? 'Create project' : github ? 'Check project' : 'Draft on GitHub'}</button>
- ${demo ? '' : '<p>' + (github ? 'Any public repository. You see its open work next. Nothing is published until you say so on GitHub.' : 'Opens a new repository on GitHub with this filled in. Bring it back here once it exists.') + '</p>'}</form>
+ ${demo ? '' : '<p>' + (github ? 'Any public repository. You see its open work next. Nothing is published until you say so on GitHub.' : 'GitHub opens with the name and description filled in. Select Create repository there, then paste its link here to bring it in.') + '</p>'}</form>
  <div class="projectcard"><h2>Project preview</h2><div class="cover monogram" id="previewName">Your project</div><p id="previewText"></p></div></div>`;
   }
   function setup(p) {

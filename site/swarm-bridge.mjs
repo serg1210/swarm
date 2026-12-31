@@ -112,17 +112,20 @@ export function projectList(model) {
       if (!live.some((a) => a.ref === task.ref)) activity.push({ who, text: task.title, active: true, phase: 'coding', at: task.claim.t });
     }
     const opened = new Set(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => a.pr));
+    const handled = new Set(group.events.filter((a) => ['submitted', 'merged'].includes(a.kind)).map((a) => a.ref));
     const authors = new Map(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => [a.pr, a.who]));
     for (const a of group.events) {
-      const who = a.who || authors.get(a.pr) || a.receipt?.handle;
-      if (!byRef.has(a.ref) || !who || !['merged', 'submitted', 'report'].includes(a.kind)) continue;
+      const who = a.who || a.by || authors.get(a.pr) || a.receipt?.handle;
+      if (!byRef.has(a.ref) || !who || !['merged', 'submitted', 'report', 'claimed', 'reviewed'].includes(a.kind)) continue;
+      // A claim is news until its change arrives. After that the change says it better.
+      if (a.kind === 'claimed' && (handled.has(a.ref) || byRef.get(a.ref).state === 'w')) continue;
       // The pull request itself is already listed, so its worker's closing note says nothing new.
       if (a.kind === 'report' && opened.has(Number(/#(\d+)/.exec(a.status)?.[1]))) continue;
       activity.push({
         who,
         kind: a.kind,
         pr: a.pr,
-        text: a.status || (a.kind === 'merged' ? 'Completed “' : 'Submitted “') + byRef.get(a.ref).title + '”',
+        text: a.status || ({ merged: 'Completed “', claimed: 'Started “', reviewed: a.verdict === 'approve' ? 'Approved “' : 'Reviewed “' }[a.kind] || 'Submitted “') + byRef.get(a.ref).title + '”',
         at: a.t
       });
     }
@@ -167,6 +170,7 @@ export function projectList(model) {
       open: (agent, ask) => openLink(next.ref, p.repo, agent, ask),
       ref: next?.ref,
       task: next?.title,
+      outcome: next?.outcome,
       taskState: (ref) => {
         const t = byRef.get(ref);
         return t && { state: t.state, who: t.pr?.who || t.claim?.who, pr: t.pr?.n };
@@ -216,9 +220,10 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
       '">Send link to my computer</button>'
     : '';
   const handoff = preview
-    ? '<h2>' +
+    ? '<h2><small>Your task</small>' +
       e(preview.title) +
       '</h2>' +
+      (p.eligible && p.outcome ? '<p>' + e(p.outcome) + '</p>' : '') +
       (p.eligible ? '' : '<p>Availability is unknown. Ask your AI to check before starting.</p>') +
       (earlier ? '<p>You already started “' + e(run.title || run.ref) + '”. ' + e(run.status) + '</p>' : '') +
       (open

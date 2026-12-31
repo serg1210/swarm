@@ -959,3 +959,27 @@ test('keyboard focus survives filters and moves to the heading of a new page', a
   await page.goBack();
   await expect(app.locator('.table')).toBeVisible();
 });
+
+test('an old activity sample shows loading until GitHub answers, never unknown activity first', async ({ page, board }) => {
+  const data = snapshot(), at = Date.now() - 10 * 60000;
+  data.activity = { comments: { at, rows: [] }, pulls: { at, rows: [] } };
+  await board.open('?board=1');
+  await page.evaluate(() => localStorage.clear());
+  await page.route('**/swarm/data.json', route => route.fulfill({ json: data }));
+  await page.route('https://api.github.com/**', async route => {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
+  });
+  await page.addInitScript(() => {
+    window.seen = [];
+    setInterval(() => {
+      const text = document.querySelector('#project-host')?.shadowRoot?.querySelector('main')?.innerText;
+      if (text) window.seen.push(text);
+    }, 10);
+  });
+  await page.goto(origin + '/swarm/?view=explore');
+  await expect(page.locator('#projects-app article').first()).toContainText('Contribute');
+  const seen = await page.evaluate(() => window.seen);
+  expect(seen.some(t => t.includes('Reading live activity'))).toBe(true);
+  expect(seen.filter(t => /No live data|Preview task/.test(t))).toEqual([]);
+});

@@ -1574,6 +1574,18 @@
     min-width: 0;
     border: 0;
   }
+  .duo h2 small {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--sub);
+    font-size: 14px;
+    font-weight: 535;
+    letter-spacing: 0;
+  }
+  .gallery + .invited,
+  .table + .invited {
+    margin-top: 28px;
+  }
   .needs {
     font-size: 15px;
     line-height: 1.6;

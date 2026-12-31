@@ -546,6 +546,7 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .preview .t { flex: 1 1 240px; overflow-wrap: anywhere; }
 .preview .btn { white-space: normal; text-align: center; }
 #add-msg:empty { display: none; }
+#add-msg[data-busy] { color: var(--color-text-muted); }
 .discovery { margin: 0 0 16px; font-size: 14px; overflow-wrap: anywhere; }
 .discovery h2 { margin: 0; font-size: 18px; }
 .discovery h3 { margin: 16px 0 6px; font-size: 16px; }
@@ -1093,6 +1094,9 @@ input, textarea { min-width: 0; }
   const key8 = (id) => String(id || '').slice(0, 8);
 
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
+  let asked = false;
+  const openedAt = Date.now();
+  setTimeout(() => { if (projectsApp && !asked) render(); }, 4100);
   const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, pickedRef: null,
     layer: 'Overview', all: false, mode: 'radar', sort: 'open', direction: 'descending' };
   const drawers = new Map([[REPO + '#core', { expanded: true }]]);
@@ -1179,7 +1183,7 @@ input, textarea { min-width: 0; }
       } else if (body.includes('<!-- swarm:review -->')) {
         const m = /Swarm review: (\w+)\*\* by worker `([0-9a-f]+)` using `([^`]+)`(?: \/ `([^`]+)`)?/.exec(body);
         const n = Number(c.issue_url.split('/').pop());
-        events.push({ t: c.created_at, kind: 'reviewed', pr: n, ref: pulls.find((p) => p.n === n)?.ref, verdict: m?.[1], key: m?.[2], model: m?.[4] || m?.[3], url: c.html_url });
+        events.push({ t: c.created_at, kind: 'reviewed', by: c.user?.login, pr: n, ref: pulls.find((p) => p.n === n)?.ref, verdict: m?.[1], key: m?.[2], model: m?.[4] || m?.[3], url: c.html_url });
       }
     }
     for (const p of pulls) {
@@ -1437,6 +1441,8 @@ input, textarea { min-width: 0; }
     S.comments = samples.comments?.rows;
     S.pulls = samples.pulls?.rows;
     const m = model();
+    // The published sample may be minutes old. Wait for the first live answer, briefly, before calling activity unknown.
+    if (projectsApp && !asked && !S.signals && Date.now() - openedAt < 4000) return;
     if (projectsApp) {
       currentModel = m;
       setExpiry(m);
@@ -1937,6 +1943,7 @@ input, textarea { min-width: 0; }
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) };
     checkProject.disabled = true;
     $('add-msg').textContent = 'Checking GitHub…';
+    $('add-msg').dataset.busy = '';
     const messages = {
       invalid: 'Enter a GitHub repository URL or owner/repo.',
       archived: 'This repository is archived. Choose an active repository.',
@@ -2077,6 +2084,7 @@ input, textarea { min-width: 0; }
     } finally {
       if (controller === lookupController) {
         lookupController = null;
+        delete $('add-msg').dataset.busy;
         checkProject.disabled = false;
       }
     }
@@ -2460,7 +2468,10 @@ input, textarea { min-width: 0; }
         }
       }
       // Without a cross-tab lock rely on the shared snapshot alone.
-    } finally { syncing = false; }
+    } finally {
+      syncing = false;
+      if (!asked) { asked = true; if (projectsApp) render(); }
+    }
   }
   async function snapshot() {
     try {
