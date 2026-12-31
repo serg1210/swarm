@@ -1003,6 +1003,15 @@ test('the board uses the AI chosen on the front page, and a phone can join from 
   const away = page.locator('[data-join-away]').first();
   if (!isMobile) {
     await expect(away).toBeHidden();
+    // Starting an app from the board joins the project, as it does on the front page.
+    const start = page.locator('[data-join-app]').first();
+    await start.evaluate(el => el.addEventListener('click', event => event.preventDefault()));
+    await start.click();
+    await expect(page.getByText('Sent to your AI.')).toBeVisible();
+    await page.goto(origin + '/swarm/?view=mine');
+    await expect(page.locator('#projects-app')).not.toContainText('Your first project goes here');
+    await expect(page.locator('#projects-app')).toContainText('Sample tools');
+    await page.goto(origin + '/swarm/?board=1&view=contribute&task=core/first');
     await page.locator('#runner').selectOption('claude');
     await page.goto(origin + '/swarm/?view=explore');
     return expect(page.locator('#projects-app article').first()).toContainText('Contribute with Claude');

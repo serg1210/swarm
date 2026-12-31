@@ -83,11 +83,11 @@ export function saveAgent(store, agent) {
 }
 
 // A task taken from the board on a phone joins the project, exactly as it does on the front page.
-export function saveJoin(store, id, { ref, title, agent }) {
+export function saveJoin(store, id, { ref, title, agent }, handed = false) {
   try {
     const saved = JSON.parse(store.getItem(liveKey)) || {};
     saved.followed = [...new Set([...(Array.isArray(saved.followed) ? saved.followed : []), id])];
-    saved.sent = { ...saved.sent, [id]: { ref, title, agent, handed: false, at: new Date().toISOString() } };
+    saved.sent = { ...saved.sent, [id]: { ref, title, agent, ...(handed ? {} : { handed: false }), at: new Date().toISOString() } };
     saved.agent = agent;
     store.setItem(liveKey, JSON.stringify(saved));
   } catch {
@@ -161,7 +161,7 @@ export function projectList(model) {
     );
     const previewTask =
       p.available && !p.availabilityKnown
-        ? candidates.find((t) => t.state === 'u' && byRef.get(t.ref)?.published === true && validRef(t.ref))
+        ? [...candidates, ...p.tasks].find((t) => t.state === 'u' && !handled.has(t.ref) && byRef.get(t.ref)?.published === true && validRef(t.ref))
         : null;
     const benefits = [...new Set(candidates.map((t) => t.outcome || t.title).filter((t) => t && t !== goal))];
     return {
@@ -288,7 +288,9 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
     send +
     handoff +
     (p && !preview
-      ? '<p>That task is no longer available.</p><a href="' + e(p.url) + '">Browse project tasks</a>'
+      ? '<p>' +
+        (p.known ? 'That task is no longer available.' : 'GitHub has not confirmed which tasks are open. Try again in a few minutes.') +
+        '</p><a href="' + e(p.url) + '">Browse project tasks</a>'
       : '') +
     '<p>' +
     (agent === 'opencode'

@@ -2125,6 +2125,10 @@ input, textarea { min-width: 0; }
   document.addEventListener('click', event => {
     const away = event.target.closest?.('[data-join-away]');
     if (away) saveJoin(taskStore, away.dataset.joinAway, { ref: away.dataset.ref, title: away.dataset.title, agent: S.runner });
+    const app = event.target.closest?.('[data-join-app]');
+    if (!app) return;
+    saveJoin(taskStore, app.dataset.joinApp, { ref: app.dataset.ref, title: app.dataset.title, agent: S.runner }, true);
+    app.nextElementSibling.innerHTML = 'Sent to your AI. Follow it in <a href="?view=mine">My projects</a>.';
   });
   $('cancel-project').addEventListener('click', () => {
     if (document.documentElement.classList?.contains('importing')) return location.assign('?view=explore');

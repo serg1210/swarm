@@ -147,6 +147,10 @@ test('only a published task can be previewed while checking availability', () =>
   assert.equal(read().previewTask.ref, task.ref);
   assert.equal(read().eligible, false);
   assert.equal(read().count, null);
+  // A task somebody already sent a change for is never offered, even while GitHub does not answer.
+  groups.get(repo).events.push({ kind: 'submitted', ref: task.ref, pr: 7, who: 'sam', t: '2026-01-01T00:00:00Z' });
+  assert.ok(!read().previewTask);
+  groups.get(repo).events.pop();
   task.published = null;
   assert.ok(!read().previewTask);
   task.published = true;
