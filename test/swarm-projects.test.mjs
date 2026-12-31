@@ -10,7 +10,7 @@ import {
   elapsed,
   forecastScenario
 } from '../site/swarm-model.mjs';
-import { projectList } from '../site/swarm-bridge.mjs';
+import { networkFacts, projectList } from '../site/swarm-bridge.mjs';
 
 test('invitations round-trip unusual text without accepting links to foreign hosts', () => {
   const made = draft({ name: 'Ada & friends', v: '0.4', goal: 'See <photos> and 🌱', repo: 'Ada/photo' });
@@ -18,6 +18,8 @@ test('invitations round-trip unusual text without accepting links to foreign hos
   assert.equal(unpack('draft:unparseable'), null);
   assert.equal(unpack('draft:' + encodeURIComponent('[{},null]')), null);
   assert.equal(repository('https://github.com/Ada/pic.git'), 'Ada/pic');
+  for (const pasted of ['github.com/Ada/pic', 'http://www.github.com/Ada/pic/', 'https://github.com/Ada/pic/issues/4?q=1#top'])
+    assert.equal(repository(pasted), 'Ada/pic');
   assert.equal(repository('https://example.com/Ada/pic'), null);
   assert.equal(repository('Ada/pic?x'), null);
   assert.equal(draft({ ...made, v: 'Alpha' }), null);
