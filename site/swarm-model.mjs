@@ -151,3 +151,11 @@ export function acceleration(p, n) {
     m = saved % 60;
   return [h ? h + ' hr' : '', m ? m + ' min' : '', 'sooner'].filter(Boolean).join(' ');
 }
+
+// Projects a visitor brought in and the last status seen for each. Kept in this browser only.
+const stages = ['draft', 'pending', 'closed', 'community'];
+export function savedProjects(value) {
+  return (Array.isArray(value) ? value : [])
+    .filter((x) => x && repository(x.repo) === x.repo && Number.isSafeInteger(x.id) && x.id > 0 && stages.includes(x.state))
+    .slice(0, 12);
+}

@@ -6,6 +6,7 @@ import {
   escapeHTML,
   providers,
   repository,
+  savedProjects,
   filterProjects,
   forecastScenario,
   acceleration,
@@ -42,8 +43,10 @@ const nav = (view, label, params = {}, cl = 'plain') =>
 const ppl = (p) =>
   p.count == null
     ? 'Checking activity'
-    : p.count || p.sim || !p.openTasks
+    : p.count || p.sim
       ? fmt(p.count) + ' working'
+      : !p.openTasks
+        ? p.complete ? 'All tasks done' : 'No tasks open'
       : fmt(p.openTasks) + (p.openTasks === 1 ? ' task open' : ' tasks open');
 const ago = (at) => {
   const s = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
@@ -119,7 +122,7 @@ export function mountProjects(root, api) {
   let offers = {}; // cleared on navigation, which also scrolls
   const save = () => {
     try {
-      const persisted = demo ? state : { agent: state.agent, runs: state.runs, followed: state.followed, sent: state.sent };
+      const persisted = demo ? state : { agent: state.agent, runs: state.runs, followed: state.followed, sent: state.sent, brought: state.brought };
       localStorage.setItem(key, JSON.stringify(persisted));
     } catch {
       flash('Storage unavailable. Keep this tab open.');
@@ -225,7 +228,7 @@ export function mountProjects(root, api) {
         const run = state.runs[p.id],
           active = get('id') === p.id;
         const status = mine ? (run ? runStatus(p, run) : demo ? 'Created by you' : sentStatus(p) || 'Following') : p.goal;
-        return `<div class="row ${active ? 'selected' : ''}"><button class="cols" data-act="select" data-id="${e(p.id)}" aria-expanded="${active}"><span class="rowname">${cover(p)}<b>${e(p.name)}</b>${icon(active ? 'chevron-down' : 'chevron-right', 16)}</span><span class="rowgoal">${mine ? (run ? providerIcon(run.agent) : '') : '<b>' + e(p.v) + '</b>'} <span>${e(status)}</span></span><span class="progress">${meter(p, 30)} ${p.pct}%</span><span class="rcount">${p.count == null ? 'Unknown' : fmt(p.count)} <span class="mob">working</span></span><span class="rtime">${time(p).replace(' left', '')}</span></button>${mine && run ? control(p, run) : join(p, !mine && i === 0)}</div>
+        return `<div class="row ${active ? 'selected' : ''}"><button class="cols" data-act="select" data-id="${e(p.id)}" aria-expanded="${active}"><span class="rowname">${cover(p)}<b>${e(p.name)}</b>${icon(active ? 'chevron-down' : 'chevron-right', 16)}</span><span class="rowgoal">${mine ? (run ? providerIcon(run.agent) : '') : '<b>' + e(p.v) + '</b>'} <span>${e(status)}</span></span><span class="progress">${meter(p, 30)} ${p.pct}%</span><span class="rcount">${p.count == null ? 'Unknown' : p.count || p.sim ? fmt(p.count) + ' <span class="mob">working</span>' : ppl(p)}</span><span class="rtime">${time(p).replace(' left', '')}</span></button>${mine && run ? control(p, run) : join(p, !mine && i === 0)}</div>
  ${active ? '<div class="expand"><div><h2>' + e(p.name) + '</h2><p>' + e(mine ? version(p) + '  ' + p.goal : p.benefits.slice(0, 3).join('. ')) + '</p></div><div class="tools">' + projectLink(p, 'View project ' + icon('arrow-right')) + nav('invite', 'Invite people', { id: p.id }, 'surface') + '</div></div>' : ''}${active && mine ? (demo ? (run ? personal(p, run) : '') : livePersonal(p, run)) : ''}`;
       })
       .join('')}</div>`;
@@ -363,8 +366,25 @@ export function mountProjects(root, api) {
    .join('')}</select></div>
  ${loading ? '<div class="gallery skeleton" aria-label="Loading projects">' + '<div></div>'.repeat(4) + '</div>' : !items.length ? '<h2>Projects unavailable</h2><a href="?board=1">Open board tools</a>' : !list.length ? '<h2>No matches</h2>' + nav('explore', 'Clear filters', {}, 'surface') : table ? rows(shown) : gallery(shown)}
  ${shown.length < list.length ? button('Show more', 'more') : ''}
- ${demo ? '' : bringForm()}
+ ${demo ? '' : bringForm() + others()}
  ${list.some((p) => p.live?.length || state.runs[p.id]) ? '<section class="now"><div class="title"><h2>Latest changes</h2>' + nav('activity', 'All activity ' + icon('arrow-right', 16)) + '</div>' + feed(list, 3) + '</section>' : ''}`;
+  }
+  // Projects that are not in the registry yet: the visitor's own first, then reviewed community listings.
+  function others(own = false) {
+    if (demo) return '';
+    const known = new Set(items.map((p) => p.repo?.toLowerCase()));
+    const mine = savedProjects(state.brought).filter((x) => !known.has(x.repo));
+    const community = own ? [] : (api.community || []).filter((x) => !known.has(x.repo) && !mine.some((m) => m.repo === x.repo));
+    const says = {
+      draft: 'Not requested yet. Finish on GitHub to add it',
+      pending: 'Waiting for a maintainer to review it',
+      closed: 'The request was closed',
+      community: 'Open issues you can explore'
+    };
+    const row = (x, yours) =>
+      `<div class="other"><a class="event" href="?${e(new URLSearchParams({ project: x.repo, repositoryId: x.id }))}#project-preview">${face(x.repo.split('/')[1], yours)}<b>${e(x.repo)}</b><span>${says[x.state] || says.community}</span><span class="of">${own ? '' : yours ? 'Yours' : 'Community'}</span>${icon('chevron-right', 17)}</a>${own ? button('Remove', 'forget', 'plain', x.repo) : ''}</div>`;
+    const list = [...mine.map((x) => row(x, true)), ...community.map((x) => row(x, false))];
+    return list.length ? `<section class="others"><h2>${own ? 'Projects you brought in' : 'More GitHub projects'}</h2>${list.join('')}</section>` : '';
   }
   // Paste any public repository. The next page checks it and shows its open work at once.
   function bringForm() {
@@ -477,7 +497,7 @@ export function mountProjects(root, api) {
       (p) => state.runs[p.id] || state.created.includes(p.id) || state.followed?.includes(p.id)
     );
     if (loading) return '<h1>My projects</h1><div class="skeleton" aria-label="Loading projects"><div></div></div>';
-    return `<div class="title"><h1>My projects</h1>${nav('setup', icon('settings') + (demo ? 'Contribution limits' : 'Connection settings'))}</div>${strip()}${a.length ? rows(a, true) : '<div class="empty"><h2>Your first project goes here</h2><p>Contribute to one below and it appears here with its live progress.</p></div>' + gallery([...items].sort((x, y) => Number(!!y.eligible) - Number(!!x.eligible)).slice(0, 3)) + '<div class="tools after">' + nav('explore', 'Explore projects', {}, 'surface') + nav('create', icon('plus') + 'Bring your own', {}, 'plain') + '</div>'}
+    return `<div class="title"><h1>My projects</h1>${nav('setup', icon('settings') + (demo ? 'Contribution limits' : 'Connection settings'))}</div>${strip()}${others(true)}${a.length ? rows(a, true) : '<div class="empty"><h2>Your first project goes here</h2><p>Contribute to one below and it appears here with its live progress.</p></div>' + gallery([...items].sort((x, y) => Number(!!y.eligible) - Number(!!x.eligible)).slice(0, 3)) + '<div class="tools after">' + nav('explore', 'Explore projects', {}, 'surface') + nav('create', icon('plus') + 'Bring your own', {}, 'plain') + '</div>'}
  `;
   }
   function personal(p, r) {
@@ -672,6 +692,12 @@ export function mountProjects(root, api) {
       b.disabled = true;
       return api.refresh();
     }
+    if (d.act === 'forget') {
+      state.brought = savedProjects(state.brought).filter((x) => x.repo !== d.id);
+      save();
+      render();
+      return flash(d.id + ' removed from this browser');
+    }
     if (d.act === 'watch' && !demo && p) {
       const wasFollowing = state.followed.includes(p.id);
       state.followed = wasFollowing ? state.followed.filter((id) => id !== p.id) : [...state.followed, p.id];
@@ -807,6 +833,7 @@ export function mountProjects(root, api) {
       state.runs = saved.runs || {};
       state.followed = Array.isArray(saved.followed) ? saved.followed : [];
       state.sent = saved.sent || {};
+      state.brought = saved.brought;
       if (!['create', 'setup'].includes(view)) render();
     });
   window.addEventListener('popstate', () => {

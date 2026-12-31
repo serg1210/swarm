@@ -1034,7 +1034,7 @@ input, textarea { min-width: 0; }
 </script>
 <script type="module">
   import { mountProjects } from './swarm-projects.mjs';
-  import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun } from './swarm-bridge.mjs';
+  import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought } from './swarm-bridge.mjs';
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
   import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
@@ -1906,7 +1906,7 @@ input, textarea { min-width: 0; }
       add.value = choice.dataset.repository;
       expectedRepoId = Number(choice.dataset.repoId);
       projectAddress(add.value);
-      previewProject();
+      previewProject(id === 'owner-choices');
     });
   }
 
@@ -1915,7 +1915,7 @@ input, textarea { min-width: 0; }
     return 'GitHub has paused requests. Retry after ' + new Date(holdUntil).toLocaleTimeString() + '.';
   }
 
-  async function previewProject() {
+  async function previewProject(own = false) {
     if (lookupController) return;
     clearProposal();
     const controller = lookupController = new AbortController();
@@ -2022,7 +2022,7 @@ input, textarea { min-width: 0; }
       link.hidden = !href;
       if (href) link.href = href;
       link.textContent = state === 'listed' || state === 'community' ? 'View repository on GitHub' :
-        state === 'draft' ? 'Review draft on GitHub' : 'View proposal on GitHub';
+        state === 'draft' ? 'Request to join on GitHub' : 'View proposal on GitHub';
       $('proposal-title').textContent = {
         pending: 'Waiting for review', closed: 'Proposal closed', listed: 'Ready to join', community: 'Open to explore',
         unknown: 'Not checked yet', goal: 'Shorten the goal', draft: 'Ready to add',
@@ -2034,7 +2034,7 @@ input, textarea { min-width: 0; }
         community: 'Community listing only. Browse its open work below or share it. Agent tasks require approval in the Swarm registry.',
         unknown: lookupMessage('Could not verify proposal history. Check again before submitting.'),
         goal: 'No saved proposal found. Enter a goal of up to 280 characters without HTML comments and check again.',
-        draft: 'No saved proposal found. Sign in and select Create on GitHub to publish a public issue in serg1210/swarm. Keep the title and first line unchanged.',
+        draft: 'No saved proposal found. The request is already written for you. Sign in to GitHub and select Create. It becomes a public issue in serg1210/swarm that a maintainer reviews. Keep the title and first line unchanged.',
       }[state];
       if (state === 'goal') goal.setAttribute('aria-invalid', 'true');
       $('repo-link').href = 'https://github.com/' + result.repo;
@@ -2051,6 +2051,7 @@ input, textarea { min-width: 0; }
       if (listing) $('project-join').href = '?' + new URLSearchParams({ view: 'project', id: match.key, via: 'invite' });
       link.classList.toggle('quiet', Boolean(listing));
       link.classList.toggle('primary', !listing);
+      saveBrought(taskStore, { repo: result.repo, id: result.id, state }, own);
       $('project-preview').hidden = false;
       $('project-preview').focus({ preventScroll: true });
       if (location.hash === '#project-preview' && params.get('project') === result.repo) {
@@ -2071,7 +2072,7 @@ input, textarea { min-width: 0; }
     if (new URLSearchParams(location.search).has('project')) projectAddress(null);
   });
   goal.addEventListener('input', clearProposal);
-  $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(); });
+  $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(true); });
   $('cancel-project').addEventListener('click', () => {
     clearProposal();
     expectedRepoId = null;
@@ -2474,7 +2475,9 @@ input, textarea { min-width: 0; }
     // A direct public project link works even during a ledger outage.
     if (sharedProject && add.value === sharedProject && (!goal.value || initialOutcome) && (S.data || communityCatalog.some(p => p.repo === sharedProject))) {
       initialOutcome = false;
-      previewProject();
+      let own = false;
+      try { own = sessionStorage.getItem('swarm.bring') === sharedProject.toLowerCase(); sessionStorage.removeItem('swarm.bring'); } catch { /* Not remembered. */ }
+      previewProject(own);
     }
     if (!S.data) {
       if (projectsApp) { projectsApp.update([]); return; }
@@ -2543,6 +2546,7 @@ input, textarea { min-width: 0; }
       setup:(p, agent, run) => (S.unsure && deviceReady(agent) ? '<p class="invited">Start unconfirmed. Check your terminal first. If nothing started, allow local network access for this page, then go back and try again. If the terminal is closed, connect again with the command on this page.</p>' : '') +
         connectionPage(p, agent, deviceReady(agent) && !S.unsure, desktop, run, S.unsure),
       desktop,
+      community: communityCatalog,
       copied(p, b) {
         if (p && b.dataset.copy.includes('connect --runner')) {
           const ref = p.eligible ? p.ref : p.previewTask?.ref;
@@ -2550,6 +2554,7 @@ input, textarea { min-width: 0; }
         }
       },
       create(p) {
+        try { if (p.repo) sessionStorage.setItem('swarm.bring', p.repo.toLowerCase()); } catch { /* It opens the same page, unsaved. */ }
         location.href = p.repo ? '?' + new URLSearchParams({project:p.repo, ...(p.goal ? {outcome:p.goal} : {})}) + '#project-preview' :
           'https://github.com/new?' + new URLSearchParams({name:p.name,description:p.v + ' ' + p.goal});
       },

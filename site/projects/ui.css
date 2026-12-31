@@ -1547,6 +1547,41 @@
   input[aria-invalid='true'] {
     color: var(--danger);
   }
+  .others {
+    margin-top: 40px;
+  }
+  .title + .pulsebar + .others {
+    margin: 26px 0 34px;
+  }
+  .other {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .other .event {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+  }
+  .needs {
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .duo .needs code {
+    display: inline;
+    padding: 2px 6px;
+    font-size: 13px;
+  }
+  .rowgoal > b {
+    flex: none;
+    white-space: nowrap;
+  }
+  .needs a {
+    display: inline;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .board {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 270px;

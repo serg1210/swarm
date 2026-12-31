@@ -4,7 +4,7 @@ import { validRepo, validRef } from './target-command.mjs';
 import { selectedTask } from './cards.mjs';
 import { openLink, startNote } from './help.mjs';
 import { taskLink } from './target-links.mjs';
-import { providers, escapeHTML } from './swarm-model.mjs';
+import { providers, escapeHTML, savedProjects } from './swarm-model.mjs';
 import { icon } from './swarm-icons.mjs';
 
 const e = escapeHTML;
@@ -51,6 +51,21 @@ export function saveLaunch(store, run, project) {
     /* The initiating tab can still track the run. */
   }
   return record;
+}
+
+// Remember a project the visitor brought in, or refresh one already remembered. Opening someone's link saves nothing.
+export function saveBrought(store, { repo, id, state }, own) {
+  try {
+    const saved = JSON.parse(store.getItem(liveKey)) || {};
+    const known = savedProjects(saved.brought);
+    if (!own && !known.some((x) => x.repo === repo)) return;
+    const [entry] = savedProjects([{ repo, id, state }]);
+    if (!entry) return;
+    saved.brought = [entry, ...known.filter((x) => x.repo !== repo)].slice(0, 12);
+    store.setItem(liveKey, JSON.stringify(saved));
+  } catch {
+    /* Private browsing can refuse storage. The page itself still works. */
+  }
 }
 
 export function describeRun(run, result) {
@@ -205,6 +220,11 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
           providers[agent] +
           '.</p>'
         : '') +
+      '<p class="needs"><b>First time?</b> Your computer needs ' +
+      providers[agent] +
+      ', <a href="https://nodejs.org">Node 20 or newer</a>, <a href="https://git-scm.com">Git</a> and the <a href="https://cli.github.com">GitHub CLI</a>, signed in with <code>gh auth login</code>. If something is missing, ' +
+      providers[agent] +
+      ' stops and tells you what to do.</p>' +
       '<button class="' +
       (open ? 'surface' : 'primary') +
       '" data-copy="' +

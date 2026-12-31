@@ -637,7 +637,7 @@ test('a start button that moves under a tap for another project starts nothing',
 });
 
 test('a start button that a shorter page pulls under the pointer starts nothing', async ({ page, board, isMobile }) => {
-  if (!isMobile) await page.setViewportSize({ width: 1000, height: 420 });
+  if (!isMobile) await page.setViewportSize({ width: 1000, height: 620 });
   const data = snapshot(), at = new Date().toISOString();
   data.activity.comments.rows = [{ id: 7, created_at: at, updated_at: at, user: { login: 'tester' },
     issue_url: 'https://api.github.com/repos/' + repo + '/issues/52',
@@ -655,6 +655,7 @@ test('a start button that a shorter page pulls under the pointer starts nothing'
   await expect(page.locator('#projects-app .now')).toHaveCount(0);
   const after = await button.boundingBox();
   expect(after.y - before.y).toBeGreaterThan(20);
+  expect(after.y).toBeGreaterThan(0);
   await page.mouse.click(after.x + after.width / 2, after.y + after.height / 2);
   await expect(page.locator('#projects-app #notice')).toContainText('Nothing started');
   expect(board.launches).toEqual([]);
@@ -913,4 +914,29 @@ test('a pasted GitHub link lands on a page about that project alone', async ({ p
   await expect(page.locator('#project-rows')).toBeHidden();
   await page.locator('#cancel-project').click();
   await expect(page.locator('#project-rows')).toBeVisible();
+});
+
+test('a project brought from GitHub stays on the front page until it is removed', async ({ page, board }) => {
+  await board.open();
+  await page.route('https://api.github.com/repos/octo/widgets**', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
+    json: /\/widgets$/.test(new URL(route.request().url()).pathname) ? { id: 4242, full_name: 'octo/widgets', private: false,
+      archived: false, disabled: false, default_branch: 'main', has_issues: true, owner: { login: 'octo' } } : [],
+  }));
+  // Opening a link somebody shared is not bringing a project in.
+  await page.goto(origin + '/swarm/?project=octo%2Fwidgets');
+  await expect(page.locator('#proposal-title')).toHaveText('Ready to add');
+  await page.goto(origin + '/swarm/?view=explore');
+  const own = page.locator('.others').getByText('octo/widgets');
+  await expect(page.locator('.others')).toBeVisible();
+  await expect(own).toHaveCount(0);
+  await page.locator('#bring-repo').fill('octo/widgets');
+  await page.getByText('Bring it in').click();
+  await expect(page.locator('#proposal-title')).toHaveText('Ready to add');
+  await page.goto(origin + '/swarm/?view=explore');
+  await expect(own).toBeVisible();
+  await page.goto(origin + '/swarm/?view=mine');
+  await expect(own).toBeVisible();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(own).toHaveCount(0);
 });
