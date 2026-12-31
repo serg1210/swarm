@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "last-run",
+  "base": "6c3843bfa967639218eca387bb3288e048e3b68b",
+  "work": "32b431c5353f8415f7e5af59643e43fee9394264",
+  "tree": "27e6584489083387e1bfbaf75d3d7af5b8ca38f9",
+  "diffSha256": "e0be46135a6374c9f1361ac78ba910907e8b224f019effc34c4aa17d8b6635e4",
+  "filesChanged": 5,
+  "linesChanged": 136,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.347"
+  },
+  "usage": {
+    "inputTokens": 1429673,
+    "outputTokens": 17674,
+    "costUsd": 1.3448148,
+    "turns": 55,
+    "durationMs": 152883
+  },
+  "attempts": 2,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 82346,
+      "outputSha256": "af6bbb936e44a31b73f450708dc57e81f4e7d40feb5a35dd28ae0d820a2a5e70"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/last-run.test.mjs",
+      "exit": 0,
+      "ms": 4804,
+      "outputSha256": "3a99f6dd8cc9a47d93d22d1c3bd213ce0dc526ed639bcd8e86e6a4179a63975a"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.347",
+    "effort": null,
+    "tools": {
+      "Edit": 9,
+      "Glob": 1,
+      "Grep": 22,
+      "Read": 19,
+      "Write": 2
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "e492cd25c1e129ee8782d1de5f15fd8beb999048f1b4c036f6c70ecd8fa0e5ef",
+    "approach": "- Node built-ins only (`fs`, `path`), with no new dependencies. Writing a temp file and renaming it is how the file is replaced whole in one step.\n- The Swarm home location (`SWARM_ROOT`) and `ensureDir` are reused from `src/util.mjs`, and the slug comes from the existing `targets()` and `resolveRepo()`, the same slug `record()` writes.\n- The mark is written in a `finally` block around the one dispatch call, which covers every way the run can end, including the early quota and signed-out exits.\n- Testing: the unit tests above, plus the task's end-to-end checks in `.swarm/projects/core/tasks/last-run.test.mjs`. Last time, every check except the empty-queue one passed."
+  },
+  "ts": "2026-12-31T06:45:24.264Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "Mg49ZQbbflObs/3LHfsb1wdNSSdrBrOEHosd5IqYjsc3heRNGzmn/MimtpVeEforMazxJdfhdp0pfnmYIG7zBA=="
+}
