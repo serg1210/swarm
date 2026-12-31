@@ -873,3 +873,44 @@ test('a real GitHub project handoff carries the requested outcome into the exist
   await expect(page.locator('#project-preview')).toBeVisible();
   expect(board.launches).toEqual([]);
 });
+
+test('the front page opens on live work and one click joins a project', async ({ page, board }) => {
+  const data = snapshot(), at = new Date().toISOString();
+  data.activity.comments.rows = [{ id: 9, user: { login: 'ada' }, body: 'Swarm active core claude testing',
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/120', created_at: at, updated_at: at }];
+  await board.open('?board=1', false, data);
+  await page.goto(origin + '/swarm/');
+  const app = page.locator('#projects-app');
+  await expect(app.locator('.pulsebar')).toContainText('1 agent working now');
+  await expect(app.locator('#beat')).toContainText('ada');
+  await expect(app.locator('.pulsebar')).toBeInViewport();
+  const join = app.locator('a[data-join]').first();
+  if (page.viewportSize().width < 600) { // A phone cannot open the desktop app. It hands the link to a computer.
+    await expect(join).toHaveCount(0);
+    await app.locator('button[data-act=join]').first().click();
+    await expect(app.getByRole('button', { name: 'Copy link for my computer' })).toBeVisible();
+    return;
+  }
+  await page.evaluate(() => addEventListener('click', ev => ev.target.closest('a[data-open]') && ev.preventDefault(), true));
+  await join.click();
+  await expect(app.locator('.invited')).toContainText('You joined Sample tools');
+  await page.reload();
+  await app.getByRole('button', { name: 'My projects', exact: true }).click();
+  await expect(app.locator('.row')).toContainText(/sent to Claude/);
+  expect(board.launches).toEqual([]);
+});
+
+test('a pasted GitHub link lands on a page about that project alone', async ({ page, board }) => {
+  await board.open();
+  await page.goto(origin + '/swarm/');
+  await page.locator('#bring-repo').fill('not a project');
+  await page.getByText('Bring it in').click();
+  await expect(page.locator('#bring-repo')).toHaveAttribute('aria-invalid', 'true');
+  await page.locator('#bring-repo').fill('github.com/' + repo + '/issues/4');
+  await page.getByText('Bring it in').click();
+  await expect(page.locator('#project-preview')).toBeVisible();
+  await expect(page.locator('#repo-link')).toHaveText(repo);
+  await expect(page.locator('#project-rows')).toBeHidden();
+  await page.locator('#cancel-project').click();
+  await expect(page.locator('#project-rows')).toBeVisible();
+});

@@ -153,3 +153,11 @@ test('only a published task can be previewed while checking availability', () =>
   project.available = false;
   assert.ok(!read().previewTask);
 });
+
+test('network totals stay unknown until GitHub has been read', () => {
+  const groups = new Map([['serg1210/swarm', { projects: [{ offline: true, reviewsUnknown: true }], repoPulls: [] }]]);
+  assert.deepEqual(networkFacts({ groups, active: 0 }, {}), { active: null, review: null, merged: null, people: [] });
+  groups.set('serg1210/swarm', { projects: [{ offline: false }], repoPulls: [{}, {}] });
+  const known = networkFacts({ groups, active: 3, overall: { total: 9 } }, { fame: [{ handle: 'ada', tasks: 2 }] });
+  assert.deepEqual([known.active, known.review, known.merged, known.people[0].who], [3, 2, 9, 'ada']);
+});

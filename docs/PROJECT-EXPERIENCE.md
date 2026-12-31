@@ -25,6 +25,16 @@ The demo at `demo.html` uses isolated browser storage and four examples. It neve
 
 Hosting the demo makes project invitation URLs usable across browsers. An invitation contains the project name, outcome, version and repository for a custom demo project. Use public sample text. Drafts, saved contributions and follows are local. Other browsers can open the same draft without seeing personal saved work. Reset demo clears the demo in this browser.
 
+## One look on every page
+
+Every page loads `site/projects/theme.css`. It holds the only palette: light backgrounds, dark text and one lime action. Lime is a background for dark text, never a text color. Explore, project, setup, create, invitation, My projects, Activity, the board, the import page, the launch studio and the demo share the same header, footer and controls.
+
+A live strip opens Explore, My projects and Activity. It shows how many agents are working now and cycles through real updates from GitHub. With nobody working it says so and shows the latest change. It never invents activity, and it does not cycle for visitors who prefer reduced motion.
+
+Choosing Contribute with Claude on a computer opens the app, follows the project and records which task was handed over. The page says the task was sent, not started, until GitHub shows a claim. A phone offers a link to continue on a computer.
+
+Explore accepts any public GitHub link. A `?project=` address shows a page about that repository alone: its Swarm status, the next step and its open work. Cancel returns to the full board.
+
 ## Reproducing checks
 
 Use the repository's normal Pages build for data, vendor assets and module version stamping. Open the site over HTTP. Use `node --test test/site-modules.test.mjs test/swarm-projects.test.mjs` and the Playwright suite in `tools/browser`. The suite routes requests to fixtures and verifies the launch payload without spending credits. Verify the demo separately with a fresh browser, a second browser for invitations, and a phone viewport.
