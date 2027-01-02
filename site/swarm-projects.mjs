@@ -43,14 +43,20 @@ const cover = (p) =>
 const tag = (key, id, on) => `data-${key}="${e(id)}" aria-pressed="${on}"`;
 const nav = (view, label, params = {}, cl = 'plain') =>
   `<button class="${cl}" data-go="${e(view)}" data-params="${e(JSON.stringify(params))}">${label}</button>`;
-const ppl = (p) =>
-  p.count == null
-    ? 'No live data'
-    : p.count || p.sim
-      ? fmt(p.count) + ' working'
-      : !p.openTasks
-        ? p.complete ? 'All tasks done' : p.openTasks == null && p.available ? 'Tasks not confirmed' : 'No tasks open'
-      : fmt(p.openTasks) + (p.openTasks === 1 ? ' task open' : ' tasks open');
+function ppl(p) {
+  if (p.count == null) return 'No live data';
+  if (p.sim) return fmt(p.count) + ' working';
+  // A single GitHub contributor can have several live sessions. Older project
+  // models expose the active rows without a separate session total.
+  const sessions = p.sessionCount ?? (p.live || []).filter(row => row.active).length;
+  if (sessions) {
+    return fmt(sessions) + (sessions === 1 ? ' session' : ' sessions') +
+      ' · ' + fmt(p.count) + (p.count === 1 ? ' contributor' : ' contributors');
+  }
+  if (p.openTasks) return fmt(p.openTasks) + (p.openTasks === 1 ? ' task open' : ' tasks open');
+  if (p.complete) return 'All tasks done';
+  return p.openTasks == null && p.available ? 'Tasks not confirmed' : 'No tasks open';
+}
 const ago = (at) => {
   const s = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
   return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
@@ -246,7 +252,7 @@ export function mountProjects(root, api) {
         const run = state.runs[p.id],
           active = get('id') === p.id;
         const status = mine ? (run ? runStatus(p, run) : demo ? 'Created by you' : sentStatus(p) || 'Following') : p.goal;
-        return `<div class="row ${active ? 'selected' : ''}"><button class="cols" data-act="select" data-id="${e(p.id)}" aria-expanded="${active}"><span class="rowname">${cover(p)}<b>${e(p.name)}</b>${icon(active ? 'chevron-down' : 'chevron-right', 16)}</span><span class="rowgoal">${mine ? (run ? providerIcon(run.agent) : '') : '<b>' + e(p.v) + '</b>'} <span>${e(status)}</span></span><span class="progress">${meter(p, 30)} ${p.pct}%</span><span class="rcount">${p.count || p.sim ? fmt(p.count) + ' <span class="mob">working</span>' : ppl(p)}</span><span class="rtime">${time(p).replace(' left', '')}</span></button>${mine && run ? control(p, run) : join(p, !mine && i === 0)}</div>
+        return `<div class="row ${active ? 'selected' : ''}"><button class="cols" data-act="select" data-id="${e(p.id)}" aria-expanded="${active}"><span class="rowname">${cover(p)}<b>${e(p.name)}</b>${icon(active ? 'chevron-down' : 'chevron-right', 16)}</span><span class="rowgoal">${mine ? (run ? providerIcon(run.agent) : '') : '<b>' + e(p.v) + '</b>'} <span>${e(status)}</span></span><span class="progress">${meter(p, 30)} ${p.pct}%</span><span class="rcount">${p.sim ? fmt(p.count) + ' <span class="mob">working</span>' : ppl(p)}</span><span class="rtime">${time(p).replace(' left', '')}</span></button>${mine && run ? control(p, run) : join(p, !mine && i === 0)}</div>
  ${active ? '<div class="expand"><div><h2>' + e(p.name) + '</h2><p>' + e(mine ? version(p) + '  ' + p.goal : p.benefits.slice(0, 3).join('. ')) + '</p></div><div class="tools">' + projectLink(p, 'View project ' + icon('arrow-right')) + invites(p, 'surface') + '</div></div>' : ''}${active && mine ? (demo ? (run ? personal(p, run) : '') : livePersonal(p, run)) : ''}`;
       })
       .join('')}</div>`;

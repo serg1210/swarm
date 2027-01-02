@@ -636,12 +636,26 @@ test('a start button that moves under a tap for another project starts nothing',
   expect(board.launches).toEqual([{ repo, ref: 'core/first', runner: 'codex' }]);
 });
 
+// A reservation alone cannot stand in for a worker. Use the two issue comments
+// a running agent produces, with distinct ids even within the same GitHub second.
+function taskSignals(task, issue, claimId, at, login) {
+  const signer = { id: '0123456789abcdef' };
+  const comment = (id, kind, extra) => ({
+    id, user: { login }, created_at: at, updated_at: at,
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/' + issue,
+    body: '<!-- swarm:' + kind + ' ' + Buffer.from(JSON.stringify({ task, signer, ...extra })).toString('base64') + ' -->',
+  });
+  return [
+    comment(claimId, 'claim', {}),
+    comment(claimId + 1, 'progress', { kind: 'progress', agent: 'Codex', claimId,
+      phase: 'checking', step: 3, total: 6, status: 'Running checks' }),
+  ];
+}
+
 test('a start button that a shorter page pulls under the pointer starts nothing', async ({ page, board, isMobile }) => {
   if (!isMobile) await page.setViewportSize({ width: 1000, height: 620 });
   const data = snapshot(), at = new Date().toISOString();
-  data.activity.comments.rows = [{ id: 7, created_at: at, updated_at: at, user: { login: 'tester' },
-    issue_url: 'https://api.github.com/repos/' + repo + '/issues/52',
-    body: '<!-- swarm:claim ' + Buffer.from(JSON.stringify({ task: second, signer: { id: 'worker-key' } })).toString('base64') + ' -->' }];
+  data.activity.comments.rows = taskSignals(second, 52, 7, at, 'tester');
   const show = await pausedGallery(page, board, data);
   data.projects[1].tasks.push({ ref: 'gtm/post', title: 'Write a post', state: 'open', size: 'S' });
   await show();
@@ -1064,4 +1078,46 @@ test('while pull requests are still loading no task is called taken or offered f
   await expect(app).not.toContainText('Preview task');
   release();
   await expect(app.locator('article').first()).toContainText('Contribute');
+});
+
+test('a quiet reservation and an unmetered PR never invent activity or measurements', async ({ page, board }) => {
+  const data = snapshot(), user = { login: 'ada' };
+  const when = new Date(Date.now() - 20 * 60000).toISOString();
+  const claim = { task: 'core/first', signer: { id: 'abcdef12' } };
+  data.activity.comments.rows.push({
+    id: 8, user, created_at: when, updated_at: when,
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/10',
+    body: '<!-- swarm:claim ' + Buffer.from(JSON.stringify(claim)).toString('base64') + ' --> lapses after 60 minutes',
+  });
+  data.projects[0].tasks.push({ ref: 'core/third', title: 'Third', state: 'open', size: 'S' });
+  data.activity.pulls.rows.push({
+    number: 41, created_at: new Date().toISOString(), user, state: 'open', head: { ref: 'swarm/core/ready/1234abcd' },
+  });
+  await board.open('', false, data);
+  const feed = page.locator('#feed li');
+  await expect(feed.filter({ hasText: 'core/first' })).toContainText('claimed');
+  await expect(page.locator('#bar-work')).toContainText(/no active signals/i);
+  const pr = feed.filter({ hasText: '#41' });
+  await expect(pr).toContainText('ada');
+  await expect(pr).not.toContainText(/\b0 lines?\b|\$0\.00/);
+});
+
+test('four simultaneous sessions by one contributor agree across project views', async ({ page, board }) => {
+  const data = snapshot(), at = new Date().toISOString();
+  for (let i = 1; i <= 4; i++) {
+    const task = 'core/change-' + i;
+    data.projects[0].tasks.push({ ref: task, title: 'Change ' + i, state: 'open', size: 'S' });
+    data.activity.comments.rows.push(...taskSignals(task, i, 2 * i, at, 'ada'));
+  }
+  await board.open('', false, data);
+  await expect(page.locator('#stream')).toContainText('Running checks');
+  const app = page.locator('#projects-app');
+  for (const query of ['', '?view=project&id=' + encodeURIComponent(repo + '#core')]) {
+    await page.goto(origin + '/swarm/' + query);
+    if (!query) await expect(app.locator('.pulsebar')).toContainText(/4 (?:agents|sessions)/i);
+    const stats = app.locator('.stats span').filter({ hasText: /4 (?:active )?sessions/i });
+    await expect(stats).toContainText(/1 contributor\b/i);
+    await expect(stats).toBeVisible();
+  }
+  expect(board.launches).toEqual([]);
 });

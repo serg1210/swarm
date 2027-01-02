@@ -10,6 +10,8 @@ const FRESH_MS = 15 * 60000;
 const FINAL_MS = 60 * 60000;
 const FINAL = new Set(['submitted', 'released', 'held']);
 const MAX = 80;
+// Only public labels from progressReporter can describe an agent on the board.
+const AGENTS = new Set(['Claude', 'Claude Code', 'Claude Cowork', 'Codex', 'Hermes', 'OpenCode', 'Agent']);
 
 const str = (v) => typeof v === 'string' && v.length > 0 && v.length < 200;
 const num = (v) => (Number.isInteger(v) && v > 0 && v < 1000 ? v : null);
@@ -39,7 +41,7 @@ const order = (a, b) => Date.parse(a.t) - Date.parse(b.t) || (a.id ?? Number.MAX
 
 /**
  * One entry per working agent, newest first:
- * { ref, who, key, phase, status, step, total, at, url }.
+ * { ref, who, key, agent?, phase, status, step, total, at, url }.
  * comments: GitHub issue comments. claims: the recent claims, [{ ref, key, who?, t?, id? }].
  */
 export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
@@ -75,6 +77,7 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
       ref: doc.task,
       who: str(c.user?.login) ? c.user.login : '',
       key: doc.signer.id,
+      ...(AGENTS.has(doc.agent) && { agent: doc.agent }),
       phase,
       status: line(doc.status),
       step: past ? null : step,
