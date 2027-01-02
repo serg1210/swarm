@@ -24,7 +24,7 @@ import { progressStatus, shouldPublish } from './progress.mjs';
  * Tell the board which step this claim is on, throttled. Steps: claimed, writing, each check,
  * verified, submitted. Nothing is awaited, so a slow or failing GitHub never holds up the task.
  */
-export function progressReporter(board, claim, { runner, checks = [] } = {}) {
+export function progressReporter(board, claim, { runner, checks = [], journal } = {}) {
   const total = checks.length + 4;
   // The host's self-description can contain arbitrary text. Only public labels
   // from this list may appear on a task issue.
@@ -33,11 +33,20 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
     hermes: 'Hermes', opencode: 'OpenCode' })[String(runner).trim().toLowerCase()] || 'Agent';
   let last = null, active = null;
   const report = (kind, fields = {}) => {
-    if (typeof board?.progress !== 'function' || !claim?.issue) return;
+    if (!claim?.issue) return;
     try {
       const status = progressStatus({ kind, runner: agent === 'Agent' ? 'Swarm' : agent, ...fields });
       const at = { claimed: 1, writing: 2, checking: 3 + Math.max(0, checks.indexOf(fields.check)), verified: total - 1, held: total - 1, submitted: total }[kind];
       const next = { kind, status, step: at ?? last?.step ?? 1, total };
+      // Preserve transitions before the latest-state GitHub mirror coalesces edits.
+      // A local storage failure must not suppress a public status update.
+      if (journal) {
+        try {
+          if (fields.heartbeat) journal.heartbeat();
+          else journal.record(kind, { step: next.step, attempt: fields.attempt, check: fields.check });
+        } catch { /* independent best-effort sinks */ }
+      }
+      if (typeof board?.progress !== 'function') return;
       const now = Date.now();
       // The newest observed step can differ from the last published step.
       // Never repeat a stale attempt on a heartbeat or hide a change of check.
