@@ -1063,7 +1063,7 @@ input, textarea { min-width: 0; }
   import { mountProjects } from './swarm-projects.mjs';
   import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought, saveJoin, saveAgent } from './swarm-bridge.mjs';
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
-  import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
+  import { joinResult, hasRunProgress, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
   import { resumeSelection, rememberTask, rememberedTask, forgetTask } from './join-resume.mjs';
   import { makeLauncher } from './join-launch.mjs';
@@ -1735,8 +1735,7 @@ input, textarea { min-width: 0; }
   function confirmLaunch(project, pending = S.pending) {
     const events = activityFor(project, currentModel.events).map(e => ({ ...e, login: e.who, at: Date.parse(e.t) }));
     const now = Date.now();
-    const active = currentModel.groups.get(project.repo).live.some(e => e.ref === pending.ref &&
-      e.who?.toLowerCase() === pending.login.toLowerCase());
+    const active = hasRunProgress(pending, currentModel.groups.get(pending.repo)?.live, now);
     return joinResult(pending, events, now, { active, syncedAt: freshness(source(pending.repo)).syncedAt });
   }
 

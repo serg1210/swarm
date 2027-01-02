@@ -3,6 +3,24 @@ import { validRepo, validRef } from './target-command.mjs';
 // A first run syncs the repository and checks quota before it claims.
 export const CONFIRM_MS = 60000;
 
+// A reservation appears in the live feed before the agent reports a step.
+export function hasRunProgress(pending, rows, now) {
+  const { repo, ref, login, sentAt, claimId } = pending || {};
+  if (!validRepo(repo) || !validRef(ref) || typeof login !== 'string' || !login.trim() ||
+      !Number.isSafeInteger(sentAt) || !Number.isSafeInteger(now) || !Array.isArray(rows)) return false;
+  return rows.some(row => {
+    if (!row || row.direct || !['writing', 'checking', 'reviewing'].includes(row.phase) ||
+        row.ref !== ref || (claimId != null && row.claimId !== claimId) ||
+        typeof row.repo !== 'string' || row.repo.toLowerCase() !== repo.toLowerCase() ||
+        typeof row.who !== 'string' || row.who.toLowerCase() !== login.toLowerCase()) return false;
+    // Date.parse also accepts local dates and normalizes impossible calendar days.
+    if (typeof row.at !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(row.at)) return false;
+    const at = Date.parse(row.at);
+    return at >= sentAt && at <= now && now - at < 15 * 60000 &&
+      new Date(row.at.slice(0, 10)).getUTCDate() === Number(row.at.slice(8, 10));
+  });
+}
+
 function latestSignal(selection, events, now) {
   const { sentAt, repo, ref, login } = selection || {};
   if (!Number.isSafeInteger(sentAt) || !Number.isSafeInteger(now) || sentAt > now) return { state: 'unconfirmed' };
