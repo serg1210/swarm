@@ -107,6 +107,35 @@ export function describeRun(run, result) {
   };
 }
 
+const directText = { coding: 'Writing a change', testing: 'Checking a change', reviewing: 'Reviewing a change' };
+const agentNames = [...Object.values(providers), 'Hermes', 'Claude Code', 'Claude Cowork'];
+
+function activeSessions(project, byRef, rows) {
+  const latest = new Map();
+  for (const row of rows) {
+    if (row.repo && row.repo !== project.repo) continue;
+    if ((row.direct || row.project) && row.project !== project.id) continue;
+    if (row.direct ? !(row.key || row.ref) : !byRef.has(row.ref)) continue;
+    const key = row.direct
+      ? JSON.stringify(['direct', String(row.key || row.ref)])
+      : JSON.stringify([row.ref, row.claimId, row.claimId == null ? row.key || row.who?.toLowerCase() : null]);
+    const previous = latest.get(key);
+    if (!previous || !Number.isFinite(Date.parse(previous.at)) || Date.parse(row.at) > Date.parse(previous.at)) {
+      latest.set(key, row);
+    }
+  }
+  // A closing update supersedes earlier work even when samples arrive out of order.
+  return [...latest.values()].filter((row) =>
+    !row.pr && (!row.kind || row.kind === 'progress') &&
+    !['claimed', 'submitted', 'released', 'held', 'merged', 'closed', 'stopped'].includes(row.phase)
+  );
+}
+
+function evidenceUrl(url, repo) {
+  const match = typeof url === 'string' && /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/[1-9]\d*#issuecomment-[1-9]\d*$/.exec(url);
+  return match && match[1].toLowerCase() === repo.toLowerCase() ? url : null;
+}
+
 export function projectList(model) {
   return model.projects.map((p) => {
     const group = model.groups.get(p.repo);
@@ -115,24 +144,24 @@ export function projectList(model) {
     const done = p.tasks.length > 0 && p.merged === p.tasks.length;
     const target = ms || (done ? p.milestones.at(-1) : null);
     const next = selectedTask(p);
-    const live = p.offline ? [] : group.live.filter((a) => (a.direct ? a.project === p.id : byRef.has(a.ref)));
+    const live = p.offline ? [] : activeSessions(p, byRef, group.live);
     const people = new Set(live.map((a) => a.who?.toLowerCase()).filter(Boolean));
-    const activity = live.map((a) => ({
-      who: a.who,
-      phase: a.phase || 'coding',
-      text: a.direct
-        ? { coding: 'Writing a change', testing: 'Checking a change', reviewing: 'Reviewing a change' }[a.phase] ||
-          'Working on this project'
-        : byRef.get(a.ref)?.title || a.status || 'Working on this project',
-      active: true,
-      at: a.at
-    }));
-    for (const task of p.tasks) {
-      const who = task.claim?.who;
-      if (p.offline || task.state !== 'w' || !who) continue;
-      people.add(who.toLowerCase());
-      if (!live.some((a) => a.ref === task.ref)) activity.push({ who, text: task.title, active: true, phase: 'coding', at: task.claim.t });
-    }
+    const activity = live.map((a) => {
+      const { who, ref, at, step, total, status, key, claimId } = a;
+      const phase = a.phase || 'coding';
+      const text = a.direct
+        ? Object.hasOwn(directText, phase) && directText[phase]
+        : [byRef.get(ref)?.title, status].filter(Boolean).join(' · ');
+      // Older direct check-ins carry the provider only in their formatted status.
+      const provider = a.agent ?? (a.direct && status?.split(' · ')[0]);
+      const agent = agentNames.find((name) => name === provider || name.toLowerCase() === provider) || 'Agent';
+      return {
+        who, ref, at, phase, step, total, agent, status, key, claimId,
+        url: evidenceUrl(a.url, p.repo),
+        text: text || 'Working on this project',
+        active: true
+      };
+    });
     const opened = new Set(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => a.pr));
     const handled = new Set(group.events.filter((a) => ['submitted', 'merged'].includes(a.kind)).map((a) => a.ref));
     const authors = new Map(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => [a.pr, a.who]));
@@ -184,6 +213,7 @@ export function projectList(model) {
       benefits,
       pct,
       count: p.offline ? null : people.size,
+      sessionCount: p.offline ? null : live.length,
       live: activity,
       complete: done,
       openTasks: p.availabilityKnown && p.available ? p.tasks.filter((t) => t.state === 'o').length : null,
