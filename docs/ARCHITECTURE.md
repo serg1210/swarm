@@ -301,5 +301,5 @@ pulse per session. Schedule `sweep()` during idle periods as well as the
 built-in cleanup on reads and writes. At 10,000 retained rows new writes
 receive a retryable error. A gap caused by expiry or pulse replacement
 requires snapshot recovery. The reader treats 90 seconds of silence as quiet.
-See [pilot constraints](SECURITY.md#private-activity-pilot) before enabling
+See [pilot constraints](ACTIVITY.md#private-activity-pilot) before enabling
 any external transport.
