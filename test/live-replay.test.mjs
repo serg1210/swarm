@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { hostJournal } from '../src/presence.mjs';
 import { progressReporter } from '../src/worker.mjs';
 import { accept, freshness, pageForReuse } from '../site/activity.mjs';
 import { liveFeed, workingNow } from '../site/live.mjs';
@@ -101,4 +105,47 @@ test('a failure and release one second apart on the same step are both sent to t
   now += 60000;
   report.heartbeat();
   assert.deepEqual(sent.map(r => [r.phase, r.step]), [['checking', 3], ['failed', 3], ['released', 3]]);
+});
+
+// The two later runs have independent origins. Replay every observed edit,
+// including renewals that were less than a minute apart on GitHub's clock.
+test('all six Phase 1 traces survive a failed GitHub mirror and local restart', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-six-'));
+  const previous = process.env.SWARM_ACTIVITY_JOURNAL;
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (previous === undefined) delete process.env.SWARM_ACTIVITY_JOURNAL;
+    else process.env.SWARM_ACTIVITY_JOURNAL = previous;
+  });
+  process.env.SWARM_ACTIVITY_JOURNAL = '1';
+  let now = base;
+  t.mock.method(Date, 'now', () => now);
+  for (const { issue, times } of [...runs,
+    { issue: 574, times: [[0,63,117], [133,193], [252], [252], [256]] },
+    { issue: 578, times: [[0,62,118,173,227], [250,309], [369], [369], [373]] },
+  ]) {
+    const claim = claimFor(issue);
+    const options = { dir, repo: 'team/tools', project: 'core', task: claim.ref, claimId: claim.id,
+      provider: 'Codex', role: 'QA Engineer', checks: ['unit-tests', 'task-1'] };
+    const journal = hostJournal(options);
+    const attempts = [];
+    const board = { progress(_, row) {
+      attempts.push([row.phase, row.role, journal.stats().sequence]);
+      throw Error('mirror unavailable');
+    } };
+    const report = progressReporter(board, { issue }, { ...options, journal, runner: 'codex' });
+    for (const [index, [start, ...renewals]] of times.entries()) {
+      now = base + start * 1000;
+      report(...stages[index]);
+      for (const second of renewals) {
+        now = base + second * 1000;
+        assert.equal(journal.heartbeat().sequence, index + 1);
+      }
+    }
+    assert.deepEqual(attempts, stages.map(([phase], i) => [phase, options.role, i + 1]));
+    const restart = hostJournal({ ...options, sessionId: journal.sessionId, resume: true });
+    assert.deepEqual(restart.replay(0).map(({ event, status }) =>
+      [event.sequence, event.phase, event.check, event.role, status]),
+    stages.map(([phase, fields], i) => [i + 1, phase, fields.check, options.role, 'queued']));
+  }
 });
