@@ -77,6 +77,8 @@ Since then:
   issues, testing, reviewing, project threads and the release roadmap.
 - [Swarm Protocol](docs/PROTOCOL.md) defines the Swarm Project Framework and the
   proposed rules for independent workers to claim, verify and deliver work.
+- [Reputation ladder proposal](docs/REPUTATION-LADDER.md) explains how relevant
+  GitHub experience could help a maintainer choose which idea to test first.
 - [How to create a Swarm project](docs/PROJECT-GUIDE.md) walks maintainers through
   a runnable first task, a volunteer pilot and a verified release.
 - [Adopting Swarm in your repository](docs/ADOPTING.md) documents the current
