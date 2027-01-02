@@ -205,7 +205,9 @@ test('connector mode: abandoning releases the claim; an unfinished session is re
   const c = connect('host');
   const begun = await c.call('swarm_begin', { repo: remote, task: 'demo/two' });
   assert.equal(refs('refs/swarm/claims').length, 1);
-  assert.deepEqual(await c.call('swarm_pulse', { session: begun.session }), { github: false });
+  const pulse = await c.call('swarm_pulse', { session: begun.session });
+  assert.deepEqual(pulse, { github: false, task: begun.task, expiresAt: begun.expiresAt, minutesLeft: pulse.minutesLeft });
+  assert.ok(Number.isInteger(pulse.minutesLeft) && pulse.minutesLeft >= 0);
   const again = await c.call('swarm_begin', { repo: remote, task: 'demo/three' });
   assert.equal(again.session, null);
   assert.deepEqual(again.unfinished, { session: begun.session, task: 'demo/two', expiresAt: begun.expiresAt });

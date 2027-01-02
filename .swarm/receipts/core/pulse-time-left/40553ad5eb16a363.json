@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "pulse-time-left",
+  "base": "6c3843bfa967639218eca387bb3288e048e3b68b",
+  "work": "afcf26b38bfb1c9f142ffb3fe08b152d7ecf6991",
+  "tree": "75f7e0685eaf449272e434642ce1288c93428f5e",
+  "diffSha256": "f440cf5b25f8bad3239cf92a4b6266f1724f10c0c0479f20fbfdda02cecad1bd",
+  "filesChanged": 3,
+  "linesChanged": 59,
+  "agent": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "version": "2.1.347"
+  },
+  "usage": {
+    "inputTokens": 97631,
+    "outputTokens": 4337,
+    "costUsd": 0.20204080000000002,
+    "turns": 11,
+    "durationMs": 36430
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 81007,
+      "outputSha256": "37b5a20be2949eff0286a9fb1b60b65b1f44e1382547cf71c78807b0916cf92d"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/pulse-time-left.test.mjs",
+      "exit": 0,
+      "ms": 325,
+      "outputSha256": "73bff2997bf15a5b2a29afcbc55eb179553449cd64eaa9ed92598d86cd2ef066"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "claude-opus-5-5",
+    "modelSource": "cli",
+    "runner": "claude",
+    "version": "2.1.347",
+    "effort": null,
+    "tools": {
+      "Edit": 2,
+      "Glob": 1,
+      "Grep": 3,
+      "Read": 3,
+      "Write": 1
+    },
+    "loaded": {
+      "skills": 0,
+      "plugins": 6,
+      "mcpServers": 0
+    },
+    "promptSha256": "c82769b9983c85b8123244bdc5f7ba36863a267f050a2fe03513c451bf7f23ac",
+    "approach": "- **Code:** a small helper inside `pulseSession` builds the answer for both cases. `minutesLeft` is `Math.max(0, Math.floor((Date.parse(expiresAt) - Date.now()) / 60_000))`. It's worked out after the existing expiry check, using the same `Date.parse` comparison the file already uses. No new dependencies or modules.\n- **Tests:** the new `test/pulse-time-left.test.mjs` uses `node:test` and a temporary `SWARM_HOME`, like the existing tests. It writes session files with half a minute of slack so a slow machine doesn't cross a minute boundary. It checks:\n  - `minutesLeft` for 120, 5, 1 and 0 minutes left;\n  - the session file is byte-for-byte unchanged after a pulse;\n  - no private field appears in the answer;\n  - expired, abandoned and unknown sessions still throw.\n- **Coverage gap:** the `github: true` path is covered only by the pinned check, not by my new test."
+  },
+  "ts": "2026-12-30T06:40:23.686Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "Rp2BNMhhQtheHLw/8fPoDgMb2ynGfrlnFZD4c0b7cGsRmru9oxH4WeZzqnP3LVNbwTEDClnHylBlOaAsus0qBQ=="
+}
