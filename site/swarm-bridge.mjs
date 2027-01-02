@@ -18,9 +18,9 @@ const labels = new Map([
   ],
   [
     'You see what a merged task costs and how far the vision is, and no attempt is lost to a clash or a brief outage',
-    'See what every task costs, and never lose finished work'
+    'See what each task costs and pick up where your AI left off'
   ],
-  ['Every piece of copy is checked against a rubric for its channel', 'Check announcements before publishing them']
+  ['Every piece of copy is checked against a rubric for its channel', 'Help a first-time visitor become a contributor']
 ]);
 const presentation = {
   'serg1210/swarm#core': { category: 'Development', illustration: 'build' },
@@ -28,7 +28,7 @@ const presentation = {
   'serg1210/swarm-e2e-demo#demo': {
     category: 'Development',
     illustration: 'sample',
-    fallback: 'Practice improving a text tool on GitHub'
+    fallback: 'Make your first pull request by fixing a small text tool'
   }
 };
 

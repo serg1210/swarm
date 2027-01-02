@@ -40,7 +40,8 @@ test('confirmation binds post, clipboard and automation to one repository', asyn
   assert.equal(read(), null);
   await confirm();
   const result = read();
-  assert.equal(result.text.split('\n\n')[1], 'Help build it with spare AI credits. Join my Swarm → ' + result.url);
+  assert.match(result.text, /^I am building Swarm with people I’ve never met/);
+  assert.equal(result.text.split('\n\n')[1], 'Build it with me ↓\n' + result.url);
   assert.doesNotMatch(source, /Expected|ship it|SWARM|id="eta"|id="target"|id="badge"/);
   assert.equal(result.url,'https://serg1210.github.io/swarm/?project=serg1210%2Fswarm&repositoryId=1461940868#project-preview');
   assert.ok(result.text.endsWith(result.url));
