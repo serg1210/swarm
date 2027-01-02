@@ -1826,6 +1826,30 @@
       width: 100%;
     }
   }
+  .observed {
+    margin: 0 0 14px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--sub);
+    overflow-wrap: anywhere;
+  }
+  .observed a {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .stats span, .rcount, .event b, .event span.of:last-of-type {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .event b, .event .of {
+    max-width: 30%;
+  }
+  @media (max-width: 580px) {
+    .event b, .event .of {
+      max-width: 100%;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .pulsebar.on > button i {
       animation: none;
