@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   samples,
+  xInvite,
   repository,
   draft,
   unpack,
@@ -24,6 +25,18 @@ test('invitations round-trip unusual text without accepting links to foreign hos
   assert.equal(repository('Ada/pic?x'), null);
   assert.equal(draft({ ...made, v: 'Alpha' }), null);
   assert.equal(escapeHTML('"><img>'), '&quot;&gt;&lt;img&gt;');
+});
+test('X drafts keep the project URL separate from the description and fit long names', () => {
+  const url = 'https://serg1210.github.io/swarm/?view=project&id=A%2FB%23kit&via=invite&version=1.2';
+  const draft = (p) => new URL(xInvite(p, url)).searchParams;
+  const params = draft({ name: 'A & B', goal: 'Make C++ easier #1 &via=test', available: true });
+  assert.equal(params.get('url'), url);
+  assert.equal(params.get('text'), 'Got spare AI credits? Help build A & B.\n\nMake C++ easier #1 &via=test');
+  assert.equal(params.size, 2);
+  const long = draft({ name: '🌱'.repeat(200), goal: '愛'.repeat(300), complete: true, available: true });
+  assert.ok(Array.from(long.get('text')).length <= 126);
+  assert.doesNotMatch(long.get('text'), /Help build|�/);
+  assert.equal(long.get('url'), url);
 });
 test('sort and search release benefits without mutating featured order', () => {
   assert.equal(filterProjects(samples, 'private', 'Games', 'people')[0].id, 'afterhours');

@@ -808,6 +808,7 @@ input, textarea { min-width: 0; }
     <a class="btn primary" id="project-join" hidden>Join this project</a>
     <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener noreferrer">Review proposal on GitHub</a>
     <a class="btn quiet sm" href="./launch.html" id="launch-kit" hidden>Create launch kit</a>
+    <a class="btn quiet sm" id="project-x-invite" target="_blank" rel="noopener noreferrer">Invite people on X</a>
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
     <button class="btn quiet sm" type="button" id="project-keep" hidden>Save to My projects</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
@@ -1054,6 +1055,7 @@ input, textarea { min-width: 0; }
 }
 </script>
 <script type="module">
+  import { xInvite } from './swarm-model.mjs';
   import { mountProjects } from './swarm-projects.mjs';
   import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought, saveJoin, saveAgent } from './swarm-bridge.mjs';
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
@@ -2077,6 +2079,7 @@ input, textarea { min-width: 0; }
       $('repo-link').textContent = result.repo;
       const identity = metadata?.default_branch ? '&repositoryId=' + result.id : '';
       $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo) + identity;
+      $('project-x-invite').href = xInvite({ name: result.repo, goal: metadata?.description }, $('share-project').textContent);
       const launch = new URLSearchParams({ project: result.repo, repositoryId: String(result.id) });
       if (goal.value?.trim() && goal.value.trim().length <= 60) launch.set('scope', goal.value.trim());
       const match = openProject(S.data?.projects, result.repo, result.id);
@@ -2597,6 +2600,7 @@ input, textarea { min-width: 0; }
     // Phones have no agent app that can run a task.
     const desktop = matchMedia('(any-pointer: fine)').matches;
     projectsApp = mountProjects(root, {
+      site: SITE,
       storageKey:liveKey,
       start:startProject,
       select(id) {

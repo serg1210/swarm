@@ -1,6 +1,7 @@
 import { icon } from './swarm-icons.mjs';
 import {
   samples,
+  xInvite,
   draft,
   unpack,
   escapeHTML,
@@ -244,7 +245,7 @@ export function mountProjects(root, api) {
           active = get('id') === p.id;
         const status = mine ? (run ? runStatus(p, run) : demo ? 'Created by you' : sentStatus(p) || 'Following') : p.goal;
         return `<div class="row ${active ? 'selected' : ''}"><button class="cols" data-act="select" data-id="${e(p.id)}" aria-expanded="${active}"><span class="rowname">${cover(p)}<b>${e(p.name)}</b>${icon(active ? 'chevron-down' : 'chevron-right', 16)}</span><span class="rowgoal">${mine ? (run ? providerIcon(run.agent) : '') : '<b>' + e(p.v) + '</b>'} <span>${e(status)}</span></span><span class="progress">${meter(p, 30)} ${p.pct}%</span><span class="rcount">${p.count || p.sim ? fmt(p.count) + ' <span class="mob">working</span>' : ppl(p)}</span><span class="rtime">${time(p).replace(' left', '')}</span></button>${mine && run ? control(p, run) : join(p, !mine && i === 0)}</div>
- ${active ? '<div class="expand"><div><h2>' + e(p.name) + '</h2><p>' + e(mine ? version(p) + '  ' + p.goal : p.benefits.slice(0, 3).join('. ')) + '</p></div><div class="tools">' + projectLink(p, 'View project ' + icon('arrow-right')) + nav('invite', 'Invite people', { id: p.id }, 'surface') + '</div></div>' : ''}${active && mine ? (demo ? (run ? personal(p, run) : '') : livePersonal(p, run)) : ''}`;
+ ${active ? '<div class="expand"><div><h2>' + e(p.name) + '</h2><p>' + e(mine ? version(p) + '  ' + p.goal : p.benefits.slice(0, 3).join('. ')) + '</p></div><div class="tools">' + projectLink(p, 'View project ' + icon('arrow-right')) + invites(p, 'surface') + '</div></div>' : ''}${active && mine ? (demo ? (run ? personal(p, run) : '') : livePersonal(p, run)) : ''}`;
       })
       .join('')}</div>`;
   }
@@ -454,7 +455,7 @@ export function mountProjects(root, api) {
    .join('')}${p.benefits.length > 3 && !more ? button('Show more', 'more', 'plain') : ''}
  ${!demo ? liveRelease(p) : p.sim && p.live?.length ? '<div class="presence">' + feed([p], 1, true) + '</div>' : p.custom ? '<p>Invite someone to build the first change with you.</p>' : ''}`;
     const changed = !demo && get('via') === 'invite' && get('version') && get('version') !== p.v;
-    return `${changed ? '<p class="invited">This project has moved on since the invitation. Here is its current status.</p>' : get('via') === 'invite' ? '<p class="invited">You’re invited to help build ' + e(p.name) + ' ' + e(p.v) + '. ' + (state.runs[p.id] ? 'You’ve already joined.' : demo && get('credit') === 'accepted' ? 'Your inviter helped with ' + e(assignment(p).toLowerCase()) + '. Join the next task.' : 'Your AI can take one part while others work alongside you.') + '</p>' : ''}<div class="project"><div><div class="title"><h1>${e(p.name)}</h1>${nav('invite', icon('link') + 'Invite people', { id: p.id }, 'plain')}</div>${cover(p)}<div class="progress">${meter(p, 50)}${p.pct}%</div>${stats(p)}</div>
+    return `${changed ? '<p class="invited">This project has moved on since the invitation. Here is its current status.</p>' : get('via') === 'invite' ? '<p class="invited">You’re invited to help build ' + e(p.name) + ' ' + e(p.v) + '. ' + (state.runs[p.id] ? 'You’ve already joined.' : demo && get('credit') === 'accepted' ? 'Your inviter helped with ' + e(assignment(p).toLowerCase()) + '. Join the next task.' : 'Your AI can take one part while others work alongside you.') + '</p>' : ''}<div class="project"><div><div class="title"><h1>${e(p.name)}</h1>${invites(p, 'plain')}</div>${cover(p)}<div class="progress">${meter(p, 50)}${p.pct}%</div>${stats(p)}</div>
  <div class="details"><h1>${e(p.goal)}</h1>
  <div class="tabs">${tabs.map(([k, label]) => `<button ${tag('tab', k, k === selected)}>${e(label)}</button>`).join('')}</div>
  <section class="inner">${inner}</section>
@@ -495,15 +496,22 @@ export function mountProjects(root, api) {
  <button class="primary">${p ? 'Connect and contribute' : state.connected ? 'Save settings' : 'Connect ' + providers[agent]}</button></form>
  <div>${p ? cover(p) + '<h2>' + e(p.goal) + '</h2>' : ''}<p>Your AI prepares a change and checks it. On a connected project, the change may be public under your GitHub name.</p></div></div>`;
   }
+  function invitation(p) {
+    const params = { id: p.id, via: 'invite', version: p.v };
+    if (demo) return link('project', { ...params, ...(finished(state.runs[p.id]) ? { credit: 'accepted' } : {}) });
+    // Share the public project even from a preview, without any local session parameters.
+    return api.site + '?' + new URLSearchParams({ view: 'project', ...params });
+  }
+  function invites(p, style) {
+    if (demo) return nav('invite', icon('link') + 'Invite people', { id: p.id }, style);
+    const url = invitation(p);
+    return `<span class="invites"><a class="${style}" href="${e(xInvite(p, url))}" target="_blank" rel="noopener noreferrer" title="Open a draft in a new tab">${icon('share-2', 17)}Invite people on X</a>
+      <button class="plain" aria-label="Copy invitation link" title="Copy invitation link" data-copy="${e(url)}">${icon('link', 18)}</button></span>`;
+  }
   function inviteView(p) {
     const extra = Math.max(1, Math.min(p.count || 1, Math.round(Number(get('extra')) || 10))),
       estimate = forecastScenario(p, extra);
-    const address = link('project', {
-      id: p.id,
-      via: 'invite',
-      version: p.v,
-      ...(demo && finished(state.runs[p.id]) ? { credit: 'accepted' } : {})
-    });
+    const address = invitation(p);
     const copy = local ? new URL(address).hash : address;
     return `<h1>Invite people to ${e(p.name)}</h1><div class="duo"><div>${cover(p)}<h2>${e(p.goal)}</h2><p>${e(version(p))}</p></div><div><h2>${estimate ? 'How much sooner?' : 'Share this version'}</h2>
  ${
@@ -513,7 +521,7 @@ export function mountProjects(root, api) {
  <h2 id="scenario">${fmt(extra)} more could finish ${acceleration(p, extra)}</h2><p>Illustrative estimate. Work can run in parallel, but review still takes time.</p>`
      : ''
  }
- <div class="tools"><button class="primary" data-copy="${e(copy)}" ${local ? 'data-feedback="Demo invitation copied. Append it to your copy of Swarm.html."' : ''}>Copy invitation${local ? ' code' : ' link'}</button><a class="plain" href="${e(address)}">Preview invitation ${icon('arrow-right')}</a></div></div></div>`;
+ <div class="tools">${demo ? '' : `<a class="surface" target="_blank" rel="noopener noreferrer" href="${e(xInvite(p, address))}">Invite people on X</a>`}<button class="primary" data-copy="${e(copy)}" ${local ? 'data-feedback="Demo invitation copied. Append it to your copy of Swarm.html."' : ''}>Copy invitation${local ? ' code' : ' link'}</button><a class="plain" href="${e(address)}">Preview invitation ${icon('arrow-right')}</a></div></div></div>`;
   }
   function mine() {
     const a = items.filter(

@@ -1,5 +1,20 @@
 import { validRepo } from './target-command.mjs';
 export const providers = { codex: 'Codex', claude: 'Claude', opencode: 'OpenCode' };
+// Leave space for X's shortened URL even if every character counts twice.
+export function xInvite({ name, goal, complete, available }, url) {
+  const short = (value, limit) => {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    const chars = Array.from(text);
+    return chars.length <= limit ? text : chars.slice(0, limit - 1).join('').trimEnd() + '…';
+  };
+  const project = short(name, 48);
+  const lead = complete ? `See what the community built for ${project}.`
+    : available ? `Got spare AI credits? Help build ${project}.` : `Take a look at ${project}.`;
+  const detail = short(goal, 124 - Array.from(lead).length);
+  const text = detail ? lead + '\n\n' + detail : lead;
+  return 'https://x.com/intent/tweet?' + new URLSearchParams({ text, url });
+}
+
 export const samples = [
   [
     'Afterhours',

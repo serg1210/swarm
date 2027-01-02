@@ -425,6 +425,32 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  .project .title {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .invites {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .invites a.plain {
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .invites a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .invites button {
+    width: 44px;
+    border-radius: 9px;
+  }
+  .invites button:hover {
+    background: var(--surface);
+  }
   .project .progress {
     margin-top: 25px;
   }
