@@ -175,3 +175,33 @@ test('revalidation precedes atomic duplicate handling and the verifier may be un
   assert.equal((await unavailable.accept(first, 'fixture')).status, 503);
   assert.equal(unavailable.snapshot().cursor, 1);
 });
+
+test('a valid grant for a sibling session cannot submit the same task under another session ID', async t => {
+  const { store, journal, grant } = fixture(t);
+  const start = journal.record('writing');
+  const sibling = fixture(t).journal;
+  const other = sibling.record('writing');
+  assert.notEqual(other.sessionId, grant.sessionId);
+  assert.equal((await store.accept(other, 'fixture')).status, 403);
+  assert.deepEqual(store.snapshot(), { cursor: 0, events: [] });
+  assert.equal((await store.accept(start, 'fixture')).status, 201);
+  assert.equal((await store.accept(other, 'fixture')).status, 403);
+  assert.equal(store.snapshot().cursor, 1);
+});
+
+test('a matching body on a transient response is not a durable acknowledgement', async t => {
+  const { client, journal, tick } = fixture(t);
+  const event = journal.record('writing');
+  const ack = { event: { ...event, who: 'ada', cursor: 1, acceptedAt: Date.parse(event.at) } };
+  let status;
+  const transport = activityClient({ ...client, fetch: async () => Response.json(ack, { status }) });
+  t.after(() => transport.close());
+  for (status of [202, 429, 503, 201]) {
+    await journal.flush(transport.send);
+    const [row] = journal.replay();
+    assert.equal(row.event.id, event.id);
+    assert.equal(row.status, status === 201 ? 'accepted' : 'queued');
+    tick(60_000);
+  }
+  assert.equal(journal.stats().queued, 0);
+});
