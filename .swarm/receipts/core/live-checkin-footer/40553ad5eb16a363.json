@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "live-checkin-footer",
+  "base": "41d87d56a17c48816e058dc11b4ac1f742af68ca",
+  "work": "8cf43ab1483400c91a9af7902b145584a9494876",
+  "tree": "358a296778c124967a26055744747f25ba84b5dc",
+  "diffSha256": "b9e1a984c0bb3395f548909c74279cd35a626603cb3b75dd7ce4330e26ef63ba",
+  "filesChanged": 4,
+  "linesChanged": 101,
+  "agent": {
+    "runner": "shell:codex",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 289501
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 166943,
+      "outputSha256": "4bb59e84c25e10cf09f81ca45390bce7a03fc6763344a512685c1e953a722b30"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/live-checkin-footer.test.mjs",
+      "exit": 0,
+      "ms": 185,
+      "outputSha256": "8237be7e2f528e1b9d52aa3cccf3027ea9d9234bc9f005bfaca9a48046dba122"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "0d09dfdc730f145a973fa3a8380a23d95343d7c1c4b4cce92370709eed625c7a",
+    "approach": null
+  },
+  "ts": "2027-01-02T03:25:43.303Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "o+gs0HkehOJ1iDGgiFDiiJOb/p1W8QY7HyorLvyE0B/s55BLcx3Y36UfM9iw0TuCxlaTY3q1bdaSSiz79Ho0CA=="
+}
