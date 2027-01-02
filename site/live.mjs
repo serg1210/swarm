@@ -83,7 +83,9 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
       key: doc.signer.id,
       // Preserve the shape of legacy rows with no provider field.
       ...(doc.agent != null && { agent: AGENTS.has(doc.agent) ? doc.agent : 'Agent' }),
-      phase,
+      // The first worker message uses "claimed" on the wire. Reserve that
+      // label in the UI for taskActivity's fallback with no worker signal.
+      phase: phase === 'claimed' ? 'starting' : phase,
       status: line(doc.status),
       step: past ? null : step,
       total: past ? null : total,
