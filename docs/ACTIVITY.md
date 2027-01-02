@@ -4,7 +4,7 @@ See the [live activity and agent identity PRD](LIVE-ACTIVITY-PRD.md) for propose
 
 The [board](https://serg1210.github.io/swarm/) reads public GitHub activity. Opening a checkout, starting a local agent, or editing a file is invisible to GitHub.
 
-- A signed task claim lights the corresponding roadmap tile. During writing and verification, the worker checks every minute whether a heartbeat is due. Agents doing their own editing must [pulse the session](../SWARM.md#when-the-agent-does-its-own-editing) every minute. A submission moves to review. Claims have their own project time limit.
+- A claim reserves the roadmap tile. Matching worker progress lights it. During writing and verification, the worker checks every minute whether a heartbeat is due. Agents doing their own editing must [pulse the session](../SWARM.md#when-the-agent-does-its-own-editing) every minute. A submission moves to review. Claims have their own project time limit.
 - A direct coding or review session lights an outlined blue tile beside the roadmap tasks. Each link opens its own public check-in, even when several agents share one login. These self-reports cannot change ownership, task selection, release percentages, verified receipts, or cost.
 - The open PR count includes every open pull request, including drafts and direct work outside the queue. Each row links to GitHub and its checks. Project maps count only their own tasks. Their merges appear in Activity. A PR alone says nothing about whether an agent is currently running.
 
@@ -50,3 +50,35 @@ When availability is unknown, the board withholds recommendations and direct sta
 A change on main, an agent signal or a PR notification queues a Pages build. One deployment finishes while the newest refresh waits. The job checks out main and reads public PRs and Swarm activity with a read-only GitHub API token. The published JSON contains the fields the board displays and machine-readable Swarm markers. Ordinary discussion, PR bodies and credentials are excluded.
 
 If the Pages build misses an event, check the **pages** workflow on main. Re-run it to rebuild the shared feed. A failed section is omitted so the browser can query GitHub independently.
+
+## Phase 2 host rehearsal
+
+The local journal is experimental and off by default. For an authorized
+maintainer test in a trusted source checkout, set `SWARM_ACTIVITY_JOURNAL=1`
+on the host process. This setting does not grant permission, enable a service,
+or cause GitHub check-ins by itself. Keep the variable unset for normal use.
+The installed plugin still needs a maintainer rebuild and installed-path
+parity check before rollout.
+
+- Managed workers start only after winning a GitHub claim. Their existing
+  one-minute timer covers long calls and verification. A pulse never renews a claim.
+- A connector maintains one writing timer for up to five minutes after a
+  begin, explicit pulse or write, limited by claim expiry. A connectivity
+  ping does nothing. Idle or disconnected sessions record waiting locally.
+  Verification uses its own timer. An explicit resume reuses the journal.
+- A short-lived shell command has no persistent watcher. Continue calling
+  `swarm task pulse` every minute while editing. Keep the same environment
+  for begin, pulse and finish. A process crash leaves the last observation
+  to expire rather than inventing an end event.
+- Direct launchers send a start before invoking the agent. Reviews and
+  interactive check-ins renew every five minutes. A nested direct launcher
+  cannot open another session. Interactive run and watch report for at most
+  15 minutes because an open terminal alone cannot prove ongoing work.
+  A handoff stops reporting without killing the agent. Continue with a
+  new manual check-in for additional authorized work.
+
+The journal stores public activity fields and an opaque ID under the local
+Swarm home. It does not collect branch names, arbitrary notes or prompts.
+The existing editable GitHub comment still carries only the latest state.
+Local recording does not establish that a remote service accepted an event.
+A disconnected GitHub reader can miss changes until ordered replay ships.

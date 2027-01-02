@@ -18,6 +18,7 @@ import { holdTask, dropHold } from './lanes.mjs';
 import { requiredQuorum, reviewableLines, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
 import { ClaimLostError } from './board/claim-error.mjs';
+import { hostJournal } from './presence.mjs';
 import { progressStatus, shouldPublish } from './progress.mjs';
 
 /**
@@ -307,7 +308,12 @@ async function work({ repo, mirror, board, identity, runner, project, task, opts
   let error = null; // why the agent stopped, kept in the history
   let setup = false; // the agent never started: a problem on this machine
   const hints = board.hints?.(task.ref);
-  const report = opts.dryRun ? () => {} : progressReporter(board, claim, { runner: runner.name, checks: verifySteps(project, task).map((s) => s.name) });
+  const checks = verifySteps(project, task).map(s => s.name);
+  const journal = !opts.dryRun && claim.issue ? hostJournal({
+    repo: board.repo, project: project.id, task: task.ref, claimId: claim.commentId,
+    provider: runner.name, checks,
+  }) : undefined;
+  const report = opts.dryRun ? () => {} : progressReporter(board, claim, { runner: runner.name, checks, journal });
   report('claimed');
   const timer = report.heartbeat && setInterval(report.heartbeat, 60_000).unref();
 

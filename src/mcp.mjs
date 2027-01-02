@@ -649,4 +649,5 @@ export async function serve() {
   });
   await new Promise((resolve) => rl.on('close', resolve));
   await chain;
+  sessions.pauseSessionProgress();
 }
