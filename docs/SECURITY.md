@@ -86,6 +86,29 @@ its marketplace does. Releases are cut on purpose, not on every merge, and contr
 change them: every project in this repository protects `plugin/**`. To pin the installed version, set
 `"autoUpdate": false` in `~/.swarm/config.json`.
 
+## Private activity pilot
+
+The experimental activity client and single-writer store are disabled by default.
+They have no public endpoint or production credential issuer. The trusted host
+must receive explicit consent and supply an independently pinned HTTPS origin
+and a short-lived pilot credential. Never use a GitHub token as the pilot
+credential. Keep the endpoint, grant and credentials outside task-controlled
+settings. Redirects and ambient credentials are disabled. Closing the client
+cancels pending requests and automatic renewals. Server-side revocation must
+take effect in the grant verifier, including on retries.
+
+For each write the trusted service resolves the authenticated GitHub login,
+repository, project, session, optional task and claim, expiry and approved
+check names. It accepts only the Swarm core journal fields. Public rows
+contain an opaque session ID, task metadata if present, optional role, provider,
+phase, attempt, timestamps, sequence, optional step and approved check, plus
+the authenticated login and project cursor. No prompt, private path, access
+token or arbitrary note belongs in a row. Roles never grant privileges.
+
+This is a local rehearsal. Public deployment still requires a trusted issuer,
+a host that limits request size and unauthenticated traffic, scheduled expiry,
+reviewed retention and consent disclosures, and separate read and write controls.
+
 ## Reporting a vulnerability
 
 Open a private security advisory on the GitHub repository (Security > Advisories > Report a

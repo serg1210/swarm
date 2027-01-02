@@ -277,3 +277,29 @@ top-level `bin/` directory because claude.ai and Cowork refuse plugins that have
   share a local estimate and test its accuracy against the ledger.
 - [Repository sponsorship](SPONSOR.md) explains how a sponsor can discover work on public
   repositories, how volunteers choose it and who can approve an upstream pull request.
+
+## Local activity ingest rehearsal
+
+The opt-in [pilot client](../src/activity-client.mjs) can pass its `send`
+function to a journal's `flush`. It requires the committed event and cursor in
+the reply. A failed transport or mismatched reply leaves the update queued.
+An explicitly authorized host may use `watch(journal)` while work is active.
+Stop that timer on handoff and call `close()` on opt-out. Its 30-second pulses
+go only to the pilot. GitHub keeps its existing check-in schedule.
+
+The [pilot store](../src/activity-ingest.mjs) serves one process and one file
+on a local filesystem supporting atomic rename and file and directory sync.
+The owner supplies an asynchronous credential verifier. The store applies a
+rolling limit of 60 requests per authenticated login per minute in memory.
+It assigns one project cursor per accepted event and acknowledges only after
+durable replacement. Identical retries return the original receipt. Conflicting
+uses of the same session sequence fail. An older sequence can fill history
+without replacing a newer session head.
+
+Snapshots retain transitions for 24 hours after receipt and only the latest
+pulse per session. Schedule `sweep()` during idle periods as well as the
+built-in cleanup on reads and writes. At 10,000 retained rows new writes
+receive a retryable error. A gap caused by expiry or pulse replacement
+requires snapshot recovery. The reader treats 90 seconds of silence as quiet.
+See [pilot constraints](SECURITY.md#private-activity-pilot) before enabling
+any external transport.
