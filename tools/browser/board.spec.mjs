@@ -650,7 +650,7 @@ test('a start button that moves under a tap for another project starts nothing',
 
 // A reservation alone cannot stand in for a worker. Use the two issue comments
 // a running agent produces, with distinct ids even within the same GitHub second.
-function taskSignals(task, issue, claimId, at, login) {
+function taskSignals(task, issue, claimId, at, login, update = {}) {
   const signer = { id: '0123456789abcdef' };
   const comment = (id, kind, extra) => ({
     id, user: { login }, created_at: at, updated_at: at,
@@ -660,7 +660,7 @@ function taskSignals(task, issue, claimId, at, login) {
   return [
     comment(claimId, 'claim', {}),
     comment(claimId + 1, 'progress', { kind: 'progress', agent: 'Codex', claimId,
-      phase: 'checking', step: 3, total: 6, status: 'Running checks' }),
+      phase: 'checking', step: 3, total: 6, status: 'Running checks', ...update }),
   ];
 }
 
@@ -1193,5 +1193,43 @@ test('an older activity snapshot cannot revive a stopped session on a newer page
   await expect(app.locator('article').filter({ hasText: 'Updated tools' })).toBeVisible();
   await expect(strip).toContainText(/quiet right now/i);
   await expect(app.locator('.now')).toHaveCount(0);
+  expect(board.launches).toEqual([]);
+});
+
+test('a reservation cannot appear as work until the matching worker reports', async ({ page, board }) => {
+  const data = snapshot();
+  const [claim, progress] = taskSignals(second, 52, 7, new Date().toISOString(), 'tester', {
+    phase: 'claimed', step: 1, status: 'Agent starting',
+  });
+  data.activity.comments.rows = [claim];
+  const show = await pausedGallery(page, board, data);
+  await show();
+  const card = page.locator('#projects-app article').filter({ hasText: 'Sample tools' });
+  await expect(card).toBeVisible();
+  await expect(card.locator('.stats span').filter({ hasText: /\b(?:1 task open|0 (?:active )?sessions)\b/i })).toBeVisible();
+  data.activity.comments = { at: data.activity.comments.at + 1000, rows: [progress, claim] };
+  await refresh(page, data);
+  await expect(page.locator('#projects-app .now')).toContainText('Agent starting');
+  await expect(card.locator('.stats')).toContainText(/1 (?:active )?session/i);
+  expect(board.launches).toEqual([]);
+});
+
+test('project activity changes in place when the same task moves to another check', async ({ page, board }) => {
+  const data = snapshot(), at = new Date().toISOString();
+  data.activity.comments.rows = taskSignals(second, 52, 7, at, 'tester');
+  await board.open('', false, data);
+  await page.clock.install();
+  await page.goto(origin + '/swarm/?view=project&id=' + encodeURIComponent(repo + '#core') + '&tab=activity');
+  const app = page.locator('#projects-app');
+  await expect(app).toContainText('Running checks');
+  await page.clock.pauseAt(Date.now() + 5000);
+  const rows = taskSignals(second, 52, 7, at, 'tester', { step: 4, status: 'Checking links' });
+  rows[1].updated_at = new Date(Date.parse(at) + 1000).toISOString();
+  data.activity.comments = { at: data.activity.comments.at + 1000, rows };
+  await refresh(page, data);
+  await expect(app).toContainText('Checking links');
+  await expect(app).toContainText('Observability');
+  const count = app.locator('.stats span').filter({ hasText: /1 (?:active )?session\b/i });
+  await expect(count).toContainText(/1 contributor\b/i);
   expect(board.launches).toEqual([]);
 });

@@ -166,3 +166,11 @@ test('direct session labels survive comment projection without parsing display t
     assert.equal(checkIns(rows, now)[0].agent, label);
   }
 });
+
+test('a matched starting signal is distinct from a reservation and cannot confirm Running', async () => {
+  const { liveFeed } = await import('../site/live.mjs');
+  const { hasRunProgress } = await import('../site/join-confirm.mjs');
+  const rows = liveFeed([progress({ phase: 'claimed', claimId: claim.id })], { claims: [claim], now });
+  assert.equal(rows[0].phase, 'starting');
+  assert.equal(hasRunProgress(selection, [{ ...rows[0], repo }], now), false);
+});
