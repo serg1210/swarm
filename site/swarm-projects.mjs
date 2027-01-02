@@ -146,10 +146,15 @@ export function mountProjects(root, api) {
     url.hash = '';
     return url.href + addressFor(new URLSearchParams({ view: v, ...params }));
   };
+  // The bare URL switches to My projects after the first follow. Pin the current page for refresh and Back.
+  const pinView = () => {
+    if (get('view')) return;
+    query.set('view', view);
+    history.replaceState({}, '', link(view, Object.fromEntries(query)));
+  };
   const to = (v, params = {}, replace = false) => {
     toast = '';
-    // The bare address shows Explore or My projects depending on what is followed. Pin it, so Back returns here.
-    if (!get('view')) history.replaceState({}, '', link(view, Object.fromEntries(query)));
+    pinView();
     const held = !!root.querySelector(':focus');
     let url = link(v, params);
     history[replace ? 'replaceState' : 'pushState']({}, '', url);
@@ -170,16 +175,16 @@ export function mountProjects(root, api) {
     history[replace ? 'replaceState' : 'pushState']({}, '', addressFor(query));
     render();
   };
-  const flash = (msg) => {
-    toast = msg;
+  const flash = (msg, prompt) => {
+    toast = e(msg) + (prompt ? ' <button class="inline" data-copy="' + e(prompt) + '" data-feedback="Prompt copied. Paste it into your agent.">Copy prompt</button>' : '');
     const t = root.querySelector('#notice');
-    if (t) t.textContent = msg;
+    if (t) t.innerHTML = toast;
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => {
       toast = '';
       const t = root.querySelector('#notice');
       if (t) t.textContent = '';
-    }, 4500);
+    }, prompt ? 15000 : 4500);
   };
   // One click spends quota and publishes, so the exact task and its terms sit beside the button.
   const startButton = (p, label, cl) =>
@@ -209,20 +214,28 @@ export function mountProjects(root, api) {
     let r = state.runs[p.id],
       cl = featured ? 'primary' : 'surface';
     if (r && demo && finished(r)) return nav('release', 'View credit', { id: p.id }, cl);
-    if (r && !demo && (r.finished || r.retryable) && p.eligible) {
-      if (state.connected && !r.retryable)
-        return startButton(p, 'Start next task with ' + providers[state.agent], cl);
-      return nav('setup', r.retryable ? 'Check contribution' : 'Choose next task', { id: p.id, ref: p.ref }, cl);
+    if (r && !demo && r.retryable && p.eligible)
+      return nav('setup', 'Check contribution', { id: p.id, ref: p.ref }, cl);
+    if (r && (demo || !r.finished || !p.eligible))
+      return nav('mine', r.active ? 'View progress' : 'View contribution', { id: p.id }, cl);
+    if (!demo) {
+      if (!p.eligible && !p.previewTask) {
+        if (facts.checking && p.available && !p.known) return '<button class="' + cl + '" disabled>Checking tasks…</button>';
+        return follow(p, 'surface');
+      }
+      const agent = state.agent, name = providers[agent];
+      if (state.connected && p.eligible)
+        return startButton(p, (r ? 'Start next task with ' : 'Start with ') + name, cl);
+      if (api.desktop) {
+        const open = p.open(agent);
+        const task = p.previewTask?.title || p.task;
+        const attrs = `class="${cl}" data-join data-id="${e(p.id)}" title="${e(p.eligible ? task : 'Check availability first: ' + task)}"`;
+        if (open)
+          return `<a ${attrs} data-open href="${e(open)}">${providerIcon(agent)}Contribute with ${name}</a>`;
+        return `<button ${attrs} data-copy="${e(p.prompt(agent))}" data-feedback="Prompt copied. Paste it into ${name}.">${providerIcon(agent)}Copy prompt for ${name}</button>`;
+      }
+      return button('Contribute', 'join', cl, p.id);
     }
-    if (r) return nav('mine', r.active ? 'View progress' : 'View contribution', { id: p.id }, cl);
-    if (facts.checking && p.available && !p.known) return '<button class="' + cl + '" disabled>Checking tasks…</button>';
-    if (p.previewTask) return nav('setup', 'Preview task', { id: p.id, ref: p.previewTask.ref }, cl);
-    if (!p.sim && !p.eligible)
-      return nav('project', p.complete ? 'View results' : 'View project', { id: p.id }, cl);
-    const open = !demo && !state.connected && api.desktop && p.open(state.agent);
-    if (open)
-      return `<a class="${cl}" data-open data-join data-id="${e(p.id)}" href="${e(open)}">${providerIcon(state.agent)}Contribute with ${providers[state.agent]}</a>`;
-    if (!demo && state.connected) return startButton(p, 'Start with ' + providers[state.agent], cl);
     let action = 'Contribute';
     if (state.connected) action += creditCost(state) === 1 ? ' 1 credit once' : ' 5 credits until release';
     return button(action, 'join', cl, p.id);
@@ -266,11 +279,11 @@ export function mountProjects(root, api) {
     if (now?.state === 'w') return name + ' is being worked on' + (now.who ? ' by ' + now.who : '');
     if (now?.state === 'r') return name + ' has an open pull request';
     if (now?.state === 'm') return name + ' is merged';
-    if (sent.handed === false) return name + (api.desktop ? ' is saved. Choose Contribute to start it.' : ' is saved. Start it from your computer.');
+    if (sent.handed === false) return name + (api.desktop ? ' is saved. Send the prompt in ' + (providers[sent.agent] || 'your AI') + ' to start.' : ' is saved. Start it from your computer.');
     return name + ' sent to ' + (providers[sent.agent] || 'your AI') + ' ' + ago(sent.at) + '. It shows here once your AI claims it.';
   }
-  function follow(p) {
-    return button(state.followed.includes(p.id) ? 'Unfollow project' : 'Follow project', 'watch', 'plain', p.id);
+  function follow(p, cl = 'plain') {
+    return button(state.followed.includes(p.id) ? 'Unfollow project' : 'Follow project', 'watch', cl, p.id);
   }
   function livePersonal(p, r) {
     const pull =
@@ -598,7 +611,7 @@ export function mountProjects(root, api) {
         '<a href="?board=1">All board tools</a></div>';
     else if (loading && view !== 'explore' && view !== 'create' && view !== 'mine')
       page = '<div class="duo skeleton" aria-label="Loading project"><div></div><div></div></div>';
-    else if (view === 'setup' && facts.checking && current?.available && !current.known)
+    else if (view === 'setup' && facts.checking && current?.available && !current.known && !current.previewTask)
       page = '<h1>' + e(current.name) + '</h1><p role="status">Checking which task is open…</p><div class="duo skeleton"><div></div><div></div></div>';
     else if (view === 'explore') page = explore();
     else if (view === 'mine') page = mine();
@@ -639,7 +652,7 @@ export function mountProjects(root, api) {
         ? '<span>Interactive demo. Simulated projects and credits.</span><a href="./?view=explore">Join a real project</a>' + button('Reset demo', 'reset', 'plain')
         : '<a href="?board=1">All board tools</a><a href="?board=1#community-list">Community projects</a><a href="?board=1#start">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a>') +
       '</footer><div id="notice" role="status">' +
-      e(toast) +
+      toast +
       '</div>';
     // The same control keeps the keyboard focus. One that now means another task does not.
     if (held) {
@@ -656,7 +669,9 @@ export function mountProjects(root, api) {
   function remember(p, handed = true) {
     const agent = view === 'setup' && Object.hasOwn(providers, get('agent')) ? get('agent') : state.agent;
     if (!state.followed.includes(p.id)) state.followed = [...state.followed, p.id];
-    state.sent = { ...state.sent, [p.id]: { ref: p.ref, title: p.task, agent, handed, at: new Date().toISOString() } };
+    pinView();
+    const ref = p.previewTask?.ref || p.ref, title = p.previewTask?.title || p.task;
+    state.sent = { ...state.sent, [p.id]: { ref, title, agent, handed, at: new Date().toISOString() } };
     save();
   }
   function start(p, b) {
@@ -699,12 +714,13 @@ export function mountProjects(root, api) {
   }
   root.addEventListener('click', async (ev) => {
     const app = ev.target.closest('a[data-open]');
-    // The browser opens the app. The page moves on to the same task, with other ways to start it.
+    // Let the original link open the desktop app during the click. Stay on the gallery.
     if (app) {
       const p = items.find((a) => a.id === app.dataset.id);
-      if (p && app.dataset.join !== undefined) remember(p);
-      if (p && view !== 'setup') setTimeout(() => to('setup', { id: p.id, ref: p.ref, agent: state.agent }));
-      else if (p) setTimeout(render);
+      if (p && app.dataset.join !== undefined) {
+        remember(p);
+        flash('Send the prompt in ' + providers[state.agent] + (p.eligible ? ' to start.' : ' to check availability.'), p.prompt(state.agent));
+      }
       return;
     }
     const b = ev.target.closest('button');
@@ -731,6 +747,7 @@ export function mountProjects(root, api) {
       return;
     }
     if (d.copy) {
+      if (p && d.join !== undefined) remember(p, false);
       try {
         await navigator.clipboard.writeText(d.copy);
         flash(d.feedback || 'Invitation link copied');
@@ -754,9 +771,9 @@ export function mountProjects(root, api) {
       return api.create({ repo: d.id, goal: '' });
     }
     if (d.act === 'join' && p) {
-      if (!demo && !state.connected && p.eligible && !state.runs[p.id]) {
+      if (!demo && !api.desktop && (!state.connected || !p.eligible)) {
         remember(p, false);
-        return to('setup', { id: p.id, ref: p.ref, agent: state.agent });
+        return to('setup', { id: p.id, ref: p.previewTask?.ref || p.ref, agent: state.agent });
       }
       return start(p, b);
     }
@@ -779,6 +796,7 @@ export function mountProjects(root, api) {
       return render();
     }
     if (d.act === 'watch' && !demo && p) {
+      pinView();
       const wasFollowing = state.followed.includes(p.id);
       state.followed = wasFollowing ? state.followed.filter((id) => id !== p.id) : [...state.followed, p.id];
       save();

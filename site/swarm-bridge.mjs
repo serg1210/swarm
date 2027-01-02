@@ -163,6 +163,10 @@ export function projectList(model) {
       p.available && !p.availabilityKnown
         ? [...candidates, ...p.tasks].find((t) => t.state === 'u' && !handled.has(t.ref) && byRef.get(t.ref)?.published === true && validRef(t.ref))
         : null;
+    const eligible = !!(next && validRef(next.ref) && p.available && p.availabilityKnown);
+    // A published task can be checked in the app even when the browser has no live feed.
+    // Only a confirmed open task may go directly to a paired runner.
+    const task = eligible ? next : previewTask;
     const benefits = [...new Set(candidates.map((t) => t.outcome || t.title).filter((t) => t && t !== goal))];
     return {
       id: p.key,
@@ -188,8 +192,9 @@ export function projectList(model) {
       complete: done,
       openTasks: p.availabilityKnown && p.available ? p.tasks.filter((t) => t.state === 'o').length : null,
       hours: (target || p).forecast?.likely || null,
-      eligible: !!(next && validRef(next.ref) && p.available && p.availabilityKnown),
-      open: (agent, ask) => openLink(next.ref, p.repo, agent, ask),
+      eligible,
+      open: (agent, ask) => task && openLink(task.ref, p.repo, agent, !eligible || ask),
+      prompt: (agent, ask) => task && startNote(task.ref, p.repo, agent, !eligible || ask),
       ref: next?.ref,
       task: next?.title,
       outcome: next?.outcome,
@@ -232,7 +237,7 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
   // An earlier start may still be running, so another attempt needs its own approval.
   const earlier = run && !run.finished;
   const ask = !p?.eligible || !!earlier || !!unsure;
-  const open = desktop && p?.eligible ? p.open(agent, ask) : null;
+  const open = desktop && preview ? p.open(agent, ask) : null;
   // Agents need a computer. A phone carries the project and the chosen AI there.
   const away = !desktop && !ready && !!p;
   const send = away
@@ -270,7 +275,7 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
       '<button class="' +
       (open || away ? 'surface' : 'primary') +
       '" data-copy="' +
-      e(startNote(preview.ref, p.repo, agent, ask)) +
+      e(p.prompt(agent, ask)) +
       '" data-feedback="Request copied. Paste it into ' +
       providers[agent] +
       '.">Copy request for ' +

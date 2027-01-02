@@ -43,7 +43,7 @@ Use **Refresh from GitHub** to recheck the [PR list](https://github.com/serg1210
 
 A repository PR can be a draft, a design proposal, or a change outside the Swarm queue. Only a matching task branch puts a task in review. The [launch backlog](https://github.com/serg1210/swarm/milestone/1) tracks release issues separately from tasks published on the default branch. A previous contributor retains credit after a merge.
 
-When current availability is unknown, the board withholds recommendations, task commands and launch buttons. Test by opening the page with stale cached activity, then restoring the network. The old task list should never flash as available. Check the live PR links against GitHub and confirm the corresponding tasks are in review before offering new work.
+When availability is unknown, the board withholds recommendations and direct starts. The project gallery can still open a draft for one published task. The prompt tells the agent to check that task, stop if unavailable and wait for approval before starting. A paired runner only starts confirmed open tasks. Test by opening the page with stale cached activity, then restoring the network. The old task list should never flash as available. Check the live PR links against GitHub and confirm the corresponding tasks are in review before offering new work.
 
 ## How Pages refreshes the shared feed
 
