@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { SWARM_HOME } from './util.mjs';
+import { agentRoles } from './project.mjs';
 import { KINDS } from './progress.mjs';
 
 const phases = new Set([...KINDS, 'starting', 'planning', 'coding', 'testing', 'reviewing',
   'retry', 'waiting', 'idle', 'handoff', 'cancelled', 'stopped']);
 const ends = new Set(['submitted', 'held', 'released', 'handoff', 'cancelled', 'stopped']);
-const roles = new Set(['Product Manager', 'Software Engineer', 'QA Engineer', 'Code Reviewer',
-  'Architect', 'Designer', 'Researcher', 'Marketer', 'Technical Writer']);
+const roles = new Set(agentRoles);
 const providers = new Set(['Codex', 'Claude', 'Claude Code', 'Claude Cowork', 'Hermes', 'OpenCode', 'Agent']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const delivery = new Set(['queued', 'accepted', 'rejected', 'expired', 'dropped']);

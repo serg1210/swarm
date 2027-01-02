@@ -8,6 +8,20 @@ import { verifyDoc } from './identity.mjs';
 
 export const SWARM_DIR = '.swarm';
 
+// Display labels only. They do not participate in task selection, claims or review.
+export const agentRoles = Object.freeze([
+  'Product Manager', 'Software Engineer', 'QA Engineer', 'Code Reviewer', 'Architect',
+  'Designer', 'Researcher', 'Marketer', 'Technical Writer',
+]);
+
+export function agentRole(explicit, fallback) {
+  const role = explicit === undefined ? fallback : explicit;
+  if (role !== undefined && !agentRoles.includes(role)) {
+    throw new RangeError('Choose a public agent role from ' + agentRoles.join(', '));
+  }
+  return role;
+}
+
 const DEFAULTS = {
   paths: ['**'],
   protect: [],
@@ -126,6 +140,7 @@ function loadTasks(root, project) {
         ref: `${project.id}/${id}`,
         project: project.id,
         title: meta.title || id,
+        ...(meta.role !== undefined && { role: agentRole(meta.role) }),
         status: meta.status || 'ready',
         scope: meta.scope === 'cut' ? 'cut' : 'must',
         ...(meta.deliveredBy === 'maintainer' && { deliveredBy: 'maintainer' }),

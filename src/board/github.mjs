@@ -26,7 +26,7 @@ import { hasProtocolReference, protocolUrl, startHere, guideBody, guideMarker, g
 import { must, run, warn } from '../util.mjs';
 import { signDoc, verifyDoc } from '../identity.mjs';
 import { issueSource } from '../import-issue.mjs';
-import { waitsOn } from '../project.mjs';
+import { agentRole, waitsOn } from '../project.mjs';
 import { git } from '../verify.mjs';
 import { reportMarkdown } from '../report.mjs';
 import { REVIEW_MARK, REVIEW_SECTION, reviewDocument } from './review-comment.mjs';
@@ -420,7 +420,8 @@ export class GitHubBoard {
    * then edited in place. Updates for one claim run in order; a failure is swallowed, so progress
    * never fails a task. Returns a promise the caller need not wait for.
    */
-  progress(handle, { phase, status, step, total, agent }) {
+  progress(handle, { phase, status, step, total, agent, role }) {
+    agentRole(role);
     if (!handle?.issue) return Promise.resolve();
     this.progressLog ??= new WeakMap();
     const entry = this.progressLog.get(handle) || { id: null, queue: Promise.resolve() };
@@ -444,7 +445,7 @@ export class GitHubBoard {
           return doc?.kind === 'progress' && doc.claimId === claimId && doc.signer.id === this.identity.id;
         })?.id;
       }
-      const doc = signDoc({ kind: 'progress', task: handle.task, ...(claimId && { claimId }), ...(agent && { agent }), phase, status, step, total, ts: new Date().toISOString() }, this.identity);
+      const doc = signDoc({ kind: 'progress', task: handle.task, ...(claimId && { claimId }), ...(agent && { agent }), ...(role && { role }), phase, status, step, total, ts: new Date().toISOString() }, this.identity);
       const counter = step && total ? ` (step ${step} of ${total})` : '';
       const body = `Swarm worker \`${this.identity.id}\`: ${status}${counter}\n\n<!-- swarm:progress ${encode(doc)} -->`;
       if (entry.id) await this.api('PATCH', `${this.repoPath}/issues/comments/${entry.id}`, { body }, once);

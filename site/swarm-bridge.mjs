@@ -1,3 +1,4 @@
+import { publicRole } from './live.mjs';
 import { recentActivity } from './target-activity.mjs';
 import { dayText } from './promise.mjs';
 import { publicBuild, startTerms } from './project-list.mjs';
@@ -170,11 +171,25 @@ export function projectList(model, now = model.now ?? Date.now()) {
       const agent = agentNames.find((name) => name === provider || name.toLowerCase() === provider) || 'Agent';
       return {
         who, ref, at, phase, step, total, agent, status, key, claimId,
+        ...(publicRole(a.role) && { role: a.role }),
         url: evidenceUrl(a.url, p.repo),
         text: text || 'Working on this project',
         active: true
       };
     });
+    // Only disambiguate matching public labels. Never display a worker key or local session ID.
+    const labels = new Map();
+    for (const row of activity) {
+      const label = JSON.stringify([row.who?.toLowerCase(), row.role, row.agent]);
+      if (!labels.has(label)) labels.set(label, []);
+      labels.get(label).push(row);
+    }
+    for (const rows of labels.values()) {
+      if (rows.length < 2) continue;
+      for (const row of rows) {
+        if (validRef(row.ref)) row.suffix = row.ref + (Number.isSafeInteger(row.claimId) ? ' #' + row.claimId : '');
+      }
+    }
     const opened = new Set(events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => a.pr));
     const handled = new Set(events.filter((a) => ['submitted', 'merged'].includes(a.kind)).map((a) => a.ref));
     const authors = new Map(events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => [a.pr, a.who]));
