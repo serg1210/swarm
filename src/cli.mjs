@@ -69,6 +69,7 @@ import { openRepo } from './open.mjs';
 import { flushOutbox, held } from './outbox.mjs';
 import { presence } from './presence.mjs';
 import { scheduleSnippet } from './schedule.mjs';
+import { readLastRun, writeLastRun } from './last-run.mjs';
 
 const PKG = readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'));
 const BOOLEANS = new Set(['dry-run', 'json', 'force', 'unsafe-no-sandbox', 'help', 'include-mine', 'no-verify', 'all', 'remove', 'no-quota', 'markdown', 'no-pace', 'unlimited', 'models', 'backtest', 'ask-agent', 'open-pr', 'require-checks', 'today']);
@@ -664,7 +665,8 @@ export async function planFromIssues(here, runner, target, args, goOn) {
     probe: async () => (!unread && (await mayProbe(here, target)) ? proposeFinding(ctx) : null),
     // Only for code whose test for a defect found nothing, now or in the last 7 days. A test that
     // broke off, or a proven defect that could not be filed, leaves no hold and so no step.
-    plan: async () => (!unread && probeHeld(ctx) && (await mayPlanStep(here, target)) ? proposeFinding({ ...ctx, planning: true }) : null),
+    // Issues live on GitHub only: a git board has no repository to hold a probe on (mayFile).
+    plan: async () => (!unread && here.board.proposeTask && project && probeHeld(ctx) && (await mayPlanStep(here, target)) ? proposeFinding({ ...ctx, planning: true }) : null),
     goOn,
   });
   // Planning leaves a trace like any task: what it cost, what it left, and why the agent could not
@@ -1065,6 +1067,9 @@ const commands = {
     }
     // Installed is not enough: a signed-out CLI starts no agent. Asking costs no request.
     for (const c of loginChecks(await runnerLogins())) check(c.ok, c.label, c.detail);
+    // When `swarm run` last ended and how, even with nothing to do. Never a failure.
+    const lastRun = readLastRun();
+    line(true, 'last run', lastRun ? `${lastRun.ts} (${lastRun.status})` : 'none on record');
     try {
       const mode = await pickSandbox({});
       // A cloud session's VM is the sandbox: there is nothing inside it to isolate from, so the
@@ -2202,6 +2207,26 @@ export async function main(argv) {
     process.exitCode = 2;
     return;
   }
+  if (name !== 'run' || args['dry-run']) return void (await dispatch(name, cmd, args));
+  // Every run leaves a mark, whatever it did; one that stopped on an error has no result and fails as before.
+  let status = 'error';
+  try {
+    status = (await dispatch(name, cmd, args))?.status || 'error';
+  } finally {
+    writeLastRun({ repo: runSlug(args), status });
+  }
+}
+
+/** The slug a run's history lines name: the repository it was started for. Null when it cannot be told. */
+function runSlug(args) {
+  try {
+    return resolveRepo(targets(args, loadConfig())[0].repo).slug;
+  } catch {
+    return null;
+  }
+}
+
+async function dispatch(name, cmd, args) {
   // A lane holds one writing worker. A name Swarm cannot use must stop here: falling back to the
   // shared directory would put two workers in one checkout.
   if (process.env.SWARM_LANE && name !== 'help') {
@@ -2220,10 +2245,10 @@ export async function main(argv) {
     try {
       const result = await cmd(args);
       process.stdout.write(JSON.stringify(result) + '\n');
+      return result;
     } finally {
       setLogSink(restore);
     }
-    return;
   }
-  await cmd(args);
+  return cmd(args);
 }

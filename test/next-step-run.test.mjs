@@ -95,6 +95,16 @@ function agent(plan = {}) {
 }
 const refill = (here, runner, goOn) => planFromIssues(here, runner, target, { 'unsafe-no-sandbox': true, 'budget-usd': 1, 'timeout-minutes': 1 }, goOn);
 
+test('a git board, with no issues to plan from, ends the empty-queue step quietly instead of failing the run', async () => {
+  const here = world();
+  // As GitBoard is: no GitHub repository and no proposeTask.
+  delete here.board.repo;
+  delete here.board.proposeTask;
+  const runner = agent({ step: 'writes', probe: 'writes' });
+  assert.deepEqual(await refill(here, runner), []);
+  assert.deepEqual(runner.seen, []);
+});
+
 test('the agent gets the finished work newest last, the open work, the current milestone and what was closed', async () => {
   const here = world();
   here.board.closed.push(row(3, 'Add a shop', { state: 'closed', body: MARK }), row(4, 'A typo', { state: 'closed' }));
