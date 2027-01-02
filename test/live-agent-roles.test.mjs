@@ -8,7 +8,6 @@ import { agentRole, agentRoles, loadProject } from '../src/project.mjs';
 import { GitHubBoard, parseMarker } from '../src/board/github.mjs';
 import { fingerprint } from '../src/identity.mjs';
 import { progressReporter } from '../src/worker.mjs';
-import { donateArgs, TOOLS } from '../src/mcp.mjs';
 import { beginSession, sessionProgress } from '../src/session.mjs';
 import { pageForReuse } from '../site/activity.mjs';
 import { liveFeed, publicRole } from '../site/live.mjs';
@@ -46,7 +45,21 @@ test('only assigned roles are accepted and the contributor can override task met
 });
 
 test('the connector offers the same roles and refuses free text before claiming', async () => {
+  const previous = process.env.SWARM_ACTIVITY_ROLES;
+  let released, preview;
+  try {
+    delete process.env.SWARM_ACTIVITY_ROLES;
+    released = await import('../src/mcp.mjs?released');
+    process.env.SWARM_ACTIVITY_ROLES = '1';
+    preview = await import('../src/mcp.mjs?roles');
+  } finally {
+    if (previous === undefined) delete process.env.SWARM_ACTIVITY_ROLES;
+    else process.env.SWARM_ACTIVITY_ROLES = previous;
+  }
+  const { donateArgs, TOOLS } = preview;
+  assert.throws(() => released.donateArgs({ role: 'Designer' }), /not enabled/);
   for (const name of ['swarm_begin', 'swarm_donate']) {
+    assert.equal(released.TOOLS.find(entry => entry.name === name).inputSchema.properties.role, undefined);
     const tool = TOOLS.find(entry => entry.name === name);
     assert.deepEqual(tool.inputSchema.properties.role.enum, roles);
     assert.ok(!tool.inputSchema.required?.includes('role'));

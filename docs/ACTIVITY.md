@@ -53,6 +53,12 @@ If the Pages build misses an event, check the **pages** workflow on main. Re-run
 
 ## Phase 2 host rehearsal
 
+The source CLI accepts an optional public role, for example
+`--role "QA Engineer"` on a managed run. The connector keeps the shipped
+plugin schema by default. To rehearse role selection on `swarm_begin` and
+`swarm_donate`, launch the source MCP server with `SWARM_ACTIVITY_ROLES=1`.
+This field affects display only. It grants no permissions or claim priority.
+
 The local journal is experimental and off by default. For an authorized
 maintainer test in a trusted source checkout, set `SWARM_ACTIVITY_JOURNAL=1`
 on the host process. This setting does not grant permission, enable a service,
