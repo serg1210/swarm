@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "live-launch-proof",
+  "base": "41d87d56a17c48816e058dc11b4ac1f742af68ca",
+  "work": "5115157bf0c611f156b58a9ac635e3cdf9548c61",
+  "tree": "1f65142df34f363d99253b4920116d95d2145488",
+  "diffSha256": "5099a5e08c0d914fb2a0efe8cf42826308a308f9556db7b5743dc0b9e84b48c1",
+  "filesChanged": 3,
+  "linesChanged": 74,
+  "agent": {
+    "runner": "shell:codex",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 546256
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 122514,
+      "outputSha256": "1b0aba4dc2e2decc873b645c4bca9ea5156955343566c045449548686a9846b3"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/live-launch-proof.test.mjs",
+      "exit": 0,
+      "ms": 104,
+      "outputSha256": "b740f0143aca860fe069d7ca9ddeec11d2029b4906b164e2dc6ccbd9d8964188"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "3370ade91b529867967cb39a3134b5aa5b4a37be25f1d5b056a99b8a270db62c",
+    "approach": null
+  },
+  "ts": "2027-01-02T03:29:52.423Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "o9YEBR4SaXbPofUZr0H0DLJmyeM0xh8XRSpEpeBC/MQwYibKQisMcLqR0CESfneN6F/yi0wTX3CGCCaPOH5lDw=="
+}
