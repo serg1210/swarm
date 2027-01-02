@@ -121,7 +121,7 @@ async function runAgent({ project, agent, phase }, api, launch) {
   let watcher;
   const watch = () => {
     watcher = trackPresence({ project, agent, phase, onIdle: () =>
-      process.stderr.write('Automatic check-in ended. Use manual check-ins to report more work.\n') }, api);
+      process.stderr.write('Automatic check-in ended. For more work, start a manual check-in from a separate terminal in the same checkout.\n') }, api);
     watcher.ready.catch(() => process.stderr.write('Check-in unavailable. The agent can continue locally.\n'));
   };
   if (process.env.SWARM_ACTIVITY_JOURNAL === '1') watch();

@@ -128,3 +128,23 @@ test('claim expiry bounds automatic pulses and a shell host stays manual', t => 
     assert.deepEqual(phases(session.activityId + '.json'), mode === 'connector' ? ['writing', 'waiting'] : ['writing']);
   }
 });
+
+test('interactive handoff directs the user outside the nested launcher', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 10000 });
+  const messages = [];
+  t.mock.method(process.stderr, 'write', text => { messages.push(text); return true; });
+  const child = new EventEmitter();
+  const run = presence({ _: ['run'], agent: 'codex' }, {
+    origin, api: async () => ({ id: 12 }),
+    launch(_, __, options) {
+      assert.equal(options.env.SWARM_PRESENCE_ACTIVE, '1');
+      queueMicrotask(() => {
+        t.mock.timers.tick(15 * 60_000);
+        child.emit('exit', 0);
+      });
+      return child;
+    },
+  });
+  await run;
+  assert.match(messages.join(''), /separate terminal/i);
+});

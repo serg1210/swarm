@@ -130,12 +130,13 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
   const stuck = withWork ? null : mine.find((p) => p._open.length && !p.canSubmit) || (mine.length && mine.every((p) => p.unreachable) ? mine[0] : null);
   const blocked = stuck ? { project: stuck.id, reason: stuck.cannotSubmitReason || `the project could not be reached (${stuck.unreachable})` } : null;
   // Nothing queued in a chosen project: a run drafts a task from an eligible issue instead, or,
-  // with no such issue, a maintainer's run tests the project and files what it proves (probe).
+  // with no such issue, a maintainer's run tests the project and files what it proves (probe),
+  // or plans one step toward the vision (probe and step).
   const drafting = withWork || blocked ? null : mine.find((p) => p.canSubmit && p.openTasks === 0 && drafts[p.id]);
   const next = withWork
     ? { project: withWork.id, projectName: withWork.name, task: withWork._open[0].ref, title: withWork._open[0].title, size: withWork._open[0].size, sizeWord: SIZE_WORD[withWork._open[0].size] || 'unsized', outcome: withWork._open[0].outcome ?? null, feature: withWork._open[0].feature ?? null }
     : drafting
-      ? { project: drafting.id, projectName: drafting.name, task: null, issue: drafts[drafting.id].number ?? null, issueUrl: drafts[drafting.id].url ?? null, title: drafts[drafting.id].title, size: 'S', sizeWord: SIZE_WORD.S, outcome: null, feature: null, draft: true, ...(drafts[drafting.id].probe ? { probe: true } : {}) }
+      ? { project: drafting.id, projectName: drafting.name, task: null, issue: drafts[drafting.id].number ?? null, issueUrl: drafts[drafting.id].url ?? null, title: drafts[drafting.id].title, size: 'S', sizeWord: SIZE_WORD.S, outcome: null, feature: null, draft: true, ...(drafts[drafting.id].probe ? { probe: true } : {}), ...(drafts[drafting.id].step ? { step: true } : {}) }
       : null;
   const elsewhere = projects.find((p) => !p.chosen && p.openTasks && p.canSubmit);
   const suggestion = !next && !blocked && elsewhere ? { project: elsewhere.id, name: elsewhere.name, reason: `Nothing open in your project${mine.length === 1 ? '' : 's'}. ${elsewhere.name} has ${elsewhere.openTasks}.` } : null;
@@ -167,7 +168,7 @@ export function buildBriefing({ rateLimit = null, decision = null, allowance = n
       : !next
         ? [crowd, quota.line, 'Nothing open, nothing spent']
         : next.probe
-          ? [crowd, quota.line, 'Test the project for one defect', 'Proof must fail on current code', 'Issue filed, then its task drafted', 'Task pull request opens for approval']
+          ? [crowd, quota.line, next.step ? 'Plan one step toward the vision' : 'Test the project for one defect', 'Proof must fail on current code', 'Issue filed, then its task drafted', 'Task pull request opens for approval']
         : next.draft
           ? [crowd, quota.line, `Draft from #${next.issue}: ${shortTitle(next.title, 4)}`, 'Agent writes the task and its check', 'Check must fail on current code', 'Task pull request opens for approval']
           : [crowd, quota.line, boost, `Claim task: ${shortTitle(next.title)}`, 'Agent writes the change', 'Checks run in sandbox', 'Pull request opens'];
@@ -255,9 +256,11 @@ const STAGES = [
   [/^› No open task: drafting one from issue #(\d+):/, 4, (m) => `Drafting a task from issue #${m[1]}`],
   [/^› Checking that the new check fails/, 5, 'Running the new check on current code'],
   [/^✓ Task drafted from #\d+ → /, 6, 'Task pull request opened', true],
+  [/^› No open task and no issue to draft from: planning /, 3, 'Planning a step toward the vision'],
   [/^› No open task and no issue to draft from:/, 3, 'Testing the project for a defect'],
   [/^› Checking that the proof fails/, 4, 'Running the proof on current code'],
   [/^✓ Defect proved and filed → /, 5, 'Defect filed, drafting its task next'],
+  [/^✓ Next step toward the vision filed → /, 5, 'Step filed, drafting its task next'],
   [/Submitted /, 7, 'Pull request opened', true],
   [/Dry run: nothing pushed/, 7, 'Dry run done, nothing pushed', true],
   [/Verified:/, 7, 'Opening pull request'],
@@ -308,8 +311,8 @@ export function jobProgress(log) {
       const m = re.exec(line);
       if (!m) continue;
       const out = { step, now: typeof now === 'function' ? now(m) : now, done: Boolean(done) };
-      // The draft of a filed defect is part of that defect's checklist, already on step 5.
-      if (step === 4 && lines.some((l) => /^✓ Defect proved and filed → /.test(l) && l.endsWith(`/issues/${m[1]}`))) out.step = 5;
+      // The draft of a filed defect or step is part of that checklist, already on step 5.
+      if (step === 4 && lines.some((l) => /^✓ (?:Defect proved and|Next step toward the vision) filed → /.test(l) && l.endsWith(`/issues/${m[1]}`))) out.step = 5;
       const url = step >= 6 && done ? /https?:\/\/\S*[^\s.]/.exec(line) : null;
       if (url) out.pullRequest = url[0];
       // A failed check is news while the agent gets another attempt, and stale once checks pass.

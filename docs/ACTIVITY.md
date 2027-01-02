@@ -81,7 +81,8 @@ parity check before rollout.
   cannot open another session. Interactive run and watch report for at most
   15 minutes because an open terminal alone cannot prove ongoing work.
   A handoff stops reporting without killing the agent. Continue with a
-  new manual check-in for additional authorized work.
+  new manual check-in from a separate terminal in the same checkout. The
+  launched child still has the nested session guard.
 
 The journal stores public activity fields and an opaque ID under the local
 Swarm home. It does not collect branch names, arbitrary notes or prompts.

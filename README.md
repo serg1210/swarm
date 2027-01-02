@@ -170,6 +170,15 @@ On this repository, [the GitHub review policy](docs/REVIEW.md) distinguishes
 owner approval from independent review. Sensitive paths need two accounts,
 including at least one reviewer other than the author.
 
+## Check the installed activity plugin
+
+For the 0.6.9 release, run `SWARM version` using the plugin skill's launcher.
+If you also use the standalone CLI, check `swarm version` separately. A global
+installation can be older. The plugin bundles its own CLI for the connector
+and shell. Codex can also use the CLI with `--runner codex`. See the
+[activity guide](docs/ACTIVITY.md) for the optional role and local journal
+settings. Neither setting turns on a hosted event stream.
+
 ## It keeps itself up to date
 
 Apps install a plugin once and do not refresh it. Swarm does: every run already syncs this
