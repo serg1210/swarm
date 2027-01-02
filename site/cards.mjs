@@ -22,9 +22,10 @@ const LABEL = { u: 'Availability unknown', q: 'Claimed · no recent signal', m: 
 const SHORT = 8;
 
 const stateOf = (task) => Object.hasOwn(LABEL, task.state) ? task.state : 'o';
+const taskLabel = (task) => task.state === 'q' && task.claim?.reserved ? 'Reserved' : LABEL[stateOf(task)];
 const square = (t, next = false) => {
   const state = stateOf(t);
-  return `<i class="${state}${next ? ' v' : ''}" data-ref="${esc(t.ref)}" role="button" tabindex="0" aria-label="${esc(t.title)}, ${LABEL[state]}" aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"></i>`;
+  return `<i class="${state}${next ? ' v' : ''}" data-ref="${esc(t.ref)}" role="button" tabindex="0" aria-label="${esc(t.title)}, ${taskLabel(t)}" aria-haspopup="dialog" aria-expanded="false" aria-controls="task-tip" aria-describedby="piece-help"></i>`;
 };
 
 // Match the CLI's reviewTarget on public snapshots. Never infer an agreement from the PR author.
@@ -66,7 +67,7 @@ export function pieceTip(task) {
   const state = stateOf(task);
   const size = task.size === 'S' ? 'small' : task.size === 'L' ? 'large' : 'medium';
   const label = state === 'm' && task.pr ? 'Merged' : state === 'm' && task.deliveredBy === 'maintainer'
-    ? 'Done by maintainer' : state === 'r' && task.pr?.draft ? 'Draft PR' : LABEL[state];
+    ? 'Done by maintainer' : state === 'r' && task.pr?.draft ? 'Draft PR' : taskLabel(task);
   const target = task.state === 'o' && responseTarget(task);
   const who = task.pr ? pullDetails(task)
     : task.claim ? `Claimed by ${esc(task.claim.who)}`
@@ -284,7 +285,7 @@ function tasksLayer(p, open, showAll) {
   const tasks = [...(p.tasks || [])].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
   const n = (s) => tasks.filter((t) => t.state === s).length;
   const items = tasks.slice(0, showAll ? tasks.length : SHORT).map((t) => `<li>
-      <span class="st"><i class="piece ${t.state}"></i>${LABEL[t.state]}</span>
+      <span class="st"><i class="piece ${t.state}"></i>${taskLabel(t)}</span>
       <span class="t">${esc(t.outcome || t.title)}<span class="ref">${esc(t.ref)}</span></span>
       <span class="who${t.checkPR ? ' review-check' : ''}">${t.pr ? pullDetails(t, { inList: true }) : t.claim ? `${esc(t.claim.who)}, ${ago(t.claim.t)}` : ''}</span>
     </li>`).join('');
