@@ -184,6 +184,14 @@ test('only a published task can be previewed while checking availability', () =>
   const groups = new Map([[repo, { live: [], events: [] }]]);
   const read = () => projectList({ projects: [project], groups })[0];
   assert.equal(read().previewTask.ref, task.ref);
+  for (const [agent, field] of [['claude', 'q'], ['codex', 'prompt']]) {
+    const draft = new URL(read().open(agent)).searchParams.get(field);
+    assert.equal(draft, read().prompt(agent));
+    assert.match(draft, /Do not start it until I approve/);
+    assert.ok(draft.includes('--repo owner/repo --task test/example --runner ' + agent));
+  }
+  assert.equal(read().open('opencode'), null);
+  assert.match(read().prompt('opencode'), /--runner opencode/);
   assert.equal(read().eligible, false);
   assert.equal(read().count, null);
   // A task somebody already sent a change for is never offered, even while GitHub does not answer.
@@ -192,6 +200,8 @@ test('only a published task can be previewed while checking availability', () =>
   groups.get(repo).events.pop();
   task.published = null;
   assert.ok(!read().previewTask);
+  assert.ok(!read().open('claude'));
+  assert.ok(!read().prompt('opencode'));
   task.published = true;
   project.available = false;
   assert.ok(!read().previewTask);

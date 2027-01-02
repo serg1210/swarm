@@ -1113,7 +1113,8 @@ input, textarea { min-width: 0; }
   const openedAt = Date.now();
   // Claims and pull requests arrive separately. Until both are in, no task can be called open or taken.
   const checking = () => !asked && !S.live && Date.now() - openedAt < 15000;
-  for (const wait of [4100, 15100]) setTimeout(() => { if (projectsApp && !asked) render(); }, wait);
+  const galleryWait = 900;
+  for (const wait of [galleryWait + 10, 15100]) setTimeout(() => { if (projectsApp && !asked) render(); }, wait);
   const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, pickedRef: null,
     layer: 'Overview', all: false, mode: 'radar', sort: 'open', direction: 'descending' };
   const drawers = new Map([[REPO + '#core', { expanded: true }]]);
@@ -1461,7 +1462,7 @@ input, textarea { min-width: 0; }
     S.pulls = samples.pulls?.rows;
     const m = model();
     // The published sample may be minutes old. Wait for the first live answer, briefly, before calling activity unknown.
-    if (projectsApp && !asked && !S.signals && Date.now() - openedAt < 4000) return;
+    if (projectsApp && !asked && !S.signals && Date.now() - openedAt < galleryWait) return;
     if (projectsApp) {
       currentModel = m;
       setExpiry(m);

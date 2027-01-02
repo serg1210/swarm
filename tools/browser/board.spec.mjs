@@ -400,14 +400,26 @@ test('one click on Contribute opens the chosen AI app with the task request', as
   }));
   await expect(open).toHaveText('Contribute with Claude');
   await open.click();
-  await expect(app).toContainText('Claude opens with the request filled in');
+  await expect(app.locator('#notice')).toContainText('Send the prompt in Claude');
+  await expect(app.locator('#notice [data-copy]')).toHaveAttribute('data-copy', startNote('core/first', repo, 'claude'));
+  await expect(app.locator('article').first()).toBeVisible();
+  expect(page.url()).not.toContain('setup');
   expect(await page.evaluate(() => window.opened)).toBe(openLink('core/first', repo, 'claude'));
+  await app.locator('.provider').click();
   await app.locator('[data-agent=codex]').click();
+  await app.getByText('Explore', { exact: true }).click();
   await expect(open).toHaveAttribute('href', openLink('core/first', repo, 'codex'));
+  await app.locator('.provider').click();
   await app.locator('[data-agent=opencode]').click();
-  await expect(open).toHaveCount(0);
-  await expect(app.locator('[data-copy]').first()).toHaveText('Copy request for OpenCode');
   await expect(app).toContainText('OpenCode bills your provider for one task');
+  await app.getByText('Explore', { exact: true }).click();
+  await expect(open).toHaveCount(0);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } }));
+  await app.getByRole('button', { name: 'Copy prompt for OpenCode' }).click();
+  expect(await page.evaluate(() => window.copied)).toBe(startNote('core/first', repo, 'opencode'));
+  await expect(app.locator('#notice')).toContainText('Paste it into OpenCode');
+  await app.locator('article .tile').first().click();
+  await expect(app.locator('.project')).toBeVisible();
   expect(board.launches).toEqual([]);
 });
 
@@ -581,12 +593,12 @@ for (const change of ['taken', 'renamed']) for (const typing of [true, false]) {
   });
 }
 
-test('a start button that replaces View project ignores a click aimed at the old button', async ({ page, board, isMobile }) => {
+test('a start button that replaces Follow project ignores a click aimed at the old button', async ({ page, board, isMobile }) => {
   const data = snapshot();
   const show = await pausedGallery(page, board, data);
   await show();
   const card = page.locator('#projects-app article').nth(1);
-  const old = card.getByText('View project', { exact: true });
+  const old = card.getByText('Follow project', { exact: true });
   await old.scrollIntoViewIfNeeded();
   const aimed = await middle(page, old);
   data.projects[1].tasks.push({ ref: 'gtm/post', title: 'Write a post', state: 'open', size: 'S' });
@@ -615,7 +627,7 @@ test('a start button that moves under a tap for another project starts nothing',
   for (const feed of Object.values(data.activity)) feed.at -= 3600000;
   await show();
   const cards = page.locator('#projects-app article');
-  await expect(cards.first()).toContainText('View project');
+  await expect(cards.first()).toContainText('Follow project');
   await expect(page.locator('#projects-app .start')).toHaveCount(0);
   const tile = await cards.nth(1).locator('.tile').boundingBox();
   const top = tile.y + await page.evaluate(() => scrollY);
@@ -843,8 +855,14 @@ test('stale data cannot start a task on a connected computer', async ({ page, bo
   await expect(app.locator('[data-act=join]')).toHaveText('Start with Codex');
   await page.route('https://api.github.com/**',r=>r.fulfill({status:403,headers:{'access-control-allow-origin':'*'},json: {}}));
   await page.clock.fastForward(240000);
-  await app.getByText('Preview task',{exact:true}).click();
-  await expect(app).toContainText('Availability is unknown');
+  await expect(app).not.toContainText('Preview task');
+  const card = app.locator('article').first();
+  if (page.viewportSize().width < 600) {
+    await card.locator('button[data-act=join]').click();
+    await expect(app).toContainText('Availability is unknown');
+  } else {
+    await expect(card.locator('a[data-open]')).toHaveAttribute('href', openLink('core/first', repo, 'codex', true));
+  }
   await expect(app.locator('[data-act=join]')).toHaveCount(0);
   expect(board.launches).toEqual([]);
 });
@@ -930,7 +948,7 @@ test('the front page opens on live work and one click joins a project', async ({
   }
   await page.evaluate(() => addEventListener('click', ev => ev.target.closest('a[data-open]') && ev.preventDefault(), true));
   await join.click();
-  await expect(app.locator('.invited')).toContainText('You joined Sample tools');
+  await expect(app.locator('#notice')).toContainText('Send the prompt in Claude');
   await page.reload();
   await app.getByRole('button', { name: 'My projects', exact: true }).click();
   await expect(app.locator('.row')).toContainText(/sent to Claude/);
@@ -1057,6 +1075,39 @@ test('the board uses the AI chosen on the front page, and a phone can join from 
   await expect(page.locator('#projects-app')).toContainText('Send link to my computer');
   await page.goto(origin + '/swarm/?view=mine');
   await expect(page.locator('#projects-app')).toContainText('is saved. Start it from your computer.');
+});
+
+test('a slow feed still allows a prompt for one published task within five seconds', async ({ page, board, isMobile }) => {
+  const data = snapshot(), at = Date.now() - 600000;
+  data.projects[0].tasks[0].published = true;
+  data.activity = { comments: { at, rows: [] }, pulls: { at, rows: [] } };
+  await board.open();
+  await page.evaluate(() => localStorage.clear());
+  await page.route('**/swarm/data.json', route => route.fulfill({ json: data }));
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('https://api.github.com/**', async route => {
+    await held;
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
+  });
+  try {
+    await page.goto(origin + '/swarm/?view=explore');
+    const app = page.locator('#projects-app'), card = app.locator('article').first();
+    await expect(card).toContainText('Contribute', { timeout: 4000 });
+    await expect(card).not.toContainText('Preview task');
+    await expect(app.locator('article').nth(1).locator('[data-open]')).toHaveCount(0);
+    if (!isMobile) {
+      const link = card.getByRole('link', { name: 'Contribute with Claude' });
+      await expect(link).toHaveAttribute('href', openLink('core/first', repo, 'claude', true));
+      await link.evaluate(el => el.addEventListener('click', event => event.preventDefault()));
+      await link.click();
+      await expect(app.locator('#notice [data-copy]')).toHaveAttribute('data-copy', startNote('core/first', repo, 'claude', true));
+      expect(page.url()).toContain('view=explore');
+      await app.getByRole('button', { name: 'My projects', exact: true }).click();
+      await expect(app.locator('.row')).toContainText('Initial task');
+    }
+    expect(board.launches).toEqual([]);
+  } finally { release(); }
 });
 
 test('while pull requests are still loading no task is called taken or offered from an old sample', async ({ page, board }) => {
