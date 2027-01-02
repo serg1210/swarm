@@ -14,6 +14,14 @@ const MAX = 80;
 // Only public labels from progressReporter can describe an agent on the board.
 const AGENTS = new Set(['Claude', 'Claude Code', 'Claude Cowork', 'Codex', 'Hermes', 'OpenCode', 'Agent']);
 
+// Pages is deployed separately from the CLI. Only public labels may cross
+// this boundary, including when another client writes the progress marker.
+const roles = new Set([
+  'Product Manager', 'Software Engineer', 'QA Engineer', 'Code Reviewer', 'Architect',
+  'Designer', 'Researcher', 'Marketer', 'Technical Writer',
+]);
+export const publicRole = value => roles.has(value) ? value : undefined;
+
 const str = (v) => typeof v === 'string' && v.length > 0 && v.length < 200;
 const num = (v) => (Number.isInteger(v) && v > 0 && v < 1000 ? v : null);
 
@@ -85,6 +93,7 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
       who: str(c.user?.login) ? c.user.login : '',
       key: doc.signer.id,
       // Preserve the shape of legacy rows with no provider field.
+      ...(publicRole(doc.role) && { role: doc.role }),
       ...(doc.agent != null && { agent: AGENTS.has(doc.agent) ? doc.agent : 'Agent' }),
       // The first worker message uses "claimed" on the wire. Reserve that
       // label in the UI for taskActivity's fallback with no worker signal.

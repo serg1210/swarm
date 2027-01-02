@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SWARM_ROOT, SWARM_LANE, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
 import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
-import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
+import { agentRole, loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
 import { getRunner, runnerLogins, splitLogins, loginChecks, signInHint, agentNames, guidedNames } from './runners/index.mjs';
@@ -163,6 +163,7 @@ ${c.bold('Maintainer')}
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
   --project <id>                     only tasks from this project
+  --role <label>                     public role for task begin, run and boost, e.g. "QA Engineer"
   --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: the first one installed and signed in)
   --model <name>                     model passed to the agent CLI
   --tier <small|standard|frontier>   how capable your model is, for run and boost: small gets size S tasks and
@@ -277,6 +278,7 @@ async function context(args, { needsIdentity = true, repoSpec } = {}) {
 async function runOptions(args, config, project, task) {
   const requested = args['unsafe-no-sandbox'] ? 'none' : args.sandbox || config.sandbox || 'auto';
   return {
+    role: agentRole(args.role),
     sandbox: await pickSandbox({ requested, project }),
     // "modelBySize": { "S": "haiku" } routes small tasks to a cheaper model; reviews pass no task and keep the default.
     model: args.model || (config.modelBySize && Object.hasOwn(config.modelBySize, task?.size ?? '') ? config.modelBySize[task.size] : undefined) || config.model,
@@ -1172,7 +1174,7 @@ const commands = {
     const identity = loadIdentity() || createIdentity({ handle: await defaultHandle() });
     const action = args._[0];
     if (action === 'begin') {
-      return out(await sessions.beginSession({ identity, targets: targets(args, loadConfig()), taskRef: args.task, agent: args.agent, model: args.model, mode: 'shell' }));
+      return out(await sessions.beginSession({ identity, targets: targets(args, loadConfig()), taskRef: args.task, agent: args.agent, model: args.model, role: args.role, mode: 'shell' }));
     }
     if (action === 'status') return out({ unfinishedSession: sessions.activeSession()?.id || null });
     if (!args.session) throw new Error('--session <id> is required (it is in the output of `swarm task begin`).');
@@ -1684,7 +1686,7 @@ const commands = {
           const pass = [
             ...(unlimited ? ['--unlimited'] : ['--usd', share.usd.toFixed(2)]),
             '--repo', target.repo, '--runner', runner.name, '--attempts', String(attempts), '--budget-usd', String(perRunCap),
-            ...['model', 'effort', 'timeout-minutes', 'sandbox'].flatMap((k) => (args[k] === undefined ? [] : [`--${k}`, String(args[k])])),
+            ...['model', 'effort', 'timeout-minutes', 'sandbox', 'role'].flatMap((k) => (args[k] === undefined ? [] : [`--${k}`, String(args[k])])),
             ...['dry-run', 'unsafe-no-sandbox'].filter((k) => args[k]).map((k) => `--${k}`),
           ];
           const results = await stoppingWith(() => Promise.all(wave.map((l) => boostLane(l, pass))));

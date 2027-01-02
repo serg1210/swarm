@@ -76,10 +76,19 @@ function summary(p) {
   const link = latestMerge ? ` · <a href="${e(p.repositoryUrl)}/pull/${latestMerge.pr}">Latest merge #${latestMerge.pr}</a>` : '';
   return `<p class="observed">Observed in 24 hours · ${e(p.asOf)} UTC · ${totals}${link}</p>`;
 }
-function progress(a) {
+function identity(a, compact = false) {
+  const who = a.who || '';
+  const login = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(who)
+    ? `<a class="inline" href="https://github.com/${who}">@${who}</a>` : e(who || 'Contributor');
+  const provider = e(a.agent || 'Agent');
+  const suffix = a.suffix ? ' · ' + e(a.suffix) : '';
+  if (compact && a.role) return login + '’s ' + e(a.role) + suffix + '<br><small>' + provider + '</small>';
+  return [login, a.role && e(a.role), provider].filter(Boolean).join(' · ') + suffix;
+}
+function progress(a, phaseOnly = false) {
   if (!a.active || a.p.sim) return e(a.text);
   const valid = Number.isSafeInteger(a.step) && Number.isSafeInteger(a.total) && a.step > 0 && a.step <= a.total && a.total < 1000;
-  return e([a.text, a.agent, a.phase, valid && 'Step ' + a.step + ' of ' + a.total].filter(Boolean).join(' · '));
+  return e([!phaseOnly && a.text, !phaseOnly && a.agent, a.phase, valid && 'Step ' + a.step + ' of ' + a.total].filter(Boolean).join(' · '));
 }
 const signalId = (p, a) => JSON.stringify([p.id, a.ref, a.claimId, a.key, a.who]);
 const face = (who, on) => `<i class="face${on ? ' on' : ''}" aria-hidden="true">${e(String(who || '?').replace(/^Your /, '').slice(0, 1).toUpperCase())}</i>`;
@@ -387,9 +396,15 @@ export function mountProjects(root, api) {
         .slice(0, limit)
         .map((a) => {
           const when = demo ? '' : stamp(a.at, a.active && signalId(a.p, a));
+          if (!demo && a.active) {
+            const task = a.url ? `<a class="inline" href="${e(a.url)}">${e(a.text)}</a>` : e(a.text);
+            const project = all.length > 1 || view === 'activity' || view === 'explore' ? '<span class="of">' + e(a.p.name) + '</span>' : '';
+            const compact = view === 'explore';
+            const heading = compact ? identity(a, true) : task;
+            const detail = compact ? task : identity(a);
+            return `<div class="event">${face(a.who, true)}<b>${heading}</b><span>${detail} · ${progress(a, true)}</span>${when}${project}</div>`;
+          }
           const content = `${face(a.who, a.active)}<b>${e(a.who)}</b><span ${a.peer != null ? 'data-peer="' + a.p.art + ',' + a.peer + '"' : ''}>${progress(a)}</span>${when}${all.length > 1 || view === 'activity' || view === 'explore' ? '<span class="of">' + e(a.p.name) + '</span>' : ''}`;
-          if (!demo && a.active && a.url)
-            return `<a class="event" href="${e(a.url)}">${content}${icon('external-link', 15)}</a>`;
           if (opensChange(a)) {
             return (
               '<a class="event" href="' +

@@ -16,6 +16,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { SWARM_HOME, SWARM_ROOT, ensureDir, readJson, writeJson, run, which, setLogSink, tail } from './util.mjs';
 import { loadIdentity, createIdentity } from './identity.mjs';
+import { agentRole, agentRoles } from './project.mjs';
 import { resolveRepo } from './repo.mjs';
 import { pickSandbox } from './sandbox.mjs';
 import { runnerLogins, splitLogins, signInHint, getRunner, agentNames } from './runners/index.mjs';
@@ -206,6 +207,16 @@ function startJob(kind, args, options = {}) {
   return { job: id, kind, state: 'running', note: 'Poll swarm_job with this id every 30 to 60 seconds until state is "finished".' };
 }
 
+// Keep the default MCP contract identical to the released plugin while the
+// connector field is in rehearsal. Capture the choice once at server startup.
+const roleInput = process.env.SWARM_ACTIVITY_ROLES === '1'
+  ? { role: { type: 'string', enum: agentRoles, description: 'Optional public display role.' } }
+  : {};
+function connectorRole(value) {
+  if (value !== undefined && !roleInput.role) throw new RangeError('Connector roles are not enabled.');
+  return agentRole(value);
+}
+
 function runArgs(a) {
   const args = [];
   const put = (flag, v) => v !== undefined && v !== null && v !== '' && args.push(flag, String(v));
@@ -213,6 +224,7 @@ function runArgs(a) {
   put('--project', a.project);
   put('--task', a.task);
   put('--model', a.model);
+  put('--role', connectorRole(a.role));
   put('--runner', a.runner);
   put('--max-tasks', a.max_tasks);
   put('--budget-usd', a.budget_usd);
@@ -431,6 +443,7 @@ export const TOOLS = [
       budget_usd: { type: 'number', description: 'API-equivalent spend cap per agent run (default 3).' },
       model: str('Model name passed to the agent CLI.'),
       runner: { type: 'string', enum: agentNames },
+      ...roleInput,
       dry_run: { type: 'boolean', description: 'Do everything locally and push nothing.' },
       boost_usd: { type: 'number', minimum: BOOST_MIN_USD, maximum: BOOST_MAX_USD, description: `Boost: spend this many dollars (${BOOST_MIN_USD} to ${BOOST_MAX_USD}) right now, on top of leftover quota, ignoring the leftover rules. Small amounts allow fewer attempts. Claude runner only (the others report no plan cost). Only when the user asked for it and confirmed the amount and scope. Not with boost_unlimited.` },
       boost_unlimited: { type: 'boolean', description: 'Boost with no dollar limit: run tasks right now, one after another unless lanes is set, until the plan is rate limited or a window is used up, the scope has nothing open, or two runs in a row fail. Claude runner only. Only when the user asked for it and confirmed the scope. Not with boost_usd.' },
@@ -498,11 +511,12 @@ export const TOOLS = [
       task: str('A specific task as project/task. Omit to pick an open one at random.'),
       project: str('Only tasks from this project id.'),
       repo: REPO,
+      ...roleInput,
       agent: str('Name of the agent doing the work, for example "cowork", "hermes" or "codex". Recorded in the receipt as self-reported.'),
       model: str('The exact model you are running as, for example "claude-sonnet-5-5". Recorded in the receipt\'s contribution report as self-reported; omit it if you do not know.'),
     }),
     async run(a) {
-      return sessions.beginSession({ identity: await identity(), targets: targets(a, loadConfig()), taskRef: a.task, agent: a.agent, model: a.model });
+      return sessions.beginSession({ identity: await identity(), targets: targets(a, loadConfig()), taskRef: a.task, agent: a.agent, model: a.model, role: connectorRole(a.role) });
     },
   },
   {
@@ -649,4 +663,5 @@ export async function serve() {
   });
   await new Promise((resolve) => rl.on('close', resolve));
   await chain;
+  sessions.pauseSessionProgress();
 }
