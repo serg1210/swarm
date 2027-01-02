@@ -77,6 +77,8 @@ Check each item only after demonstrating the behavior in the stated path. The ne
 
 ## Implementation plan
 
+[Swarm task queue and release checks](LIVE-ACTIVITY-TASKS.md)
+
 ### Phase 1 · Repair the existing GitHub view
 
 Site and CLI maintainers can ship this phase independently once the replay fixtures pass without a new service.
