@@ -1271,3 +1271,31 @@ test('the detailed board reservation cannot appear as work until the matching wo
   await expect(active).toContainText(/3\s*(?:of|\/)\s*6/);
   expect(board.launches).toEqual([]);
 });
+
+test('stale Pages and a denied GitHub read leave activity unknown until a newer sample arrives', async ({ page, board }) => {
+  const data = snapshot(), at = new Date().toISOString();
+  const rows = taskSignals(second, 52, 7, at, 'tester');
+  data.activity.comments.rows = rows;
+  const show = await pausedGallery(page, board, data);
+  await show();
+  const app = page.locator('#projects-app');
+  const stats = app.locator('article').filter({ hasText: 'Sample tools' }).locator('.stats');
+  await expect(stats).toContainText(/1 (?:active )?session/i);
+  const denied = page.waitForResponse(r => r.url().includes('/issues/comments?') && r.status() === 403);
+  await page.route('https://api.github.com/**', route => route.fulfill({
+    status: 403, headers: { 'access-control-allow-origin': '*', 'retry-after': '300' }, json: {},
+  }));
+  // A different Pages cache returns an older observation during a worker run.
+  data.activity.comments = { at: data.activity.comments.at - 1000, rows: [] };
+  await page.clock.fastForward(125000);
+  await denied;
+  await expect(stats).toContainText(/No live data|Activity unavailable/i);
+  await expect(stats).not.toContainText(/\d+ (?:active )?sessions?/i);
+  // A newer Pages observation is usable even during GitHub's retry interval.
+  const recovered = await page.evaluate(() => Date.now());
+  data.activity.comments = { at: recovered, rows };
+  await refresh(page, data);
+  await expect(stats).toContainText(/1 (?:active )?session/i);
+  await expect(app.locator('.now')).toContainText('Running checks');
+  expect(board.launches).toEqual([]);
+});
