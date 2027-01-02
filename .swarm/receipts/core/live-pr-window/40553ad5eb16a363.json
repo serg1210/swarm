@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "live-pr-window",
+  "base": "41d87d56a17c48816e058dc11b4ac1f742af68ca",
+  "work": "1226ee3b85269f5b0f41fad32ec7fe24ad62c9c4",
+  "tree": "1e3668f2acc01f42035b6a2b33bea396d592c230",
+  "diffSha256": "5e9a182e8b0e13459739ad2de22a4c031baf6b711b25e8baf316efbc2c6d14d4",
+  "filesChanged": 2,
+  "linesChanged": 59,
+  "agent": {
+    "runner": "shell:codex",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 235379
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 164682,
+      "outputSha256": "210776ed9c06f783de346c199081c3c7cd0fa847ade04c784570b61ba2505bd9"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/live-pr-window.test.mjs",
+      "exit": 0,
+      "ms": 123,
+      "outputSha256": "cff5307ec5d45325dafdaed613da578d351eeea24c9021e7f7c82842c1e5fcb0"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "5de6a16027729d5a723750b79ba76d2f533bdb8368a3ddf6fdda61165c3ae60d",
+    "approach": null
+  },
+  "ts": "2027-01-02T03:24:42.937Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "IDtpOTZlQVLF8eCPlNLO/tw8v34T9r2b7z/2swd/PJht/KGtqYRhWVMQZkNh8SQxzazO0MUEhapoFJs4h/giDg=="
+}
