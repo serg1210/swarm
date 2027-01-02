@@ -196,7 +196,7 @@ async function close(session, ctx, status, { failedStep, result }) {
   current = null;
   // Held work keeps its claim (it lapses on its own) and its directory: the next run submits it.
   if (status !== 'submitted' && status !== 'held') await ctx.board.release(session.claim, { failedStep }).catch(() => {});
-  record({ repo: ctx.repo.slug, task: session.taskRef, status, usage: { costUsd: 0 }, runner: session.agent.runner, where: result?.where });
+  record({ repo: ctx.repo.slug, task: session.taskRef, status, usage: {}, runner: session.agent.runner, where: result?.where });
   if (status === 'submitted') removeTree(session.workDir);
   return result;
 }
@@ -258,7 +258,9 @@ export async function finishSession(id, { identity, summary }) {
   if (failures.length) return fail('practices', failures.map(f => f.message).join('\n'));
 
   signal('verified');
-  const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: Date.now() - new Date(session.startedAt).getTime() };
+  // Shell and connector sessions observe elapsed time only. A numeric zero
+  // would tell the public board that usage was measured.
+  const usage = { durationMs: Date.now() - new Date(session.startedAt).getTime() };
   // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
   const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
   const body = withPractices(summary, findings);

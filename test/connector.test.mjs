@@ -8,7 +8,17 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { costText } from '../src/board/github.mjs';
+import { readHistory } from '../src/history.mjs';
 import { resolveInside } from '../src/session.mjs';
+
+function assertUnmetered(usage) {
+  assert.ok(Number.isFinite(usage.durationMs) && usage.durationMs >= 0);
+  for (const key of ['inputTokens', 'outputTokens', 'costUsd', 'turns']) {
+    assert.equal(usage[key], undefined, key);
+  }
+  assert.equal(costText(usage), 'cost unmetered');
+}
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm.mjs');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-mcp-')));
@@ -191,6 +201,7 @@ test('connector mode: confined file tools, verifier feedback, signed submission'
   const receiptFile = sh('git', ['diff', '--name-only', `${branch}~1`, branch], remote).trim();
   const receipt = JSON.parse(sh('git', ['show', `${branch}:${receiptFile}`], remote));
   assert.equal(receipt.agent.runner, 'connector:test-host');
+  assertUnmetered(receipt.usage);
   assert.equal(receipt.agent.selfReported, true);
   assert.equal(receipt.attempts, 3);
   assert.deepEqual(refs('refs/swarm/claims'), []);
@@ -306,6 +317,10 @@ test('shell mode: an agent with its own tools edits the clone, Swarm verifies an
   const receiptFile = sh('git', ['diff', '--name-only', `${branch}~1`, branch], remote).trim();
   const receipt = JSON.parse(sh('git', ['show', `${branch}:${receiptFile}`], remote));
   assert.equal(receipt.agent.runner, 'shell:cloud-session');
+  assertUnmetered(receipt.usage);
+  const entry = readHistory(path.join(env.SWARM_HOME, 'history.jsonl')).find(row => row.task === 'demo/two' && row.status === 'submitted');
+  assert.ok(entry);
+  assert.equal(entry.usage?.costUsd, undefined);
   assert.equal(receipt.signer.handle, 'cloud-test');
   assert.equal(receipt.sandbox, 'cloud-vm');
 });
