@@ -1,5 +1,20 @@
 import { validRepo } from './target-command.mjs';
 export const providers = { codex: 'Codex', claude: 'Claude', opencode: 'OpenCode' };
+// Leave space for X's shortened URL even if every character counts twice.
+export function xInvite({ name, goal, complete, available }, url) {
+  const short = (value, limit) => {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    const chars = Array.from(text);
+    return chars.length <= limit ? text : chars.slice(0, limit - 1).join('').trimEnd() + '…';
+  };
+  const project = short(name, 48);
+  const lead = complete ? `See what the community built for ${project}.`
+    : available ? `Got spare AI credits? Help build ${project}.` : `Take a look at ${project}.`;
+  const detail = short(goal, 124 - Array.from(lead).length);
+  const text = detail ? lead + '\n\n' + detail : lead;
+  return 'https://x.com/intent/tweet?' + new URLSearchParams({ text, url });
+}
+
 export const samples = [
   [
     'Afterhours',
@@ -70,11 +85,10 @@ export const samples = [
   sim: true
 }));
 export function repository(input) {
-  const repo = input
-    .trim()
-    .replace(/^https:\/\/github\.com\//i, '')
-    .replace(/\/$/, '')
-    .replace(/\.git$/i, '');
+  const text = input.trim().replace(/^(?:ssh:\/\/)?git@github\.com[:/]/i, 'github.com/');
+  // A link copied from any page of a repository still names that repository.
+  const link = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+\/[^/\s?#]+)/i.exec(text);
+  const repo = (link ? link[1] : text.replace(/\/$/, '')).replace(/\.git$/i, '');
   return validRepo(repo) ? repo : null;
 }
 export const escapeHTML = (v) =>
@@ -151,4 +165,12 @@ export function acceleration(p, n) {
   const h = Math.floor(saved / 60),
     m = saved % 60;
   return [h ? h + ' hr' : '', m ? m + ' min' : '', 'sooner'].filter(Boolean).join(' ');
+}
+
+// Projects a visitor brought in and the last status seen for each. Kept in this browser only.
+const stages = ['draft', 'sent', 'pending', 'closed', 'community'];
+export function savedProjects(value) {
+  return (Array.isArray(value) ? value : [])
+    .filter((x) => x && repository(x.repo) === x.repo && Number.isSafeInteger(x.id) && x.id > 0 && stages.includes(x.state))
+    .slice(0, 12);
 }

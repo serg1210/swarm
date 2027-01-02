@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   samples,
+  xInvite,
   repository,
   draft,
   unpack,
@@ -10,7 +11,7 @@ import {
   elapsed,
   forecastScenario
 } from '../site/swarm-model.mjs';
-import { projectList } from '../site/swarm-bridge.mjs';
+import { networkFacts, projectList } from '../site/swarm-bridge.mjs';
 
 test('invitations round-trip unusual text without accepting links to foreign hosts', () => {
   const made = draft({ name: 'Ada & friends', v: '0.4', goal: 'See <photos> and 🌱', repo: 'Ada/photo' });
@@ -18,10 +19,24 @@ test('invitations round-trip unusual text without accepting links to foreign hos
   assert.equal(unpack('draft:unparseable'), null);
   assert.equal(unpack('draft:' + encodeURIComponent('[{},null]')), null);
   assert.equal(repository('https://github.com/Ada/pic.git'), 'Ada/pic');
+  for (const pasted of ['github.com/Ada/pic', 'http://www.github.com/Ada/pic/', 'https://github.com/Ada/pic/issues/4?q=1#top'])
+    assert.equal(repository(pasted), 'Ada/pic');
   assert.equal(repository('https://example.com/Ada/pic'), null);
   assert.equal(repository('Ada/pic?x'), null);
   assert.equal(draft({ ...made, v: 'Alpha' }), null);
   assert.equal(escapeHTML('"><img>'), '&quot;&gt;&lt;img&gt;');
+});
+test('X drafts keep the project URL separate from the description and fit long names', () => {
+  const url = 'https://serg1210.github.io/swarm/?view=project&id=A%2FB%23kit&via=invite&version=1.2';
+  const draft = (p) => new URL(xInvite(p, url)).searchParams;
+  const params = draft({ name: 'A & B', goal: 'Make C++ easier #1 &via=test', available: true });
+  assert.equal(params.get('url'), url);
+  assert.equal(params.get('text'), 'Got spare AI credits? Help build A & B.\n\nMake C++ easier #1 &via=test');
+  assert.equal(params.size, 2);
+  const long = draft({ name: '🌱'.repeat(200), goal: '愛'.repeat(300), complete: true, available: true });
+  assert.ok(Array.from(long.get('text')).length <= 126);
+  assert.doesNotMatch(long.get('text'), /Help build|�/);
+  assert.equal(long.get('url'), url);
 });
 test('sort and search release benefits without mutating featured order', () => {
   assert.equal(filterProjects(samples, 'private', 'Games', 'people')[0].id, 'afterhours');
@@ -145,9 +160,21 @@ test('only a published task can be previewed while checking availability', () =>
   assert.equal(read().previewTask.ref, task.ref);
   assert.equal(read().eligible, false);
   assert.equal(read().count, null);
+  // A task somebody already sent a change for is never offered, even while GitHub does not answer.
+  groups.get(repo).events.push({ kind: 'submitted', ref: task.ref, pr: 7, who: 'sam', t: '2026-01-01T00:00:00Z' });
+  assert.ok(!read().previewTask);
+  groups.get(repo).events.pop();
   task.published = null;
   assert.ok(!read().previewTask);
   task.published = true;
   project.available = false;
   assert.ok(!read().previewTask);
+});
+
+test('network totals stay unknown until GitHub has been read', () => {
+  const groups = new Map([['serg1210/swarm', { projects: [{ offline: true, reviewsUnknown: true }], repoPulls: [] }]]);
+  assert.deepEqual(networkFacts({ groups, active: 0 }, {}), { active: null, review: null, merged: null, people: [] });
+  groups.set('serg1210/swarm', { projects: [{ offline: false }], repoPulls: [{}, {}] });
+  const known = networkFacts({ groups, active: 3, overall: { total: 9 } }, { fame: [{ handle: 'ada', tasks: 2 }] });
+  assert.deepEqual([known.active, known.review, known.merged, known.people[0].who], [3, 2, 9, 'ada']);
 });

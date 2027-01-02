@@ -4,7 +4,7 @@ import { validRepo, validRef } from './target-command.mjs';
 import { selectedTask } from './cards.mjs';
 import { openLink, startNote } from './help.mjs';
 import { taskLink } from './target-links.mjs';
-import { providers, escapeHTML } from './swarm-model.mjs';
+import { providers, escapeHTML, savedProjects } from './swarm-model.mjs';
 import { icon } from './swarm-icons.mjs';
 
 const e = escapeHTML;
@@ -15,6 +15,10 @@ const labels = new Map([
   [
     'A maintainer with only a vision gets set up, and the project keeps drafting tasks that move toward that vision',
     'Turn a project idea into tasks your AI can start'
+  ],
+  [
+    'You see what a merged task costs and how far the vision is, and no attempt is lost to a clash or a brief outage',
+    'See what every task costs, and never lose finished work'
   ],
   ['Every piece of copy is checked against a rubric for its channel', 'Check announcements before publishing them']
 ]);
@@ -53,6 +57,44 @@ export function saveLaunch(store, run, project) {
   return record;
 }
 
+// Remember a project the visitor brought in, or refresh one already remembered. Opening someone's link saves nothing.
+export function saveBrought(store, { repo, id, state }, own) {
+  try {
+    const saved = JSON.parse(store.getItem(liveKey)) || {};
+    const known = savedProjects(saved.brought);
+    if (!own && !known.some((x) => x.repo === repo)) return;
+    const [entry] = savedProjects([{ repo, id, state }]);
+    if (!entry) return;
+    saved.brought = [entry, ...known.filter((x) => x.repo !== repo)].slice(0, 12);
+    store.setItem(liveKey, JSON.stringify(saved));
+    return true;
+  } catch {
+    /* Private browsing can refuse storage. The page itself still works. */
+  }
+}
+
+// The AI picked on the board is the one the other pages use next.
+export function saveAgent(store, agent) {
+  try {
+    store.setItem(liveKey, JSON.stringify({ ...JSON.parse(store.getItem(liveKey)), agent }));
+  } catch {
+    /* Private browsing can refuse storage. The choice lasts for this page. */
+  }
+}
+
+// A task taken from the board on a phone joins the project, exactly as it does on the front page.
+export function saveJoin(store, id, { ref, title, agent }, handed = false) {
+  try {
+    const saved = JSON.parse(store.getItem(liveKey)) || {};
+    saved.followed = [...new Set([...(Array.isArray(saved.followed) ? saved.followed : []), id])];
+    saved.sent = { ...saved.sent, [id]: { ref, title, agent, ...(handed ? {} : { handed: false }), at: new Date().toISOString() } };
+    saved.agent = agent;
+    store.setItem(liveKey, JSON.stringify(saved));
+  } catch {
+    /* Private browsing can refuse storage. The setup page still opens. */
+  }
+}
+
 export function describeRun(run, result) {
   const finished = ['merged', 'verified', 'stopped', 'closed'].includes(result.state);
   return {
@@ -77,6 +119,7 @@ export function projectList(model) {
     const people = new Set(live.map((a) => a.who?.toLowerCase()).filter(Boolean));
     const activity = live.map((a) => ({
       who: a.who,
+      phase: a.phase || 'coding',
       text: a.direct
         ? { coding: 'Writing a change', testing: 'Checking a change', reviewing: 'Reviewing a change' }[a.phase] ||
           'Working on this project'
@@ -88,16 +131,23 @@ export function projectList(model) {
       const who = task.claim?.who;
       if (p.offline || task.state !== 'w' || !who) continue;
       people.add(who.toLowerCase());
-      if (!live.some((a) => a.ref === task.ref)) activity.push({ who, text: task.title, active: true });
+      if (!live.some((a) => a.ref === task.ref)) activity.push({ who, text: task.title, active: true, phase: 'coding', at: task.claim.t });
     }
+    const opened = new Set(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => a.pr));
+    const handled = new Set(group.events.filter((a) => ['submitted', 'merged'].includes(a.kind)).map((a) => a.ref));
     const authors = new Map(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => [a.pr, a.who]));
     for (const a of group.events) {
-      const who = a.who || authors.get(a.pr) || a.receipt?.handle;
-      if (!byRef.has(a.ref) || !who || !['merged', 'submitted', 'report'].includes(a.kind)) continue;
+      const who = a.who || a.by || authors.get(a.pr) || a.receipt?.handle;
+      if (!byRef.has(a.ref) || !who || !['merged', 'submitted', 'report', 'claimed', 'reviewed'].includes(a.kind)) continue;
+      // A claim is news until its change arrives. After that the change says it better.
+      if (a.kind === 'claimed' && (handled.has(a.ref) || byRef.get(a.ref).state === 'w')) continue;
+      // The pull request itself is already listed, so its worker's closing note says nothing new.
+      if (a.kind === 'report' && opened.has(Number(/#(\d+)/.exec(a.status)?.[1]))) continue;
       activity.push({
         who,
+        kind: a.kind,
         pr: a.pr,
-        text: a.status || (a.kind === 'merged' ? 'Completed “' : 'Submitted “') + byRef.get(a.ref).title + '”',
+        text: a.status || ({ merged: 'Completed “', claimed: 'Started “', reviewed: a.verdict === 'approve' ? 'Approved “' : 'Reviewed “' }[a.kind] || 'Submitted “') + byRef.get(a.ref).title + '”',
         at: a.t
       });
     }
@@ -111,7 +161,7 @@ export function projectList(model) {
     );
     const previewTask =
       p.available && !p.availabilityKnown
-        ? candidates.find((t) => t.state === 'u' && byRef.get(t.ref)?.published === true && validRef(t.ref))
+        ? [...candidates, ...p.tasks].find((t) => t.state === 'u' && !handled.has(t.ref) && byRef.get(t.ref)?.published === true && validRef(t.ref))
         : null;
     const benefits = [...new Set(candidates.map((t) => t.outcome || t.title).filter((t) => t && t !== goal))];
     return {
@@ -136,14 +186,32 @@ export function projectList(model) {
       count: p.offline ? null : people.size,
       live: activity,
       complete: done,
+      openTasks: p.availabilityKnown && p.available ? p.tasks.filter((t) => t.state === 'o').length : null,
       hours: (target || p).forecast?.likely || null,
       eligible: !!(next && validRef(next.ref) && p.available && p.availabilityKnown),
       open: (agent, ask) => openLink(next.ref, p.repo, agent, ask),
       ref: next?.ref,
       task: next?.title,
+      outcome: next?.outcome,
+      taskVersion: p.milestones?.find((ms) => ms.tasks?.some((t) => t.ref === next?.ref))?.id,
+      taskState: (ref) => {
+        const t = byRef.get(ref);
+        return t && { state: t.state, who: t.pr?.who || t.claim?.who, pr: t.pr?.n };
+      },
       url: '?board=1&focus=' + encodeURIComponent(p.key)
     };
   });
+}
+
+/** Totals and people for the live strip and the Activity page. Null means GitHub has not confirmed it. */
+export function networkFacts(model, data) {
+  const own = model.groups.get('serg1210/swarm');
+  return {
+    active: [...model.groups.values()].some((g) => g.projects.some((p) => !p.offline)) ? model.active : null,
+    review: own?.projects.some((p) => !p.reviewsUnknown) ? own.repoPulls.length : null,
+    merged: Number.isSafeInteger(model.overall?.total) ? model.overall.total : null,
+    people: (data.fame || []).slice(0, 5).map((x) => ({ who: String(x.handle), tasks: x.tasks, lines: x.linesChanged }))
+  };
 }
 
 export function connectionPage(p, agent, ready, desktop, run, unsure) {
@@ -165,10 +233,20 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
   const earlier = run && !run.finished;
   const ask = !p?.eligible || !!earlier || !!unsure;
   const open = desktop && p?.eligible ? p.open(agent, ask) : null;
+  // Agents need a computer. A phone carries the project and the chosen AI there.
+  const away = !desktop && !ready && !!p;
+  const send = away
+    ? '<p>Your AI runs on a computer. Send yourself this page and start there.</p><button class="primary" data-id="' +
+      e(p.id) +
+      '" data-send="' +
+      e(new URL('?' + new URLSearchParams({ view: 'setup', id: p.id, agent }), globalThis.location?.href || 'https://serg1210.github.io/swarm/').href) +
+      '">Send link to my computer</button>'
+    : '';
   const handoff = preview
-    ? '<h2>' +
+    ? '<h2><small>Your task' + (p.eligible && p.taskVersion && p.taskVersion !== p.v ? ', part of version ' + e(p.taskVersion) : '') + '</small>' +
       e(preview.title) +
       '</h2>' +
+      (p.eligible && p.outcome ? '<p>' + e(p.outcome) + '</p>' : '') +
       (p.eligible ? '' : '<p>Availability is unknown. Ask your AI to check before starting.</p>') +
       (earlier ? '<p>You already started “' + e(run.title || run.ref) + '”. ' + e(run.status) + '</p>' : '') +
       (open
@@ -184,8 +262,13 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
           providers[agent] +
           '.</p>'
         : '') +
+      '<p class="needs"><b>First time?</b> Your computer needs ' +
+      providers[agent] +
+      ', <a href="https://nodejs.org">Node 20 or newer</a>, <a href="https://git-scm.com">Git</a> and the <a href="https://cli.github.com">GitHub CLI</a>, signed in with <code>gh auth login</code>. If something is missing, ' +
+      providers[agent] +
+      ' stops and tells you what to do.</p>' +
       '<button class="' +
-      (open ? 'surface' : 'primary') +
+      (open || away ? 'surface' : 'primary') +
       '" data-copy="' +
       e(startNote(preview.ref, p.repo, agent, ask)) +
       '" data-feedback="Request copied. Paste it into ' +
@@ -202,9 +285,12 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
     '</h1><div class="duo"><div><div class="tools">' +
     options +
     '</div>' +
+    send +
     handoff +
     (p && !preview
-      ? '<p>That task is no longer available.</p><a href="' + e(p.url) + '">Browse project tasks</a>'
+      ? '<p>' +
+        (p.known ? 'That task is no longer available.' : 'GitHub has not confirmed which tasks are open. Try again in a few minutes.') +
+        '</p><a href="' + e(p.url) + '">Browse project tasks</a>'
       : '') +
     '<p>' +
     (agent === 'opencode'
@@ -218,10 +304,10 @@ export function connectionPage(p, agent, ready, desktop, run, unsure) {
       : '<p>Run this command on your computer. Open the link it gives you.</p><code>npx github:serg1210/swarm connect --runner ' +
         agent +
         '</code><button class="' +
-        (handoff ? 'surface' : 'primary') +
+        (handoff || away ? 'surface' : 'primary') +
         '" data-copy="npx github:serg1210/swarm connect --runner ' +
         agent +
         '" data-feedback="Connection command copied">Copy command</button>') +
-    '<a href="?board=1#help">Setup help</a></div></div>'
+    '<a href="?board=1#start">Setup help</a></div></div>'
   );
 }

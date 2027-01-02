@@ -76,7 +76,7 @@ test('only listed projects with open tasks get a kit; renamed repositories say t
     const page = studio('', {}, undefined, board);
     await page.confirm();
     assert.equal(page.read(), null);
-    assert.match(page.get('status').textContent, /Only listed Swarm projects with open tasks/);
+    assert.match(page.get('status').textContent, /This project is not on Swarm yet/);
   }
   const moved = studio('', {}, undefined, listed, true);
   await moved.confirm();

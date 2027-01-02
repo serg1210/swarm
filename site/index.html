@@ -15,32 +15,33 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="./projects/theme.css">
 <style>
 /* Design tokens. Names follow the DTCG categories (color, dimension, duration, cubicBezier, typography). */
 :root {
   color-scheme: light;
-  --color-bg: #fafaf7;
-  --color-surface: #ffffff;
-  --color-surface-alt: #eef1ea;
-  --color-surface-hover: #f5f8f2;
-  --color-border: #dce1d6;
-  --color-text: #26302a;
-  --color-text-muted: #5c665e;
-  --color-brand: #2a7347;
+  --color-bg: var(--bg);
+  --color-surface: var(--field);
+  --color-surface-alt: var(--surface);
+  --color-surface-hover: #f5f9f0;
+  --color-border: var(--line);
+  --color-text: var(--ink);
+  --color-text-muted: var(--sub);
+  --color-brand: var(--accent);
   --color-on-brand: #ffffff;
-  --color-progress-done: #4a8a50;   /* 3.2:1 against open squares (WCAG 1.4.11) */
-  --color-progress-open: #dfe5da;
+  --color-progress-done: var(--fill);   /* 3.2:1 against open squares (WCAG 1.4.11) */
+  --color-progress-open: var(--empty);
   --color-active: #2a6898;
   --color-active-bg: #dfe9f1;
   --color-review: #7a56b8;          /* 4.3:1 against open, 5.5:1 on white */
   --color-review-bg: #efe9f8;
   --color-suggest: #b4690e;
   --color-suggest-bg: #fdf1d8;
-  --color-focus: #2a6898;
+  --color-focus: var(--accent);
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
   --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px; --radius-pill: 999px;
   --size-target: 24px;              /* WCAG 2.5.8 minimum */
-  --font-family-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-family-sans: var(--font);
   --font-family-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-size-xs: 13px; --font-size-sm: 14px; --font-size-md: 15px; --font-size-lg: 18px; --font-size-xl: 22px; --font-size-2xl: 30px;
   --font-weight-semibold: 600; --font-weight-bold: 700;
@@ -123,7 +124,7 @@ th[aria-sort="descending"] .sort::after { content: " ↓"; opacity: 1; }
 .plist td { padding: var(--space-3); border-top: 1px solid var(--color-border); vertical-align: middle; transition: background-color var(--duration-fast); }
 .plist tr.prow { cursor: pointer; }
 .plist tr.prow:hover td { background: var(--color-surface-hover); }
-.plist tr.prow.sel td { background: #edf4ee; }
+.plist tr.prow.sel td { background: #f0f8e6; }
 .plist tr.prow.sel td:first-child { box-shadow: inset 3px 0 0 var(--color-brand); }
 .c-proj { padding-left: var(--space-4) !important; width: 44%; }
 .pc { display: grid; grid-template-columns: auto auto minmax(0,1fr); gap: var(--space-1) var(--space-2); align-items: center; min-width: 0; }
@@ -204,7 +205,7 @@ button.ll-message:hover { text-decoration: underline; }
   .plist tr.prow { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border); }
   .plist tr.prow:first-child { border-top: 0; }
   .plist td { display: block; width: auto !important; border: 0; padding: 0 !important; background: none !important; box-shadow: none !important; }
-  .plist tr.prow.sel { background: #edf4ee; box-shadow: inset 3px 0 0 var(--color-brand); }
+  .plist tr.prow.sel { background: #f0f8e6; box-shadow: inset 3px 0 0 var(--color-brand); }
   .plist tr.prow { grid-template-columns: auto auto auto minmax(0, 1fr); }
   .plist td.c-proj { grid-column: 1 / -1; }
   .c-prog { grid-column: 1 / -1; }
@@ -371,7 +372,7 @@ dialog.dlg { border: 1px solid var(--color-border); border-radius: var(--radius-
   opacity: 0; translate: 0 8px; transition: opacity var(--duration-normal) var(--ease-out), translate var(--duration-normal) var(--ease-out), overlay var(--duration-normal) allow-discrete, display var(--duration-normal) allow-discrete; }
 dialog.dlg[open] { opacity: 1; translate: 0 0; }
 @starting-style { dialog.dlg[open] { opacity: 0; translate: 0 8px; } }
-dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
+dialog.dlg::backdrop { background: #fbfcf8c0; backdrop-filter: blur(3px); }
 .dlg-in { padding: var(--space-5) var(--space-6) var(--space-6); overflow: auto; max-height: 88vh; }
 .dlg .x { position: absolute; top: var(--space-2); right: var(--space-2); }
 .eyebrow { font-size: var(--font-size-xs); color: var(--color-text-muted); margin: 0 0 var(--space-2); }
@@ -390,10 +391,11 @@ dialog.dlg::backdrop { background: #fafaf7c0; backdrop-filter: blur(3px); }
 .field textarea { min-height: 88px; resize: vertical; }
 .field .hint { font-size: var(--font-size-xs); color: var(--color-text-muted); }
   :root {
-    --paper: #fafaf7; --sage: #eef1ea; --panel: #ffffff; --rule: #dce1d6; --ink: #26302a; --muted: #5c665e;
-    --moss: #2a7347; --leaf: var(--color-progress-done); --track: #dfe5da; --sky: #dfe9f1; --blue: #2a6898; --stripe: #f5f8f2;
-    --on-moss: #ffffff; --cmd-bg: #f1f4ee; --cmd-ink: #26302a;
-    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    /* Same values as theme.css, written out because a protected test reads them here. */
+    --paper: #fbfcf8; --sage: var(--surface); --panel: #ffffff; --rule: var(--line); --muted: var(--sub);
+    --moss: var(--accent); --leaf: var(--fill); --track: var(--empty); --sky: #dfe9f1; --blue: #2a6898; --stripe: #f5f9f0;
+    --on-moss: #ffffff; --cmd-bg: #eef3e8; --cmd-ink: var(--ink);
+    --sans: var(--font);
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     color-scheme: light;
   }
@@ -544,6 +546,7 @@ th[aria-sort="ascending"] .sort::after { content: " ↑"; opacity: 1; }
 .preview .t { flex: 1 1 240px; overflow-wrap: anywhere; }
 .preview .btn { white-space: normal; text-align: center; }
 #add-msg:empty { display: none; }
+#add-msg[data-busy] { color: var(--color-text-muted); }
 .discovery { margin: 0 0 16px; font-size: 14px; overflow-wrap: anywhere; }
 .discovery h2 { margin: 0; font-size: 18px; }
 .discovery h3 { margin: 16px 0 6px; font-size: 16px; }
@@ -670,46 +673,147 @@ input, textarea { min-width: 0; }
   const boardRoute = ['board', 'task', 'project', 'projectKey', 'runner', 'repositoryId'];
   if (!location.hash && !boardRoute.some(key => new URLSearchParams(location.search).has(key))) {
     document.documentElement.classList.add('project-home');
+  } else if (new URLSearchParams(location.search).has('project') && !new URLSearchParams(location.search).has('task')) {
+    // A project link is about that project. The full board stays one click away.
+    document.documentElement.classList.add('importing');
   }
 </script>
 <style>
-  .project-home body { margin:0; padding:0; background:#101316; max-width:none }
+  .project-home body { margin:0; padding:0; background:var(--bg); max-width:none }
   .project-home body > :not(#project-host) { display:none!important }
   html:not(.project-home) #project-host { display:none }
-  @font-face {font-family:InterSwarm;src:url(./projects/inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
+  /* The shell and controls of the project pages, for the pages that keep the full board markup. */
+  body { font-size: 16px; letter-spacing: -.012em; }
+  .shell { border-bottom: 1px solid var(--line); background: var(--bg); }
+  .shell-in { width: min(92%, 1450px); margin: auto; min-height: 78px; display: flex; align-items: center; gap: 5vw; }
+  .shell a { color: var(--ink); font-weight: 535; text-decoration: none; }
+  .shell a:hover { color: var(--accent); }
+  .shell .mark { display: inline-flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 715; letter-spacing: -.05em; margin: 0; min-height: 44px; }
+  .cells { display: grid; grid-template: repeat(3, 6.5px) / repeat(4, 6.5px); gap: 1.7px; }
+  .cells i { background: var(--fill); border-radius: 1px; }
+  .cells i:first-child, .cells i:last-child { grid-column: 2; }
+  .shell nav { display: flex; gap: 32px; }
+  .shell nav a { color: var(--sub); min-height: 44px; display: inline-flex; align-items: center; }
+  .shell-add { margin-left: auto; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+  .shell-add span { font-size: 22px; font-weight: 400; line-height: 1; }
+  main { width: min(92%, 1450px); max-width: none; padding: 36px 0 90px; }
+  main h1 { font-size: clamp(28px, 2.55vw, 42px); font-weight: 625; line-height: 1.15; letter-spacing: -.05em; margin-bottom: 8px; }
+  .lead { line-height: 1.6; margin-bottom: 0; }
+  .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 24px; }
+  .board-status { display: flex; align-items: center; gap: 20px; margin: 10px 0 0; white-space: nowrap; font-size: 14px; }
+  .back { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; margin-bottom: 14px; color: var(--sub); font-size: 15px; font-weight: 535; }
+  .back span { color: var(--accent); }
+  html:not(.importing) .import-only, .importing .board-only { display: none !important; }
+  .importing main > :is(.projects-lead, .project-filter, .toolbar, .plist, #community-more, .signals, #start, .two) { display: none !important; }
+  .importing body > .bar { display: none; }
+  h2, .box > h2, .projects-heading, .d-head h2, #help h2, #first-task h2, .discovery h2 { font-weight: 620; letter-spacing: -.036em; }
+  .btn, .welcome button, .cmd button, .btn.copy { min-height: 44px; border-radius: 9px; font-weight: 600; font-size: 15px; letter-spacing: inherit; }
+  .btn.sm { min-height: 40px; font-size: 14px; }
+  .btn.primary, .welcome .actions button.primary, #task-tip [data-task], #first-task .cmd button, #adopt .cmd button:not(:disabled) { background: var(--lime); color: var(--on-lime); border-color: transparent; }
+  .btn.primary:hover, .welcome .actions button.primary:hover { filter: brightness(.96); box-shadow: none; }
+  .btn.quiet, .btn.copy, .cmd button, .welcome .actions button:not(.primary) { background: var(--surface); color: var(--accent); border-color: transparent; }
+  .btn.quiet:hover, .cmd button:hover, .welcome .actions button:not(.primary):hover { background: var(--pressed); box-shadow: none; }
+  .welcome .actions button { border-radius: 9px; }
+  .add { border: 0; background: var(--surface); border-radius: 12px; padding: 16px 18px; gap: 10px; margin-bottom: 16px; }
+  .add input, #project-search, .field input, .field textarea, #adopt input { background: var(--field); border: 1px solid var(--line); border-radius: 9px; min-height: 46px; font: inherit; }
+  .box, .plist, #project-profile, #upstream, .preview, #help, #first-task, #adopt { border-radius: 12px; border-color: var(--line); }
+  #help, #first-task { border-left-width: 1px; padding: 26px; background: var(--field); }
+  .welcome { max-width: none; }
+  .box > h2 { background: none; padding: 20px 24px 6px; font-size: 20px; }
+  .plist th { background: none; }
+  .tabs [role=tab] { font-weight: 535; }
+  @media (max-width: 580px) { .tabs { padding: 0 6px; } .tabs [role=tab] { padding-inline: 5px; letter-spacing: -.03em; } }
+  @media (max-width: 350px) { .tabs { padding: 0 2px; } .tabs [role=tab] { padding-inline: 3px; font-size: 12.5px; } }
+  .bar { background: var(--field); }
+  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; border-top: 1px solid var(--line); padding: 14px 0; margin-bottom: 10px; }
+  .foot a { color: var(--sub); font-size: 14px; font-weight: 535; min-height: 44px; display: inline-flex; align-items: center; }
+  main > footer { max-width: none; }
+  main > footer p { max-width: 86ch; }
+  .work-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .discovery { font-size: 15px; }
+  #project-profile, #upstream { padding: 22px 24px; }
+  .preview { padding: 22px 24px; }
+  .preview:focus { outline: none; }
+  .preview h2 { font-size: 20px; margin: 0 0 4px; }
+  .preview b { font-size: 16px; }
+  .importing .preview { background: #dff0cf; border-color: transparent; }
+  .importing .preview .btn.quiet { background: var(--field); }
+  .discovery .btn { white-space: normal; }
+  .work-tools [aria-pressed=true] { box-shadow: inset 0 0 0 2px currentColor; }
+  #project-panel > label, #project-panel > details { margin: 14px 20px; display: block; }
+  #project-panel > details > * { margin-left: 0; margin-right: 0; }
+  #project-panel summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+  #runner { font: inherit; min-height: 44px; margin-left: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); color: inherit; }
+  #proposal-steps li { opacity: .75; }
+  #proposal-steps[data-at=draft] li:nth-child(1), #proposal-steps[data-at=pending] li:nth-child(2) { opacity: 1; font-weight: 650; }
+  #proposal-steps[data-at=pending] li:nth-child(1)::after { content: "✓ done"; }
+  .away-start { display: none; }
+  @media (pointer: coarse) { .away-start { display: flex; } }
+  .app-start { align-items: center; }
+  @media (pointer: coarse) { .app-start { display: none; } }
+  @media (max-width: 580px) { #upstream ul { max-height: none; } }
+  @media (max-width: 850px) {
+    .shell-in { flex-wrap: wrap; gap: 0; padding-top: 12px; min-height: 0; }
+    .shell .mark { font-size: 22px; }
+    .shell nav { order: 3; width: 100%; height: 53px; gap: 26px; font-size: 15px; }
+    .shell-add { font-size: 14px; }
+    .page-head { flex-wrap: wrap; gap: 6px; }
+  }
+  @media (max-width: 580px) {
+    .shell-in, main { width: calc(100% - 36px); }
+    .shell nav { justify-content: space-between; gap: 8px; }
+    .shell .mark { font-size: 20px; gap: 6px; }
+    .shell-add { font-size: 13px; }
+    main { padding: 19px 0 80px; }
+    main h1 { font-size: 25px; }
+    .add .btn { flex: 1 0 100%; }
+    .foot { justify-content: start; }
+    .preview .btn { flex: 1 1 100%; }
+  }
+
 </style>
 </head>
 <body>
 <div id="project-host"></div>
-<header class="top"><div>
-  <a class="mark" href="?view=explore" aria-label="Explore Swarm projects">Swarm</a>
-  <span class="live off" id="live">Loading</span>
-  <a href="#signals" id="see-work">Activity</a>
-  <a href="https://github.com/serg1210/swarm">GitHub</a>
+<header class="shell"><div class="shell-in">
+  <a class="mark" href="?view=explore" aria-label="Explore Swarm projects"><span class="cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Swarm</a>
+  <nav aria-label="Main"><a href="?view=explore">Explore</a><a href="?view=mine">My projects</a><a href="?view=activity">Activity</a></nav>
+  <a class="shell-add" href="?view=create" id="shell-create"><span aria-hidden="true">+</span> Create project</a>
 </div></header>
 
 <main>
-  <h1>Choose a project for your spare AI quota.</h1>
-  <p class="lead">Let Claude Code, Codex or OpenCode take one task, run the checks and open a pull request under your GitHub name. No coding needed.</p>
+  <a class="back import-only" href="?view=explore"><span aria-hidden="true">←</span> All projects</a>
+  <div class="page-head"><div>
+    <h1 class="board-only">Every project and task</h1>
+    <p class="lead board-only">Inspect any task, see who is on it, and let Claude Code, Codex or OpenCode take one under your GitHub name. No coding needed.</p>
+    <h1 class="import-only">Bring a GitHub project to Swarm</h1>
+    <p class="lead import-only">Check a public repository, see its open work and invite people to help.</p>
+  </div>
+  <p class="board-status board-only"><span class="live off" id="live">Loading</span><a href="#signals" id="see-work">Activity</a></p></div>
   <form class="add" id="add-form">
     <label for="add-url">Add a project</label>
     <input id="add-url" type="text" placeholder="GitHub organization or owner/repo" aria-describedby="add-msg" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <label for="project-goal">Volunteer goal</label>
-    <input id="project-goal" type="text" aria-describedby="proposal-status" autocomplete="off" maxlength="280" placeholder="Optional · what needs help?">
+    <label for="project-goal">Goal</label>
+    <input id="project-goal" type="text" aria-describedby="proposal-status" autocomplete="off" maxlength="280" placeholder="Optional: what needs help?">
     <button type="submit" class="btn primary" id="check-project">Check project</button>
   </form>
   <p class="add-msg" id="add-msg" role="status"></p>
   <section class="discovery" id="owner-choices" aria-label="Choose a repository" hidden></section>
-  <section class="discovery" id="project-profile" aria-label="Project and contribution guide" tabindex="-1" hidden></section>
-  <div class="preview" id="project-preview" hidden>
-    <div class="t"><b><a id="repo-link"></a></b>
+  <div class="preview" id="project-preview" tabindex="-1" hidden>
+    <div class="t"><h2 id="proposal-title"></h2><b><a id="repo-link"></a></b>
       <p id="proposal-status" role="status"></p>
+      <ol class="steps" id="proposal-steps" hidden><li><b>1</b> You send the request</li><li><b>2</b> A maintainer approves it</li><li><b>3</b> People's AI can take tasks</li></ol>
+      <p id="proposal-saved" tabindex="-1" hidden>Saved in <a href="?view=mine">My projects</a>.</p>
       <code hidden id="share-project"></code></div>
+    <a class="btn primary" id="project-join" hidden>Join this project</a>
     <a class="btn primary sm" id="project-draft" target="_blank" rel="noopener noreferrer">Review proposal on GitHub</a>
     <a class="btn quiet sm" href="./launch.html" id="launch-kit" hidden>Create launch kit</a>
+    <a class="btn quiet sm" id="project-x-invite" target="_blank" rel="noopener noreferrer">Invite people on X</a>
     <button class="btn quiet sm" type="button" data-copy="share-project">Copy share link</button>
+    <button class="btn quiet sm" type="button" id="project-keep" hidden>Save to My projects</button>
     <button class="link" type="button" id="cancel-project">Cancel</button>
   </div>
+  <section class="discovery" id="project-profile" aria-label="Project and contribution guide" tabindex="-1" hidden></section>
   <section class="discovery" id="upstream" aria-label="GitHub work" tabindex="-1" hidden></section>
   <div class="projects-lead"><h2 class="projects-heading">Projects</h2>
     <div class="report-wrap"><div id="report"></div>
@@ -832,6 +936,7 @@ input, textarea { min-width: 0; }
   <section class="box" id="start" aria-labelledby="start-h">
     <h2 id="start-h">Set up your AI for Swarm</h2>
     <div class="start">
+      <p>Just trying one task? <a href="?view=explore">Pick a project</a> and choose Contribute. It lists what your computer needs. For regular runs with leftover quota, install the Claude plugin:</p>
       <div class="cmd primary-cmd" data-install="primary"><code id="c-main">claude plugin install swarm --marketplace serg1210/swarm</code><button type="button" data-copy="c-main">Copy</button></div>
       <ol class="steps">
         <li><b>1</b> Install in a terminal</li>
@@ -875,6 +980,7 @@ input, textarea { min-width: 0; }
   </section>
   </div>
   <footer>
+    <nav class="foot" aria-label="More"><a href="?board=1">All board tools</a><a href="?board=1#community-list">Community projects</a><a href="?board=1#start">Setup help</a><a href="https://github.com/serg1210/swarm">GitHub</a><a href="./demo.html">Try the demo</a></nav>
     <p>It runs on your machine under your own login, through the official CLI. No token leaves it. It keeps 20% of your Claude Code or Codex quota for you and stops OpenCode at a per-attempt budget. Coordination is git and GitHub pull requests; there is no Swarm server.</p>
     <p><a href="https://github.com/serg1210/swarm/blob/main/docs/HOW-SWARM-WORKS.md">How Swarm works</a> &nbsp; <a href="https://github.com/serg1210/swarm/blob/main/docs/INSTALL.md">Install on Codex, Hermes or a cloud session</a> &nbsp; <a href="https://github.com/serg1210/swarm/blob/main/docs/ADOPTING.md">Add your project</a> &nbsp; <a href="https://github.com/serg1210/swarm#how-it-works">How a change gets merged</a></p>
     <p>MITNC-1.1 licensed. Not affiliated with Anthropic or OpenAI. Providers can change plan terms; read yours.</p>
@@ -949,8 +1055,9 @@ input, textarea { min-width: 0; }
 }
 </script>
 <script type="module">
+  import { xInvite } from './swarm-model.mjs';
   import { mountProjects } from './swarm-projects.mjs';
-  import { projectList, connectionPage, liveKey, saveLaunch, describeRun } from './swarm-bridge.mjs';
+  import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought, saveJoin, saveAgent } from './swarm-bridge.mjs';
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
   import { joinResult, CONFIRM_MS } from './join-confirm.mjs';
   import { followTip } from './position.mjs';
@@ -998,6 +1105,11 @@ input, textarea { min-width: 0; }
   const key8 = (id) => String(id || '').slice(0, 8);
 
   // data: the ledger and task list built with the page. pulls, comments: live from GitHub.
+  let asked = false;
+  const openedAt = Date.now();
+  // Claims and pull requests arrive separately. Until both are in, no task can be called open or taken.
+  const checking = () => !asked && !S.live && Date.now() - openedAt < 15000;
+  for (const wait of [4100, 15100]) setTimeout(() => { if (projectsApp && !asked) render(); }, wait);
   const S = { data: null, pulls: null, comments: null, live: false, syncedAt: 0, selected: null, pickedRef: null,
     layer: 'Overview', all: false, mode: 'radar', sort: 'open', direction: 'descending' };
   const drawers = new Map([[REPO + '#core', { expanded: true }]]);
@@ -1008,6 +1120,8 @@ input, textarea { min-width: 0; }
   try { tabStore = sessionStorage; } catch { /* Storage blocked: the pairing lasts until reload. */ }
   let taskStore;
   try { taskStore = localStorage; } catch { /* Storage blocked: the connect link opens the plain page. */ }
+  // Keep the AI chosen on the front page.
+  if (!params.has('runner')) try { const agent = JSON.parse(taskStore?.getItem(liveKey))?.agent; if (Object.hasOwn(runnerLabels, agent || '')) S.runner = agent; } catch { /* Use the default. */ }
   const connecting = location.hash.startsWith('#device=') && !params.has('task');
   const pair = pairFragment(tabStore, location.hash, location.search, Date.now());
   const unpair = () => { paired = null; forgetPair(tabStore); };
@@ -1025,6 +1139,7 @@ input, textarea { min-width: 0; }
   // Keep existing shared links usable without mounting their controls on the homepage.
   const linkedTool = hash => hash === '#help' ? 'device-view' : hash === '#adopt' ? 'adopt-view' : null;
   const tool = linkedTool(location.hash);
+  let jump = ['#start', '#community-list'].includes(location.hash) ? location.hash.slice(1) : '';
   addEventListener('hashchange', () => {
     if (pairLink(location.hash) || linkedTool(location.hash) !== tool) location.reload();
   });
@@ -1083,7 +1198,7 @@ input, textarea { min-width: 0; }
       } else if (body.includes('<!-- swarm:review -->')) {
         const m = /Swarm review: (\w+)\*\* by worker `([0-9a-f]+)` using `([^`]+)`(?: \/ `([^`]+)`)?/.exec(body);
         const n = Number(c.issue_url.split('/').pop());
-        events.push({ t: c.created_at, kind: 'reviewed', pr: n, ref: pulls.find((p) => p.n === n)?.ref, verdict: m?.[1], key: m?.[2], model: m?.[4] || m?.[3], url: c.html_url });
+        events.push({ t: c.created_at, kind: 'reviewed', by: c.user?.login, pr: n, ref: pulls.find((p) => p.n === n)?.ref, verdict: m?.[1], key: m?.[2], model: m?.[4] || m?.[3], url: c.html_url });
       }
     }
     for (const p of pulls) {
@@ -1341,6 +1456,8 @@ input, textarea { min-width: 0; }
     S.comments = samples.comments?.rows;
     S.pulls = samples.pulls?.rows;
     const m = model();
+    // The published sample may be minutes old. Wait for the first live answer, briefly, before calling activity unknown.
+    if (projectsApp && !asked && !S.signals && Date.now() - openedAt < 4000) return;
     if (projectsApp) {
       currentModel = m;
       setExpiry(m);
@@ -1352,7 +1469,7 @@ input, textarea { min-width: 0; }
         if (updated.finished || updated.phase !== run.phase) projectsApp.save();
       }
       projectsApp.state.connected = deviceReady(projectsApp.state.agent);
-      projectsApp.update(projectList(m));
+      projectsApp.update(projectList(m), { ...networkFacts(m, S.data), checking: checking() });
       return;
     }
     if (modal.open && visionProject) {
@@ -1381,6 +1498,8 @@ input, textarea { min-width: 0; }
       put('first-task', S.live ? firstCard(m.projects, query, firstDraw, availableReviews) : pairedCard(m.projects) || pending);
     }
     currentModel = m;
+    // The list above has just grown, so go to the linked section again, once.
+    if (jump) { const to = $(jump); jump = ''; if (to) requestAnimationFrame(() => to.scrollIntoView({ block: 'start' })); }
     tasks = new Map(m.projects.flatMap(p => p.tasks.map(t => [p.key + ':' + t.ref, t])));
     if (!S.linkChecked) {
       S.linkChecked = true;
@@ -1620,6 +1739,7 @@ input, textarea { min-width: 0; }
   dock.addEventListener('change', e => {
     if (e.target.id !== 'runner') return;
     S.runner = e.target.value;
+    saveAgent(taskStore, S.runner);
     render();
     $('runner')?.focus();
   });
@@ -1717,6 +1837,7 @@ input, textarea { min-width: 0; }
     const button = event.target.closest('[data-browse]');
     if (button) workBrowser?.select(button.dataset);
   });
+  let checked = null;
   let expectedRepoId = params.has('repositoryId') ? Number(params.get('repositoryId')) : null;
   let sharedProject = params.get('project'), initialOutcome = params.has('outcome');
 
@@ -1727,6 +1848,11 @@ input, textarea { min-width: 0; }
     else address.searchParams.delete('project');
     if (repo && positiveId(expectedRepoId)) address.searchParams.set('repositoryId', expectedRepoId);
     else address.searchParams.delete('repositoryId');
+    if (!repo && document.documentElement.classList?.contains('importing')) {
+      document.documentElement.classList.remove('importing');
+      address.searchParams.set('board', '1');
+      address.hash = '';
+    }
     history.replaceState(null, '', address);
   }
 
@@ -1817,7 +1943,7 @@ input, textarea { min-width: 0; }
       add.value = choice.dataset.repository;
       expectedRepoId = Number(choice.dataset.repoId);
       projectAddress(add.value);
-      previewProject();
+      previewProject(id === 'owner-choices');
     });
   }
 
@@ -1826,7 +1952,7 @@ input, textarea { min-width: 0; }
     return 'GitHub has paused requests. Retry after ' + new Date(holdUntil).toLocaleTimeString() + '.';
   }
 
-  async function previewProject() {
+  async function previewProject(own = false) {
     if (lookupController) return;
     clearProposal();
     const controller = lookupController = new AbortController();
@@ -1834,6 +1960,7 @@ input, textarea { min-width: 0; }
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) };
     checkProject.disabled = true;
     $('add-msg').textContent = 'Checking GitHub…';
+    $('add-msg').dataset.busy = '';
     const messages = {
       invalid: 'Enter a GitHub repository URL or owner/repo.',
       archived: 'This repository is archived. Choose an active repository.',
@@ -1904,7 +2031,6 @@ input, textarea { min-width: 0; }
           });
         };
         offer();
-        panel.focus();
         workBrowser = browseWork(metadata, $('upstream'), proposalRequest, lookupMessage);
       }
       // Suggestions can close between loading the directory and opening an entry.
@@ -1934,35 +2060,54 @@ input, textarea { min-width: 0; }
       link.hidden = !href;
       if (href) link.href = href;
       link.textContent = state === 'listed' || state === 'community' ? 'View repository on GitHub' :
-        state === 'draft' ? 'Review draft on GitHub' : 'View proposal on GitHub';
+        state === 'draft' ? 'Request to join on GitHub' : 'View proposal on GitHub';
+      $('proposal-title').textContent = {
+        pending: 'Waiting for review', closed: 'Proposal closed', listed: 'Ready to join', community: 'Open to explore',
+        unknown: 'Not checked yet', goal: 'Shorten the goal', draft: 'Ready to add',
+      }[state];
       $('proposal-status').textContent = {
         pending: 'Saved on GitHub. Awaiting maintainer review.',
         closed: 'This proposal was closed. See the issue for the decision.',
         listed: 'This project is listed.',
-        community: 'Community listing only. You can browse public work here. Automated tasks require approval in the Swarm registry.',
+        community: 'Browse its open work below and share it. AI tasks require approval from a Swarm maintainer first.',
         unknown: lookupMessage('Could not verify proposal history. Check again before submitting.'),
-        goal: 'No saved proposal found. Enter a goal of up to 280 characters without HTML comments and check again.',
-        draft: 'No saved proposal found. Sign in and select Create on GitHub to publish a public issue in serg1210/swarm. Keep the title and first line unchanged.',
+        goal: 'Not requested yet. Enter a goal of up to 280 characters without HTML comments and check again.',
+        draft: 'The request is already written. Sign in to GitHub and select Create. It becomes a public issue in serg1210/swarm, so keep its title and first line as they are.',
       }[state];
       if (state === 'goal') goal.setAttribute('aria-invalid', 'true');
       $('repo-link').href = 'https://github.com/' + result.repo;
       $('repo-link').textContent = result.repo;
       const identity = metadata?.default_branch ? '&repositoryId=' + result.id : '';
       $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo) + identity;
+      $('project-x-invite').href = xInvite({ name: result.repo, goal: metadata?.description }, $('share-project').textContent);
       const launch = new URLSearchParams({ project: result.repo, repositoryId: String(result.id) });
       if (goal.value?.trim() && goal.value.trim().length <= 60) launch.set('scope', goal.value.trim());
       const match = openProject(S.data?.projects, result.repo, result.id);
       $('launch-kit').href = './launch.html?' + launch;
       $('launch-kit').hidden = !match;
+      const listing = match && ['listed'].includes(state);
+      $('project-join').hidden = !listing;
+      if (listing) $('project-join').href = '?' + new URLSearchParams({ view: 'project', id: match.key, via: 'invite' });
+      link.classList.toggle('quiet', Boolean(listing));
+      link.classList.toggle('primary', !listing);
+      $('proposal-saved').hidden = !saveBrought(taskStore, { repo: result.repo, id: result.id, state }, own);
+      checked = { repo: result.repo, id: result.id, state };
+      $('project-keep').hidden = !['draft', 'pending', 'closed', 'community'].includes(state) || !$('proposal-saved').hidden;
+      $('proposal-steps').hidden = !['draft', 'pending'].includes(state);
+      $('proposal-steps').dataset.at = state;
+      if (document.documentElement.classList?.contains('importing')) $('cancel-project').textContent = 'Back to projects';
       $('project-preview').hidden = false;
+      $('project-preview').focus({ preventScroll: true });
       if (location.hash === '#project-preview' && params.get('project') === result.repo) {
-        ($('row-' + match?.key) || $('project-preview')).scrollIntoView({ block: 'center' });
+        const row = $('row-' + match?.key);
+        if (row || !document.documentElement.classList?.contains('importing')) (row || $('project-preview')).scrollIntoView({ block: 'center' });
       }
       $('add-msg').textContent = '';
       projectAddress(result.repo);
     } finally {
       if (controller === lookupController) {
         lookupController = null;
+        delete $('add-msg').dataset.busy;
         checkProject.disabled = false;
       }
     }
@@ -1973,8 +2118,23 @@ input, textarea { min-width: 0; }
     if (new URLSearchParams(location.search).has('project')) projectAddress(null);
   });
   goal.addEventListener('input', clearProposal);
-  $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(); });
+  $('add-form').addEventListener('submit', event => { event.preventDefault(); previewProject(true); });
+  $('project-keep').addEventListener('click', () => {
+    if (!saveBrought(taskStore, checked, true)) return;
+    $('project-keep').hidden = true;
+    $('proposal-saved').hidden = false;
+    $('proposal-saved').focus();
+  });
+  document.addEventListener('click', event => {
+    const away = event.target.closest?.('[data-join-away]');
+    if (away) saveJoin(taskStore, away.dataset.joinAway, { ref: away.dataset.ref, title: away.dataset.title, agent: S.runner });
+    const app = event.target.closest?.('[data-join-app]');
+    if (!app) return;
+    saveJoin(taskStore, app.dataset.joinApp, { ref: app.dataset.ref, title: app.dataset.title, agent: S.runner }, true);
+    app.nextElementSibling.innerHTML = 'Sent to your AI. Follow it in <a href="?view=mine">My projects</a>.';
+  });
   $('cancel-project').addEventListener('click', () => {
+    if (document.documentElement.classList?.contains('importing')) return location.assign('?view=explore');
     clearProposal();
     expectedRepoId = null;
     add.value = goal.value = '';
@@ -1985,6 +2145,7 @@ input, textarea { min-width: 0; }
   $('project-draft').addEventListener('click', event => {
     if (returning) return event.preventDefault();
     returning = true;
+    if (checked?.state === 'draft') saveBrought(taskStore, { ...checked, state: 'sent' });
   });
   function checkReturn() {
     if (returning && !document.hidden) previewProject();
@@ -2345,7 +2506,10 @@ input, textarea { min-width: 0; }
         }
       }
       // Without a cross-tab lock rely on the shared snapshot alone.
-    } finally { syncing = false; }
+    } finally {
+      syncing = false;
+      if (!asked) { asked = true; if (projectsApp) render(); }
+    }
   }
   async function snapshot() {
     try {
@@ -2376,7 +2540,9 @@ input, textarea { min-width: 0; }
     // A direct public project link works even during a ledger outage.
     if (sharedProject && add.value === sharedProject && (!goal.value || initialOutcome) && (S.data || communityCatalog.some(p => p.repo === sharedProject))) {
       initialOutcome = false;
-      previewProject();
+      let own = false;
+      try { own = sessionStorage.getItem('swarm.bring') === sharedProject.toLowerCase(); sessionStorage.removeItem('swarm.bring'); } catch { /* Not remembered. */ }
+      previewProject(own);
     }
     if (!S.data) {
       if (projectsApp) { projectsApp.update([]); return; }
@@ -2434,6 +2600,7 @@ input, textarea { min-width: 0; }
     // Phones have no agent app that can run a task.
     const desktop = matchMedia('(any-pointer: fine)').matches;
     projectsApp = mountProjects(root, {
+      site: SITE,
       storageKey:liveKey,
       start:startProject,
       select(id) {
@@ -2445,6 +2612,7 @@ input, textarea { min-width: 0; }
       setup:(p, agent, run) => (S.unsure && deviceReady(agent) ? '<p class="invited">Start unconfirmed. Check your terminal first. If nothing started, allow local network access for this page, then go back and try again. If the terminal is closed, connect again with the command on this page.</p>' : '') +
         connectionPage(p, agent, deviceReady(agent) && !S.unsure, desktop, run, S.unsure),
       desktop,
+      community: communityCatalog,
       copied(p, b) {
         if (p && b.dataset.copy.includes('connect --runner')) {
           const ref = p.eligible ? p.ref : p.previewTask?.ref;
@@ -2452,9 +2620,9 @@ input, textarea { min-width: 0; }
         }
       },
       create(p) {
-        const outcome = p.v + ' ' + p.goal;
-        location.href = p.repo ? '?' + new URLSearchParams({project:p.repo,outcome}) + '#project-preview' :
-          'https://github.com/new?' + new URLSearchParams({name:p.name,description:outcome});
+        try { if (p.repo) sessionStorage.setItem('swarm.bring', p.repo.toLowerCase()); } catch { /* It opens the same page, unsaved. */ }
+        location.href = p.repo ? '?' + new URLSearchParams({project:p.repo, ...(p.goal ? {outcome:p.goal} : {})}) + '#project-preview' :
+          'https://github.com/new?' + new URLSearchParams({name:p.name,description:p.v + ' ' + p.goal});
       },
     });
     if (pair?.device) projectsApp.state.agent = S.runner;

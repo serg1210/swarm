@@ -637,7 +637,7 @@ test('a start button that moves under a tap for another project starts nothing',
 });
 
 test('a start button that a shorter page pulls under the pointer starts nothing', async ({ page, board, isMobile }) => {
-  if (!isMobile) await page.setViewportSize({ width: 1000, height: 420 });
+  if (!isMobile) await page.setViewportSize({ width: 1000, height: 620 });
   const data = snapshot(), at = new Date().toISOString();
   data.activity.comments.rows = [{ id: 7, created_at: at, updated_at: at, user: { login: 'tester' },
     issue_url: 'https://api.github.com/repos/' + repo + '/issues/52',
@@ -655,6 +655,7 @@ test('a start button that a shorter page pulls under the pointer starts nothing'
   await expect(page.locator('#projects-app .now')).toHaveCount(0);
   const after = await button.boundingBox();
   expect(after.y - before.y).toBeGreaterThan(20);
+  expect(after.y).toBeGreaterThan(0);
   await page.mouse.click(after.x + after.width / 2, after.y + after.height / 2);
   await expect(page.locator('#projects-app #notice')).toContainText('Nothing started');
   expect(board.launches).toEqual([]);
@@ -783,16 +784,31 @@ test('live project follows persist and version invitations stay separate from th
   await expect(app).not.toContainText('Afterhours');
   await app.getByText('Save the route offline').click();
   await app.getByText('Follow project',{exact:true}).click();
-  await app.getByText('Invite people',{exact:true}).click();
-  const url=new URL(await app.locator('[data-copy]').getAttribute('data-copy'));
+  const invite = app.getByRole('link', { name: 'Invite people on X' });
+  const href = await invite.getAttribute('href');
+  const intent = new URL(href);
+  expect(intent.origin + intent.pathname).toBe('https://x.com/intent/tweet');
+  expect(intent.searchParams.get('text')).toContain('Sample tools');
+  expect(intent.searchParams.get('text')).toContain('Save the route offline');
+  await page.context().route('https://x.com/intent/tweet**', route => route.fulfill({ body: 'Draft' }));
+  const before = page.url();
+  const [composer] = await Promise.all([page.waitForEvent('popup'), invite.click()]);
+  await composer.waitForURL(href);
+  await composer.close();
+  expect(page.url()).toBe(before);
+  const url = new URL(intent.searchParams.get('url'));
+  expect(url.origin + url.pathname).toBe('https://serg1210.github.io/swarm/');
+  expect(url.searchParams.get('via')).toBe('invite');
+  expect(await app.getByRole('button', { name: 'Copy invitation link' }).getAttribute('data-copy')).toBe(url.href);
   expect(url.searchParams.get('version')).toBe('3.1');
   expect(url.searchParams.get('id')).toBe(repo+'#core');
-  await page.goto(url.href);
+  await page.goto(origin + url.pathname + url.search);
   await expect(app).toContainText('invited to help build');
   await app.getByText('My projects',{exact:true}).click();
   await page.reload();
   await expect(app.locator('.row')).toContainText('Following');
   await app.locator('[data-act=select]').click();
+  await expect(invite).toHaveAttribute('href', href);
   await app.getByText('Unfollow project').click();
   await expect(app.locator('.row')).toHaveCount(0);
   expect(board.launches).toEqual([]);
@@ -864,6 +880,7 @@ test('a real GitHub project handoff carries the requested outcome into the exist
   await page.goto(origin+'/swarm/?view=create&tab=github');
   const app=page.locator('#projects-app');
   await app.locator('[name=repo]').fill('https://github.com/serg1210/swarm');
+  await app.locator('form summary').click();
   await app.locator('[name=v]').fill('1.3');
   await app.locator('[name=goal]').fill('Read progress on a phone');
   await app.getByText('Check project').click();
@@ -871,4 +888,175 @@ test('a real GitHub project handoff carries the requested outcome into the exist
   await expect(page.locator('#project-goal')).toHaveValue('1.3 Read progress on a phone');
   await expect(page.locator('#project-preview')).toBeVisible();
   expect(board.launches).toEqual([]);
+});
+
+test('the front page opens on live work and one click joins a project', async ({ page, board }) => {
+  const data = snapshot(), at = new Date().toISOString();
+  data.activity.comments.rows = [{ id: 9, user: { login: 'ada' }, body: 'Swarm active core claude testing',
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/120', created_at: at, updated_at: at }];
+  await board.open('?board=1', false, data);
+  await page.goto(origin + '/swarm/');
+  const app = page.locator('#projects-app');
+  await expect(app.locator('.pulsebar')).toContainText('1 agent working now');
+  await expect(app.locator('#beat')).toContainText('ada');
+  await expect(app.locator('.pulsebar')).toBeInViewport();
+  const join = app.locator('a[data-join]').first();
+  if (page.viewportSize().width < 600) { // A phone cannot open the desktop app. It hands the link to a computer.
+    await expect(join).toHaveCount(0);
+    await app.locator('button[data-act=join]').first().click();
+    await expect(app.getByRole('button', { name: 'Send link to my computer' })).toBeVisible();
+    await app.getByRole('button', { name: 'My projects', exact: true }).click();
+    await expect(app.locator('.row')).toContainText('Start it from your computer');
+    return;
+  }
+  await page.evaluate(() => addEventListener('click', ev => ev.target.closest('a[data-open]') && ev.preventDefault(), true));
+  await join.click();
+  await expect(app.locator('.invited')).toContainText('You joined Sample tools');
+  await page.reload();
+  await app.getByRole('button', { name: 'My projects', exact: true }).click();
+  await expect(app.locator('.row')).toContainText(/sent to Claude/);
+  expect(board.launches).toEqual([]);
+});
+
+test('a pasted GitHub link lands on a page about that project alone', async ({ page, board }) => {
+  await board.open();
+  await page.goto(origin + '/swarm/');
+  await page.locator('#bring-repo').fill('not a project');
+  await page.getByText('Bring it in').click();
+  await expect(page.locator('#bring-repo')).toHaveAttribute('aria-invalid', 'true');
+  await page.locator('#bring-repo').fill('github.com/' + repo + '/issues/4');
+  await page.getByText('Bring it in').click();
+  await expect(page.locator('#project-preview')).toBeVisible();
+  await expect(page.locator('#repo-link')).toHaveText(repo);
+  await expect(page.locator('#project-rows')).toBeHidden();
+  await page.locator('#cancel-project').click();
+  await expect(page.locator('#projects-app #bring')).toBeVisible();
+});
+
+test('a project brought from GitHub stays on the front page until it is removed', async ({ page, board }) => {
+  await board.open();
+  await page.route('https://api.github.com/repos/octo/widgets**', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
+    json: /\/widgets$/.test(new URL(route.request().url()).pathname) ? { id: 4242, full_name: 'octo/widgets', private: false,
+      archived: false, disabled: false, default_branch: 'main', has_issues: true, owner: { login: 'octo' } } : [],
+  }));
+  // Opening a link somebody shared is not bringing a project in.
+  await page.goto(origin + '/swarm/?project=octo%2Fwidgets');
+  await expect(page.locator('#proposal-title')).toHaveText('Ready to add');
+  const invite = new URL(await page.locator('#project-x-invite').getAttribute('href'));
+  expect(invite.searchParams.get('text')).toContain('octo/widgets');
+  expect(invite.searchParams.get('url')).toBe('https://serg1210.github.io/swarm/?project=octo%2Fwidgets&repositoryId=4242');
+  await page.goto(origin + '/swarm/?view=explore');
+  const own = page.locator('.others').getByText('octo/widgets');
+  await expect(page.locator('.others')).toBeVisible();
+  await expect(own).toHaveCount(0);
+  await page.locator('#bring-repo').fill('octo/widgets');
+  await page.getByText('Bring it in').click();
+  await expect(page.locator('#proposal-title')).toHaveText('Ready to add');
+  await page.goto(origin + '/swarm/?view=explore');
+  await expect(own).toBeVisible();
+  await page.goto(origin + '/swarm/?view=mine');
+  await expect(own).toBeVisible();
+  const row = page.locator('.others .other').filter({ hasText: 'octo/widgets' });
+  const remove = page.getByRole('button', { name: 'Remove', exact: true });
+  await remove.click();
+  await expect(row).toHaveCount(0);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect(row).toHaveCount(1);
+  await remove.click();
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'My projects' })).toBeVisible();
+  await expect(own).toHaveCount(0);
+});
+
+test('keyboard focus survives filters and moves to the heading of a new page', async ({ page, board, isMobile }) => {
+  test.skip(isMobile, 'Keyboard journey');
+  await board.open();
+  await page.goto(origin + '/swarm/');
+  const app = page.locator('#projects-app');
+  const queue = app.getByRole('button', { name: 'Queue' });
+  await queue.focus();
+  await page.keyboard.press('Enter');
+  await expect(app.locator('.table')).toBeVisible();
+  await expect(queue).toBeFocused();
+  await app.getByRole('button', { name: 'Activity', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(app.getByRole('heading', { level: 1, name: 'Activity' })).toBeFocused();
+  await page.goBack();
+  await expect(app.locator('.table')).toBeVisible();
+  await expect(app.locator('main h1')).toBeFocused();
+});
+
+test('an old activity sample shows loading until GitHub answers, never unknown activity first', async ({ page, board }) => {
+  const data = snapshot(), at = Date.now() - 10 * 60000;
+  data.activity = { comments: { at, rows: [] }, pulls: { at, rows: [] } };
+  await board.open('?board=1');
+  await page.evaluate(() => localStorage.clear());
+  await page.route('**/swarm/data.json', route => route.fulfill({ json: data }));
+  await page.route('https://api.github.com/**', async route => {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
+  });
+  await page.addInitScript(() => {
+    window.seen = [];
+    setInterval(() => {
+      const text = document.querySelector('#project-host')?.shadowRoot?.querySelector('main')?.innerText;
+      if (text) window.seen.push(text);
+    }, 10);
+  });
+  await page.goto(origin + '/swarm/?view=explore');
+  await expect(page.locator('#projects-app article').first()).toContainText('Contribute');
+  const seen = await page.evaluate(() => window.seen);
+  expect(seen.some(t => t.includes('Reading live activity'))).toBe(true);
+  expect(seen.filter(t => /No live data|Preview task/.test(t))).toEqual([]);
+});
+
+test('the board uses the AI chosen on the front page, and a phone can join from it', async ({ page, board, isMobile }) => {
+  await board.open();
+  await page.evaluate(() => localStorage.setItem('swarm.projects.v1.board', JSON.stringify({ agent: 'codex' })));
+  await page.goto(origin + '/swarm/?board=1&view=contribute&task=core/first');
+  await expect(page.locator('#runner')).toHaveValue('codex');
+  const away = page.locator('[data-join-away]').first();
+  if (!isMobile) {
+    await expect(away).toBeHidden();
+    // Starting an app from the board joins the project, as it does on the front page.
+    const start = page.locator('[data-join-app]').first();
+    await start.evaluate(el => el.addEventListener('click', event => event.preventDefault()));
+    await start.click();
+    await expect(page.getByText('Sent to your AI.')).toBeVisible();
+    await page.goto(origin + '/swarm/?view=mine');
+    await expect(page.locator('#projects-app')).not.toContainText('Your first project goes here');
+    await expect(page.locator('#projects-app')).toContainText('Sample tools');
+    await page.goto(origin + '/swarm/?board=1&view=contribute&task=core/first');
+    await page.locator('#runner').selectOption('claude');
+    await page.goto(origin + '/swarm/?view=explore');
+    return expect(page.locator('#projects-app article').first()).toContainText('Contribute with Claude');
+  }
+  await away.click();
+  await expect(page.locator('#projects-app')).toContainText('Send link to my computer');
+  await page.goto(origin + '/swarm/?view=mine');
+  await expect(page.locator('#projects-app')).toContainText('is saved. Start it from your computer.');
+});
+
+test('while pull requests are still loading no task is called taken or offered from an old sample', async ({ page, board }) => {
+  const data = snapshot(), at = Date.now() - 10 * 60000;
+  data.activity = { comments: { at, rows: [] }, pulls: { at, rows: [] } };
+  await board.open('?board=1');
+  await page.evaluate(() => localStorage.clear());
+  await page.route('**/swarm/data.json', route => route.fulfill({ json: data }));
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('https://api.github.com/**', async route => {
+    if (route.request().url().includes('/pulls')) await held;
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] });
+  });
+  await page.goto(origin + '/swarm/?view=explore');
+  const app = page.locator('#projects-app');
+  await expect(app.getByRole('button', { name: 'Checking tasks…' }).first()).toBeDisabled();
+  await expect(app).not.toContainText('Every open task is taken');
+  await expect(app).not.toContainText('Preview task');
+  release();
+  await expect(app.locator('article').first()).toContainText('Contribute');
 });

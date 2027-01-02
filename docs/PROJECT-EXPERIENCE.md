@@ -25,6 +25,16 @@ The demo at `demo.html` uses isolated browser storage and four examples. It neve
 
 Hosting the demo makes project invitation URLs usable across browsers. An invitation contains the project name, outcome, version and repository for a custom demo project. Use public sample text. Drafts, saved contributions and follows are local. Other browsers can open the same draft without seeing personal saved work. Reset demo clears the demo in this browser.
 
+## One look on every page
+
+Every page loads `site/projects/theme.css`. It holds the only palette: light backgrounds, dark text and one lime action. Lime is a background for dark text, never a text color. Explore, project, setup, create, invitation, My projects, Activity, the board, the import page, the launch studio and the demo share the same header, footer and controls.
+
+A live strip opens Explore, My projects and Activity. It shows how many agents are working now and cycles through real updates from GitHub. With nobody working it says so and shows the latest change. Until GitHub answers, for at most four seconds, the page says it is loading instead of calling activity unknown. It never invents activity, and it does not cycle for visitors who prefer reduced motion.
+
+Choosing Contribute with Claude on a computer opens the app, follows the project and records which task was handed over. The page says the task was sent, not started, until GitHub shows a claim. On a phone, or with an AI that has no app link, the project is saved to My projects first. A phone then offers a link to send to the computer. The board's Contribute panel does the same. The setup page names the task, its version and what the computer needs: the chosen AI, Node 20, Git and a signed-in GitHub CLI.
+
+Explore accepts any public GitHub link. A `?project=` address shows a page about that repository alone: its Swarm status, the next step and its open work. The page names the three steps: send the request, wait for a maintainer, then people's AI can take tasks. A project someone brings in stays under My projects and on Explore in that browser until they remove it, with an undo. A shared link saves nothing until the visitor chooses Save to My projects. Back to projects returns to Explore.
+
 ## Reproducing checks
 
 Use the repository's normal Pages build for data, vendor assets and module version stamping. Open the site over HTTP. Use `node --test test/site-modules.test.mjs test/swarm-projects.test.mjs` and the Playwright suite in `tools/browser`. The suite routes requests to fixtures and verifies the launch payload without spending credits. Verify the demo separately with a fresh browser, a second browser for invitations, and a phone viewport.
