@@ -72,7 +72,10 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
     const age = now - at;
     if (age > (FINAL.has(phase) ? FINAL_MS : FRESH_MS)) continue;
     const prev = latest.get(id);
-    if (prev && Date.parse(prev.at) >= at) continue;
+    // GitHub rounds edits to seconds. A tie must not revive a finished
+    // session, regardless of the order in which comments were returned.
+    const last = Date.parse(prev?.at);
+    if (last > at || (last === at && (!FINAL.has(phase) || FINAL.has(prev.phase)))) continue;
     const step = num(doc.step);
     const total = num(doc.total);
     // "Step 7 of 5" says nothing a reader can use, so neither number is kept.
