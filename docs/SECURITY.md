@@ -1,8 +1,7 @@
 # Security
 
-A volunteer runs code that an agent wrote. A maintainer receives pull requests from strangers'
-machines. This page says what stands between each of them and harm, and where that stops.
-[ARCHITECTURE.md](ARCHITECTURE.md) has the design behind it.
+Volunteers run agent-written code. Maintainers receive pull requests from strangers.
+See the [architecture](ARCHITECTURE.md) and [private activity pilot safeguards](ACTIVITY.md#private-activity-pilot).
 
 ## What Swarm protects against
 

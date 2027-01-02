@@ -1,7 +1,7 @@
 import { defineConfig } from 'playwright/test';
 
 export default defineConfig({
-  testMatch: 'board.spec.mjs',
+  testMatch: ['board.spec.mjs', 'activity-pilot.spec.mjs'],
   retries: 0,
   forbidOnly: true,
   workers: 1,

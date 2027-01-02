@@ -4,6 +4,7 @@ outcome: "Maintainers can decide whether to expand the pilot using observed deli
 feature: "Live activity · Phase 3"
 size: "M"
 status: "draft"
+verify: ["node --test .swarm/projects/core/tasks/live-pilot-evidence.test.mjs"]
 paths: ["src/activity-audit.mjs", "docs/ACTIVITY.md", "docs/LIVE-ACTIVITY-PRD.md", "test/live-pilot-evidence.test.mjs"]
 after: ["live-stream-recovery"]
 ---
@@ -20,4 +21,4 @@ Extend the observability-audit design with event-level checks. Match emission, a
 
 ## Before publication
 
-Keep in draft. A maintainer must confirm the interface and allowed paths, pin a failing offline acceptance test beside this task, bind it in `verify` and check the passing implementation before making this ready.
+Keep in draft. The pinned check exercises the local rehearsal only. A maintainer must approve the service location, consent and retention policy, grant verifier, operational limits and public disclosures before enabling any external traffic or publishing this task.

@@ -63,8 +63,10 @@ The local journal is experimental and off by default. For an authorized
 maintainer test in a trusted source checkout, set `SWARM_ACTIVITY_JOURNAL=1`
 on the host process. This setting does not grant permission, enable a service,
 or cause GitHub check-ins by itself. Keep the variable unset for normal use.
-The installed plugin still needs a maintainer rebuild and installed-path
-parity check before rollout.
+[Release 0.6.9](https://github.com/serg1210/swarm/releases/tag/v0.6.9)
+includes both switches. Check the bundled launcher with `SWARM version` and
+check the shell separately with `swarm version`. An existing installation
+can still be running an older build.
 
 - Managed workers start only after winning a GitHub claim. Their existing
   one-minute timer covers long calls and verification. A pulse never renews a claim.
@@ -89,3 +91,101 @@ Swarm home. It does not collect branch names, arbitrary notes or prompts.
 The existing editable GitHub comment still carries only the latest state.
 Local recording does not establish that a remote service accepted an event.
 A disconnected GitHub reader can miss changes until ordered replay ships.
+
+## Phase 3 evidence and rollback rehearsal
+
+Use [the release criteria](LIVE-ACTIVITY-PRD.md#release-criteria) for the
+decision. Run `node --test test/live-pilot-evidence.test.mjs` for the
+offline measurement checks. [The audit module](../src/activity-audit.mjs)
+does no collection and makes no network calls.
+
+### Controlled delivery
+
+For each test run use one synchronized clock, or mark the run unmeasured.
+Give each transition an opaque `id`, its journal `type`, `host`, `provider`,
+emission time `at` and the frozen list of clients with `id`, `visible` and
+`connected`. Supply these as `emissions` to `auditDelivery`. Set
+`synchronized` true only after checking clocks. Match three independent
+observations by ID.
+
+1. Record the service's durable acceptance as `{id, acceptedAt}`.
+2. Record each browser receipt as `{id, client, at}`.
+3. Record `{id, client, at, visible: true}` after the corresponding row or
+   history entry is visible and identifies the right session and step.
+   A network callback alone cannot establish this.
+
+Pass the three arrays as `accepted`, `receipts` and `renders`. Times use
+UTC milliseconds or the journal's canonical ISO format. Submit emissions
+in source order. Finalize after every eligible client has had five seconds.
+An absent stage, clock reversal or late render counts as a miss. A browser
+disconnecting after emission stays in the denominator. Report the totals,
+the host and provider groups and the first failing stage. A null pass flag
+means there was no valid measurement.
+
+For planned disconnects, call `auditRecovery` with the expected and recovered
+ordered arrays of transition IDs, `reconnectedAt`, `caughtUpAt` and the same
+clock check. Include duplicate rendered entries in the recovered list.
+Set `expired` on a retention gap and document the snapshot resync. Keep
+catch-up times separate from connected latency.
+
+### Rollback rehearsal
+
+Run only against an isolated endpoint. Establish a GitHub-only baseline
+before opting in. Exercise each combination below and record the build,
+provider, visible result, missing IDs and last successful sync.
+
+| Service writes | Service reads | Expected observation |
+| --- | --- | --- |
+| On | On | A visible transition follows durable acceptance. Reconnecting recovers unique history. |
+| Off | On | No new service writes. Prior sessions expire. GitHub updates continue independently. |
+| On | Off | The reader closes the stream and uses GitHub. No duplicate rows or resurrected stops. |
+| Off | Off | No pilot traffic. GitHub claims, submission and review still work. |
+
+Repeat with an unreachable service. Verify absence of an automatic start
+and record any false activity. Stop the rehearsal with both switches off.
+Release remains on hold until all scenarios have evidence.
+
+### Visitor comparison
+
+Use `compareParticipation({ github, pilot })` with separate aggregate arms.
+Supply only `source: 'consented-visitors'` cohorts after the full follow-up
+window closes (`windowClosed: true`). Never pass individual visitor data.
+Compare like traffic sources and publish their mix alongside results. Feed
+each measure as `{yes, total}` from the same sampling rules in both arms.
+
+| Measure | Counted outcome and eligible base |
+| --- | --- |
+| understood5s | First-time participants who can name the agent, task and join action in five seconds among all asked |
+| firstTask | Confirmed first tasks among eligible first-time visitors |
+| firstPR7d | First PR within seven days among eligible first-time visitors |
+| returnedDay7 | A visit on day seven among eligible first-time visitors |
+| falseActivity | Active displays without live evidence among audited activity displays |
+| unintendedStarts | Unintended task starts among audited starts |
+
+Report the counts, shares, 95% Wilson intervals per share and pilot minus
+baseline differences. Zero denominators, missing consent and immature
+cohorts are unmeasured. Keep controlled traces and visitor results separate.
+A reviewer must document the expansion decision and any remaining gaps.
+
+## Private activity pilot
+
+The experimental activity client and single-writer store are disabled by default.
+They have no public endpoint or production credential issuer. The trusted host
+must receive explicit consent and supply an independently pinned HTTPS origin
+and a short-lived pilot credential. Never use a GitHub token as the pilot
+credential. Keep the endpoint, grant and credentials outside task-controlled
+settings. Redirects and ambient credentials are disabled. Closing the client
+cancels pending requests and automatic renewals. Server-side revocation must
+take effect in the grant verifier, including on retries.
+
+For each write the trusted service resolves the authenticated GitHub login,
+repository, project, session, optional task and claim, expiry and approved
+check names. It accepts only the Swarm core journal fields. Public rows
+contain an opaque session ID, task metadata if present, optional role, provider,
+phase, attempt, timestamps, sequence, optional step and approved check, plus
+the authenticated login and project cursor. No prompt, private path, access
+token or arbitrary note belongs in a row. Roles never grant privileges.
+
+This is a local rehearsal. Public deployment still requires a trusted issuer,
+a host that limits request size and unauthenticated traffic, scheduled expiry,
+reviewed retention and consent disclosures, and separate read and write controls.

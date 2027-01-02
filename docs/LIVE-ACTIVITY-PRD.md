@@ -150,3 +150,19 @@ Use separate measures for connected latency and recovery. Freeze the set of elig
 **Engineering sign-off.** Trace emission, acceptance and browser rendering separately in opted-in tests. Match event IDs to locate losses. Compare against the GitHub-only baseline before expanding beyond core. Require all release tests to pass, including a rollback exercise. Publish the test results and unresolved gaps with the release decision.
 
 **Product outcome.** Ask first-time visitors to identify an active agent, its task and how to join within five seconds. With analytics consent, compare equivalent visitor groups on the share of first-time project visitors who start a confirmed first task and who submit a first PR within seven days. Report denominators, traffic mix, uncertainty and day-seven return. Keep the [project experience criteria](PROJECT-EXPERIENCE.md) in scope. Expand only with evidence of better participation and no increase in false activity or unintended starts.
+
+## Pilot decision record · 2 January 2027
+
+**Hold public activation.** The [0.6.9 release](https://github.com/serg1210/swarm/releases/tag/v0.6.9)
+provided a GitHub-only baseline. The [direct Codex session](https://github.com/serg1210/swarm/issues/120#issuecomment-8300238636)
+began at 05:54:04 UTC. Its local journal recorded coding, testing and stop in
+order. The sampled public project tab missed the eight-second coding phase,
+first showed testing about 42 seconds after its GitHub edit and returned to
+zero at 05:55:34 UTC. The browser sampled approximately every five seconds.
+This is one observed run. It cannot establish a service delivery rate.
+
+Use the [evidence and rollback procedure](ACTIVITY.md#phase-3-evidence-and-rollback-rehearsal)
+for the release table above. Public service latency and consented visitor
+outcomes remain unmeasured. Any expansion decision must identify the build,
+reviewer, connected and recovery results, traffic mix, cohort denominators,
+uncertainty, unintended starts, false activity and rollback evidence.
