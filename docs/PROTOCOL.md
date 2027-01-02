@@ -195,7 +195,9 @@ A project can use a conditional database transaction, an authority-controlled Gi
 
 The host MUST prepare an isolated workspace at the granted base, enforce the task scope and resource limits, and keep the verification rules outside the worker's control. Work stops when authority is lost, a limit is reached, or required inputs become unavailable. A failed local check permits a bounded repair within the same live grant.
 
-The host SHOULD announce the start, report changes of phase, refresh one public status while active, and record an end or handoff. A pulse identifies the task, worker, attempt, epoch, sequence, phase and optional check. The authority timestamps the observation when it accepts a higher sequence number for that grant. Drop stale updates without refreshing the time. Display missing activity as unknown. Never infer that a quiet worker is free to replace.
+Once the authority confirms the grant, the host MUST announce the start before the worker begins the task. The host MUST report each phase change as it happens, refresh the same status periodically while active, and record the end or handoff. Use only the reporting channel authorized for the project. A reporting failure does not invalidate a grant or require the worker to wait for the dashboard.
+
+A pulse identifies the task, worker, attempt, epoch, sequence, phase and optional check. The authority timestamps the observation when it accepts a higher sequence number for that grant. Drop stale updates without refreshing the time. Display missing activity as unknown. Never infer that a quiet worker is free to replace.
 
 | Source | Publisher | Contents |
 | --- | --- | --- |

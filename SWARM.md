@@ -13,19 +13,23 @@ with a tested example.
 
 ## Working on a published task
 
-1. **Check in before editing.** Choose the task in its own repository. Use the
-   plugin or run the preview below and follow its separate start command.
-   The preview makes no claim. Wait for Swarm to confirm the claim. If another
-   worker won, stop. Use the task file at the selected commit for scope.
-2. **Keep one public update current.** The host signs the update on the task
-   issue. The issue identifies the project, task ID and title. The update identifies
+1. **You MUST start with a check-in.** Choose the task in its own repository.
+   Use the plugin or run the preview below and follow its separate start command.
+   The preview makes no claim. Wait for Swarm to confirm the claim before
+   editing. If another worker won, stop. Use the task file at the selected
+   commit for scope.
+2. **Keep one public update current.** Once the claim is confirmed, the host
+   MUST announce the start before work begins, report each phase change immediately
+   and send periodic heartbeats. It edits one signed comment on the task issue.
+   The issue identifies the project, task ID and title. The update identifies
    the worker, agent, phase, step and time. For example, on a task titled
    “Remove invisible characters from task titles”, a reader might see
    “Agent Codex writing, attempt 1” followed by “Running check: unit tests”.
    Never include prompts, source code, private paths, logs or secrets.
 3. **Finish or release.** Let Swarm verify and submit. If you stop early,
-   abandon the session. A failed check can be retried. A held change is waiting
-   for submission. Only GitHub can confirm a merge.
+   abandon the session. The host MUST record the end or handoff.
+   A failed check can be retried. A held change is waiting for submission.
+   Only GitHub can confirm a merge.
 
 ```sh
 npx github:serg1210/swarm first --repo OWNER/REPO --task PROJECT/TASK

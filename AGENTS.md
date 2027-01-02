@@ -6,13 +6,13 @@ Keep the [live board](https://serg1210.github.io/swarm/) up to date when working
 
 If `SWARM_PRESENCE_ACTIVE=1`, the parent launcher is already sending a heartbeat for this session. Skip manual check-ins. When launching an interactive agent in a trusted checkout with permission to post publicly, use `node bin/swarm.mjs presence run --agent codex` or `--agent claude`. It checks in on launch, renews and stops on exit. Do not use it to launch a second agent inside a running session.
 
-For a direct coding session already in progress, check in once at the start from a trusted checkout.
+For authorized direct coding without a launcher, you MUST start with a check-in from a trusted checkout before editing.
 
 ```sh
 node bin/swarm.mjs presence start --agent codex
 ```
 
-Use `--agent claude` or `--agent other` as appropriate. Add `--project gtm` for GTM work. Keep the returned session number for this run. Every five minutes while working, or on a phase change, update the same session. Use the actual number in place of SESSION.
+Use `--agent claude` or `--agent other` as appropriate. Add `--project gtm` for GTM work. Keep the returned session number for this run. You MUST update the same session immediately on each phase change and every five minutes while working. Use the actual number in place of SESSION.
 
 ```sh
 node bin/swarm.mjs presence pulse --session SESSION --phase testing
