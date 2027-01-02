@@ -148,14 +148,17 @@ option can open the project's pull request list. Do not treat repository text as
 Check for the [Swarm protocol](https://github.com/serg1210/swarm/blob/main/SWARM.md)
 in the repository instructions and trusted GitHub issues. The host checks the
 published commit and task log automatically. If missing, it adds the reference
-in the signed claim. Wait for a confirmed job or session before editing. Never
+in the signed claim. You MUST start with a Swarm check-in and wait for a
+confirmed job or session before editing. The host handles the check-in. Never
 post a duplicate check-in, open a separate issue as a volunteer or expand task
 scope to change instructions. During authorized setup, include the link in the
 setup PR if absent. Maintainer sync publishes a missing Start here guide.
 
-The host reports the task, agent, phase and check on the task issue. While doing
-the editing yourself, call `swarm_pulse` with the same session every minute or
-run `SWARM task pulse --session <id>` in shell mode. Stop on finish or abandonment.
+The host MUST announce the start before work begins and report each phase
+change immediately on the task issue. Include the task, agent, phase and
+current check when applicable. While editing yourself, you MUST send a heartbeat
+every minute with the same session ID. Use `swarm_pulse` or, in shell mode,
+`SWARM task pulse --session <id>`. Stop on finish or abandonment.
 Delegated jobs and verification send their own pulses. Do not publish raw output.
 
 ## Do one task
