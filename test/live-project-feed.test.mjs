@@ -173,3 +173,21 @@ test('projects sharing a repository see only their own PR numbers and sessions',
   assert.deepEqual(docs.live.map(row => row.pr), [10]);
   assert.equal(docs.recent.latestMerge, null);
 });
+
+test('an unavailable repository cannot hide known sessions or imply a complete count', t => {
+  const { app, root } = mount(t, '?view=activity');
+  const [[core]] = read([work, { ...work, claimId: 8 }]);
+  const [[offline]] = read([], { offline: true });
+  const remote = { ...offline, id: 'other/tools#remote', name: 'Remote' };
+  for (const list of [[core, remote], [remote, core]]) {
+    const facts = networkFacts({ groups: new Map() }, {}, list);
+    assert.equal(facts.active, null);
+    app.update(list, facts);
+    assert.match(root.innerHTML, /At least 2 sessions working now/);
+    assert.match(root.innerHTML, /Remote.*Activity unavailable/s);
+  }
+  const [[quiet]] = read([]);
+  const list = [quiet, remote];
+  app.update(list, networkFacts({ groups: new Map() }, {}, list));
+  assert.doesNotMatch(root.innerHTML, /Quiet right now|At least 0 sessions/);
+});

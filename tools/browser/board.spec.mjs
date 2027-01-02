@@ -1299,3 +1299,28 @@ test('stale Pages and a denied GitHub read leave activity unknown until a newer 
   await expect(app.locator('.now')).toContainText('Running checks');
   expect(board.launches).toEqual([]);
 });
+
+test('a missing community feed leaves confirmed core sessions visible', async ({ page, board }) => {
+  const data = snapshot(), at = new Date().toISOString();
+  data.projects[1].repo = 'example/community';
+  data.activity.comments.rows = [41, 42, 43].map(id => ({
+    id, created_at: at, updated_at: at, user: { login: 'ada' },
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/120',
+    body: 'Swarm active core codex coding',
+  }));
+  const show = await pausedGallery(page, board, data);
+  await page.route('https://api.github.com/repos/example/community/**', route =>
+    route.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' }, json: {} }));
+  await show();
+  const app = page.locator('#projects-app');
+  await expect(app.locator('article').filter({ hasText: 'Communications' })).toContainText('Activity unavailable');
+  await expect(app.locator('article').filter({ hasText: 'Sample tools' })).toContainText(/3 sessions.*1 contributor/);
+  const banner = app.locator('.pulsebar button');
+  await expect(banner).toHaveAccessibleName(/At least 3 sessions working now/);
+  await expect(app.locator('.now a[href*="issuecomment-"]')).toHaveCount(3);
+  data.activity.comments = { at: data.activity.comments.at + 1000, rows: [] };
+  await refresh(page, data);
+  await expect(banner).toContainText(/activity unavailable/i);
+  await expect(app.locator('.now a[href*="issuecomment-"]')).toHaveCount(0);
+  expect(board.launches).toEqual([]);
+});

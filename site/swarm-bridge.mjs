@@ -266,11 +266,16 @@ export function projectList(model, now = model.now ?? Date.now()) {
 /** Totals and people for the live strip and the Activity page. Null means GitHub has not confirmed it. */
 export function networkFacts(model, data, list = model.projects && projectList(model)) {
   const own = model.groups.get('serg1210/swarm');
+  // A missing community feed must not erase sessions from healthy projects.
+  // Keep the exact total unknown so it cannot drive availability decisions.
+  const observed = list?.filter(p => p.sessionCount != null);
+  const count = observed?.reduce((n, p) => n + p.sessionCount, 0);
   const known = list
-    ? list.length && list.every(p => p.sessionCount != null)
+    ? list.length && observed.length === list.length
     : [...model.groups.values()].some(g => g.projects.some(p => !p.offline));
   return {
-    active: known ? (list ? list.reduce((n, p) => n + p.sessionCount, 0) : model.active) : null,
+    active: known ? (count ?? model.active) : null,
+    ...(!known && observed?.length ? { observedActive: count } : {}),
     review: own?.projects?.some((p) => !p.reviewsUnknown) ? own.repoPulls?.length ?? null : null,
     merged: Number.isSafeInteger(model.overall?.total) ? model.overall.total : null,
     people: (data.fame || []).slice(0, 5).map((x) => ({ who: String(x.handle), tasks: x.tasks, lines: x.linesChanged }))
