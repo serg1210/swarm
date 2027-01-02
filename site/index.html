@@ -3,18 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Swarm · Help build open source together</title>
-<meta name="description" content="Test Swarm on your phone or let Claude, Codex or OpenCode tackle one small task. Share a working link with a friend.">
+<title>Swarm · Build something too big for one person</title>
+<meta name="description" content="Pick an open-source project. Give your AI one task. Build the rest with people you’ve never met.">
 <link rel="canonical" href="https://serg1210.github.io/swarm/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='6' width='4' height='4' fill='%236aab6e'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%236aab6e'/%3E%3Crect x='11' y='6' width='4' height='4' fill='%232a6898'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://serg1210.github.io/swarm/">
-<meta property="og:title" content="Swarm · Help build open source together">
-<meta property="og:description" content="Test Swarm on your phone or let Claude, Codex or OpenCode tackle one small task. Share a working link with a friend.">
-<meta property="og:image" content="https://serg1210.github.io/swarm/og.png">
+<meta property="og:title" content="Swarm · Build something too big for one person">
+<meta property="og:description" content="Pick an open-source project. Give your AI one task. Build the rest with people you’ve never met.">
+<meta property="og:image" content="https://serg1210.github.io/swarm/join/swarm.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Swarm · Build something too big for one person">
+<meta name="twitter:description" content="Pick an open-source project. Give your AI one task. Build the rest with people you’ve never met.">
+<meta name="twitter:image" content="https://serg1210.github.io/swarm/join/swarm.png">
+<meta name="twitter:image:alt" content="Swarm. Build something too big for one person.">
 <link rel="stylesheet" href="./projects/theme.css">
 <style>
 /* Design tokens. Names follow the DTCG categories (color, dimension, duration, cubicBezier, typography). */
@@ -1055,7 +1059,7 @@ input, textarea { min-width: 0; }
 }
 </script>
 <script type="module">
-  import { xInvite } from './swarm-model.mjs';
+  import { xInvite, shareAddress, shareCards } from './swarm-model.mjs';
   import { mountProjects } from './swarm-projects.mjs';
   import { projectList, networkFacts, connectionPage, liveKey, saveLaunch, describeRun, saveBrought, saveJoin, saveAgent } from './swarm-bridge.mjs';
   import { contribute, pairedLauncher, pairFragment, forgetPair, openPaired } from './join-project.mjs';
@@ -1679,7 +1683,7 @@ input, textarea { min-width: 0; }
   }
 
   const BADGE = { 'top-contributor': 'Top contributor', regular: 'Regular', 'heavy-lifter': 'Heavy lifter', 'active-this-week': 'Active this week', 'multi-project': 'Many projects' };
-  const shareUrl = (x) => 'https://x.com/intent/tweet?text=' + encodeURIComponent(`${x.handle} has ${plural(x.tasks, 'task')} merged into open source on Swarm, built with leftover Claude quota. ${SITE}`);
+  const shareUrl = (x) => 'https://x.com/intent/tweet?text=' + encodeURIComponent(`${x.handle} has ${plural(x.tasks, 'task')} merged into open source on Swarm. Build alongside people you’ve never met. ${SITE}`);
 
   /**
    * The people whose quota built the most, and an empty seat for the next one. A receipt's handle
@@ -2079,7 +2083,12 @@ input, textarea { min-width: 0; }
       $('repo-link').textContent = result.repo;
       const identity = metadata?.default_branch ? '&repositoryId=' + result.id : '';
       $('share-project').textContent = SITE + '?project=' + encodeURIComponent(result.repo) + identity;
-      $('project-x-invite').href = xInvite({ name: result.repo, goal: metadata?.description }, $('share-project').textContent);
+      // Only use a curated image when the public repository identity matches.
+      const cardKey = result.repo === REPO && host ? REPO + '#core'
+        : result.repo === 'serg1210/swarm-e2e-demo' && result.id === 1495871232 ? result.repo + '#demo'
+        : Object.hasOwn(shareCards, result.repo) && shareCards[result.repo].repositoryId === result.id ? result.repo : '';
+      const address = shareAddress(SITE, cardKey, $('share-project').textContent);
+      $('project-x-invite').href = xInvite({ id: cardKey, name: shareCards[cardKey]?.title || result.repo, goal: metadata?.description }, address);
       const launch = new URLSearchParams({ project: result.repo, repositoryId: String(result.id) });
       if (goal.value?.trim() && goal.value.trim().length <= 60) launch.set('scope', goal.value.trim());
       const match = openProject(S.data?.projects, result.repo, result.id);

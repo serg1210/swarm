@@ -2,6 +2,8 @@ import { icon } from './swarm-icons.mjs';
 import {
   samples,
   xInvite,
+  shareAddress,
+  shareCards,
   draft,
   unpack,
   escapeHTML,
@@ -370,7 +372,7 @@ export function mountProjects(root, api) {
       table = get('layout') === 'queue';
     const cats = [...new Set(items.map((p) => p.category))];
     const shown = list.slice(0, more ? list.length : 8);
-    return `<div class="title"><div class="lede"><h1>Help build with your AI credits</h1><p>Pick a project. Your AI takes one task and opens a pull request in your name.</p></div><div class="tools"><label class="search">${icon('search')}<input type="search" id="find" aria-label="Search projects" placeholder="Search projects" value="${e(get('q'))}"></label>
+    return `<div class="title"><div class="lede"><h1>Build something too big for one person.</h1><p>Pick a project. Give your AI one task. Build the rest with people you’ve never met.</p></div><div class="tools"><label class="search">${icon('search')}<input type="search" id="find" aria-label="Search projects" placeholder="Search projects" value="${e(get('q'))}"></label>
  <div class="switch"><button aria-label="Gallery" ${tag('layout', 'gallery', !table)}>${icon('grid-2x2')}</button><button aria-label="Queue" ${tag('layout', 'queue', table)}>${icon('list')}</button></div></div></div>
  ${strip()}
  <div class="filters"><div class="tabs">${['', ...cats].map((s) => `<button ${tag('category', s, get('category') === s)}>${e(s || 'All projects')}</button>`).join('')}</div>
@@ -412,7 +414,7 @@ export function mountProjects(root, api) {
   }
   // Paste any public repository. The next page checks it and shows its open work at once.
   function bringForm() {
-    return `<form id="bring" class="bring"><div><h2>Bring your GitHub project</h2><p>Paste a link. See its open work right away and invite people to help.</p></div>
+    return `<form id="bring" class="bring"><div><h2>Who could help build your idea?</h2><p>Share your GitHub project so other builders can find a task and join you.</p></div>
  <div class="bringrow">${icon('github', 20)}<input name="repo" id="bring-repo" aria-label="GitHub project link" placeholder="github.com/owner/project" value="${e(bring)}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="150"><button class="primary">Bring it in</button></div><p id="error" role="alert"></p></form>`;
   }
   function liveRelease(p) {
@@ -455,7 +457,7 @@ export function mountProjects(root, api) {
    .join('')}${p.benefits.length > 3 && !more ? button('Show more', 'more', 'plain') : ''}
  ${!demo ? liveRelease(p) : p.sim && p.live?.length ? '<div class="presence">' + feed([p], 1, true) + '</div>' : p.custom ? '<p>Invite someone to build the first change with you.</p>' : ''}`;
     const changed = !demo && get('via') === 'invite' && get('version') && get('version') !== p.v;
-    return `${changed ? '<p class="invited">This project has moved on since the invitation. Here is its current status.</p>' : get('via') === 'invite' ? '<p class="invited">You’re invited to help build ' + e(p.name) + ' ' + e(p.v) + '. ' + (state.runs[p.id] ? 'You’ve already joined.' : demo && get('credit') === 'accepted' ? 'Your inviter helped with ' + e(assignment(p).toLowerCase()) + '. Join the next task.' : 'Your AI can take one part while others work alongside you.') + '</p>' : ''}<div class="project"><div><div class="title"><h1>${e(p.name)}</h1>${invites(p, 'plain')}</div>${cover(p)}<div class="progress">${meter(p, 50)}${p.pct}%</div>${stats(p)}</div>
+    return `${changed ? '<p class="invited">This project has moved on since the invitation. Here is its current status.</p>' : get('via') === 'invite' ? '<p class="invited">You’re invited to help build ' + e(p.name) + (p.v ? ' ' + e(p.v) : '') + '. ' + (state.runs[p.id] ? 'You’ve already joined.' : demo && get('credit') === 'accepted' ? 'Your inviter helped with ' + e(assignment(p).toLowerCase()) + '. Join the next task.' : 'Take one task with your AI and build alongside people you’ve never met.') + '</p>' : ''}<div class="project"><div><div class="title"><h1>${e(p.name)}</h1>${invites(p, 'plain')}</div>${cover(p)}<div class="progress">${meter(p, 50)}${p.pct}%</div>${stats(p)}</div>
  <div class="details"><h1>${e(p.goal)}</h1>
  <div class="tabs">${tabs.map(([k, label]) => `<button ${tag('tab', k, k === selected)}>${e(label)}</button>`).join('')}</div>
  <section class="inner">${inner}</section>
@@ -500,13 +502,16 @@ export function mountProjects(root, api) {
     const params = { id: p.id, via: 'invite', version: p.v };
     if (demo) return link('project', { ...params, ...(finished(state.runs[p.id]) ? { credit: 'accepted' } : {}) });
     // Share the public project even from a preview, without any local session parameters.
-    return api.site + '?' + new URLSearchParams({ view: 'project', ...params });
+    const direct = api.site + '?' + new URLSearchParams({ view: 'project', ...params });
+    return shareAddress(api.site, p.id, direct, p.v);
   }
   function invites(p, style) {
     if (demo) return nav('invite', icon('link') + 'Invite people', { id: p.id }, style);
     const url = invitation(p);
+    const card = Object.hasOwn(shareCards, p.id) && shareCards[p.id];
     return `<span class="invites"><a class="${style}" href="${e(xInvite(p, url))}" target="_blank" rel="noopener noreferrer" title="Open a draft in a new tab">${icon('share-2', 17)}Invite people on X</a>
-      <button class="plain" aria-label="Copy invitation link" title="Copy invitation link" data-copy="${e(url)}">${icon('link', 18)}</button></span>`;
+      <button class="plain" aria-label="Copy invitation link" title="Copy invitation link" data-copy="${e(url)}">${icon('link', 18)}</button>
+      ${card ? `<a class="save-card" href="./join/${card.slug}.png" download="${card.slug}-swarm.png" aria-label="Download project image" title="Download project image">${icon('arrow-down', 18)}</a>` : ''}</span>`;
   }
   function inviteView(p) {
     const extra = Math.max(1, Math.min(p.count || 1, Math.round(Number(get('extra')) || 10))),

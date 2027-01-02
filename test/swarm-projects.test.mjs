@@ -1,8 +1,11 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {
   samples,
   xInvite,
+  shareAddress,
+  shareCards,
   repository,
   draft,
   unpack,
@@ -31,12 +34,35 @@ test('X drafts keep the project URL separate from the description and fit long n
   const draft = (p) => new URL(xInvite(p, url)).searchParams;
   const params = draft({ name: 'A & B', goal: 'Make C++ easier #1 &via=test', available: true });
   assert.equal(params.get('url'), url);
-  assert.equal(params.get('text'), 'Got spare AI credits? Help build A & B.\n\nMake C++ easier #1 &via=test');
+  assert.equal(params.get('text'), 'I am building A & B with people I’ve never met.\n\nMake C++ easier #1 &via=test\n\nBuild it with me ↓');
   assert.equal(params.size, 2);
   const long = draft({ name: '🌱'.repeat(200), goal: '愛'.repeat(300), complete: true, available: true });
-  assert.ok(Array.from(long.get('text')).length <= 126);
+  assert.ok(Array.from(long.get('text')).reduce((n, c) => n + (c.codePointAt(0) > 0x10ff ? 2 : 1), 24) <= 280);
   assert.doesNotMatch(long.get('text'), /Help build|�/);
   assert.equal(long.get('url'), url);
+});
+test('every featured project has a crawler-readable card and its own 1200×630 PNG', () => {
+  const site = 'https://serg1210.github.io/swarm/';
+  const images = new Set();
+  for (const [key, card] of Object.entries(shareCards)) {
+    const url = shareAddress(site, key, 'fallback', '1.3');
+    assert.equal(url, site + 'join/' + card.slug + '.html?version=1.3');
+    const html = readFileSync(new URL('../site/join/' + card.slug + '.html', import.meta.url), 'utf8');
+    const image = site + 'join/' + card.slug + '.png';
+    assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
+    assert.ok(html.includes('name="twitter:image" content="' + image + '"'));
+    assert.ok(html.includes('property="og:image" content="' + image + '"'));
+    assert.ok(html.includes(encodeURIComponent(key)));
+    const png = readFileSync(new URL('../site/join/' + card.slug + '.png', import.meta.url));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+    images.add(png.toString('base64'));
+    const post = new URL(xInvite({ id: key, name: card.title }, url)).searchParams;
+    assert.match(post.get('text'), /^I am building .* with people I’ve never met/);
+    assert.ok(post.get('text').includes(card.title));
+    assert.equal(post.get('url'), url);
+  }
+  assert.equal(images.size, Object.keys(shareCards).length);
+  assert.equal(shareAddress(site, 'another/repo#core', 'direct'), 'direct');
 });
 test('sort and search release benefits without mutating featured order', () => {
   assert.equal(filterProjects(samples, 'private', 'Games', 'people')[0].id, 'afterhours');

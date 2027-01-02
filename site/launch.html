@@ -58,7 +58,7 @@ footer a{font-size:14px}
 </div></header>
 <main>
 <h1>Launch your Swarm</h1>
-<p>Show people what they’ll get and invite them to help with spare AI credits. This works for projects already on Swarm with open tasks. <a href="./?view=create">Bring yours in first</a>.</p>
+<p>Tell people what you’re building and invite them to take the next task. This works for projects already on Swarm with open tasks. <a href="./?view=create">Bring yours in first</a>.</p>
 <div class="grid">
 <form id="brief">
 <h2>Project details</h2>
@@ -93,7 +93,7 @@ const supplied=query.get('project')?.slice(0,160);
 const sample='serg1210/swarm';
 el('repo').value=supplied||sample;
 el('scope').value=query.get('scope')?.slice(0,60)||(!supplied?'Swarm':'');
-el('benefit').value=!supplied?'Turn spare AI credits into pull requests for open source.':'';
+el('benefit').value=!supplied?'Anyone with an AI assistant can help ship open-source software.':'';
 const clean=id=>el(id).value.replace(/\s+/g,' ').trim();
 function slug(){
   const s=clean('repo').replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/i,'');
@@ -166,10 +166,10 @@ function artwork(){
   }
   c.restore();
 }
-const action='Help build it with spare AI credits  →';
+const action='Build it with me  →';
 function draw(scope,benefit){
   artwork();
-  type('I’m building',52,140,60,620);
+  type('I am building',52,140,60,620);
   const bottom=wrap(scope,216,72,645,'#2c6a12');
   wrap(benefit,bottom+53,32,625,'#3c4a40');
   c.font='bold 29px Arial';
@@ -183,7 +183,7 @@ function render(id){
   const raw=clean('benefit')||'Describe what people can do with it.';
   const benefit=raw+(/[.!?]$/.test(raw)?'':'.');
   const url=board+'?project='+encodeURIComponent(repo)+(id?'&repositoryId='+id:'')+'#project-preview';
-  const lead='I’m building '+scope+'. '+benefit+'\n\nHelp build it with spare AI credits. Join my Swarm → ';
+  const lead='I am building '+scope+' with people I’ve never met. '+benefit+'\n\nBuild it with me ↓\n';
   const text=lead+url;
   const anchor=document.createElement('a');
   anchor.href=url;anchor.textContent=url;anchor.target='_blank';anchor.rel='noopener noreferrer';
@@ -202,7 +202,7 @@ function invalidate(){
   render();
 }
 el('brief').oninput=e=>{
-  if(e.target===el('repo')&&el('scope').value==='Swarm'&&slug()!==sample&&el('benefit').value==='Turn spare AI credits into pull requests for open source.'){
+  if(e.target===el('repo')&&el('scope').value==='Swarm'&&slug()!==sample&&el('benefit').value==='Anyone with an AI assistant can help ship open-source software.'){
     el('scope').value=el('benefit').value='';
   }
   invalidate();

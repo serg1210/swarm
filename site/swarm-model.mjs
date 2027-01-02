@@ -1,17 +1,48 @@
 import { validRepo } from './target-command.mjs';
 export const providers = { codex: 'Codex', claude: 'Claude', opencode: 'OpenCode' };
-// Leave space for X's shortened URL even if every character counts twice.
-export function xInvite({ name, goal, complete, available }, url) {
+// These keys are public registry identities. Each has a static link card under join/.
+export const shareCards = {
+  'serg1210/swarm#core': {
+    slug: 'core', title: 'Swarm core', art: 'build', color: '#dcefc9',
+    caption: 'A way for anyone with an AI assistant to contribute to open source.',
+    story: 'My AI takes one task. Yours can take the next. Together we can ship software none of us could build alone.'
+  },
+  'serg1210/swarm#gtm': {
+    slug: 'guide', title: 'Swarm launch guide', art: 'guide', color: '#e8e0f8',
+    caption: 'A guide to turning a stranger’s first visit into their first contribution.',
+    story: 'We’re writing the guide we wish we’d had when we made our first open-source contribution.'
+  },
+  'serg1210/swarm-e2e-demo#demo': {
+    slug: 'practice', title: 'Swarm practice project', art: 'sample', color: '#fbe6d6',
+    caption: 'A place to try your first open-source change with an AI partner.',
+    story: 'We’re giving new builders a place to try a small change, test it and open their first pull request.'
+  },
+  'excalidraw/excalidraw': {
+    slug: 'drawing', title: 'Excalidraw', art: 'drawing', color: '#e4e9ff', repositoryId: 231283452,
+    caption: 'An open-source whiteboard for sketching ideas together.',
+    story: 'We’re building a whiteboard where a rough sketch can become a shared plan.'
+  }
+};
+
+export function shareAddress(site, key, fallback, version) {
+  const card = Object.hasOwn(shareCards, key) && shareCards[key];
+  if (!card) return fallback;
+  return site + 'join/' + card.slug + '.html' + (version ? '?' + new URLSearchParams({ version }) : '');
+}
+
+export function xInvite({ id, name, goal }, url) {
+  const card = Object.hasOwn(shareCards, id) && shareCards[id];
   const short = (value, limit) => {
     const text = String(value || '').replace(/\s+/g, ' ').trim();
     const chars = Array.from(text);
     return chars.length <= limit ? text : chars.slice(0, limit - 1).join('').trimEnd() + '…';
   };
-  const project = short(name, 48);
-  const lead = complete ? `See what the community built for ${project}.`
-    : available ? `Got spare AI credits? Help build ${project}.` : `Take a look at ${project}.`;
-  const detail = short(goal, 124 - Array.from(lead).length);
-  const text = detail ? lead + '\n\n' + detail : lead;
+  const project = short(name, 42);
+  const article = card && ['guide', 'practice'].includes(card.slug) ? 'the ' : '';
+  const lead = 'I am building ' + article + project + ' with people I’ve never met.';
+  // A non-Latin character can count twice. Leave room for the invitation URL.
+  const detail = card?.story || short(goal, 50) || 'We’re starting with one task each and building something bigger together.';
+  const text = lead + '\n\n' + detail + '\n\nBuild it with me ↓';
   return 'https://x.com/intent/tweet?' + new URLSearchParams({ text, url });
 }
 

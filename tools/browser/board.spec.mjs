@@ -50,7 +50,7 @@ const test = base.extend({
             const types = { css:'text/css', woff2:'font/woff2', svg:'image/svg+xml', webp:'image/webp' };
             return route.fulfill({ body, contentType: types[path.split('.').at(-1)] });
           }
-          if (url.origin === origin && /^\/swarm\/(?:(?:vendor\/)?[\w.-]+\.(?:mjs|css|html))?$/.test(path)) {
+          if (url.origin === origin && /^\/swarm\/(?:(?:(?:vendor|join)\/)?[\w.-]+\.(?:mjs|css|html))?$/.test(path)) {
             const file = path.slice('/swarm/'.length) || 'index.html';
             if (file.startsWith('vendor/') && blockVendors) return route.abort();
             const contentType = file.endsWith('.css') ? 'text/css' :
@@ -789,7 +789,8 @@ test('live project follows persist and version invitations stay separate from th
   const intent = new URL(href);
   expect(intent.origin + intent.pathname).toBe('https://x.com/intent/tweet');
   expect(intent.searchParams.get('text')).toContain('Sample tools');
-  expect(intent.searchParams.get('text')).toContain('Save the route offline');
+  expect(intent.searchParams.get('text')).toMatch(/^I am building Sample tools with people I’ve never met/);
+  await expect(app.getByRole('link', { name: 'Download project image' })).toHaveAttribute('href', './join/core.png');
   await page.context().route('https://x.com/intent/tweet**', route => route.fulfill({ body: 'Draft' }));
   const before = page.url();
   const [composer] = await Promise.all([page.waitForEvent('popup'), invite.click()]);
@@ -797,12 +798,16 @@ test('live project follows persist and version invitations stay separate from th
   await composer.close();
   expect(page.url()).toBe(before);
   const url = new URL(intent.searchParams.get('url'));
-  expect(url.origin + url.pathname).toBe('https://serg1210.github.io/swarm/');
-  expect(url.searchParams.get('via')).toBe('invite');
+  expect(url.origin + url.pathname).toBe('https://serg1210.github.io/swarm/join/core.html');
   expect(await app.getByRole('button', { name: 'Copy invitation link' }).getAttribute('data-copy')).toBe(url.href);
   expect(url.searchParams.get('version')).toBe('3.1');
-  expect(url.searchParams.get('id')).toBe(repo+'#core');
-  await page.goto(origin + url.pathname + url.search);
+  await page.goto(origin + url.pathname + url.search + '&id=bad&redirect=https://example.org');
+  await page.waitForURL(origin + '/swarm/?view=project**');
+  const landing = new URL(page.url());
+  expect(landing.searchParams.get('via')).toBe('invite');
+  expect(landing.searchParams.get('id')).toBe(repo+'#core');
+  expect(landing.searchParams.get('version')).toBe('3.1');
+  expect(landing.searchParams.has('redirect')).toBe(false);
   await expect(app).toContainText('invited to help build');
   await app.getByText('My projects',{exact:true}).click();
   await page.reload();

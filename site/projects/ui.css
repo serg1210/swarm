@@ -435,6 +435,10 @@
     gap: 6px;
     white-space: nowrap;
   }
+  @media (max-width: 580px) {
+    .invites { gap: 0; }
+    .invites a.plain { margin-right: 5px; }
+  }
   .invites a.plain {
     color: var(--accent);
     font-size: 15px;
@@ -444,10 +448,12 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  .invites .save-card,
   .invites button {
     width: 44px;
     border-radius: 9px;
   }
+  .invites .save-card:hover,
   .invites button:hover {
     background: var(--surface);
   }
@@ -1428,7 +1434,9 @@
 
 /* Live strip, faces and people. */
 #projects-app {
+  .lede h1 { text-wrap: balance; }
   .lede p {
+    text-wrap: pretty;
     margin-top: 6px;
   }
   .pulsebar {
