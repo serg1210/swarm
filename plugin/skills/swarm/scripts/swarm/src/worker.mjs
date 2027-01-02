@@ -3,8 +3,8 @@ import { parked, noteFailure, PARK_REASON } from './retry-budget.mjs';
 // in the sandbox, sign a receipt, submit.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SWARM_HOME, SWARM_ROOT, SWARM_LANE, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree } from './util.mjs';
-import { completedTasks, protectedGlobs, verifySteps, receiptPath, projectContext, activeRules, waitsOn } from './project.mjs';
+import { SWARM_HOME, SWARM_ROOT, SWARM_LANE, ensureDir, step, ok, warn, fail, c, fmtUsd, fmtDuration, removeTree, matchesAny } from './util.mjs';
+import { agentRole, completedTasks, protectedGlobs, verifySteps, receiptPath, projectContext, activeRules, waitsOn } from './project.mjs';
 import { payload, next } from './dispatch.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices, dependencyRule } from './practices.mjs';
@@ -18,13 +18,15 @@ import { holdTask, dropHold } from './lanes.mjs';
 import { requiredQuorum, reviewableLines, maxRejections } from './quorum.mjs';
 import { hold } from './outbox.mjs';
 import { ClaimLostError } from './board/claim-error.mjs';
+import { hostJournal } from './presence.mjs';
 import { progressStatus, shouldPublish } from './progress.mjs';
 
 /**
  * Tell the board which step this claim is on, throttled. Steps: claimed, writing, each check,
  * verified, submitted. Nothing is awaited, so a slow or failing GitHub never holds up the task.
  */
-export function progressReporter(board, claim, { runner, checks = [] } = {}) {
+export function progressReporter(board, claim, { runner, checks = [], role, journal } = {}) {
+  agentRole(role);
   const total = checks.length + 4;
   // The host's self-description can contain arbitrary text. Only public labels
   // from this list may appear on a task issue.
@@ -33,11 +35,20 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
     hermes: 'Hermes', opencode: 'OpenCode' })[String(runner).trim().toLowerCase()] || 'Agent';
   let last = null, active = null;
   const report = (kind, fields = {}) => {
-    if (typeof board?.progress !== 'function' || !claim?.issue) return;
+    if (!claim?.issue) return;
     try {
       const status = progressStatus({ kind, runner: agent === 'Agent' ? 'Swarm' : agent, ...fields });
       const at = { claimed: 1, writing: 2, checking: 3 + Math.max(0, checks.indexOf(fields.check)), verified: total - 1, held: total - 1, submitted: total }[kind];
       const next = { kind, status, step: at ?? last?.step ?? 1, total };
+      // Preserve transitions before the latest-state GitHub mirror coalesces edits.
+      // A local storage failure must not suppress a public status update.
+      if (journal) {
+        try {
+          if (fields.heartbeat) journal.heartbeat();
+          else journal.record(kind, { step: next.step, attempt: fields.attempt, check: fields.check });
+        } catch { /* independent best-effort sinks */ }
+      }
+      if (typeof board?.progress !== 'function') return;
       const now = Date.now();
       // The newest observed step can differ from the last published step.
       // Never repeat a stale attempt on a heartbeat or hide a change of check.
@@ -45,7 +56,7 @@ export function progressReporter(board, claim, { runner, checks = [] } = {}) {
       const changedCheck = kind === 'checking' && last?.step !== next.step;
       if (!fields.heartbeat && !changedCheck && !shouldPublish(last, next, now)) return;
       last = { ...next, at: now };
-      Promise.resolve(board.progress(claim, { phase: kind, status, step: next.step, total, agent })).catch(() => {});
+      Promise.resolve(board.progress(claim, { phase: kind, status, step: next.step, total, agent, ...(role && { role }) })).catch(() => {});
     } catch {
       /* progress is a courtesy to the site; it never fails the task */
     }
@@ -169,13 +180,33 @@ export function claimRoom(project, claims, mirrorDir) {
   return Math.max(0, cap - held);
 }
 
+/** The files a task names one by one. A glob or a directory is not one file, so it is left out. */
+const literalPaths = (task) => (Array.isArray(task.paths) ? task.paths : []).filter((p) => !/[*?{]|\/$/.test(p));
+const exclusivePaths = (project) => (Array.isArray(project.limits?.exclusivePaths) ? project.limits.exclusivePaths : []);
+
 /**
  * Tasks that are ready, not finished, and not already claimed by enough workers.
  * A task whose submissions were rejected in review `review.maxRejections` times is "stuck": more
  * attempts would likely spend quota the same way, so it waits for a maintainer (`swarm reopen`).
+ * "limits": { "exclusivePaths": ["src/**"] } gives each matching file one writer at a time: an open task
+ * is "waiting" while another unfinished task that names the same file is claimed or in review.
  */
 export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unpublished = new Set(), rejected = new Map() } = {}) {
   const open = [];
+  // Work in flight in the whole repository, whichever rows were asked for.
+  const inFlight = !projects.some((p) => exclusivePaths(p).length) ? [] : projects.flatMap((p) => {
+    const busy = p.tasks.filter((t) => claims.get(t.ref)?.length);
+    const done = busy.length ? completedTasks(mirrorDir, p.id) : null;
+    return busy.filter((t) => !done.has(t.id));
+  });
+  const waitsFor = (project, task) => {
+    const files = literalPaths(task).filter((f) => matchesAny(f, exclusivePaths(project)));
+    for (const other of inFlight) {
+      const file = other.ref !== task.ref && files.find((f) => literalPaths(other).includes(f));
+      if (file) return { task: other.ref, path: file };
+    }
+    return null;
+  };
   for (const project of projects) {
     if (projectId && project.id !== projectId) continue;
     const done = completedTasks(mirrorDir, project.id);
@@ -187,7 +218,8 @@ export function openTasks(projects, mirrorDir, claims, { projectId, taskRef, unp
       // first to be verified and merged, then starts from that result.
       const waiting = waitsOn(task, done);
       const state = done.has(task.id) ? 'done' : task.status !== 'ready' ? task.status : waiting ? 'blocked' : unpublished.has(task.ref) ? 'unpublished' : stuck ? 'stuck' : live.length >= project.replication ? 'claimed' : parked(project, task, mirrorDir) ? 'parked' : 'open';
-      open.push({ project, task, state, claims: live });
+      const held = state === 'open' ? waitsFor(project, task) : null;
+      open.push({ project, task, state: held ? 'waiting' : state, claims: live, ...(held && { waitsFor: held }) });
     }
   }
   return open;
@@ -248,6 +280,7 @@ export async function workOn(job) {
 }
 
 async function work({ repo, mirror, board, identity, runner, project, task, opts }) {
+  const role = agentRole(opts.role, task.role);
   const branch = board.branchFor(task);
   const workDir = await makeWorkDir(repo, mirror, { name: `${project.id}-${task.id}`, commit: mirror.base, branch });
   const keep = () => warn(`Work directory kept for inspection (removed after 7 days): ${workDir}`);
@@ -277,7 +310,12 @@ async function work({ repo, mirror, board, identity, runner, project, task, opts
   let error = null; // why the agent stopped, kept in the history
   let setup = false; // the agent never started: a problem on this machine
   const hints = board.hints?.(task.ref);
-  const report = opts.dryRun ? () => {} : progressReporter(board, claim, { runner: runner.name, checks: verifySteps(project, task).map((s) => s.name) });
+  const checks = verifySteps(project, task).map(s => s.name);
+  const journal = !opts.dryRun && claim.issue ? hostJournal({
+    repo: board.repo, project: project.id, task: task.ref, claimId: claim.commentId,
+    provider: runner.name, role, checks,
+  }) : undefined;
+  const report = opts.dryRun ? () => {} : progressReporter(board, claim, { runner: runner.name, role, checks, journal });
   report('claimed');
   const timer = report.heartbeat && setInterval(report.heartbeat, 60_000).unref();
 

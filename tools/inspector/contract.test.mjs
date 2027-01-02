@@ -60,3 +60,22 @@ test('both launchers agree on tool schemas, selection and the project board', ()
   }));
   assert.deepEqual(manifests[0], manifests[1]);
 });
+
+test('the packaged launcher reports the release version and opts into the same role contract', () => {
+  const version = JSON.parse(readFileSync(new URL('../../plugin/.claude-plugin/plugin.json', import.meta.url))).version;
+  const manifests = launchers.map(entry => isolated(entry, (path, options) => {
+    assert.equal(execFileSync(process.execPath, [path, 'version'], options).trim(), version);
+    const input = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) + '\n';
+    const { result } = JSON.parse(execFileSync(process.execPath, [path, 'mcp'], {
+      ...options, input, env: { ...options.env, SWARM_ACTIVITY_ROLES: '1' },
+    }));
+    return ['swarm_begin', 'swarm_donate'].map(name => {
+      const schema = result.tools.find(t => t.name === name).inputSchema;
+      assert.ok(!schema.required?.includes('role'));
+      const roles = schema.properties.role.enum;
+      assert.ok(roles.includes('QA Engineer'));
+      return roles;
+    });
+  }));
+  assert.deepEqual(manifests[0], manifests[1]);
+});

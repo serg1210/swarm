@@ -9,9 +9,11 @@ import { noteFailure, PARK_REASON } from './retry-budget.mjs';
 //
 // A session is a JSON file under ~/.swarm/sessions, so it survives a restart of the connector.
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { hostJournal } from './presence.mjs';
 import path from 'node:path';
 import { SWARM_HOME, SWARM_ROOT, LANE_NAME, ensureDir, readJson, writeJson, run, matchesAny, removeTree } from './util.mjs';
-import { findTask, protectedGlobs, verifySteps } from './project.mjs';
+import { agentRole, findTask, protectedGlobs, verifySteps } from './project.mjs';
 import { git, diffSummary, checkPolicy, runVerify, describeFailure, practiceReport } from './verify.mjs';
 import { withPractices } from './practices.mjs';
 import { pickSandbox } from './sandbox.mjs';
@@ -65,6 +67,7 @@ function describe(session, project, task, hints, sandbox) {
   return {
     session: session.id,
     task: task.ref,
+    ...(session.role && { role: session.role }),
     title: task.title,
     repository: session.repoSpec,
     expiresAt: session.expiresAt,
@@ -81,20 +84,59 @@ function describe(session, project, task, hints, sandbox) {
 // Keep one ordered writer while the host stays connected. Shell commands
 // and restarted hosts recover the comment from the signed GitHub task log.
 let current;
+// A connector can keep a short editing lease alive. Only explicit work or
+// swarm_pulse extends the window. MCP connectivity never does. Verification
+// owns its existing timer and shell commands never leave a daemon behind.
+export function pauseSessionProgress() {
+  current?.pause();
+  current = null;
+}
+
 export function sessionProgress(session, board, project, task, fresh = false) {
   if (current?.id === session.id) return current.report;
-  const report = progressReporter(board, { ...session.claim, resumeProgress: !fresh }, {
-    runner: String(session.agent?.runner || '').replace(/^(connector|shell):/, ''),
-    checks: verifySteps(project, task).map(step => step.name),
+  pauseSessionProgress();
+  const runner = String(session.agent?.runner || '').replace(/^(connector|shell):/, '');
+  const checks = verifySteps(project, task).map(step => step.name);
+  const journal = session.activityId && session.claim?.issue ? hostJournal({
+    sessionId: session.activityId, resume: !fresh, repo: board.repo, project: project.id, task: task.ref,
+    claimId: session.claim.commentId, provider: runner, role: session.role, checks,
+  }) : undefined;
+  const send = progressReporter(board, { ...session.claim, resumeProgress: !fresh }, {
+    runner, checks, journal, role: session.role,
   });
-  current = { id: session.id, report };
+  let timer;
+  const pause = () => {
+    if (!timer) return;
+    clearInterval(timer);
+    timer = undefined;
+    journal.record('waiting');
+  };
+  const report = (kind, fields) => {
+    clearInterval(timer);
+    timer = undefined;
+    send(kind, fields);
+    if (kind !== 'writing' || !journal || session.mode !== 'connector') return;
+    const until = Math.min(Date.parse(session.expiresAt), Date.now() + 5 * 60_000);
+    timer = setInterval(() => {
+      if (!(Date.now() < until)) return pause();
+      send.heartbeat();
+    }, 60_000).unref();
+  };
+  report.heartbeat = send.heartbeat;
+  current = { id: session.id, report, pause };
   return report;
 }
 
-/** Claim a task and prepare its clone. One session at a time; an unfinished one is resumed. */
-export async function beginSession({ identity, targets, taskRef, agent, model, mode = 'connector' }) {
+/** Claim a task and prepare its clone. One session at a time; an unfinished one is resumed, unless another task was asked for. */
+export async function beginSession({ identity, targets, taskRef, agent, model, role, mode = 'connector' }) {
+  agentRole(role); // Validate before any claim. A resumed session keeps its original role.
   const existing = activeSession();
   if (existing) {
+    if (taskRef && taskRef !== existing.taskRef && taskRef !== existing.taskRef.split('/')[1]) {
+      const { id, taskRef: task, expiresAt } = existing;
+      const end = existing.mode === 'shell' ? `task finish --session ${id} or task abandon --session ${id}` : 'swarm_finish or swarm_abandon';
+      return { session: null, unfinished: { session: id, task, expiresAt }, message: `Task ${taskRef} was not started because session ${id} for task ${task} is still open, and nothing was claimed. End that session first with ${end}.` };
+    }
     const { mirror, board } = await openRepo(existing.repoSpec, identity, { at: existing });
     const found = findTask(mirror.projects, existing.taskRef);
     const sandbox = await sandboxMode(found.project);
@@ -121,6 +163,7 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
     const open = openTasks(mirror.projects, mirror.dir, claims, { projectId: target.project, taskRef, unpublished: board.unpublished, rejected: board.rejected }).filter((r) => r.state === 'open' && !atClaimQuota(r.project, claims, mirror.dir));
     if (!open.length) continue;
     const pick = open[Math.floor(Math.random() * open.length)];
+    const assigned = agentRole(role, pick.task.role);
     const sandbox = await sandboxMode(pick.project);
     // On this machine one worker holds a task, whatever the board says: see holdTask().
     const held = await holdTask({ repo: repo.slug, task: pick.task });
@@ -146,12 +189,14 @@ export async function beginSession({ identity, targets, taskRef, agent, model, m
       mode,
       repoSpec: target.repo,
       taskRef: pick.task.ref,
+      ...(claim.issue && process.env.SWARM_ACTIVITY_JOURNAL === '1' && { activityId: randomUUID() }),
       base: mirror.base,
       branch: mirror.branch,
       workBranch: branch,
       workDir,
       claim,
       attempts: 0,
+      ...(assigned && { role: assigned }),
       agent: { runner: `${mode}:${String(agent || 'unknown').slice(0, 40)}`, model: String(model || 'unknown').slice(0, 80), selfReported: true },
       startedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + pick.project.claimTtlMinutes * 60_000).toISOString(),
@@ -191,7 +236,7 @@ async function close(session, ctx, status, { failedStep, result }) {
   current = null;
   // Held work keeps its claim (it lapses on its own) and its directory: the next run submits it.
   if (status !== 'submitted' && status !== 'held') await ctx.board.release(session.claim, { failedStep }).catch(() => {});
-  record({ repo: ctx.repo.slug, task: session.taskRef, status, usage: { costUsd: 0 }, runner: session.agent.runner, where: result?.where });
+  record({ repo: ctx.repo.slug, task: session.taskRef, status, usage: {}, runner: session.agent.runner, where: result?.where });
   if (status === 'submitted') removeTree(session.workDir);
   return result;
 }
@@ -214,6 +259,7 @@ export async function finishSession(id, { identity, summary }) {
   const fail = async (failedStep, output, parked = false) => {
     const feedback = payload('fix', { failure: output }).failure ?? '';
     session.state = next(session.state || 'write', 'fail');
+    signal('failed', { check: failedStep });
     session.attempts += 1;
     const left = MAX_FINISH_ATTEMPTS - session.attempts;
     if (parked) {
@@ -223,7 +269,6 @@ export async function finishSession(id, { identity, summary }) {
       return close(session, ctx, 'failed', { failedStep, result: { ok: false, final: true, failedStep, problem: `${feedback}\n\nNo attempts left. The task was released and nothing was submitted.` } });
     }
     save(session);
-    signal('failed', { check: failedStep });
     return { ok: false, final: false, failedStep, attemptsLeft: left, problem: feedback };
   };
 
@@ -237,7 +282,9 @@ export async function finishSession(id, { identity, summary }) {
   if (problems.length) return fail('policy', `The change breaks the contribution policy:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 
   const sandbox = await sandboxMode(project);
-  const timer = setInterval(signal.heartbeat, 60_000).unref();
+  const timer = setInterval(() => {
+    if (Date.parse(session.expiresAt) > Date.now()) signal.heartbeat();
+  }, 60_000).unref();
   let verify;
   try {
     verify = await runVerify(project, task, { workDir: session.workDir, sandbox,
@@ -253,7 +300,9 @@ export async function finishSession(id, { identity, summary }) {
   if (failures.length) return fail('practices', failures.map(f => f.message).join('\n'));
 
   signal('verified');
-  const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0, durationMs: Date.now() - new Date(session.startedAt).getTime() };
+  // Shell and connector sessions observe elapsed time only. A numeric zero
+  // would tell the public board that usage was measured.
+  const usage = { durationMs: Date.now() - new Date(session.startedAt).getTime() };
   // A connector run has no CLI events to read: the model is whatever the agent said at swarm_begin.
   const report = buildReport({ agent: session.agent, events: [], prompt: session.prompt || '', summary });
   const body = withPractices(summary, findings);

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SWARM_ROOT, SWARM_LANE, readJson, writeJson, run, which, log, step, ok, warn, fail, c, fmtUsd, fmtDuration, setLogSink, setProgressSink } from './util.mjs';
 import { createIdentity, loadIdentity, exportIdentity } from './identity.mjs';
-import { loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
+import { agentRole, loadProjects, findTask, completedTasks, waitsOn } from './project.mjs';
 import { resolveRepo, syncMirror, loadProjectsAt } from './repo.mjs';
 import { pickSandbox, runSandboxed } from './sandbox.mjs';
 import { getRunner, runnerLogins, splitLogins, loginChecks, signInHint, agentNames, guidedNames } from './runners/index.mjs';
@@ -23,7 +23,8 @@ import { validateFirst, firstPreview, renderFirst } from './first.mjs';
 import { readiness, renderReadiness } from './readiness.mjs';
 import { importIssue } from './import-issue.mjs';
 import { draftHeld } from './draft-holds.mjs';
-import { proposeIssueTask, proposeFinding, refillQueue, probeRoom, probeHeld, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
+import { proposeIssueTask, proposeFinding, refillQueue, probeRoom, probeHeld, stepHeld, rankIssues, canDraft, draftSlotAvailable } from './issue-tasks.mjs';
+import { nextStepPrompt } from './next-step.mjs';
 import { supply, sourceIssues } from './refill-queue.mjs';
 import { buildCatalog } from './publish-catalog.mjs';
 import { catalogEntries, currentRepository, registryProjects, validTask } from './catalog-entries.mjs';
@@ -48,7 +49,7 @@ import { receiptSamples, tokensBySize, dailyTokens, versionEffort, effortHours }
 import { deliveryState, changedContract } from './delivery.mjs';
 import { promisesKept } from './promise.mjs';
 import { milestoneNotes } from './release.mjs';
-import { lintRepo, overlapWarnings, agentOverlapWarnings, lapsedRuleWarnings } from './lint.mjs';
+import { lintRepo, overlapWarnings, agentOverlapWarnings, lapsedRuleWarnings, unplannedTaskWarnings } from './lint.mjs';
 import { taskTemplate } from './task-template.mjs';
 import { readHistory, summarizeHistory, dayLine } from './history.mjs';
 import { buildBriefing } from './briefing.mjs';
@@ -162,6 +163,7 @@ ${c.bold('Maintainer')}
 ${c.bold('Options for run / review')}
   --repo <owner/name | url | path>   project repository (default: the projects you chose, else ${PKG.swarm.defaultRepo})
   --project <id>                     only tasks from this project
+  --role <label>                     public role for task begin, run and boost, e.g. "QA Engineer"
   --runner <name>                    agent CLI: ${agentNames.join(', ')} or mock (default: the first one installed and signed in)
   --model <name>                     model passed to the agent CLI
   --tier <small|standard|frontier>   how capable your model is, for run and boost: small gets size S tasks and
@@ -262,7 +264,13 @@ async function context(args, { needsIdentity = true, repoSpec } = {}) {
   if (repo.kind === 'github' && !(await which('gh'))) throw new Error('GitHub repositories need the `gh` CLI (https://cli.github.com), logged in.');
   step(`Syncing ${repo.github || repo.url}`);
   const mirror = await syncMirror(repo);
-  if (!mirror.projects.length) throw new Error('This repository has no Swarm projects (.swarm/projects/*/project.json).');
+  if (!mirror.projects.length) {
+    // `swarm adopt` reads GitHub only; any other repository is read from its committed files.
+    const next = repo.kind === 'github'
+      ? `If you maintain it, \`swarm adopt ${repo.github}\` sets one up. \`swarm projects\` lists the projects that take tasks.`
+      : 'Swarm reads the project from committed files, so commit a new project file first.';
+    throw new Error(`This repository has no Swarm projects (.swarm/projects/*/project.json). ${next}`);
+  }
   const board = repo.kind === 'github' ? new GitHubBoard({ repo: repo.github, mirror, identity }) : new GitBoard({ mirror, identity });
   return { config, identity, repo, mirror, board };
 }
@@ -270,6 +278,7 @@ async function context(args, { needsIdentity = true, repoSpec } = {}) {
 async function runOptions(args, config, project, task) {
   const requested = args['unsafe-no-sandbox'] ? 'none' : args.sandbox || config.sandbox || 'auto';
   return {
+    role: agentRole(args.role),
     sandbox: await pickSandbox({ requested, project }),
     // "modelBySize": { "S": "haiku" } routes small tasks to a cheaper model; reviews pass no task and keep the default.
     model: args.model || (config.modelBySize && Object.hasOwn(config.modelBySize, task?.size ?? '') ? config.modelBySize[task.size] : undefined) || config.model,
@@ -565,6 +574,7 @@ export async function gatherBriefing({ args = {}, probeQuota = true, identity, o
         const issue = await issueForDraft({ board, mirror }, target).catch(() => undefined); // unread, which is not "none"
         if (issue) drafts[`${spec}#${project.id}`] = { number: issue.number, title: issue.title, url: issue.html_url };
         else if (issue === null && await mayProbe({ board, mirror }, target)) drafts[`${spec}#${project.id}`] = { probe: true, title: 'Test the project and file what fails' };
+        else if (issue === null && await mayPlanStep({ board, mirror }, target)) drafts[`${spec}#${project.id}`] = { probe: true, step: true, title: 'Plan one step toward the vision' };
       }
       const has = (taskRef, worker) => submitted.some((x) => x.taskRef === taskRef && String(worker).startsWith(String(x.worker).slice(0, 8)));
       for (const p of mirror.projects) {
@@ -633,9 +643,14 @@ export async function issueForDraft(here, target, skip = new Set()) {
  * issue in the project's name, so only a maintainer's run does it, and only while there is room
  * (probeRoom). A board that cannot be read is not an empty one: the answer is then no.
  */
-export async function mayProbe(here, target) {
+export const mayProbe = (here, target) => mayFile(here, target, probeHeld);
+
+/** The same for planning one step toward the vision. Without a vision there is no prompt, so no step. */
+export const mayPlanStep = (here, target) => mayFile(here, target, (ctx) => !nextStepPrompt({ project: ctx.project, files: {} }) || stepHeld(ctx));
+
+async function mayFile(here, target, held) {
   const project = soleProject(here.mirror, target);
-  if (!here.board.proposeTask || !project || probeHeld({ ...here, project })) return false;
+  if (!here.board.proposeTask || !project || held({ ...here, project })) return false;
   if (!(await here.board.canPush?.().catch(() => false))) return false;
   return sourceIssues(here).then(probeRoom, () => false);
 }
@@ -649,6 +664,9 @@ export async function planFromIssues(here, runner, target, args, goOn) {
     nextIssue: (skip) => issueForDraft(here, target, skip).catch(() => ((unread = true), null)),
     draft: (issue) => proposeIssueTask({ ...ctx, issue }),
     probe: async () => (!unread && (await mayProbe(here, target)) ? proposeFinding(ctx) : null),
+    // Only for code whose test for a defect found nothing, now or in the last 7 days. A test that
+    // broke off, or a proven defect that could not be filed, leaves no hold and so no step.
+    plan: async () => (!unread && probeHeld(ctx) && (await mayPlanStep(here, target)) ? proposeFinding({ ...ctx, planning: true }) : null),
     goOn,
   });
   // Planning leaves a trace like any task: what it cost, what it left, and why the agent could not
@@ -1156,7 +1174,7 @@ const commands = {
     const identity = loadIdentity() || createIdentity({ handle: await defaultHandle() });
     const action = args._[0];
     if (action === 'begin') {
-      return out(await sessions.beginSession({ identity, targets: targets(args, loadConfig()), taskRef: args.task, agent: args.agent, model: args.model, mode: 'shell' }));
+      return out(await sessions.beginSession({ identity, targets: targets(args, loadConfig()), taskRef: args.task, agent: args.agent, model: args.model, role: args.role, mode: 'shell' }));
     }
     if (action === 'status') return out({ unfinishedSession: sessions.activeSession()?.id || null });
     if (!args.session) throw new Error('--session <id> is required (it is in the output of `swarm task begin`).');
@@ -1337,6 +1355,7 @@ const commands = {
       }
       if (rows.some((r) => r.state === 'stuck')) log(c.dim('\n  stuck: reviewers rejected several submissions for this task. A maintainer fixes the task, then runs `swarm reopen <project/task>`.'));
       if (rows.some((r) => r.state === 'unpublished')) log(c.dim('\n  unpublished: the task file is merged but has no log issue yet. A maintainer runs `swarm sync`.'));
+      rows.filter((r) => r.state === 'waiting').forEach((r, i) => log(c.dim(`${i ? '' : '\n'}  waiting: ${r.task.ref} is held back until ${r.waitsFor.task} is finished or given up, because both change ${r.waitsFor.path}.`)));
     }
     if (args.json) log(JSON.stringify(all, null, 2));
     else log();
@@ -1505,7 +1524,7 @@ const commands = {
             const found = planned.at(-1).status === 'proposed' ? null : planned.find((r) => r.status === 'found');
             for (const res of found ? [...planned.filter((r) => r !== found), found] : planned) {
               const status = res.setupError ? 'setup' : res.status === 'proposed' || res.status === 'found' ? res.status : 'undrafted';
-              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where, { runner: runner.name, error: res.setupError, fix: runner.loginCommand }) });
+              outcomes.push({ task: `${sole.id}/${Number.isInteger(res.issue) ? `issue-${res.issue}` : 'found'}`, ...runResult(status, res.where, { runner: runner.name, error: res.setupError, fix: runner.loginCommand, step: res.step }) });
               total.costUsd += res.usage?.costUsd || 0;
             }
             // One slot for the planning, however many issues it took.
@@ -1667,7 +1686,7 @@ const commands = {
           const pass = [
             ...(unlimited ? ['--unlimited'] : ['--usd', share.usd.toFixed(2)]),
             '--repo', target.repo, '--runner', runner.name, '--attempts', String(attempts), '--budget-usd', String(perRunCap),
-            ...['model', 'effort', 'timeout-minutes', 'sandbox'].flatMap((k) => (args[k] === undefined ? [] : [`--${k}`, String(args[k])])),
+            ...['model', 'effort', 'timeout-minutes', 'sandbox', 'role'].flatMap((k) => (args[k] === undefined ? [] : [`--${k}`, String(args[k])])),
             ...['dry-run', 'unsafe-no-sandbox'].filter((k) => args[k]).map((k) => `--${k}`),
           ];
           const results = await stoppingWith(() => Promise.all(wave.map((l) => boostLane(l, pass))));
@@ -1754,11 +1773,12 @@ const commands = {
     if (args.today) return log(dayLine(entries, { fixes: Object.fromEntries(agentNames.map((n) => [n, getRunner(n).loginCommand])) }));
     const summary = summarizeHistory(entries);
     if (args.json) return log(JSON.stringify(summary, null, 2));
-    log(`${c.bold('Donated')}: ${summary.submitted} submitted, ${summary.failed} failed, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);
-    for (const [name, r] of Object.entries(summary.byRunner)) log(c.dim(`  ${name}: ${r.submitted} submitted, ${r.failed} failed, ${fmtUsd(r.costUsd)}${r.costEstimated ? ' (estimated)' : ''}`));
+    const counts = (s) => `${s.submitted} submitted, ${s.failed} failed${s.blocked ? `, ${s.blocked} blocked` : ''}`;
+    log(`${c.bold('Donated')}: ${counts(summary)}, ${fmtUsd(summary.costUsd)} API-equivalent quota used.`);
+    for (const [name, r] of Object.entries(summary.byRunner)) log(c.dim(`  ${name}: ${counts(r)}, ${fmtUsd(r.costUsd)}${r.costEstimated ? ' (estimated)' : ''}`));
     if (!entries.length) return log(c.dim('Nothing yet. Try `swarm run`.'));
     log(`\n${c.bold('Most recent')}`);
-    for (const e of entries.slice(-10).reverse()) log(`  ${String(e.ts || '').slice(0, 19)}  ${String(e.status || '?').padEnd(10)} ${e.task || ''} ${c.dim(e.repo || '')}`);
+    for (const e of entries.slice(-10).reverse()) log(`  ${String(e.ts || '').slice(0, 19)}  ${String(e.status === 'failed' && e.setup === true ? 'blocked' : e.status || '?').padEnd(10)} ${e.task || ''} ${c.dim(e.repo || '')}`);
   },
 
   async sync(args) {
@@ -1876,7 +1896,7 @@ const commands = {
     const root = process.cwd();
     const problems = lintRepo(root);
     for (const p of problems) log(`${p.file}: ${p.problem}`);
-    const warnings = [...lapsedRuleWarnings(root), ...overlapWarnings(root)];
+    const warnings = [...lapsedRuleWarnings(root), ...unplannedTaskWarnings(root), ...overlapWarnings(root)];
     if (args['ask-agent']) {
       const runner = await pickRunner(args, loadConfig());
       warnings.push(...(await agentOverlapWarnings(root, runner, {
