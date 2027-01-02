@@ -4,6 +4,7 @@ outcome: "Contributors can leave long checks running without asking a model to r
 feature: "Live activity · Phase 2"
 size: "L"
 status: "draft"
+verify: ["node --test .swarm/projects/core/tasks/live-host-lifecycle.test.mjs"]
 paths: ["src/session.mjs", "src/presence.mjs", "src/mcp.mjs", "src/review.mjs", "src/worker.mjs", "src/cli.mjs", "docs/ACTIVITY.md", "test/live-host-lifecycle.test.mjs"]
 after: ["live-agent-roles", "live-event-journal"]
 ---
@@ -20,4 +21,4 @@ Adopt the journal in each host. Reconcile auto-presence with the PRD privacy lim
 
 ## Before publication
 
-Keep in draft. A maintainer must confirm the interface and allowed paths, pin a failing offline acceptance test beside this task, bind it in `verify` and check the passing implementation before making this ready.
+Keep in draft until a maintainer reviews the interface, paths and implementation against the pinned verification step. Check the combined implementation and plugin compatibility before enabling new host behavior.
