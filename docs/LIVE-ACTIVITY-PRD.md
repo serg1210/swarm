@@ -38,6 +38,24 @@ The [baseline](https://github.com/serg1210/swarm/tree/6c3843bfa967639218eca387bb
 | [Task #534](https://github.com/serg1210/swarm/issues/534#issuecomment-8205459281) had 15 progress versions. The project view kept the same title across writing and testing. A test failure lasted one second before release. Three versions fell between successful Pages reads. | A title can hide real progress. An overwritten phase needs a history entry even if no browser was open. |
 | Of 100 [Pages runs](https://github.com/serg1210/swarm/actions/workflows/pages.yml) sampled Dec 30–31, 39 successful comment-triggered runs took a median 39s and a 95th percentile 73s from creation to completion. | Rebuilding the site for each pulse cannot meet a five-second target. Build times do not measure browser delivery. |
 
+### Four concurrent Codex sessions · 2 January 2027
+
+From 03:20:44 to 03:32:44 UTC, one homepage tab observed the [baseline before the fixes](https://github.com/serg1210/swarm/tree/41d87d56a17c48816e058dc11b4ac1f742af68ca). Four workers used the same account. The activity strip showed four agents while the core card said “1 working”. A visitor could see task titles without knowing which checks were running.
+
+| GitHub progress versions | Recorded | Seen in that tab’s Pages responses |
+| --- | ---: | ---: |
+| Writing started | 4 | 4 |
+| Unit tests started | 4 | 3 |
+| Task check started | 4 | 0 |
+| Verification completed | 4 | 1 |
+| PR submitted | 4 | 4 |
+| **Distinct transitions** | **20** | **12** |
+| Repeat updates | 18 | 14 |
+
+The comments on [#564](https://github.com/serg1210/swarm/issues/564#issuecomment-8297704568), [#565](https://github.com/serg1210/swarm/issues/565#issuecomment-8297702525), [#566](https://github.com/serg1210/swarm/issues/566#issuecomment-8297702865) and [#567](https://github.com/serg1210/swarm/issues/567#issuecomment-8297703503) retained 38 versions. Matching comment IDs and embedded timestamps recovered 26 in Pages responses. The first matching submission responses arrived about 26–129 seconds after the GitHub edits. Of 61 responses, 22 carried an older comment sample than one already observed. The tab briefly showed no live data while a worker was testing.
+
+This measures snapshot delivery in one run. It excludes direct API fallback and cannot measure missed writes or actual rendering. Use **12/20 distinct changes** as the comparison for this trace. Counting renewals would inflate apparent coverage. Keep the public page, add an ordered journal at the host and test a replayable stream alongside the GitHub path.
+
 ## Acceptance checklist
 
 Check each item only after demonstrating the behavior in the stated path. The new service and its timing targets apply to the pilot.
@@ -70,6 +88,9 @@ Check each item only after demonstrating the behavior in the stated path. The ne
 
 ### 3. Show momentum without overstating it
 
+- [ ] Display current state and recent changes separately. A rapid check followed by verification must leave both entries in history. Update the current row immediately, without artificially stretching a finished step or replaying a burst as new work.
+- [ ] Treat activity sample time independently from page build time. Never replace a newer observation with an older one, even after a stop. A delayed event for a previous claim cannot move the current attempt. Keep the original provider visible during checks and show Agent for unknown values.
+
 - [ ] Use the same session list on Explore, project details, Activity and the detailed board. Show task or approved goal, provider, phase, step when known, and signal age. A phase change is visible even if the title stays the same.
 - [ ] Separate **working**, **waiting**, **reserved**, **quiet** and **finished**. When a source fails, show **Activity unavailable** with last successful sync. Display **0 active** only with fresh evidence. During a quiet period, retain a dated 24-hour summary and latest verified merge.
 - [ ] Count opened and merged PRs once per repository and PR number per metric. Link outcomes to GitHub. Keep review, merged work and released work distinct. Demo sessions never enter production counts.
@@ -93,6 +114,8 @@ Runtime and plugin maintainers verify each supported host against the same start
 
 1. Centralize reporting across [worker](../src/worker.mjs), [session](../src/session.mjs), [connector](../src/mcp.mjs), direct presence and reviews. Add an optional validated role to task and session setup. Preserve older signed comments and keep one editable progress comment per claim.
 2. Record events locally before changing phase. Include schema version, repository, project, optional task and claim reference, session, attempt, monotonic sequence, event type, phase, safe check or step, role, provider and occurrence time. Bind identity to the authenticated sender. Never rely on a client-supplied login.
+   - Sequence transitions independently of wall-clock time. A check change within the same phase gets its own sequence. Retries reuse the original event ID. Heartbeats carry the last transition sequence and refresh presence without creating sequence gaps.
+   - Record a change before any GitHub throttling or coalescing. Across a restart, preserve unacknowledged transitions and report any expired or dropped entries explicitly.
 3. Test both Codex and Claude with a long model call, long check, manual host, abandoned session and restarted process. Verify the effective installed plugin version and command path. Rebuild and release the plugin through the maintainer process. Update [activity guidance](ACTIVITY.md) and the installation instructions.
 
 ### Phase 3 · Pilot a live service alongside GitHub
@@ -100,20 +123,28 @@ Runtime and plugin maintainers verify each supported host against the same start
 Service and site maintainers verify the delivery targets below on opt-in Swarm core runs before expanding the pilot.
 
 1. Accept authenticated, project-scoped events over HTTPS. Validate fields and permissions, rate-limit writes, timestamp receipt and acknowledge only after storage. Deduplicate by session, attempt and sequence. Retain ordered transitions for 24 hours in the pilot and keep only the latest heartbeat. Late events may fill history without changing newer state or extending freshness.
-2. Serve a shared snapshot plus Server-Sent Events with a replay cursor. Reconnect from the last cursor or fetch a new snapshot if history expired. Expose last successful sync. Keep GitHub polling and Pages as fallback. Send high-frequency heartbeats only to the service. Keep the GitHub comment at the fallback cadence and update it on phase changes.
+2. Serve a shared snapshot plus Server-Sent Events with a replay cursor. Return a snapshot and its cursor from the same committed state. The project cursor orders delivery across sessions. The per-attempt sequence orders work within one session. Subscribe strictly after the snapshot cursor. Advance the saved cursor only after applying an event. Replayed changes may fill history but cannot renew activity or roll back the current row. Reconnect from the last cursor or fetch a new snapshot if history expired. Expose last successful sync. Keep GitHub polling and Pages as fallback. Send high-frequency heartbeats only to the service. Keep the GitHub comment at the fallback cadence and update it on phase changes.
 3. Reconcile GitHub claims, PRs and merges through verified webhooks and periodic reads. Match the same claim across paths. Keep direct sessions separate. If a live session expires, an older GitHub comment must not revive it. A service outage must leave GitHub coordination, task submission and review operational.
 4. Compare both paths privately before enabling public counts. Publish what the service receives, retention and how to opt out. Update the current [architecture](ARCHITECTURE.md) and [server disclosure](../README.md#known-limits) before enabling external traffic. Disable service reads and writes independently to roll back.
 
 Reuse the existing [live progress](../.swarm/projects/core/tasks/live-progress.md), [status comment](../.swarm/projects/core/tasks/status-comment.md) and [audit](../.swarm/projects/core/tasks/observability-audit.md) work. Reconcile their acceptance tests before opening overlapping tasks.
+
+### How to measure delivery
+
+In the opt-in pilot, match each authorized host transition to its stored event, browser receipt and visible render. Report missing events at each stage. A response or a hidden DOM node is insufficient evidence of display. A rapid step counts as rendered when a visible history entry identifies the session and step, even if its current row has advanced.
+
+Use separate measures for connected latency and recovery. Freeze the set of eligible visible, connected test clients at emission. A missing or late render counts as a miss. Exclude repeat heartbeats and transport retries. For a planned disconnect, compare the recovered history with the source sequence after reconnect. Report time to catch up separately. A run with no eligible observations is unmeasured.
 
 ## Release criteria
 
 | Test | Pass condition |
 | --- | --- |
 | Format and identity replay | All 273 known active versions parse in isolation. Stops and malformed inputs never count. Five concurrent Codex sessions on one account yield five sessions and one contributor. |
+| Concurrent work | Replay the [four-session fixture](../test/live-replay.test.mjs). Four tasks on one account yield four sessions and one contributor at peak. All 20 changes stay distinct, including four task checks. The 18 renewals add no history rows. |
+| Replay boundary | Disconnect after 03:24:34 UTC and reconnect at 03:24:49 in the fixture. Recover four transitions across two sessions exactly once. Check the snapshot-to-subscription boundary and reconnect twice. Within retention, no accepted transition may disappear. Beyond retention, resync and disclose the history gap. |
 | Rapid changes | Replay the 15 versions of task #534. Writing and testing visibly differ. Failure and release one second apart remain ordered in live history. Heartbeats only refresh age. |
 | Delivery and recovery | Test duplicate, delayed, out-of-order and missing events, clock skew, reconnect, rate limiting and abrupt termination. No double counts, stale resurrection, cross-project attribution or silent conversion of unknown to zero. |
-| Live pilot speed | At least 95% of emitted start, phase and end events appear in a visible connected browser within five seconds. Count missing events as misses. Use a synchronized test runner and browser. Report sample size by provider and host. |
+| Live pilot speed | At least 95% of eligible emitted start, phase, check and end events appear in a visible connected browser within five seconds. Count missing events as misses. Use a synchronized test runner and browser. Report sample size by provider and host. |
 | Quiet and offline | A silent live session leaves the working count at 90 seconds. A feed outage shows unavailable. Confirmed stops clear immediately on receipt. A GitHub-only user can still contribute. |
 
 **Engineering sign-off.** Trace emission, acceptance and browser rendering separately in opted-in tests. Match event IDs to locate losses. Compare against the GitHub-only baseline before expanding beyond core. Require all release tests to pass, including a rollback exercise. Publish the test results and unresolved gaps with the release decision.
