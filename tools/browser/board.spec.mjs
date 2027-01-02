@@ -1153,13 +1153,14 @@ test('a quiet reservation and an unmetered PR never invent activity or measureme
   await expect(pr).not.toContainText(/\b0 lines?\b|\$0\.00/);
 });
 
-test('four simultaneous sessions by one contributor agree across project views', async ({ page, board }) => {
+test('four simultaneous sessions and a direct check-in share one contributor across project views', async ({ page, board }) => {
   const data = snapshot(), at = new Date().toISOString();
   for (let i = 1; i <= 4; i++) {
     const task = 'core/change-' + i;
     data.projects[0].tasks.push({ ref: task, title: 'Change ' + i, state: 'open', size: 'S' });
     data.activity.comments.rows.push(...taskSignals(task, i, 2 * i, at, 'ada'));
   }
+  await page.clock.install();
   await board.open('', false, data);
   await expect(page.locator('#stream')).toContainText('Running checks');
   const app = page.locator('#projects-app');
@@ -1169,6 +1170,17 @@ test('four simultaneous sessions by one contributor agree across project views',
     const stats = app.locator('.stats span').filter({ hasText: /4 (?:active )?sessions/i });
     await expect(stats).toContainText(/1 contributor\b/i);
     await expect(stats).toBeVisible();
+  }
+  await page.clock.pauseAt(Date.now() + 5000);
+  const direct = { id: 100, created_at: at, updated_at: at, user: { login: 'ada' },
+    issue_url: 'https://api.github.com/repos/' + repo + '/issues/120' };
+  const tasks = data.activity.comments.rows;
+  for (const [state, count] of [['active', 5], ['stopped', 4]]) {
+    const body = 'Swarm ' + state + ' core codex testing';
+    data.activity.comments = { at: data.activity.comments.at + 1000, rows: [...tasks, { ...direct, body }] };
+    await refresh(page, data);
+    const total = app.locator('.stats span').filter({ hasText: new RegExp(count + ' (?:active )?sessions') });
+    await expect(total).toContainText(/1 contributor\b/i);
   }
   expect(board.launches).toEqual([]);
 });
@@ -1236,5 +1248,26 @@ test('project activity changes in place when the same task moves to another chec
   await expect(app).toContainText('Observability');
   const count = app.locator('.stats span').filter({ hasText: /1 (?:active )?session\b/i });
   await expect(count).toContainText(/1 contributor\b/i);
+  expect(board.launches).toEqual([]);
+});
+
+test('the detailed board reservation cannot appear as work until the matching worker reports', async ({ page, board }) => {
+  const data = snapshot();
+  const [claim, progress] = taskSignals(second, 52, 7, new Date().toISOString(), 'tester');
+  data.activity.comments.rows = [claim];
+  await page.clock.install();
+  await board.open('', false, data);
+  const active = page.locator('#stream [data-line]');
+  await expect(page.locator('#feed')).toContainText('claimed');
+  await expect(active).toHaveCount(0);
+  await expect(page.locator('#project-rows .pulse')).toHaveCount(0);
+  await expect(page.locator('#bar-work')).toContainText(/no active signals/i);
+  await page.clock.pauseAt(Date.now() + 5000);
+  data.activity.comments = { at: data.activity.comments.at + 1000, rows: [progress, claim] };
+  await refresh(page, data);
+  await expect(active).toHaveCount(1);
+  await expect(active).toContainText('Running checks');
+  await expect(active).toContainText('Observability');
+  await expect(active).toContainText(/3\s*(?:of|\/)\s*6/);
   expect(board.launches).toEqual([]);
 });

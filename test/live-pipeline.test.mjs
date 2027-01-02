@@ -174,3 +174,21 @@ test('a matched starting signal is distinct from a reservation and cannot confir
   assert.equal(rows[0].phase, 'starting');
   assert.equal(hasRunProgress(selection, [{ ...rows[0], repo }], now), false);
 });
+
+test('terminal progress beats a simultaneous check but not a newer signal', async () => {
+  const { liveFeed, workingNow } = await import('../site/live.mjs');
+  const { pageForReuse } = await import('../site/activity.mjs');
+  const claims = [{ ...claim, ttl: 60 }];
+  const active = progress({ claimId: claim.id });
+  const read = rows => liveFeed(pageForReuse('comments', rows), { claims, now });
+  for (const phase of ['released', 'submitted', 'held']) {
+    const end = { ...progress({ phase, claimId: claim.id }), id: 4 };
+    for (const pair of [[active, end], [end, active]]) {
+      const feed = read(pair);
+      assert.deepEqual(feed.map(row => row.phase), [phase]);
+      assert.equal(workingNow(new Map([[ref, claims[0]]]), feed, now).get(ref).quiet, true);
+    }
+    const newer = { ...active, updated_at: new Date(now).toISOString() };
+    assert.deepEqual(read([end, newer]).map(row => row.phase), ['checking']);
+  }
+});
