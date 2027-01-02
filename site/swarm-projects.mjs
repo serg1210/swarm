@@ -344,15 +344,17 @@ export function mountProjects(root, api) {
   const beatLine = (a) =>
     a ? `<b>${e(a.who)}</b> <span>${progress(a)}</span> <em>${e(a.p.name)}</em>${a.active ? '' : ' ' + stamp(a.at)}` : '';
   function strip() {
-    const active = demo ? items.reduce((n, p) => n + (p.count || 0), 0) : facts.active;
+    const partial = !demo && facts.active == null && facts.observedActive != null;
+    const active = demo ? items.reduce((n, p) => n + (p.count || 0), 0) : facts.active ?? facts.observedActive;
     const line = beats();
     const status = loading || (active == null && facts.checking && !line.length)
         ? 'Checking GitHub'
         : active == null
           ? 'Activity unavailable'
           : active
-            ? fmt(active) + (active === 1 ? ' agent' : demo ? ' agents' : ' sessions') + ' working now'
-            : 'Quiet right now';
+            ? (partial ? 'At least ' : '') + fmt(active) +
+              (demo ? (active === 1 ? ' agent' : ' agents') : (active === 1 ? ' session' : ' sessions')) + ' working now'
+            : partial ? 'Some activity unavailable' : 'Quiet right now';
     const totals = demo
       ? []
       : [
