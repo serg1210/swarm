@@ -44,12 +44,15 @@ const tag = (key, id, on) => `data-${key}="${e(id)}" aria-pressed="${on}"`;
 const nav = (view, label, params = {}, cl = 'plain') =>
   `<button class="${cl}" data-go="${e(view)}" data-params="${e(JSON.stringify(params))}">${label}</button>`;
 function ppl(p) {
-  if (p.count == null) return 'No live data';
+  if (p.count == null) {
+    const sync = new Date(p.syncedAt);
+    return 'Activity unavailable' + (p.syncedAt && Number.isFinite(+sync) ? ' · Last sync ' + sync.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '');
+  }
   if (p.sim) return fmt(p.count) + ' working';
   // A single GitHub contributor can have several live sessions. Older project
   // models expose the active rows without a separate session total.
   const sessions = p.sessionCount ?? (p.live || []).filter(row => row.active).length;
-  if (sessions) {
+  if (sessions || p.sessionCount === 0) {
     return fmt(sessions) + (sessions === 1 ? ' session' : ' sessions') +
       ' · ' + fmt(p.count) + (p.count === 1 ? ' contributor' : ' contributors');
   }
@@ -61,7 +64,24 @@ const ago = (at) => {
   const s = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
   return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
 };
-const stamp = (at) => (Number.isFinite(Date.parse(at)) ? `<time datetime="${e(at)}" title="${e(new Date(at).toLocaleString())}">${ago(at)}</time>` : '');
+const stamp = (at, signal) => (Number.isFinite(Date.parse(at)) ? `<time${signal ? ' class="nowtag" data-signal="' + e(signal) + '"' : ''} datetime="${e(at)}" title="${e(new Date(at).toLocaleString())}">${ago(at)}</time>` : '');
+function summary(p) {
+  if (!p.recent) return '';
+  const { opened, merged, latestMerge } = p.recent;
+  const totals = [
+    (p.prsFresh || opened) && opened + ' opened',
+    (p.prsFresh || merged) && merged + ' merged',
+    !p.prsFresh && 'PR updates unavailable'
+  ].filter(Boolean).join(' · ');
+  const link = latestMerge ? ` · <a href="${e(p.repositoryUrl)}/pull/${latestMerge.pr}">Latest merge #${latestMerge.pr}</a>` : '';
+  return `<p class="observed">Observed in 24 hours · ${e(p.asOf)} UTC · ${totals}${link}</p>`;
+}
+function progress(a) {
+  if (!a.active || a.p.sim) return e(a.text);
+  const valid = Number.isSafeInteger(a.step) && Number.isSafeInteger(a.total) && a.step > 0 && a.step <= a.total && a.total < 1000;
+  return e([a.text, a.agent, a.phase, valid && 'Step ' + a.step + ' of ' + a.total].filter(Boolean).join(' · '));
+}
+const signalId = (p, a) => JSON.stringify([p.id, a.ref, a.claimId, a.key, a.who]);
 const face = (who, on) => `<i class="face${on ? ' on' : ''}" aria-hidden="true">${e(String(who || '?').replace(/^Your /, '').slice(0, 1).toUpperCase())}</i>`;
 function time(p) {
   if (!p.hours) return p.complete ? 'Work complete' : 'No estimate';
@@ -257,7 +277,7 @@ export function mountProjects(root, api) {
  </div></div></header>`;
   }
   function gallery(list) {
-    return `<div class="gallery ${!demo && list.length === 3 ? 'three' : ''}">${list.map((p, i) => `<article>${projectLink(p, cover(p) + '<span class="heading">' + e(p.name) + icon('chevron-right') + '</span><span class="version">' + e(version(p)) + '</span><span class="goal">' + e(p.goal) + '</span><span class="progress">' + meter(p, 34) + p.pct + '%</span>' + stats(p), 'tile')}${join(p, !i)}</article>`).join('')}</div>`;
+    return `<div class="gallery ${!demo && list.length === 3 ? 'three' : ''}">${list.map((p, i) => `<article>${projectLink(p, cover(p) + '<span class="heading">' + e(p.name) + icon('chevron-right') + '</span><span class="version">' + e(version(p)) + '</span><span class="goal">' + e(p.goal) + '</span><span class="progress">' + meter(p, 34) + p.pct + '%</span>' + stats(p), 'tile')}${p.sessionCount === 0 ? summary(p) : ''}${join(p, !i)}</article>`).join('')}</div>`;
   }
   function rows(list, mine = false) {
     return `<div class="table"><div class="cols labels"><span>Project</span><span>${mine ? 'Your AI' : 'Next version'}</span><span>Progress</span><span>Working now</span><span>Time left</span></div>${list
@@ -322,16 +342,16 @@ export function mountProjects(root, api) {
     return (active.length ? active : all.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))).slice(0, 5);
   }
   const beatLine = (a) =>
-    a ? `<b>${e(a.who)}</b> <span>${e(a.text)}</span> <em>${e(a.p.name)}</em>${a.active ? '' : ' ' + stamp(a.at)}` : '';
+    a ? `<b>${e(a.who)}</b> <span>${progress(a)}</span> <em>${e(a.p.name)}</em>${a.active ? '' : ' ' + stamp(a.at)}` : '';
   function strip() {
     const active = demo ? items.reduce((n, p) => n + (p.count || 0), 0) : facts.active;
     const line = beats();
-    const status = loading || (active == null && !line.length)
+    const status = loading || (active == null && facts.checking && !line.length)
         ? 'Checking GitHub'
         : active == null
-          ? 'Latest change'
+          ? 'Activity unavailable'
           : active
-            ? fmt(active) + (active === 1 ? ' agent' : ' agents') + ' working now'
+            ? fmt(active) + (active === 1 ? ' agent' : demo ? ' agents' : ' sessions') + ' working now'
             : 'Quiet right now';
     const totals = demo
       ? []
@@ -347,12 +367,12 @@ export function mountProjects(root, api) {
   function feed(all, limit = 3, peersOnly = false, only) {
     const activity = all.flatMap((p) =>
       [
-        ...(!peersOnly && state.runs[p.id]
+        ...(demo && !peersOnly && state.runs[p.id]
           ? [{ who: 'Your ' + providers[state.runs[p.id].agent], own: true, text: runStatus(p, state.runs[p.id]) }]
           : []),
         ...(p.live || [])
       ].map((a) => ({ p, ...a }))
-    ).filter((a) => only === undefined || !!(a.active || a.own) === only);
+    ).filter((a) => only === undefined || !!a.active === only);
     if (!demo)
       activity.sort(
         (a, b) =>
@@ -364,8 +384,10 @@ export function mountProjects(root, api) {
       activity
         .slice(0, limit)
         .map((a) => {
-          const when = a.active && !demo ? '<time class="nowtag">Now</time>' : demo ? '' : stamp(a.at);
-          const content = `${face(a.who, a.active)}<b>${e(a.who)}</b><span ${a.peer != null ? 'data-peer="' + a.p.art + ',' + a.peer + '"' : ''}>${e(a.text)}</span>${when}${all.length > 1 || view === 'activity' || view === 'explore' ? '<span class="of">' + e(a.p.name) + '</span>' : ''}`;
+          const when = demo ? '' : stamp(a.at, a.active && signalId(a.p, a));
+          const content = `${face(a.who, a.active)}<b>${e(a.who)}</b><span ${a.peer != null ? 'data-peer="' + a.p.art + ',' + a.peer + '"' : ''}>${progress(a)}</span>${when}${all.length > 1 || view === 'activity' || view === 'explore' ? '<span class="of">' + e(a.p.name) + '</span>' : ''}`;
+          if (!demo && a.active && a.url)
+            return `<a class="event" href="${e(a.url)}">${content}${icon('external-link', 15)}</a>`;
           if (opensChange(a)) {
             return (
               '<a class="event" href="' +
@@ -407,7 +429,7 @@ export function mountProjects(root, api) {
  ${shown.length < list.length ? button('Show more', 'more') : ''}
  ${demo || loading || facts.active == null || facts.checking || !items.some((p) => p.available && p.known) || items.some((p) => p.eligible) ? '' : '<p class="invited"><span>Every open task is taken right now. Follow a project to come back to it, <a class="inline" href="https://github.com/serg1210/swarm/issues">suggest a task</a>, or bring your own project below.</span></p>'}
  ${demo ? '' : bringForm() + others()}
- ${list.some((p) => p.live?.length || state.runs[p.id]) ? '<section class="now"><div class="title"><h2>Latest changes</h2>' + nav('activity', 'All activity ' + icon('arrow-right', 16)) + '</div>' + feed(list, 3) + '</section>' : ''}`;
+ ${list.some((p) => p.live?.length || (demo && state.runs[p.id])) ? '<section class="now"><div class="title"><h2>Latest changes</h2>' + nav('activity', 'All activity ' + icon('arrow-right', 16)) + '</div>' + feed(list, 3) + '</section>' : ''}`;
   }
   // Projects that are not in the registry yet: the visitor's own first, then reviewed community listings.
   function others(own = false) {
@@ -476,7 +498,7 @@ export function mountProjects(root, api) {
    .join('')}${p.benefits.length > 3 && !more ? button('Show more', 'more', 'plain') : ''}
  ${!demo ? liveRelease(p) : p.sim && p.live?.length ? '<div class="presence">' + feed([p], 1, true) + '</div>' : p.custom ? '<p>Invite someone to build the first change with you.</p>' : ''}`;
     const changed = !demo && get('via') === 'invite' && get('version') && get('version') !== p.v;
-    return `${changed ? '<p class="invited">This project has moved on since the invitation. Here is its current status.</p>' : get('via') === 'invite' ? '<p class="invited">You’re invited to help build ' + e(p.name) + (p.v ? ' ' + e(p.v) : '') + '. ' + (state.runs[p.id] ? 'You’ve already joined.' : demo && get('credit') === 'accepted' ? 'Your inviter helped with ' + e(assignment(p).toLowerCase()) + '. Join the next task.' : 'Take one task with your AI and build alongside people you’ve never met.') + '</p>' : ''}<div class="project"><div><div class="title"><h1>${e(p.name)}</h1>${invites(p, 'plain')}</div>${cover(p)}<div class="progress">${meter(p, 50)}${p.pct}%</div>${stats(p)}</div>
+    return `${changed ? '<p class="invited">This project has moved on since the invitation. Here is its current status.</p>' : get('via') === 'invite' ? '<p class="invited">You’re invited to help build ' + e(p.name) + (p.v ? ' ' + e(p.v) : '') + '. ' + (state.runs[p.id] ? 'You’ve already joined.' : demo && get('credit') === 'accepted' ? 'Your inviter helped with ' + e(assignment(p).toLowerCase()) + '. Join the next task.' : 'Take one task with your AI and build alongside people you’ve never met.') + '</p>' : ''}<div class="project"><div><div class="title"><h1>${e(p.name)}</h1>${invites(p, 'plain')}</div>${cover(p)}<div class="progress">${meter(p, 50)}${p.pct}%</div>${stats(p)}${summary(p)}</div>
  <div class="details"><h1>${e(p.goal)}</h1>
  <div class="tabs">${tabs.map(([k, label]) => `<button ${tag('tab', k, k === selected)}>${e(label)}</button>`).join('')}</div>
  <section class="inner">${inner}</section>
@@ -618,12 +640,15 @@ export function mountProjects(root, api) {
     else if (view === 'setup') page = setup(current);
     else if (view === 'create') page = create();
     else if (view === 'activity') {
-      const total = items.reduce((n, p) => n + (p.live?.length || 0) + Number(!!state.runs[p.id]), 0);
+      const total = items.reduce((n, p) => n + (demo
+        ? (p.live?.length || 0) + Number(!!state.runs[p.id])
+        : (p.live || []).filter(a => !a.active).length), 0);
       page =
-        '<div class="title"><div class="lede"><h1>Activity</h1><p>Every change people and their AI make, as GitHub shows it.</p></div>' + nav('explore', 'Join a project', {}, 'primary') + '</div>' +
+        '<div class="title"><div class="lede"><h1>Activity</h1><p>' + (demo ? 'Simulated sessions and recent changes.' : 'Live sessions and recent changes observed on GitHub.') + '</p></div>' + nav('explore', 'Join a project', {}, 'primary') + '</div>' +
         strip() +
         '<div class="board"><div>' +
-        (demo ? '' : '<h2>Happening now</h2>' + (feed(items, 12, false, true) || '<div class="empty"><p>' + (loading || facts.checking ? 'Checking GitHub for who is working.' : facts.active == null ? 'GitHub did not answer, so nobody can be shown as working. This page keeps trying.' : 'No agent is working this minute. Start a task and yours appears here.') + '</p></div>') + '<h2>Recent changes</h2>') +
+        (demo ? '' : '<h2>Happening now</h2>' + (feed(items, Infinity, false, true) || '<div class="empty"><p>' + (loading || facts.checking ? 'Checking GitHub for who is working.' : facts.active == null ? 'Activity unavailable. This page keeps trying.' : 'No active sessions reported.') + '</p></div>') + '<h2>Recent changes</h2>') +
+        (demo ? '' : items.map(p => '<h3>' + e(p.name) + ' · ' + ppl(p) + '</h3>' + summary(p)).join('')) +
         feed(items, more ? total : 10, false, demo ? undefined : false) +
         (!more && total > 10 ? button('Show more', 'more') : '') +
         '</div>' + builders() + '</div>';
@@ -965,8 +990,23 @@ export function mountProjects(root, api) {
           .forEach((el) => el.classList.toggle('done', +el.dataset.step <= stage(r)));
     }, 1000);
   render();
+  function refreshAges() {
+    const signals = new Map();
+    for (const p of items) for (const a of p.live || []) if (a.active) signals.set(signalId(p, a), a.at);
+    for (const el of root.querySelectorAll('time[datetime]')) {
+      const at = signals.get(el.dataset.signal) || el.dateTime;
+      if (at !== el.dateTime) {
+        el.dateTime = at;
+        el.title = new Date(at).toLocaleString();
+      }
+      const age = ago(at);
+      if (el.textContent !== age) el.textContent = age;
+    }
+  }
+  let lastSnapshot;
   // Walk through the real updates on hand, one at a time. Nothing here is made up to look busy.
   setInterval(() => {
+    if (!demo && !document.hidden) refreshAges();
     const el = root.querySelector('#beat');
     if (!el || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || el.matches(':hover')) return;
     const lines = beats();
@@ -991,6 +1031,22 @@ export function mountProjects(root, api) {
         (wasLoading && view !== 'create') ||
         (!['create', 'invite'].includes(view) && !root.querySelector('#find:focus, #bring-repo:focus'))
       ) {
+        // Heartbeats may reorder sessions. Only a change to visible work needs a new draw.
+        const snapshot = !demo && JSON.stringify([data.map(p => ({
+          ...p,
+          sentTask: state.sent?.[p.id] && p.taskState?.(state.sent[p.id].ref),
+          syncedAt: p.count == null ? p.syncedAt : null,
+          live: p.live?.filter(a => a.active).map(a => ({ ...a, at: undefined }))
+            .sort((a, b) => signalId(p, a).localeCompare(signalId(p, b))),
+          history: p.live?.filter(a => !a.active)
+        })), facts, state, query.toString()]);
+        if (!demo && snapshot === lastSnapshot) {
+          items = data;
+          current = items.find(p => p.id === get('id'));
+          refreshAges();
+          return;
+        }
+        lastSnapshot = snapshot;
         const focus = root.querySelector(':focus');
         const controls = 'button,select,a[href]';
         const index = focus ? Array.from(root.querySelectorAll(controls)).indexOf(focus) : -1;

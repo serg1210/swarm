@@ -1170,10 +1170,9 @@ input, textarea { min-width: 0; }
   const str = (v) => typeof v === 'string' && v.length > 0 && v.length < 200;
 
   /** Everything the page shows, derived from the snapshot plus whatever GitHub returned last. */
-  function scopedModel(scope, projectsInRepo, samples) {
-    const S = { ...freshness(samples), pulls: samples.pulls?.rows, comments: samples.comments?.rows };
+  function scopedModel(scope, projectsInRepo, samples, now) {
+    const S = { ...freshness(samples, now), pulls: samples.pulls?.rows, comments: samples.comments?.rows };
     const d = { ...projectsInRepo, projects: projectsInRepo.projects.filter(p => p.repo === scope) };
-    const now = Date.now();
     const receipts = new Map(d.recent.map((r) => [r.task, r]));
     const known = new Set(Object.values(d.byProject || {}).flatMap((p) => p.agents || []).map(key8));
     const pulls = (S.pulls || []).map((p) => {
@@ -1216,8 +1215,8 @@ input, textarea { min-width: 0; }
     const byNumber = new Map((S.pulls || []).map(p => [p.number, p]));
     for (const p of outside) {
       const raw = byNumber.get(p.n);
-      if (p.merged) events.push({ t: p.merged, kind: 'merged', pr: p.n, ref: p.title, url: p.url });
-      else events.push({ t: raw.created_at, kind: 'opened', pr: p.n, ref: p.title, url: p.url, who: raw.user.login, draft: raw.draft });
+      if (p.merged) events.push({ t: p.merged, kind: 'merged', pr: p.n, ref: p.title, unscoped: true, url: p.url });
+      else events.push({ t: raw.created_at, kind: 'opened', pr: p.n, ref: p.title, unscoped: true, url: p.url, who: raw.user.login, draft: raw.draft });
     }
     // Without GitHub, the merged receipts are still a true, if shorter, history.
     if (!S.pulls) for (const r of d.recent) events.push({ t: r.ts, kind: 'merged', ref: r.task, receipt: r, url: `https://github.com/${REPO}/tree/main/.swarm/receipts/${r.task}` });
@@ -1278,17 +1277,18 @@ input, textarea { min-width: 0; }
     const repoPulls = openPulls(S.pulls);
     for (const row of [...events, ...pulls, ...live, ...working.values()]) row.repo = scope;
     const overall = d.merges;
-    return { projects, events, pulls, working, live, active, repoPulls, overall };
+    return { projects, events, pulls, working, live, active, repoPulls, overall, now, syncedAt: samples.comments?.at, prsFresh: S.prs };
   }
 
   // Never join by task ref, worker key or PR number across repository boundaries.
   function model() {
     const data = S.data;
-    const m = scopedModel(REPO, data, samples);
+    const now = Date.now();
+    const m = scopedModel(REPO, data, samples, now);
     const groups = new Map([[REPO, m]]);
     for (const repo of new Set(data.projects.map(p => p.repo))) {
       if (repo === REPO) continue;
-      const external = scopedModel(repo, { projects: data.projects, recent: [], byProject: {} }, source(repo));
+      const external = scopedModel(repo, { projects: data.projects, recent: [], byProject: {} }, source(repo), now);
       groups.set(repo, external);
     }
     const all = [...groups.values()];
@@ -1474,7 +1474,8 @@ input, textarea { min-width: 0; }
         if (updated.finished || updated.phase !== run.phase) projectsApp.save();
       }
       projectsApp.state.connected = deviceReady(projectsApp.state.agent);
-      projectsApp.update(projectList(m), { ...networkFacts(m, S.data), checking: checking() });
+      const list = projectList(m);
+      projectsApp.update(list, { ...networkFacts(m, S.data, list), checking: checking() });
       return;
     }
     if (modal.open && visionProject) {

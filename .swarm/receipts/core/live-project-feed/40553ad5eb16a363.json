@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "kind": "receipt",
+  "project": "core",
+  "task": "live-project-feed",
+  "base": "dec9d512a0c5783f3ff7f3b1d7a9c42a157976c9",
+  "work": "8e852e8a4a05a183a9f69844b129b5c07a5a7f2e",
+  "tree": "05b26ecfce3d20c1a973bf04471b5ab46e2d18ee",
+  "diffSha256": "5ee0bb950690668d1c785290813acc50a911a4ccdac5ee83d0380e9ebe44c554",
+  "filesChanged": 5,
+  "linesChanged": 384,
+  "agent": {
+    "runner": "shell:codex",
+    "model": "unknown",
+    "selfReported": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0,
+    "turns": 0,
+    "durationMs": 368540
+  },
+  "attempts": 1,
+  "sandbox": "seatbelt",
+  "verify": [
+    {
+      "name": "unit-tests",
+      "run": "node --test test/*.test.mjs",
+      "exit": 0,
+      "ms": 118688,
+      "outputSha256": "9044141563f2d19371a3388ea69652e3e226d439b721f77922bcb36f4a1dc7ca"
+    },
+    {
+      "name": "task-1",
+      "run": "node --test .swarm/projects/core/tasks/live-project-feed.test.mjs",
+      "exit": 0,
+      "ms": 124,
+      "outputSha256": "1e778fba34be483295fafc54445be40eb293ade907121ac092e8767ceafe5c7c"
+    }
+  ],
+  "report": {
+    "v": 1,
+    "model": "unknown",
+    "modelSource": "unknown",
+    "runner": "shell:codex",
+    "version": null,
+    "effort": null,
+    "tools": {},
+    "loaded": {
+      "skills": 0,
+      "plugins": 0,
+      "mcpServers": 0
+    },
+    "promptSha256": "67c82f67c0af055cb4b7cc80ba193101d50221db3253e273e40b686ff2582020",
+    "approach": null
+  },
+  "ts": "2027-01-02T04:34:49.623Z",
+  "signer": {
+    "id": "40553ad5eb16a363",
+    "handle": "serg1210",
+    "publicKey": "MCowBQYDK2VwAyEAwQ4qMVtkDJ1fGlPS9Yjqe2rUrpPnGUEVHRY2DPRQgQM="
+  },
+  "sig": "IO5k4qZD/+vSqcF9F7EOzsrwshd28L9owBcjJbTgl/E9LWT8iQ3gG1FK7qglBav6j6TtJUaRp+Nm2/4KdlEnBg=="
+}

@@ -1,3 +1,4 @@
+import { recentActivity } from './target-activity.mjs';
 import { dayText } from './promise.mjs';
 import { publicBuild, startTerms } from './project-list.mjs';
 import { validRepo, validRef } from './target-command.mjs';
@@ -110,41 +111,53 @@ export function describeRun(run, result) {
 const directText = { coding: 'Writing a change', testing: 'Checking a change', reviewing: 'Reviewing a change' };
 const agentNames = [...Object.values(providers), 'Hermes', 'Claude Code', 'Claude Cowork'];
 
+const sameRepo = (repo, expected) => typeof repo === 'string' && repo.toLowerCase() === expected.toLowerCase();
+const terminal = new Set(['submitted', 'released', 'held', 'merged', 'closed', 'stopped']);
+const ended = row => row.pr || terminal.has(row.phase) || terminal.has(row.kind);
+
 function activeSessions(project, byRef, rows) {
   const latest = new Map();
   for (const row of rows) {
-    if (row.repo && row.repo !== project.repo) continue;
-    if ((row.direct || row.project) && row.project !== project.id) continue;
+    if (!row || (row.repo !== undefined && !sameRepo(row.repo, project.repo))) continue;
+    if ((row.direct || row.project !== undefined) && row.project !== project.id) continue;
     if (row.direct ? !(row.key || row.ref) : !byRef.has(row.ref)) continue;
     const key = row.direct
       ? JSON.stringify(['direct', String(row.key || row.ref)])
       : JSON.stringify([row.ref, row.claimId, row.claimId == null ? row.key || row.who?.toLowerCase() : null]);
     const previous = latest.get(key);
-    if (!previous || !Number.isFinite(Date.parse(previous.at)) || Date.parse(row.at) > Date.parse(previous.at)) {
+    const time = Date.parse(row.at) || 0;
+    const prior = Date.parse(previous?.at) || 0;
+    if (!previous || time > prior || (time === prior && ended(row))) {
       latest.set(key, row);
     }
   }
   // A closing update supersedes earlier work even when samples arrive out of order.
-  return [...latest.values()].filter((row) =>
-    !row.pr && (!row.kind || row.kind === 'progress') &&
-    !['claimed', 'submitted', 'released', 'held', 'merged', 'closed', 'stopped'].includes(row.phase)
+  return [...latest.values()].filter(row =>
+    !ended(row) && !row.reserved && row.phase !== 'claimed' && (!row.kind || row.kind === 'progress')
   );
 }
 
 function evidenceUrl(url, repo) {
   const match = typeof url === 'string' && /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/[1-9]\d*#issuecomment-[1-9]\d*$/.exec(url);
-  return match && match[1].toLowerCase() === repo.toLowerCase() ? url : null;
+  return match && sameRepo(match[1], repo) ? url : null;
 }
 
-export function projectList(model) {
+export function projectList(model, now = model.now ?? Date.now()) {
   return model.projects.map((p) => {
-    const group = model.groups.get(p.repo);
+    const group = model.groups.get(p.repo) ?? [...model.groups].find(([repo]) => sameRepo(repo, p.repo))?.[1];
+    const offline = p.offline || !Array.isArray(group?.live);
+    const hasHistory = Array.isArray(group?.events);
+    const events = (hasHistory ? group.events : []).filter(a => a && !a.unscoped && (a.repo === undefined || sameRepo(a.repo, p.repo)) &&
+      (a.project === undefined || a.project === p.id) &&
+      typeof a.ref === 'string' && a.ref.startsWith(p.id + '/'))
+      .map(a => a.repo ? a : { ...a, repo: p.repo });
+    const recent = recentActivity({ repo: p.repo, project: p.id }, events, now);
     const byRef = new Map(p.tasks.map((t) => [t.ref, t]));
     const ms = p.current;
     const done = p.tasks.length > 0 && p.merged === p.tasks.length;
     const target = ms || (done ? p.milestones.at(-1) : null);
     const next = selectedTask(p);
-    const live = p.offline ? [] : activeSessions(p, byRef, group.live);
+    const live = offline ? [] : activeSessions(p, byRef, group.live);
     const people = new Set(live.map((a) => a.who?.toLowerCase()).filter(Boolean));
     const activity = live.map((a) => {
       const { who, ref, at, step, total, status, key, claimId } = a;
@@ -162,28 +175,34 @@ export function projectList(model) {
         active: true
       };
     });
-    const opened = new Set(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => a.pr));
-    const handled = new Set(group.events.filter((a) => ['submitted', 'merged'].includes(a.kind)).map((a) => a.ref));
-    const authors = new Map(group.events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => [a.pr, a.who]));
-    for (const a of group.events) {
+    const opened = new Set(events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => a.pr));
+    const handled = new Set(events.filter((a) => ['submitted', 'merged'].includes(a.kind)).map((a) => a.ref));
+    const authors = new Map(events.filter((a) => a.kind === 'submitted' && a.pr).map((a) => [a.pr, a.who]));
+    const seen = new Set();
+    for (const a of events) {
       const who = a.who || a.by || authors.get(a.pr) || a.receipt?.handle;
       if (!byRef.has(a.ref) || !who || !['merged', 'submitted', 'report', 'claimed', 'reviewed'].includes(a.kind)) continue;
       // A claim is news until its change arrives. After that the change says it better.
       if (a.kind === 'claimed' && (handled.has(a.ref) || byRef.get(a.ref).state === 'w')) continue;
       // The pull request itself is already listed, so its worker's closing note says nothing new.
       if (a.kind === 'report' && opened.has(Number(/#(\d+)/.exec(a.status)?.[1]))) continue;
+      if (a.pr && ['submitted', 'merged'].includes(a.kind)) {
+        const key = a.kind + '/' + a.pr;
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
       activity.push({
         who,
         kind: a.kind,
         pr: a.pr,
-        text: a.status || ({ merged: 'Completed “', claimed: 'Started “', reviewed: a.verdict === 'approve' ? 'Approved “' : 'Reviewed “' }[a.kind] || 'Submitted “') + byRef.get(a.ref).title + '”',
+        text: a.status || ({ merged: 'Completed “', claimed: 'Reserved “', reviewed: a.verdict === 'approve' ? 'Approved “' : 'Reviewed “' }[a.kind] || 'Submitted “') + byRef.get(a.ref).title + '”',
         at: a.t
       });
     }
     const pct = target?.percent ?? Math.floor((100 * p.merged) / Math.max(1, p.tasks.length));
     const info = presentation[p.key];
     const goal = target?.benefit || p.vision || p.description || info?.fallback || 'See project details on GitHub';
-    const release = publicBuild(target || {});
+    const release = publicBuild(target || {}, now);
     const targetDate = target?.delivery?.targetAt || target?.promise?.promiseAt || target?.target;
     const candidates = [...(target?.tasks || p.tasks)].sort(
       (a, b) => Number(a.state === 'm') - Number(b.state === 'm')
@@ -192,7 +211,9 @@ export function projectList(model) {
       p.available && !p.availabilityKnown
         ? [...candidates, ...p.tasks].find((t) => t.state === 'u' && !handled.has(t.ref) && byRef.get(t.ref)?.published === true && validRef(t.ref))
         : null;
-    const eligible = !!(next && validRef(next.ref) && p.available && p.availabilityKnown);
+    const prsFresh = hasHistory && !p.reviewsUnknown && (group.prsFresh === undefined ? !offline : group.prsFresh === true);
+    const known = !offline && prsFresh && p.availabilityKnown;
+    const eligible = !!(next && validRef(next.ref) && p.available && known);
     // A published task can be checked in the app even when the browser has no live feed.
     // Only a confirmed open task may go directly to a paired runner.
     const task = eligible ? next : previewTask;
@@ -205,7 +226,7 @@ export function projectList(model) {
       release,
       targetDate: dayText(targetDate) ? targetDate : null,
       available: p.available,
-      known: p.availabilityKnown,
+      known,
       repositoryUrl: 'https://github.com/' + p.repo,
       previewTask,
       terms: startTerms,
@@ -216,11 +237,15 @@ export function projectList(model) {
       goal: (info && labels.get(goal)) || goal,
       benefits,
       pct,
-      count: p.offline ? null : people.size,
-      sessionCount: p.offline ? null : live.length,
+      count: offline ? null : people.size,
+      sessionCount: offline ? null : live.length,
+      recent,
+      asOf: new Date(now).toISOString().slice(0, 10),
+      syncedAt: group?.syncedAt || p.syncedAt || null,
+      prsFresh,
       live: activity,
       complete: done,
-      openTasks: p.availabilityKnown && p.available ? p.tasks.filter((t) => t.state === 'o').length : null,
+      openTasks: known && p.available ? p.tasks.filter((t) => t.state === 'o').length : null,
       hours: (target || p).forecast?.likely || null,
       eligible,
       open: (agent, ask) => task && openLink(task.ref, p.repo, agent, !eligible || ask),
@@ -239,11 +264,14 @@ export function projectList(model) {
 }
 
 /** Totals and people for the live strip and the Activity page. Null means GitHub has not confirmed it. */
-export function networkFacts(model, data) {
+export function networkFacts(model, data, list = model.projects && projectList(model)) {
   const own = model.groups.get('serg1210/swarm');
+  const known = list
+    ? list.length && list.every(p => p.sessionCount != null)
+    : [...model.groups.values()].some(g => g.projects.some(p => !p.offline));
   return {
-    active: [...model.groups.values()].some((g) => g.projects.some((p) => !p.offline)) ? model.active : null,
-    review: own?.projects.some((p) => !p.reviewsUnknown) ? own.repoPulls.length : null,
+    active: known ? (list ? list.reduce((n, p) => n + p.sessionCount, 0) : model.active) : null,
+    review: own?.projects?.some((p) => !p.reviewsUnknown) ? own.repoPulls?.length ?? null : null,
     merged: Number.isSafeInteger(model.overall?.total) ? model.overall.total : null,
     people: (data.fame || []).slice(0, 5).map((x) => ({ who: String(x.handle), tasks: x.tasks, lines: x.linesChanged }))
   };
