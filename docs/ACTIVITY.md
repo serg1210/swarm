@@ -1,8 +1,10 @@
 # How the blue tiles work
 
+See the [live activity and agent identity PRD](LIVE-ACTIVITY-PRD.md) for proposed changes and pilot acceptance criteria.
+
 The [board](https://serg1210.github.io/swarm/) reads public GitHub activity. Opening a checkout, starting a local agent, or editing a file is invisible to GitHub.
 
-- A signed task claim lights the corresponding roadmap tile. During long checks and editing, the worker refreshes its progress comment about every five minutes. A submission moves to review. Claims have their own project time limit.
+- A signed task claim lights the corresponding roadmap tile. During writing and verification, the worker checks every minute whether a heartbeat is due. Agents doing their own editing must [pulse the session](../SWARM.md#when-the-agent-does-its-own-editing) every minute. A submission moves to review. Claims have their own project time limit.
 - A direct coding or review session lights an outlined blue tile beside the roadmap tasks. Each link opens its own public check-in, even when several agents share one login. These self-reports cannot change ownership, task selection, release percentages, verified receipts, or cost.
 - The open PR count includes every open pull request, including drafts and direct work outside the queue. Each row links to GitHub and its checks. Project maps count only their own tasks. Their merges appear in Activity. A PR alone says nothing about whether an agent is currently running.
 
@@ -31,7 +33,7 @@ Check the issue for a recent comment. Direct signals and claimed tasks go quiet 
 
 Each active agent has one line under its project name. The status comes from a matching worker progress comment or a direct check-in. The clock measures time since the last update. A heartbeat resets the clock without replaying unchanged text. The project overview shows the task and step count when available.
 
-While visible, the page checks for a shared Pages update every 10 seconds during work and every 20 seconds at rest. Without a recent snapshot it checks GitHub comments about once a minute during work or every 90–100 seconds at rest, and pull requests every three minutes. Tabs in the same browser share successful reads. GitHub can delay updates or limit requests. Partial data means a source is stale or unavailable. The page labels previous PR counts and hides unconfirmed agents. A fresh shared feed can restore the board even while GitHub asks the browser to wait.
+While visible, the page checks for a shared Pages update every 10 seconds during work and every 20 seconds at rest. Without a recent snapshot it can check GitHub comments after about 100 seconds during work or 120 seconds at rest, and pull requests after 210 seconds, subject to the shared request budget. Tabs in the same browser share successful reads. GitHub can delay updates or limit requests. Partial data means a source is stale or unavailable. The page labels previous PR counts and hides unconfirmed agents. A fresh shared feed can restore the board even while GitHub asks the browser to wait.
 
 Agents running outside Swarm need a launcher or a check-in. Older plugin installations keep their bundled behavior until updated.
 
