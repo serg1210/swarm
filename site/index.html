@@ -2538,6 +2538,13 @@ input, textarea { min-width: 0; }
         S.data = data;
         drawDirectory();
       }
+      if (changed) {
+        // A reload may reach an older Pages cache. Keep the accepted sample
+        // even when no GitHub request runs. Merge other tabs' reads first.
+        for (const p of S.data.projects) source(p.repo);
+        restore();
+        save();
+      }
       if (newer || changed) render();
     } catch { /* Keep the previous ledger during a transient outage. */ }
   }

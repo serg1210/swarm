@@ -1193,6 +1193,11 @@ test('an older activity snapshot cannot revive a stopped session on a newer page
   await expect(app.locator('article').filter({ hasText: 'Updated tools' })).toBeVisible();
   await expect(strip).toContainText(/quiet right now/i);
   await expect(app.locator('.now')).toHaveCount(0);
+  // A reload can hit a different Pages cache, even in this same tab.
+  await page.reload();
+  await expect(app.locator('article').filter({ hasText: 'Updated tools' })).toBeVisible();
+  await expect(strip).toContainText(/quiet right now/i);
+  await expect(app.locator('.now')).toHaveCount(0);
   expect(board.launches).toEqual([]);
 });
 
