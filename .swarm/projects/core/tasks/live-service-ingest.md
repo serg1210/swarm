@@ -4,7 +4,8 @@ outcome: "A contributor can see whether their latest update reached the pilot se
 feature: "Live activity · Phase 3"
 size: "L"
 status: "draft"
-paths: ["src/activity-client.mjs", "src/activity-journal.mjs", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "test/live-service-ingest.test.mjs"]
+verify: ["node --test .swarm/projects/core/tasks/live-service-ingest.test.mjs"]
+paths: ["src/activity-client.mjs", "src/activity-ingest.mjs", "src/activity-journal.mjs", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "test/live-service-ingest.test.mjs"]
 after: ["live-host-lifecycle"]
 ---
 ## Goal
@@ -20,4 +21,4 @@ Before promotion, a maintainer must choose the service location, add its permitt
 
 ## Before publication
 
-Keep in draft. A maintainer must confirm the interface and allowed paths, pin a failing offline acceptance test beside this task, bind it in `verify` and check the passing implementation before making this ready.
+Keep in draft. The pinned check exercises the local rehearsal only. A maintainer must approve the service location, consent and retention policy, grant verifier, operational limits and public disclosures before enabling any external traffic or publishing this task.
