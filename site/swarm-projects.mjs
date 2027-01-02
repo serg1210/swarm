@@ -353,7 +353,7 @@ export function mountProjects(root, api) {
           ? 'Activity unavailable'
           : active
             ? (partial ? 'At least ' : '') + fmt(active) +
-              (demo ? (active === 1 ? ' agent' : ' agents') : (active === 1 ? ' session' : ' sessions')) + ' working now'
+              (active === 1 ? ' agent' : demo ? ' agents' : ' sessions') + ' working now'
             : partial ? 'Some activity unavailable' : 'Quiet right now';
     const totals = demo
       ? []
