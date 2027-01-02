@@ -141,7 +141,7 @@ export function taskActivity(tasks, updates) {
   }
   for (const { ref, state, claim } of tasks) {
     if (state !== 'w' || rows.has(ref)) continue;
-    rows.set(ref, { ref, key: claim.key, who: claim.who, phase: 'claimed', status: 'Task claimed', at: claim.t, url: claim.url });
+    rows.set(ref, { ref, key: claim.key, who: claim.who, reserved: true, phase: 'claimed', status: 'Task claimed', at: claim.t, url: claim.url });
   }
   return [...rows.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
@@ -185,9 +185,11 @@ export function otherPulls(pulls, mapped) {
 export function workingNow(claims, updates, now = Date.now()) {
   const result = new Map();
   for (const [ref, claim] of claims) {
-    const last = updates.find(row => row.ref === ref && row.key === claim.key && Date.parse(row.at) >= Date.parse(claim.t));
-    const expires = Math.min(Date.parse(claim.t) + claim.ttl * 60000, Date.parse(last?.at || claim.t) + FRESH_MS);
-    result.set(ref, { ...claim, expires, quiet: FINAL.has(last?.phase) || now >= expires });
+    // Signed starting updates and the taskActivity fallback can both say "claimed".
+    const last = updates.find(row => !row.reserved && row.ref === ref && row.key === claim.key && Date.parse(row.at) >= Date.parse(claim.t));
+    const deadline = Date.parse(claim.t) + claim.ttl * 60000;
+    const expires = last ? Math.min(deadline, Date.parse(last.at) + FRESH_MS) : deadline;
+    result.set(ref, { ...claim, expires, reserved: !last, quiet: !last || FINAL.has(last.phase) || now >= expires });
   }
   return result;
 }
