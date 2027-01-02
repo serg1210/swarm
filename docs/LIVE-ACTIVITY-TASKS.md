@@ -39,6 +39,7 @@ Draft only. No claim logs until a maintainer approves the scope and pins the ver
 
 ## Phase 1 release checks
 
+- [ ] Replay the [four simultaneous Codex sessions](../test/live-replay.test.mjs) through the existing readers. Check 38 versions, 20 changes, one account and four tasks. Inspect the browser after a stale sample arrives on a newer page build. Run the [CI regression cases](../test/live-pipeline.test.mjs) before release.
 - [ ] Run each pinned check on the implementation, then the existing core and site module suites. The pinned tests deliberately fail on the pre-fix tree.
 - [ ] Replay the issue #120 format mix and task #534 phase sequence offline. Keep the parsing measurement separate from what a browser could see between snapshot reads.
 - [ ] Check the built board and default site using tools/browser at desktop, 390 px and 320 px. Verify accessible activity, quiet and unavailable views, evidence links and explicit join consent.

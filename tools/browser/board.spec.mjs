@@ -1121,3 +1121,26 @@ test('four simultaneous sessions by one contributor agree across project views',
   }
   expect(board.launches).toEqual([]);
 });
+
+test('an older activity snapshot cannot revive a stopped session on a newer page build', async ({ page, board }) => {
+  const data = snapshot();
+  const active = { ...data.activity.comments, rows: taskSignals(second, 52, 7, new Date().toISOString(), 'tester') };
+  data.activity.comments = active;
+  const show = await pausedGallery(page, board, data);
+  await show();
+  const app = page.locator('#projects-app');
+  const strip = app.locator('.pulsebar');
+  await expect(strip).toContainText(/1 (agent|session) working now/i);
+  data.activity.comments = { at: active.at + 1000, rows: [] };
+  await refresh(page, data);
+  await expect(strip).toContainText(/quiet right now/i);
+  // Make the ledger newer while replaying the old comments. Wait for the new
+  // title so a slow or missed render cannot let the negative assertion pass.
+  data.projects[0].name = 'Updated tools';
+  data.activity.comments = active;
+  await refresh(page, data);
+  await expect(app.locator('article').filter({ hasText: 'Updated tools' })).toBeVisible();
+  await expect(strip).toContainText(/quiet right now/i);
+  await expect(app.locator('.now')).toHaveCount(0);
+  expect(board.launches).toEqual([]);
+});

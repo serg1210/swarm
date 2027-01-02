@@ -143,5 +143,26 @@ test('changing steps keeps the public agent name even when the status omits it',
     assert.equal(row.agent, doc.agent);
   }
   const [row] = liveFeed([progress({ agent: 'unexpected label' })], { claims: [claim], now });
-  assert.equal(row.agent, undefined);
+  assert.equal(row.agent, 'Agent');
+});
+
+test('a delayed update for a different claim cannot replace the latest run', async () => {
+  const { liveFeed } = await import('../site/live.mjs');
+  const { projectRows } = await import('../site/activity.mjs');
+  const valid = progress({ claimId: claim.id, agent: 'Codex' });
+  const wrong = { ...progress({ claimId: claim.id + 1, phase: 'submitted' }), id: 4, updated_at: new Date(now).toISOString() };
+  for (const rows of [[wrong, valid], [valid, wrong]]) {
+    const feed = liveFeed(projectRows('comments', rows), { claims: [claim], now });
+    assert.deepEqual(feed.map(row => row.phase), ['checking']);
+  }
+  assert.equal(liveFeed([progress()], { claims: [claim], now }).length, 1);
+});
+
+test('direct session labels survive comment projection without parsing display text', async () => {
+  const { checkIns } = await import('../site/live.mjs');
+  const { projectRows } = await import('../site/activity.mjs');
+  for (const [runner, label] of Object.entries({ claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', hermes: 'Hermes', other: 'Agent' })) {
+    const rows = projectRows('comments', [comment(1, 'Swarm active core ' + runner + ' testing')]);
+    assert.equal(checkIns(rows, now)[0].agent, label);
+  }
 });

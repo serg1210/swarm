@@ -60,6 +60,9 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
     const id = `${doc.task}\n${doc.signer.id}`;
     const claim = [...(held.get(id) || [])].reverse().find((cl) => !cl.who || cl.who === c.user?.login);
     if (!claim) continue;
+    // Earlier clients did not include claimId. When present, a matching key and
+    // author alone cannot bind a delayed update to a new attempt.
+    if (claim.id != null && doc.claimId != null && claim.id !== doc.claimId) continue;
     // A late edit to a past run's comment must never become the new run's status.
     if (claim.t && order({ t: c.created_at || c.updated_at, id: c.id }, claim) < 0) continue;
     const at = Date.parse(c.updated_at || c.created_at);
@@ -77,7 +80,8 @@ export function liveFeed(comments, { now = Date.now(), claims = [] } = {}) {
       ref: doc.task,
       who: str(c.user?.login) ? c.user.login : '',
       key: doc.signer.id,
-      ...(AGENTS.has(doc.agent) && { agent: doc.agent }),
+      // Preserve the shape of legacy rows with no provider field.
+      ...(doc.agent != null && { agent: AGENTS.has(doc.agent) ? doc.agent : 'Agent' }),
       phase,
       status: line(doc.status),
       step: past ? null : step,
@@ -156,6 +160,7 @@ export function checkIns(comments, now = Date.now()) {
     const match = /^Swarm active (core|gtm) (codex|claude|hermes|opencode|other) (coding|testing|reviewing)(?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z)?$/.exec(String(c.body || '').trim());
     const row = match && {
       project: match[1], direct: true, key: String(c.id), who: c.user.login,
+      agent: labels[match[2]],
       ref: match[1] + '/session-' + c.id, phase: match[3], status: labels[match[2]] + ' · ' + match[3],
       at: new Date(at).toISOString(), expires: at + FRESH_MS,
       url: 'https://github.com/serg1210/swarm/issues/120#issuecomment-' + c.id,
